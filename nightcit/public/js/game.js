@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildWorld, colliders, benches, HALL, READING } from './world.js';
+import { buildWorld, colliders, benches, HALL, READING, onRink } from './world.js';
+import { astanaClock, now as astanaNow } from './astana.js';
 import { openReader, closeReader, reading } from './reader.js';
 import { makeAvatar, animate, loadModels, OPTIONS } from './avatar.js';
 
@@ -9,7 +10,7 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 300);
-buildWorld(scene);
+const world = buildWorld(scene);
 
 let tamada, preview;
 
@@ -280,6 +281,8 @@ const blocked = (x, z) =>
 
 // --- цикл ---
 let prev = performance.now();
+let clockShown = 0;
+const speed = { x: 0, z: 0 }; // скольжение на льду
 let sent = 0;
 function frame() {
   const t = now(), dt = Math.min(t - prev / 1000, 0.1);
@@ -290,21 +293,35 @@ function frame() {
     let side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick.x;
     let fwd = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown') - stick.y;
     const len = Math.hypot(side, fwd);
-    const moving = len > 0.15;
-    if (moving) {
+    const pushing = len > 0.15;
+    const skating = onRink(self.x, self.z) && !self.sit;
+    if (pushing) {
       self.sit = false;
       if (len > 1) { side /= len; fwd /= len; }
-      // yaw = 0: камера смотрит в сторону -z
-      const dx = (-Math.sin(yaw) * fwd + Math.cos(yaw) * side) * 7 * dt;
-      const dz = (-Math.cos(yaw) * fwd - Math.sin(yaw) * side) * 7 * dt;
-      if (!blocked(self.x + dx, self.z)) self.x += dx;
-      if (!blocked(self.x, self.z + dz)) self.z += dz;
-      self.ry = Math.atan2(dx, dz);
+    } else side = fwd = 0;
+    // yaw = 0: камера смотрит в сторону -z
+    const wantX = (-Math.sin(yaw) * fwd + Math.cos(yaw) * side) * 7;
+    const wantZ = (-Math.cos(yaw) * fwd - Math.sin(yaw) * side) * 7;
+    if (skating) {
+      // разгоняемся сильнее, а тормозим плавно
+      const grip = 1 - Math.exp(-dt * (pushing ? 1.6 : 0.5));
+      speed.x += (wantX * 1.5 - speed.x) * grip;
+      speed.z += (wantZ * 1.5 - speed.z) * grip;
+    } else {
+      speed.x = wantX;
+      speed.z = wantZ;
     }
+    const dx = speed.x * dt, dz = speed.z * dt;
+    if (!blocked(self.x + dx, self.z)) self.x += dx;
+    else speed.x = 0;
+    if (!blocked(self.x, self.z + dz)) self.z += dz;
+    else speed.z = 0;
+    const moving = Math.hypot(speed.x, speed.z) > 0.6;
+    if (moving) self.ry = Math.atan2(speed.x, speed.z);
     avatar.root.position.set(self.x, 0, self.z);
     avatar.root.rotation.y = self.ry;
     avatar.root.visible = !first;
-    animate(avatar, t, dt, moving, self.sit);
+    animate(avatar, t, dt, moving, self.sit, skating);
 
     const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     const head = new THREE.Vector3(self.x, self.sit ? 1.55 : 2.05, self.z);
@@ -351,7 +368,7 @@ function frame() {
     pos.x += (p.x - pos.x) * k;
     pos.z += (p.z - pos.z) * k;
     a.root.rotation.y = p.ry;
-    animate(a, t, dt, moving, p.sit);
+    animate(a, t, dt, moving, p.sit, onRink(pos.x, pos.z) && !p.sit);
   }
   if (tamada) animate(tamada, t, dt, false, false);
 
@@ -364,6 +381,14 @@ function frame() {
       scene.remove(m);
       particles.splice(i, 1);
     }
+  }
+  const people = avatar ? [self, ...[...others.values()].map((o) => o.p)] : [];
+  world.update(dt, t, camera, people);
+  if (t - clockShown > 1) {
+    clockShown = t;
+    const date = astanaNow();
+    world.setTime(date);
+    $('clock').textContent = `Астана ${astanaClock(date)}`;
   }
   renderer.render(scene, camera);
 }

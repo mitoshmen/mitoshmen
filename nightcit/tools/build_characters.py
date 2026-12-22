@@ -101,7 +101,7 @@ def build(gender):
         'shirt': material('shirt', (240, 238, 232)), 'face': material('face', (224, 172, 135), 0.55),
         'orn': material('orn', (255, 255, 255), 0.5), 'vest': material('vest', (60, 24, 40), 0.6),
         'pupil': material('pupil', (8, 6, 6), 0.1), 'glint': material('glint', (255, 255, 255), 0.05),
-        'feather': material('feather', (244, 240, 232), 0.9),
+        'feather': material('feather', (244, 240, 232), 0.9), 'steel': material('steel', (225, 232, 240), 0.2),
     }
 
     # --- скелет ---
@@ -377,6 +377,20 @@ def build(gender):
         weight = [{f'ball_{side}' if v.y < joint(f'joint-{side}-toe-1-1').y else f'foot_{side}': 1.0}
                   if f'joint-{side}-toe-1-1' in faces else {f'foot_{side}': 1.0} for v in vl]
         make(f'shoes_{side}', vl, fl, weight, lambda _n: 'shoes')
+
+    # Коньки: лезвие под ботинком, видно только на катке
+    for side in ('l', 'r'):
+        shoe = bpy.data.objects[f'shoes_{side}'].data.vertices
+        xs, ys = [v.co.x for v in shoe], [v.co.y for v in shoe]
+        cx, y0, y1 = (min(xs) + max(xs)) / 2, min(ys) - 0.025, max(ys) + 0.015
+        vl, fl = [], []
+        for bx0, bx1, by0, by1, bz0, bz1 in ((cx - 0.007, cx + 0.007, y0, y1, -0.038, -0.022),
+                                             (cx - 0.006, cx + 0.006, y0 + 0.05, y0 + 0.07, -0.024, 0.012),
+                                             (cx - 0.006, cx + 0.006, y1 - 0.06, y1 - 0.04, -0.024, 0.012)):
+            n = len(vl)
+            vl += [Vector((x, y, z)) for z in (bz0, bz1) for y in (by0, by1) for x in (bx0, bx1)]
+            fl += [[n + i for i in q] for q in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5))]
+        make(f'skate_{side}', vl, fl, [{f'foot_{side}': 1.0}] * len(vl), lambda _n: 'steel')
 
     # --- полы, юбка, чапан: кольца вокруг бёдер ---
     hips_z = arm.bones['thigh_l'].head_local.z
@@ -802,6 +816,19 @@ def animate(rig_ob, gender):
     sit = {'thigh_l': [('X', -86)], 'thigh_r': [('X', -86)], 'calf_l': [('X', 86)], 'calf_r': [('X', 86)],
            **arms([('X', -22)], [('X', -22)]), 'lowerarm_l': [('X', -35)], 'lowerarm_r': [('X', -35)]}
     action('sit', [(1, sit, 0.40), (30, sit, 0.40)])
+
+    # Коньки: наклон вперёд, толчок ногой в сторону и назад
+    skate = []
+    for i in range(9):
+        a = math.sin(i / 8 * 2 * math.pi)
+        left, right = max(0.0, a), max(0.0, -a)
+        skate.append((1 + i * 4, {
+            'spine_01': [('X', 16)], 'spine_03': [('X', 8), ('Z', 7 * a)], 'head': [('X', -14)],
+            'thigh_l': [('X', -22 + 42 * left), ('Y', -22 * left)], 'thigh_r': [('X', -22 + 42 * right), ('Y', 22 * right)],
+            'calf_l': [('X', 40 - 26 * left)], 'calf_r': [('X', 40 - 26 * right)],
+            **arms([('X', 34 * a), ('Y', -14)], [('X', -34 * a), ('Y', 14)]),
+            'lowerarm_l': [('X', -30)], 'lowerarm_r': [('X', -30)]}, 0.07))
+    action('skate', skate)
 
     # Қара жорға: руки в стороны, волна плечами, пружинящие колени
     dance = []

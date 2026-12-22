@@ -1,17 +1,28 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawHorns } from './textures.js';
+import { daylight, sunElevation } from './astana.js';
 
 export const colliders = []; // {x1,x2,z1,z2}
 export const benches = [];   // {x,z,ry}
 export const HALL = { x: 0, z: -30, w: 26, d: 20 };
 export const LIBRARY = { x: -19, z: -4, w: 14, d: 14 };
 export const READING = { x: -23, z: -4 }; // аналой с книгой
+export const CLUB = { x: -19, z: 36, w: 14, d: 14 };
+export const RINK = { x: 23, z: 2, rx: 11, rz: 9 };
+export const onRink = (x, z) => ((x - RINK.x) / RINK.rx) ** 2 + ((z - RINK.z) / RINK.rz) ** 2 < 1;
+
+const glows = []; // материалы, которые гаснут днём
+const doors = []; // створки, которые открываются перед игроком
+const animated = []; // то, что движется само
 
 const mats = new Map();
 const mat = (color, glow = 0) => {
   const key = color + ':' + glow;
-  if (!mats.has(key)) mats.set(key, new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: glow }));
+  if (!mats.has(key)) {
+    mats.set(key, new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: glow }));
+    if (glow) glows.push({ material: mats.get(key), glow });
+  }
   return mats.get(key);
 };
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -111,6 +122,31 @@ function window_(g, x, y, z, side, lit, frame = 0xe9e2d0) {
   box(g, frame, 0.3, 0.12, 1.45, x + side * 0.1, y - 0.86, z);
 }
 
+// Двустворчатая дверь: петли по краям проёма, створки уходят внутрь
+function door(scene, x, z, width, height, alongZ, inward, color = 0x6b3a22) {
+  for (const side of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(alongZ ? x : x + (side * width) / 2, 0, alongZ ? z + (side * width) / 2 : z);
+    const leaf = width / 2 - 0.04;
+    const dx = alongZ ? 0 : (-side * leaf) / 2, dz = alongZ ? (-side * leaf) / 2 : 0;
+    const part = (c, w, h, t, ox, y, oz, glow = 0) =>
+      box(pivot, c, alongZ ? t : w, h, alongZ ? w : t, dx + (alongZ ? oz : ox), y, dz + (alongZ ? ox : oz), glow);
+    part(color, leaf, height, 0.14, 0, height / 2, 0, 0.12);
+    for (const y of [height * 0.28, height * 0.7]) part(0xffc54d, leaf * 0.7, height * 0.28, 0.2, 0, y, 0, 0.35);
+    for (const y of [height * 0.28, height * 0.7]) part(color, leaf * 0.55, height * 0.22, 0.22, 0, y, 0, 0.12);
+    part(0xffe9a8, 0.1, 0.35, 0.34, (side * -leaf) / 2 + side * 0.16, height * 0.48, 0, 0.6);
+    const hinge = pivot.position.clone();
+    pivot.position.set(0, 0, 0);
+    const leafGroup = new THREE.Group();
+    merge(pivot, leafGroup);
+    leafGroup.position.copy(hinge);
+    scene.add(leafGroup);
+    // знак угла: куда поворачивать, чтобы свободный край ушёл внутрь
+    const turn = alongZ ? side * inward : -side * inward;
+    doors.push({ pivot: leafGroup, x, z, turn: (turn * Math.PI) / 2.1 });
+  }
+}
+
 function building(g, scene, { x, z, w, h, d, wall, trim, name, accent }) {
   solid(g, wall, w, h, d, x, z);
   const face = x + w / 2;
@@ -130,24 +166,77 @@ function building(g, scene, { x, z, w, h, d, wall, trim, name, accent }) {
 }
 
 function cinema(g, scene) {
-  const b = { x: -17, z: 16, w: 10, h: 10, d: 12, wall: 0x6b3550, trim: 0xf0d9b5, accent: 0xff5ca8, name: 'КИНОТЕАТР · скоро' };
+  const b = { x: -17, z: 16, w: 10, h: 10, d: 12, wall: 0xb23a6e, trim: 0xffe3b0, accent: 0xff5ca8, name: 'КИНОТЕАТР · скоро' };
   building(g, scene, b);
   const face = b.x + b.w / 2;
   for (let o = -2.1; o <= 2.15; o += 0.42) box(g, 0xfff2b0, 0.14, 0.14, 0.14, face + 1.42, 3.55, b.z + o, 1);
   for (const s of [-1, 1]) {
-    box(g, 0xf0d9b5, 0.1, 2.5, 1.8, face + 0.03, 2.1, b.z + s * 3.9);
-    box(g, s < 0 ? 0x2b6cb0 : 0xc05621, 0.06, 2.2, 1.5, face + 0.1, 2.1, b.z + s * 3.9, 0.45);
+    box(g, 0xffe3b0, 0.1, 2.5, 1.8, face + 0.03, 2.1, b.z + s * 3.9);
+    box(g, s < 0 ? 0x1e90ff : 0xff7a1a, 0.06, 2.2, 1.5, face + 0.1, 2.1, b.z + s * 3.9, 0.55);
   }
+  box(g, 0xffffff, b.w + 0.7, 0.18, b.d + 0.7, b.x, b.h + 0.43, b.z); // снег на крыше
 }
 
 function club(g, scene) {
-  const b = { x: -17, z: 36, w: 10, h: 8, d: 12, wall: 0x25213d, trim: 0x4b4370, accent: 0x9d6bff, name: 'НОЧНОЙ КЛУБ · скоро' };
-  building(g, scene, b);
-  const face = b.x + b.w / 2;
-  [0xff4fd8, 0x4fd8ff, 0x9d6bff].forEach((c, i) => {
-    for (const s of [-1, 1]) box(g, c, 0.1, 3.2, 0.1, face + 0.15, 2, b.z + s * (2.4 + i * 0.7), 1);
-    box(g, c, 0.1, 0.1, b.d - 0.4, face + 0.34, b.h - 0.15 - i * 0.3, b.z, 1);
+  const { x, z, w, d } = CLUB;
+  const face = x + w / 2, wall = 0x3b2a78;
+  box(g, 0x14122a, w, 0.1, d, x, 0.05, z);
+  solid(g, wall, 0.6, 6, d, x - w / 2, z);
+  solid(g, wall, w, 6, 0.6, x, z - d / 2);
+  solid(g, wall, w, 6, 0.6, x, z + d / 2);
+  const part = d / 2 - 1.6;
+  for (const s of [-1, 1]) {
+    const cz = z + s * (1.6 + part / 2);
+    solid(g, wall, 0.6, 6, part, face, cz);
+    [0xff2fd0, 0x22e0ff, 0x9d5cff].forEach((c, i) => box(g, c, 0.12, 4.4, 0.14, face + 0.36, 2.6, z + s * (2.3 + i * 1.3), 1));
+  }
+  box(g, wall, 0.8, 1.8, d, face, 5.3, z);
+  box(g, 0xffffff, 1, 0.2, d + 0.2, face, 6.3, z);
+  for (const [i, c] of [0xff2fd0, 0x22e0ff].entries()) box(g, c, 0.1, 0.1, d, face + 0.45, 4.45 + i * 1.7, z, 1);
+  sign(scene, 'ASTANA NIGHT CLUB', 8, 1.2, face + 0.46, 5.35, z, Math.PI / 2, '#ff6fe0', '#140b2e');
+  door(scene, face, z, 3.2, 4.3, true, -1, 0x241a52);
+
+  // танцпол из цветных плиток
+  const colors = [0xff2fd0, 0x22e0ff, 0x9d5cff, 0xffd23f];
+  const tiles = colors.map((c) => new THREE.MeshBasicMaterial({ color: c }));
+  for (let i = 0; i < 6; i++)
+    for (let k = 0; k < 6; k++) {
+      const m = new THREE.Mesh(boxGeo, tiles[(i + k) % 4]);
+      m.scale.set(1.15, 0.03, 1.15);
+      m.position.set(x - 3 + i * 1.22, 0.12, z - 3.05 + k * 1.22);
+      scene.add(m);
+    }
+  const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 1),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.9, roughness: 0.15, flatShading: true, emissive: 0x445577 }));
+  ball.position.set(x, 5, z);
+  scene.add(ball);
+  const lamp = new THREE.PointLight(0xff4fd8, 60, 22);
+  lamp.position.set(x, 4.2, z);
+  scene.add(lamp);
+  animated.push((t) => {
+    tiles.forEach((m, i) => m.color.setHex(colors[(i + Math.floor(t * 2)) % 4]).multiplyScalar(0.75));
+    ball.rotation.y = t;
+    lamp.color.setHex(colors[Math.floor(t * 2) % 4]);
   });
+
+  // пульт диджея и колонки
+  solid(g, 0x22223a, 1, 1.1, 3, x - w / 2 + 1.2, z);
+  box(g, 0x22e0ff, 0.06, 0.5, 2.6, x - w / 2 + 1.73, 0.6, z, 1);
+  for (const s of [-1, 1]) {
+    box(g, 0x1a1a1a, 0.9, 2.2, 0.9, x - w / 2 + 0.8, 1.1, z + s * 2.4);
+    for (const y of [0.6, 1.5]) box(g, 0x666680, 0.06, 0.6, 0.6, x - w / 2 + 1.27, y, z + s * 2.4);
+  }
+  // VIP-зона: подиум, диваны и столбики с канатом
+  const vz = z + d / 2 - 2.2;
+  box(g, 0x5a1035, 9, 0.16, 3.4, x - 1, 0.14, vz, 0.3);
+  for (const cx of [x - 4, x + 0.6]) {
+    solid(g, 0xc2185b, 3, 0.55, 0.9, cx, vz + 1.1);
+    box(g, 0xc2185b, 3, 0.8, 0.3, cx, 0.95, vz + 1.45, 0.15);
+    solid(g, 0xffc54d, 1.1, 0.5, 0.7, cx, vz - 0.2);
+  }
+  for (let i = 0; i <= 4; i++) box(g, 0xffc54d, 0.1, 1, 0.1, x - 5.5 + i * 2.25, 0.5, vz - 1.7, 0.4);
+  for (const i of [0, 1, 3]) box(g, 0xb3123f, 2.25, 0.07, 0.07, x - 4.375 + i * 2.25, 0.9, vz - 1.7, 0.35);
+  sign(scene, 'VIP', 1.8, 0.9, x - 1, 3.6, z + d / 2 - 0.32, Math.PI, '#ffd23f', '#3a0a22');
 }
 
 function hall(g, scene) {
@@ -180,6 +269,15 @@ function hall(g, scene) {
   ring(1.5, 0.14, 8.4);
   ring(0.55, 0.08, 8.4);
   for (let i = 0; i < 8; i++) box(g, gold, 2.9, 0.09, 0.09, x, 8.4, front, 0.7).rotation.z = (i * Math.PI) / 8;
+  door(scene, x, front, 6, 4.2, false, -1, 0x7a1f2b);
+  // голубые купола по углам
+  for (const s of [-1, 1]) {
+    const dx = x + s * (w / 2 - 1.6);
+    shape(g, new THREE.CylinderGeometry(1.2, 1.3, 1, 20), wall, dx, 6.5, front - 1);
+    shape(g, new THREE.SphereGeometry(1.25, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), 0x1fa3d8, dx, 7, front - 1, 0.2);
+    shape(g, new THREE.ConeGeometry(0.14, 0.9, 8), gold, dx, 8.6, front - 1, 0.6);
+    box(g, 0xffffff, w / 2 - 3, 0.16, 0.9, x + s * (w / 4 + 1.5), 6.08, front);
+  }
   sign(scene, 'ТОЙХАНА «ШАҢЫРАҚ»', 7, 0.9, x, 4.75, front + 0.55, 0, '#ffc54d', '#3a0f18');
   // гирлянды
   for (let i = 0; i <= 26; i++) {
@@ -231,6 +329,8 @@ function library(g, scene) {
   sign(scene, 'КІТАПХАНА · БИБЛИОТЕКА', 9, 1, face + 1.34, 7.05, z, Math.PI / 2, '#ffd479');
   frieze(scene, d, 0.55, face + 1.72, 6.15, z, Math.PI / 2, '#14506b');
   box(g, 0xbfb29a, 1.6, 0.1, 4.4, face + 1.1, 0.05, z);
+  door(scene, face, z, 3.6, 4.2, true, -1, 0x5c3a22);
+  box(g, stone, 0.6, 1.8, 3.6, face, 5.1, z);
   // книжные шкафы вдоль трёх стен
   const spines = [0x9c2436, 0x1f6f8b, 0x2f7d4f, 0xb7791f, 0x5b3f8c, 0xd8cba8];
   const shelf = (cx, cz, along) => {
@@ -276,7 +376,7 @@ function library(g, scene) {
 function yurt(g, x, z) {
   collide(x, z, 5.4, 5.4);
   shape(g, new THREE.CylinderGeometry(3, 3, 2.2, 24), 0xf2ead8, x, 1.1, z, 0.12);
-  shape(g, new THREE.ConeGeometry(3.15, 1.9, 24), 0xe8ddc4, x, 3.15, z, 0.12);
+  shape(g, new THREE.ConeGeometry(3.15, 1.9, 24), 0xffffff, x, 3.15, z, 0.12);
   shape(g, new THREE.CylinderGeometry(3.04, 3.04, 0.35, 24), 0x9c2436, x, 2.05, z, 0.25);
   const top = shape(g, new THREE.TorusGeometry(0.55, 0.1, 8, 20), 0xffc54d, x, 4.05, z, 0.6);
   top.rotation.x = Math.PI / 2;
@@ -287,10 +387,88 @@ function yurt(g, x, z) {
 
 function tree(g, x, z, i) {
   collide(x, z, 0.6, 0.6);
-  shape(g, new THREE.CylinderGeometry(0.2, 0.32, 2.4, 8), 0x5a3a26, x, 1.2, z);
-  const green = i % 3 ? 0x2c7a4b : 0x3c9460;
-  for (const [dx, dy, dz, r] of [[0, 3.3, 0, 1.45], [0.8, 2.9, 0.3, 0.95], [-0.7, 3.0, -0.4, 1.0], [0.1, 4.3, 0.1, 1.0]])
-    shape(g, new THREE.IcosahedronGeometry(r, 1), green, x + dx, dy, z + dz, 0.06);
+  shape(g, new THREE.CylinderGeometry(0.2, 0.32, 1.4, 8), 0x5a3a26, x, 0.7, z);
+  const green = i % 2 ? 0x1f7a4a : 0x2e9e5b;
+  for (let k = 0; k < 3; k++) {
+    shape(g, new THREE.ConeGeometry(1.7 - k * 0.38, 1.6, 10), green, x, 1.9 + k * 0.95, z, 0.05);
+    shape(g, new THREE.ConeGeometry((1.7 - k * 0.38) * 0.62, 0.72, 10), 0xf4f9ff, x, 2.36 + k * 0.95, z, 0.1);
+  }
+}
+
+// Новогодняя ёлка с игрушками и гирляндой
+function shyrsha(g, scene, x, z) {
+  collide(x, z, 3, 3);
+  for (let k = 0; k < 5; k++) shape(g, new THREE.ConeGeometry(3 - k * 0.48, 2.2, 16), 0x14804a, x, 1.7 + k * 1.25, z, 0.12);
+  const colors = [0xff3b5c, 0xffd23f, 0x22e0ff, 0xff8a1f];
+  const bulbs = colors.map((c) => new THREE.MeshBasicMaterial({ color: c }));
+  const ball = new THREE.SphereGeometry(0.16, 8, 6);
+  const byColor = colors.map(() => []);
+  for (let i = 0; i < 90; i++) {
+    const t = i / 90, a = i * 0.83, r = 2.9 * (1 - t) + 0.25;
+    byColor[i % 4].push(ball.clone().translate(x + Math.cos(a) * r, 1.1 + t * 6, z + Math.sin(a) * r));
+  }
+  byColor.forEach((list, i) => scene.add(new THREE.Mesh(mergeGeometries(list), bulbs[i])));
+  const star = shape(g, new THREE.OctahedronGeometry(0.55), 0xffd23f, x, 8.1, z, 1);
+  star.scale.y = 1.4;
+  animated.push((t) => bulbs.forEach((m, i) => m.color.setHex(colors[(i + Math.floor(t * 1.5)) % 4])));
+}
+
+// Достопримечательности Астаны на горизонте (стилизованные)
+function landmarks(g) {
+  // Байтерек
+  const bx = 0, bz = -68;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const rib = box(g, 0xf4f7ff, 0.35, 21, 0.35, bx + Math.cos(a) * 2.4, 10.4, bz + Math.sin(a) * 2.4, 0.3);
+    rib.rotation.set(-Math.sin(a) * 0.09, 0, Math.cos(a) * 0.09);
+  }
+  shape(g, new THREE.CylinderGeometry(1, 1.6, 20, 12), 0xdfe6f5, bx, 10, bz, 0.2);
+  shape(g, new THREE.SphereGeometry(4, 24, 18), 0xffb31f, bx, 24, bz, 0.8);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const petal = box(g, 0xf4f7ff, 0.3, 6, 0.3, bx + Math.cos(a) * 3.9, 22.5, bz + Math.sin(a) * 3.9, 0.4);
+    petal.rotation.set(Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45);
+  }
+  // Хан Шатыр: наклонный шатёр
+  const tent = shape(g, new THREE.ConeGeometry(12, 20, 28, 1, true), 0x7fd4ff, -38, 9.5, -66, 0.35);
+  tent.rotation.z = 0.14;
+  shape(g, new THREE.CylinderGeometry(0.12, 0.12, 9, 6), 0xf4f7ff, -40.6, 22.5, -66, 0.4);
+  // Дворец с голубым куполом и золотым шпилем
+  box(g, 0xf1f4fb, 16, 7, 6, 36, 3.5, -68, 0.15);
+  for (let i = 0; i < 9; i++) box(g, 0xcfd8ee, 0.6, 6, 0.4, 29 + i * 1.75, 3.2, -64.8, 0.2);
+  shape(g, new THREE.SphereGeometry(4.2, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), 0x1f8fe0, 36, 7, -68, 0.35);
+  shape(g, new THREE.ConeGeometry(0.3, 6, 8), 0xffc54d, 36, 14, -68, 0.8);
+  // Пирамида Мира и Согласия
+  const pyramid = shape(g, new THREE.ConeGeometry(9, 14, 4), 0x9be7d8, 55, 7, -40, 0.3);
+  pyramid.rotation.y = Math.PI / 4;
+}
+
+function rink(g, scene) {
+  const { x, z, rx, rz } = RINK;
+  const ice = new THREE.Mesh(new THREE.CircleGeometry(1, 48),
+    new THREE.MeshStandardMaterial({ color: 0x9fdcff, roughness: 0.08, metalness: 0.25, emissive: 0x0b3a55 }));
+  ice.rotation.x = -Math.PI / 2;
+  ice.scale.set(rx, rz, 1);
+  ice.position.set(x, 0.07, z);
+  scene.add(ice);
+  const colors = [0xe53950, 0xffffff];
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    if (Math.cos(a) < -0.93) continue; // вход со стороны дороги
+    const px = x + Math.cos(a) * (rx + 0.3), pz = z + Math.sin(a) * (rz + 0.3);
+    const next = (i + 1) / 40 * Math.PI * 2;
+    const len = Math.hypot(Math.cos(next) * rx - Math.cos(a) * rx, Math.sin(next) * rz - Math.sin(a) * rz);
+    const board = box(g, colors[i % 2], 0.18, 0.5, len * 1.05, px, 0.25, pz, 0.15);
+    board.rotation.y = Math.atan2(-Math.sin(a) * rx, Math.cos(a) * rz);
+  }
+  for (const s of [-1, 1])
+    for (const t of [-1, 1]) {
+      const px = x + s * rx * 0.85, pz = z + t * rz * 0.85;
+      shape(g, new THREE.CylinderGeometry(0.1, 0.14, 5, 8), 0x8892b8, px, 2.5, pz);
+      shape(g, new THREE.SphereGeometry(0.35, 10, 8), 0xdff3ff, px, 5.1, pz, 1);
+    }
+  sign(scene, 'МҰЗ АЙДЫНЫ · КАТОК', 6, 0.9, x, 2.2, z - rz - 0.8, 0, '#9fe8ff', '#0b2e4a');
+  for (const s of [-3.1, 3.1]) box(g, 0x8892b8, 0.15, 2.4, 0.15, x + s, 1.2, z - rz - 0.82);
 }
 
 // Склеивает неподвижные детали одного материала: телефону легче рисовать
@@ -308,46 +486,49 @@ function merge(group, scene) {
 
 export function buildWorld(scene) {
   scene.background = new THREE.Color(0x0b0e22);
-  scene.fog = new THREE.Fog(0x0b0e22, 55, 140);
-  scene.add(new THREE.HemisphereLight(0x8fa2ff, 0x2a1c30, 1.5));
-  const moon = new THREE.DirectionalLight(0xbfcaff, 0.9);
-  moon.position.set(20, 40, 10);
-  scene.add(moon);
+  scene.fog = new THREE.Fog(0x0b0e22, 60, 170);
+  const hemi = new THREE.HemisphereLight(0x8fa2ff, 0x2a1c30, 1.5);
+  const sun = new THREE.DirectionalLight(0xbfcaff, 0.9);
+  sun.position.set(20, 40, 25);
+  scene.add(hemi, sun);
 
   const g = new THREE.Group();
-  box(g, 0x252a3e, 130, 0.1, 130, 0, -0.06, 0);
-  box(g, 0x1a1d2b, 9, 0.02, 100, 0, 0.01, 30);
-  for (let z = -16; z < 60; z += 6) box(g, 0xe8e8c0, 0.22, 0.02, 2.4, 0, 0.03, z, 0.5);
+  box(g, 0xdfe8f7, 150, 0.1, 150, 0, -0.06, 0); // снег
+  box(g, 0x3a4054, 9, 0.02, 100, 0, 0.01, 30);
+  for (let z = -16; z < 60; z += 6) box(g, 0xffd23f, 0.22, 0.02, 2.4, 0, 0.03, z, 0.3);
   for (const s of [-1, 1]) {
-    box(g, 0x4a4f68, 2.4, 0.04, 100, s * 5.8, 0.02, 30);
-    box(g, 0x8a8fa8, 0.2, 0.1, 100, s * 4.55, 0.05, 30);
+    box(g, 0xb9c3da, 2.4, 0.04, 100, s * 5.8, 0.02, 30);
+    box(g, 0xffffff, 0.5, 0.22, 100, s * 4.6, 0.11, 30); // сугроб у бордюра
   }
-  for (let z = -18.5; z < -16; z += 0.9) box(g, 0xe8e8e0, 9, 0.02, 0.45, 0, 0.035, z, 0.35); // переход
+  for (let z = -18.5; z < -16; z += 0.9) box(g, 0xf4f4ee, 9, 0.02, 0.45, 0, 0.035, z, 0.2); // переход
 
   hall(g, scene);
   library(g, scene);
   cinema(g, scene);
   club(g, scene);
+  rink(g, scene);
+  shyrsha(g, scene, -9.5, -13);
+  landmarks(g);
 
   // Парк справа от дороги
-  box(g, 0x1f4a33, 32, 0.04, 62, 23, 0.02, 17);
-  box(g, 0x6b6250, 22, 0.02, 2, 18, 0.05, 14);
-  for (let i = 0; i < 20; i++) {
-    const x = 12 + ((i * 11) % 24), z = -11 + ((i * 17) % 55);
-    if (Math.abs(z - 14) < 4 || (x > 17 && x < 29 && z > 20 && z < 34)) continue;
+  box(g, 0xb9c3da, 22, 0.02, 2, 18, 0.05, 14);
+  for (let i = 0; i < 26; i++) {
+    const x = 11 + ((i * 11) % 27), z = -13 + ((i * 17) % 57);
+    const inRink = ((x - RINK.x) / (RINK.rx + 2.5)) ** 2 + ((z - RINK.z) / (RINK.rz + 2.5)) ** 2 < 1;
+    if (inRink || Math.abs(z - 14) < 3 || (x > 17 && x < 29 && z > 20 && z < 34)) continue;
     tree(g, x, z, i);
   }
   yurt(g, 23, 27);
-  for (let i = 0; i < 70; i++) {
-    const x = 10 + ((i * 13) % 26), z = -12 + ((i * 29) % 58);
-    shape(g, new THREE.IcosahedronGeometry(0.13, 0), [0xff5c7a, 0xffd54f, 0xc084fc, 0xffffff][i % 4], x, 0.14, z, 0.5);
+  for (let i = 0; i < 40; i++) {
+    const x = 10 + ((i * 13) % 28), z = 16 + ((i * 29) % 34);
+    shape(g, new THREE.SphereGeometry(0.3 + (i % 4) * 0.12, 8, 5), 0xf4f9ff, x, 0.02, z, 0.08);
   }
   for (const z of [-4, 8, 20, 32]) {
     const b = new THREE.Group();
     b.position.set(8.5, 0, z);
     b.rotation.y = -Math.PI / 2;
-    for (let k = 0; k < 3; k++) box(b, 0x8a5a32, 2.6, 0.08, 0.22, 0, 0.55, -0.26 + k * 0.27);
-    for (let k = 0; k < 2; k++) box(b, 0x8a5a32, 2.6, 0.22, 0.08, 0, 0.9 + k * 0.3, -0.4);
+    for (let k = 0; k < 3; k++) box(b, 0xb5722f, 2.6, 0.08, 0.22, 0, 0.55, -0.26 + k * 0.27);
+    for (let k = 0; k < 2; k++) box(b, 0xb5722f, 2.6, 0.22, 0.08, 0, 0.9 + k * 0.3, -0.4);
     for (const s of [-1.1, 1.1]) {
       box(b, 0x222233, 0.12, 0.55, 0.75, s, 0.27, 0);
       box(b, 0x222233, 0.12, 0.8, 0.1, s, 0.9, -0.46);
@@ -355,30 +536,101 @@ export function buildWorld(scene) {
     g.add(b);
     benches.push({ x: 8.5, z, ry: -Math.PI / 2 });
   }
-  for (let z = -14; z <= 52; z += 13)
+  for (let z = -14; z <= 52; z += 13) {
     for (const x of [-6.6, 6.6]) {
       shape(g, new THREE.CylinderGeometry(0.07, 0.12, 4.2, 8), 0x555a70, x, 2.1, z);
       box(g, 0x555a70, 0.9, 0.1, 0.1, x - Math.sign(x) * 0.4, 4.2, z);
       shape(g, new THREE.SphereGeometry(0.24, 10, 8), 0xffe2a0, x - Math.sign(x) * 0.8, 4.05, z, 1);
     }
-  // дальний силуэт города
+    // гирлянда над улицей
+    for (let i = 0; i <= 20; i++) {
+      const x = -6.6 + i * 0.66;
+      box(g, [0xff3b5c, 0xffd23f, 0x22e0ff, 0x6dff8a][i % 4], 0.13, 0.18, 0.13, x, 4.6 - Math.sin((i / 20) * Math.PI) * 0.7, z, 1);
+    }
+  }
+  // дальние дома
   for (let i = 0; i < 26; i++) {
-    const x = -62 + i * 5, h = 9 + ((i * 7) % 13);
-    for (const z of [-56, 62]) {
-      box(g, 0x171b36, 4.2, h, 3, x, h / 2, z);
-      for (let k = 0; k < 4; k++)
-        box(g, 0xffd68a, 0.5, 0.6, 0.1, x - 1.2 + ((i + k) % 3), 2 + ((k * 5 + i) % (h - 2)), z - Math.sign(z) * 1.55, 0.7);
+    const x = -62 + i * 5, h = 8 + ((i * 7) % 11);
+    for (const z of [-82, 66]) {
+      box(g, [0x4a5a8a, 0x6a4a86, 0x3f6f86, 0x8a5a6a][i % 4], 4.2, h, 3, x, h / 2, z);
+      box(g, 0xffffff, 4.3, 0.2, 3.1, x, h + 0.1, z);
+      for (let k = 0; k < 6; k++)
+        box(g, 0xffd68a, 0.6, 0.7, 0.1, x - 1.3 + ((i + k) % 3) * 1.2, 2 + ((k * 5 + i) % (h - 2)), z - Math.sign(z) * 1.55, 0.7);
     }
   }
   merge(g, scene);
 
-  const stars = new Float32Array(900);
-  for (let i = 0; i < stars.length; i += 3) {
-    stars.set([(Math.random() - 0.5) * 200, 25 + Math.random() * 40, (Math.random() - 0.5) * 200], i);
+  const points = (count, place, material) => {
+    const array = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) array.set(place(), i * 3);
+    const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(array, 3));
+    const cloud = new THREE.Points(geo, material);
+    cloud.frustumCulled = false;
+    scene.add(cloud);
+    return cloud;
+  };
+  const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, fog: false, transparent: true });
+  points(300, () => [(Math.random() - 0.5) * 240, 40 + Math.random() * 45, (Math.random() - 0.5) * 240], starMat);
+  const disc = new THREE.Mesh(new THREE.SphereGeometry(3.5, 20, 16), new THREE.MeshBasicMaterial({ color: 0xfff4d6, fog: false }));
+  scene.add(disc);
+
+  // мягкие круглые снежинки
+  const dot = canvasTexture(64, 64, (c) => {
+    const grad = c.createRadialGradient(32, 32, 0, 32, 32, 30);
+    grad.addColorStop(0, '#fff');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = grad;
+    c.fillRect(0, 0, 64, 64);
+  });
+  const AREA = 44, HEIGHT = 18;
+  const snow = points(1600, () => [(Math.random() - 0.5) * AREA, Math.random() * HEIGHT, (Math.random() - 0.5) * AREA],
+    new THREE.PointsMaterial({ map: dot, size: 0.16, transparent: true, depthWrite: false }));
+  const flakes = snow.geometry.attributes.position;
+  const wrap = (v, c) => c + ((((v - c + AREA / 2) % AREA) + AREA) % AREA) - AREA / 2;
+  // внутри зданий снег не идёт
+  const indoors = (x, z) => [HALL, LIBRARY, CLUB].some((r) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
+
+  const night = { sky: new THREE.Color(0x0d1233), hemi: new THREE.Color(0x93a6ff), ground: new THREE.Color(0x3a2a55), sun: new THREE.Color(0xc4d2ff) };
+  const day = { sky: new THREE.Color(0x86c9ff), hemi: new THREE.Color(0xeaf4ff), ground: new THREE.Color(0xb9c4dd), sun: new THREE.Color(0xfff1d0) };
+  const dusk = new THREE.Color(0xff8a5c);
+  let lit = -1;
+
+  function setTime(date) {
+    const d = daylight(date);
+    const glowOfDusk = Math.max(0, 1 - Math.abs(sunElevation(date) - 1) / 9);
+    scene.background.lerpColors(night.sky, day.sky, d).lerp(dusk, glowOfDusk * 0.55);
+    scene.fog.color.copy(scene.background);
+    hemi.color.lerpColors(night.hemi, day.hemi, d);
+    hemi.groundColor.lerpColors(night.ground, day.ground, d);
+    hemi.intensity = 1.5 + d * 0.4;
+    sun.color.lerpColors(night.sun, day.sun, d).lerp(dusk, glowOfDusk * 0.6);
+    sun.intensity = 0.6 + d * 1.1;
+    starMat.opacity = 1 - d;
+    disc.material.color.setHex(d > 0.5 ? 0xffe27a : 0xfff4d6);
+    disc.position.set(45, d > 0.5 ? 20 + sunElevation(date) : 55, -100);
+    if (Math.abs(d - lit) > 0.01) {
+      lit = d;
+      for (const { material, glow } of glows) material.emissiveIntensity = glow * (1 - d * 0.85);
+    }
   }
-  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(stars, 3));
-  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, fog: false })));
-  const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(3, 20, 16), new THREE.MeshBasicMaterial({ color: 0xfff4d6, fog: false }));
-  moonDisc.position.set(45, 55, -90);
-  scene.add(moonDisc);
+
+  function update(dt, t, camera, people) {
+    for (const d of doors) {
+      const near = people.some((p) => Math.hypot(p.x - d.x, p.z - d.z) < 4.5);
+      d.pivot.rotation.y += ((near ? d.turn : 0) - d.pivot.rotation.y) * Math.min(1, dt * 4);
+    }
+    animated.forEach((fn) => fn(t));
+    const c = camera.position;
+    for (let i = 0; i < flakes.count; i++) {
+      let x = flakes.getX(i) + Math.sin(t * 0.7 + i) * dt * 0.4, y = flakes.getY(i) - dt * (0.9 + (i % 5) * 0.16), z = flakes.getZ(i);
+      if (y < 0) y += HEIGHT;
+      x = wrap(x, c.x);
+      z = wrap(z, c.z);
+      if (indoors(x, z) && y < 7) y += 7;
+      flakes.setXYZ(i, x, y, z);
+    }
+    flakes.needsUpdate = true;
+  }
+
+  return { setTime, update };
 }

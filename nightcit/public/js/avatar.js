@@ -91,11 +91,16 @@ export function makeAvatar(name, look) {
     tag.position.y = 2.65;
     root.add(tag);
   }
-  return { root, mixer, actions, current: 'idle', danceUntil: 0 };
+  const skates = ['skate_l', 'skate_r'].map((n) => rig.getObjectByName(n)).filter(Boolean);
+  return { root, mixer, actions, skates, skating: false, current: 'idle', danceUntil: 0 };
 }
 
-export function animate(a, t, dt, moving, sitting) {
-  const next = sitting ? 'sit' : moving ? 'walk' : t < a.danceUntil ? 'dance' : 'idle';
+export function animate(a, t, dt, moving, sitting, skating = false) {
+  if (a.skating !== skating) {
+    a.skating = skating;
+    for (const s of a.skates) s.visible = skating;
+  }
+  const next = sitting ? 'sit' : moving && skating ? 'skate' : moving ? 'walk' : t < a.danceUntil ? 'dance' : 'idle';
   if (next !== a.current) {
     a.actions[a.current].fadeOut(0.2);
     a.actions[next].reset().fadeIn(0.2).play();
