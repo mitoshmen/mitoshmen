@@ -19,18 +19,24 @@ def conv(x, y, z):  # MakeHuman (дм, Y вверх) -> Blender (м, Z ввер�
 
 
 def load_base():
-    verts, faces, group = [], {}, None
+    verts, faces, uvs, loops, group = [], {}, [], {}, None
     for line in open(DATA / '3dobjs/base.obj'):
         p = line.split()
         if not p:
             continue
         if p[0] == 'v':
             verts.append([float(v) for v in p[1:4]])
+        elif p[0] == 'vt':
+            uvs.append((float(p[1]), float(p[2])))
         elif p[0] == 'g':
             group = p[1]
         elif p[0] == 'f':
-            faces.setdefault(group, []).append([int(v.split('/')[0]) - 1 for v in p[1:]])
-    return verts, faces
+            refs = [v.split('/') for v in p[1:]]
+            face = [int(r[0]) - 1 for r in refs]
+            faces.setdefault(group, []).append(face)
+            if len(refs[0]) > 1 and refs[0][1]:
+                loops[tuple(face)] = [uvs[int(r[1]) - 1] for r in refs]
+    return verts, faces, loops
 
 
 def apply_target(verts, name, weight):
@@ -56,13 +62,26 @@ def material(name, rgb, rough=0.8):
     return m
 
 
+AROUND = 8.0  # сколько единиц развёртки в полном круге
+
+
 def build(gender):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    verts, faces = load_base()
+    verts, faces, loops = load_base()
     # Центральноазиатские черты: смесь форм asian и caucasian
     apply_target(verts, f'macrodetails/asian-{gender}-young', 0.7)
     apply_target(verts, f'macrodetails/caucasian-{gender}-young', 0.3)
     apply_target(verts, f'macrodetails/universal-{gender}-young-averagemuscle-averageweight', 1.0)
+    if gender == 'female':
+        for side in ('l', 'r'):
+            apply_target(verts, f'eyes/{side}-eye-scale-incr', 0.45)
+            apply_target(verts, f'eyes/{side}-eye-height2-incr', 0.35)
+        for name, w in (('head/head-oval', 0.6), ('chin/chin-width-decr', 0.55), ('chin/chin-height-decr', 0.25),
+                        ('nose/nose-scale-horiz-decr', 0.4), ('nose/nose-volume-decr', 0.35),
+                        ('nose/nose-point-up', 0.2), ('mouth/mouth-upperlip-volume-incr', 0.35),
+                        ('mouth/mouth-lowerlip-volume-incr', 0.3), ('mouth/mouth-scale-horiz-decr', 0.15),
+                        ('mouth/mouth-angles-up', 0.2)):
+            apply_target(verts, name, w)
     co = [conv(*v) for v in verts]
 
     body_ids = {i for f in faces['body'] for i in f}
@@ -79,7 +98,10 @@ def build(gender):
         'iris': material('iris', (45, 28, 18), 0.1), 'cloth': material('cloth', (58, 130, 220)),
         'cloth2': material('cloth2', (40, 46, 72)), 'shoes': material('shoes', (35, 28, 26), 0.4),
         'hair': material('hair', (26, 18, 14), 0.55), 'trim': material('trim', (214, 168, 62), 0.35),
-        'shirt': material('shirt', (240, 238, 232)),
+        'shirt': material('shirt', (240, 238, 232)), 'face': material('face', (224, 172, 135), 0.55),
+        'orn': material('orn', (255, 255, 255), 0.5), 'vest': material('vest', (60, 24, 40), 0.6),
+        'pupil': material('pupil', (8, 6, 6), 0.1), 'glint': material('glint', (255, 255, 255), 0.05),
+        'feather': material('feather', (244, 240, 232), 0.9),
     }
 
     # --- скелет ---
@@ -108,7 +130,7 @@ def build(gender):
         for i, w in pairs:
             vw.setdefault(i, {})[bone] = w
 
-    def make(name, vlist, flist, wlist, mat_of):
+    def make(name, vlist, flist, wlist, mat_of, uv=None):
         me = bpy.data.meshes.new(name)
         me.from_pydata(vlist, [], flist)
         used = sorted({mat_of(i) for i in range(len(flist))})
@@ -117,6 +139,11 @@ def build(gender):
         for i, poly in enumerate(me.polygons):
             poly.material_index = used.index(mat_of(i))
             poly.use_smooth = True
+        if uv:
+            layer = me.uv_layers.new(name='UVMap')
+            for i, poly in enumerate(me.polygons):
+                for k, loop in enumerate(poly.loop_indices):
+                    layer.data[loop].uv = uv[i][k]
         ob = bpy.data.objects.new(name, me)
         bpy.context.collection.objects.link(ob)
         groups = {}
@@ -179,12 +206,13 @@ def build(gender):
                 out[i] += n
         return {i: n.normalized() for i, n in out.items()}
 
-    def cloth(name, flist, mat, offset, rounds=0, keep=None, trim=None):
+    def cloth(name, flist, mat, offset, rounds=0, keep=None, trim=None, uvf=None):
         """Слой по форме тела. keep(p) >= 0 оставляет точку; край режется ровно."""
         pos = smoothed(flist, rounds)
         nrm = face_normals(flist, pos)
-        pts = {i: (pos[i] + nrm[i] * offset, vw.get(i, {}), co[i]) for i in pos}
-        vl, wl, out, mats_of, cache = [], [], [], [], {}
+        thick = offset if callable(offset) else (lambda _c: offset)
+        pts = {i: (pos[i] + nrm[i] * thick(co[i]), vw.get(i, {}), co[i]) for i in pos}
+        vl, wl, out, mats_of, cache, uvs = [], [], [], [], {}, []
 
         def emit(key, p, w):
             if key not in cache:
@@ -194,15 +222,17 @@ def build(gender):
             return cache[key]
 
         for f in flist:
+            fuv = dict(zip(f, loops.get(tuple(f), [(0, 0)] * 4)))
             for tri in ((f[0], f[1], f[2]), (f[0], f[2], f[3])):
                 h = [keep(pts[i][2]) if keep else 1.0 for i in tri]
-                poly, src = [], []
+                poly, src, puv = [], [], []
                 for k in range(3):
                     a, b = tri[k], tri[(k + 1) % 3]
                     ha, hb = h[k], h[(k + 1) % 3]
                     if ha >= 0:
                         poly.append(emit(a, pts[a][0], pts[a][1]))
                         src.append(pts[a][2])
+                        puv.append(fuv[a])
                     if (ha >= 0) != (hb >= 0):
                         if a > b:
                             a, b, ha, hb = b, a, hb, ha
@@ -210,11 +240,20 @@ def build(gender):
                         w = {n: pts[a][1].get(n, 0) * (1 - t) + pts[b][1].get(n, 0) * t for n in {*pts[a][1], *pts[b][1]}}
                         poly.append(emit((a, b), pts[a][0].lerp(pts[b][0], t), w))
                         src.append(pts[a][2].lerp(pts[b][2], t))
+                        puv.append(tuple(fuv[a][n] * (1 - t) + fuv[b][n] * t for n in (0, 1)))
                 if len(poly) >= 3:
                     out.append(poly)
                     mid = sum(src, Vector()) / len(src)
                     mats_of.append('trim' if trim and trim(mid) else mat)
-        return make(name, vl, out, wl, lambda n: mats_of[n])
+                    if uvf:
+                        puv = unwrap([uvf(c) for c in src])
+                    uvs.append(puv)
+        return make(name, vl, out, wl, lambda n: mats_of[n], uvs)
+
+    def unwrap(uv):
+        """Не даёт грани растянуться через шов цилиндрической развёртки."""
+        top = max(u for u, _ in uv)
+        return [(u + AROUND if top - u > AROUND / 2 else u, v) for u, v in uv]
 
     body = faces['body']
     normals = {i: Vector() for i in body_ids}
@@ -247,32 +286,25 @@ def build(gender):
     eye_z, eye_y = eyes[0].z, eyes[0].y
     mouth_z = min(co[i].z for f in faces['helper-upper-teeth'] for i in f)
 
-    subset('skin_head', parts['head'], 'skin')
-    front = [f for f in parts['head'] if center(f).y < eye_y + 0.025]
-
-    def lips_shape(c):
-        return 1 - (c.x / 0.024) ** 2 - ((c.z - mouth_z) / 0.0095) ** 2
-
-    def brow_shape(c):
-        u = (abs(c.x) - 0.033) / 0.021
-        arc = eye_z + 0.0205 - 0.004 * u * u
-        return 1 - u * u - ((c.z - arc) / 0.0042) ** 2
-
-    near_mouth = [f for f in front if abs(center(f).x) < 0.04 and abs(center(f).z - mouth_z) < 0.022]
-    near_brow = [f for f in front if 0.004 < abs(center(f).x) < 0.066 and eye_z < center(f).z < eye_z + 0.045]
-    cloth('lips', near_mouth, 'lips', 0.0006, keep=lips_shape)
-    cloth('brows', near_brow, 'brows', 0.0012, keep=brow_shape)
+    paint_face(gender, mats['face'], parts['head'], co, loops, normals, eyes, mouth_z, make, vw)
     subset('skin_hands', parts['hand'], 'skin')
     subset('skin_forearm', parts['forearm'], 'skin')
     subset('skin_shin', parts['shin'], 'skin')
 
     for side in ('l', 'r'):
         flist = faces[f'helper-{side}-eye']
-        mid = sum((center(f) for f in flist), Vector()) / len(flist)
-
-        def eye_mat(n, flist=flist, mid=mid):
-            return 'iris' if (center(flist[n]) - mid).normalized().y < -0.9 else 'white'
-        subset(f'eyes_{side}', flist, eye_mat)
+        ids = {i for f in flist for i in f}
+        mid = sum((co[i] for i in ids), Vector()) / len(ids)
+        radius = max((co[i] - mid).length for i in ids)
+        for i in ids:
+            normals[i] = (co[i] - mid).normalized()
+        subset(f'eyes_{side}', flist, 'white')
+        front = [f for f in flist if (center(f) - mid).y < -radius * 0.5]
+        ring = lambda r, dx=0.0, dz=0.0, mid=mid: (lambda c: r - math.hypot(c.x - mid.x - dx, c.z - mid.z - dz))
+        iris = 0.0064 if gender == 'female' else 0.0058
+        cloth(f'eyes_iris_{side}', front, 'iris', 0.0002, keep=ring(iris))
+        cloth(f'eyes_pupil_{side}', front, 'pupil', 0.0004, keep=ring(iris * 0.45))
+        cloth(f'eyes_glint_{side}', front, 'glint', 0.0006, keep=ring(0.0013, 0.002, 0.0022))
 
     neck = arm.bones['neck_01'].head_local
 
@@ -295,6 +327,38 @@ def build(gender):
     cloth('collar', parts['torso'] + parts['head'], 'shirt', 0.035, 10, keep=vee)
     cloth('pants', parts['torso'] + parts['hips'] + parts['thigh'] + parts['shin'], 'cloth2', 0.015, 6,
           keep=lambda c: hips + 0.1 - c.z)
+
+    mid_y = sum(co[i].y for f in parts['torso'] for i in f) / (4 * len(parts['torso']))
+
+    def around(c):
+        return (math.atan2(c.x, -(c.y - mid_y)) / (2 * math.pi) + 0.5) * AROUND
+
+    collar_band = lambda c: min(neckline(c), 0.032 - neckline(c), 0.12 - abs(c.x))
+    cloth('neck_orn', shoulders, 'orn', 0.033, 10, keep=collar_band,
+          uvf=lambda c: (around(c) * 3, neckline(c) / 0.032))
+
+    for side, sign in (('l', 1), ('r', -1)):
+        wrist = arm.bones[f'hand_{side}'].head_local
+        elbow = arm.bones[f'lowerarm_{side}'].head_local
+        axis = (wrist - elbow).normalized()
+        one = axis.orthogonal().normalized()
+        two = axis.cross(one)
+        along = lambda c, wrist=wrist, axis=axis: (wrist - c).dot(axis)
+        flist = [f for f in parts['forearm'] if center(f).x * sign > 0]
+        cloth(f'cuff_{side}', flist, 'orn', 0.035, keep=lambda c, along=along: min(along(c) - 0.004, 0.05 - along(c)),
+              uvf=lambda c, along=along, one=one, two=two, wrist=wrist:
+              ((math.atan2((c - wrist).dot(two), (c - wrist).dot(one)) / (2 * math.pi) + 0.5) * AROUND, along(c) / 0.05))
+
+    # Камзол: безрукавка с вырезом спереди
+    def vest_cut(c):
+        opening = (abs(c.x) - 0.028 - max(0.0, c.z - (neck.z - 0.3)) * 0.22) if c.y < mid_y else 1.0
+        return min(0.158 - abs(c.x), c.z - hips - 0.02, neck.z + 0.01 - c.z, opening)
+
+    vest_faces = parts['torso'] + parts['hips'] + parts['upperarm'] + parts['head']
+    cloth('vest', vest_faces, 'vest', 0.037, 12, keep=vest_cut)
+    edge = lambda c: (abs(c.x) - 0.028 - max(0.0, c.z - (neck.z - 0.3)) * 0.22)
+    cloth('vest_orn', parts['torso'] + parts['hips'], 'orn', 0.0385, 12,
+          keep=lambda c: min(vest_cut(c), 0.028 - edge(c), mid_y - c.y), uvf=lambda c: (c.z * 14, edge(c) / 0.028))
 
     # Обувь: стопа, сглаженная в цельный ботинок
     for side, sign in (('l', 1), ('r', -1)):
@@ -328,7 +392,8 @@ def build(gender):
     def skirt(name, hem_z, flare, mat, open_front=False, rows=14, seg=40, band=None):
         hx, hy, cy = ring_extent(hips_z)
         wx, wy, wcy = ring_extent(waist_z)
-        vl, wl, fl, fm = [], [], [], []
+        vl, wl, fl, fm, fuv = [], [], [], [], []
+        y_mid = {}
         for r in range(rows + 1):
             t = r / rows
             z = waist_z + (hem_z - waist_z) * t
@@ -336,6 +401,7 @@ def build(gender):
             rx = wx + 0.022 + (hx - wx) * k + flare * t
             ry = wy + 0.022 + (hy - wy) * k + flare * t
             y0 = wcy + (cy - wcy) * k
+            y_mid[r] = y0
             for s in range(seg):
                 a = 2 * math.pi * s / seg - math.pi / 2  # s = 0 спереди
                 p = Vector((rx * math.cos(a), y0 + ry * math.sin(a), z))
@@ -350,9 +416,29 @@ def build(gender):
                     continue
                 a, b = r * seg + s, r * seg + (s + 1) % seg
                 fl.append([a, a + seg, b + seg, b])
-                edge = band and (r >= rows - band or (open_front and s in (1, seg - 2)))
-                fm.append('trim' if edge else mat)
-        ob = make(name, vl, fl, wl, lambda n: fm[n])
+                fm.append(mat)
+                hem = band and r >= rows - band
+                front = open_front and s in (1, seg - 2)
+                if hem or front:
+                    # лента чуть снаружи ткани
+                    quad = [a, a + seg, b + seg, b]
+                    start = len(vl)
+                    for q in quad:
+                        out = Vector((vl[q].x, vl[q].y - y_mid[q // seg], 0)).normalized()
+                        vl.append(vl[q] + out * 0.003)
+                        wl.append(wl[q])
+                    fl.append([start, start + 1, start + 2, start + 3])
+                    fm.append('orn')
+                    if hem:
+                        top = (rows - band)
+                        v0, v1 = (r - top) / band, (r + 1 - top) / band
+                        u0, u1 = s / seg * 18, (s + 1) / seg * 18
+                        fuv.append((len(fl) - 1, [(u0, v0), (u0, v1), (u1, v1), (u1, v0)]))
+                    else:
+                        c0, c1 = r / rows * 6, (r + 1) / rows * 6
+                        fuv.append((len(fl) - 1, [(c0, 0), (c1, 0), (c1, 1), (c0, 1)]))
+        table = dict(fuv)
+        ob = make(name, vl, fl, wl, lambda n: fm[n], [table.get(n, [(0, 0)] * 4) for n in range(len(fl))])
         for m in ob.data.materials:
             m.use_backface_culling = False
         return ob
@@ -363,6 +449,7 @@ def build(gender):
     belt_ring.scale = (1.0, 1.0, 1.0)
 
     # --- волосы и тақия ---
+    female = gender == 'female'
     line = [(0.0, 0.062), (0.045, 0.058), (0.07, 0.038), (0.105, 0.034), (0.125, -0.02), (0.16, -0.055)]
 
     def above_hairline(c):
@@ -375,58 +462,295 @@ def build(gender):
                 if d0 <= d <= d1:
                     z = z0 + (z1 - z0) * (d - d0) / (d1 - d0)
                     break
-        return c.z - eye_z - z
+        return c.z - eye_z - z + (0.006 if female else 0.0)
 
     scalp = [f for f in parts['head'] if above_hairline(center(f)) > -0.02]
-    cloth('hair_short', scalp, 'hair', 0.006, keep=above_hairline)
-    cloth('hair_long', scalp, 'hair', 0.012, keep=above_hairline)
-    cloth('hair_bun', scalp, 'hair', 0.008, keep=above_hairline)
-    head_top = max(co[i].z for f in parts['head'] for i in f)
-    crown_y = sum(co[i].y for f in scalp for i in f) / (4 * len(scalp))
-
-    def add_shape(name, radius, loc, scale, mat, bone='head'):
-        bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=3, radius=radius)
-        bm.verts.index_update()
-        vl = [Vector((v.co.x * scale[0], v.co.y * scale[1], v.co.z * scale[2])) + loc for v in bm.verts]
-        fl = [[v.index for v in f.verts] for f in bm.faces]
-        bm.free()
-        return make(name, vl, fl, [{bone: 1.0}] * len(vl), lambda _n: mat)
-
-    add_shape('hair_bun_ball', 0.055, Vector((0, crown_y + 0.075, head_top - 0.055)), (1, 1, 1), 'hair')
-
-    # Длинные волосы: полукруглая прядь от макушки до лопаток
-    vl, fl, wl = [], [], []
-    rows, seg, length = 10, 20, 0.36
-    skull = [co[i] for f in scalp for i in f if co[i].z > eye_z]
-    half_x = max(abs(p.x) for p in skull) + 0.014
-    back_y = max(p.y for p in skull) + 0.014
-    for r in range(rows + 1):
-        t = r / rows
-        for s in range(seg + 1):
-            a = math.pi * s / seg
-            x = half_x * math.cos(a) * (1.0 + 0.2 * t)
-            y = eye_y + 0.07 + (back_y - eye_y - 0.07) * math.sin(a) + 0.045 * t
-            z = eye_z + 0.03 - length * t
-            vl.append(Vector((x, y, z)))
-            low = min(1.0, max(0.0, (t - 0.25) / 0.5))
-            wl.append({'head': 1 - low, 'spine_03': low})
-    for r in range(rows):
-        for s in range(seg):
-            a = r * (seg + 1) + s
-            fl.append([a, a + 1, a + seg + 2, a + seg + 1])
-    ob = make('hair_long_back', vl, fl, wl, lambda _n: 'hair')
-    ob.data.materials[0].use_backface_culling = False
+    hair_uv = lambda c: (around(c) * 2, (c.z - eye_z) * 7)
+    top = lambda c: max(0.0, min(1.0, (c.z - eye_z - 0.05) / 0.06))
+    cloth('hair_short', scalp, 'hair', 0.006, keep=above_hairline, uvf=hair_uv)
+    cloth('hair_long', scalp, 'hair', 0.012, keep=above_hairline, uvf=hair_uv)
+    cloth('hair_bun', scalp, 'hair', 0.008, keep=above_hairline, uvf=hair_uv)
+    # Женская основа: объём сверху и прямой пробор
+    cloth('hair_f', scalp, 'hair',
+          lambda c: 0.008 + 0.017 * top(c) - 0.007 * max(0.0, 1 - abs(c.x) / 0.007) * top(c),
+          keep=above_hairline, uvf=hair_uv)
+    make_hair(co, parts, scalp, eye_z, eye_y, arm, make, waist_z)
 
     cap_base = eye_z + 0.066
     cap = [f for f in parts['head'] if center(f).z > cap_base - 0.025]
     cloth('hat', cap, 'cloth2', 0.0165, keep=lambda c: c.z - cap_base - 0.013)
-    cloth('hat_band', cap, 'trim', 0.017, keep=lambda c: min(c.z - cap_base, cap_base + 0.013 - c.z))
+    cloth('hat_band', cap, 'orn', 0.017, keep=lambda c: min(c.z - cap_base, cap_base + 0.013 - c.z),
+          uvf=lambda c: (around(c) * 1.5, (c.z - cap_base) / 0.013))
 
     animate(rig_ob, gender)
     OUT.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=str(OUT / f'{gender}.glb'), export_format='GLB',
-                              export_animation_mode='ACTIONS', export_apply=False, export_yup=True)
+                              export_animation_mode='ACTIONS', export_apply=False, export_yup=True,
+                              export_image_format='JPEG', export_image_quality=90)
+
+
+def paint_face(gender, mat, flist, co, loops, normals, eyes, mouth_z, make, vw):
+    """Лицо рисуется прямо в развёртке: брови, ресницы, губы, румянец.
+
+    Текстура умножается на цвет кожи, поэтому белый значит «без изменений».
+    """
+    size = 1024
+    female = gender == 'female'
+    all_uv = np.array([uv for f in flist for uv in loops[tuple(f)]])
+    low, span = all_uv.min(0), all_uv.max(0) - all_uv.min(0)
+    face_uv = [[tuple((np.array(uv) - low) / span) for uv in loops[tuple(f)]] for f in flist]
+
+    rng = np.random.default_rng(7)
+    noise = rng.random((size, size))
+    soft = (noise + np.roll(noise, 1, 0) + np.roll(noise, 1, 1) + np.roll(noise, (2, 2), (0, 1))) / 4
+    image = np.ones((size, size, 3)) * (1 + (soft - 0.5) * 0.05)[..., None]
+    eye_x, eye_y, eye_z = abs(eyes[0].x), eyes[0].y, eyes[0].z
+
+    def mix(color, amount):
+        return 1 + (np.array(color) - 1) * np.clip(amount, 0, 1)[..., None]
+
+    def shade(pos, grain):
+        x, y, z = pos[..., 0], pos[..., 1], pos[..., 2]
+        front = np.clip((eye_y + 0.035 - y) / 0.015, 0, 1)
+        out = np.ones(x.shape + (3,))
+        ax = np.abs(x)
+
+        cheek = np.exp(-(((ax - 0.042) / 0.018) ** 2 + ((z - eye_z + 0.038) / 0.015) ** 2)) * front
+        out *= mix((1.0, 0.83, 0.84) if female else (1.0, 0.93, 0.91), cheek)
+
+        u = (ax - 0.033) / 0.024
+        arc = eye_z + 0.022 + (0.0025 if female else 0.0005) - 0.005 * u * u - (0.001 * u if female else 0)
+        thick = (0.0028 if female else 0.0045) * np.clip(1.15 - np.abs(u) * (0.75 if female else 0.45), 0.2, 1)
+        brow = np.clip((1 - ((z - arc) / thick) ** 2) * 2.2, 0, 1) * np.clip((1.05 - np.abs(u)) * 6, 0, 1) * front
+        hairs = 0.72 + 0.5 * grain
+        out *= mix((0.24, 0.18, 0.15), brow * hairs)
+
+        e = (ax - eye_x) / 0.0175
+        lid = eye_z + 0.0058 * np.clip(1 - e * e, 0, 1) + 0.0004
+        wing = np.clip(e - 0.55, 0, 1) * (0.006 if female else 0.0)
+        line = np.exp(-(((z - lid - wing) / (0.0019 if female else 0.0012)) ** 2))
+        line *= np.clip((1.3 - np.abs(e)) * 4, 0, 1) * front
+        out *= mix((0.12, 0.08, 0.08), line * (1.0 if female else 0.6))
+        if female:
+            shadow = np.exp(-(((z - lid - 0.005) / 0.0045) ** 2) - ((e - 0.2) / 0.9) ** 2) * front
+            out *= mix((0.86, 0.72, 0.70), shadow)
+
+        width, height = (0.024, 0.0105) if female else (0.025, 0.0085)
+        lips = 1 - (x / width) ** 2 - ((z - mouth_z) / height) ** 2
+        lips = np.clip(lips * 3.5, 0, 1) * np.clip((eye_y + 0.012 - y) / 0.008, 0, 1)
+        out *= mix((0.92, 0.56, 0.58) if female else (0.88, 0.66, 0.62), lips)
+        part = np.exp(-(((z - mouth_z) / 0.0011) ** 2)) * np.clip((width - ax) / 0.006, 0, 1) * front
+        out *= mix((0.55, 0.35, 0.36), part * lips)
+
+        if not female:
+            beard = np.clip((mouth_z + 0.02 - z) / 0.02, 0, 1) * np.clip((eye_y + 0.07 - y) / 0.03, 0, 1)
+            out *= mix((0.86, 0.86, 0.88), beard * (0.4 + grain))
+        return out
+
+    for f, uv in zip(flist, face_uv):
+        pos3 = np.array([co[i] for i in f])
+        pix = np.array(uv) * (size - 1)
+        for tri in ((0, 1, 2), (0, 2, 3)):
+            a, b, c = pix[list(tri)]
+            x0, y0 = np.floor(np.minimum(np.minimum(a, b), c)).astype(int) - 1
+            x1, y1 = np.ceil(np.maximum(np.maximum(a, b), c)).astype(int) + 1
+            x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, size - 1), min(y1, size - 1)
+            det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1])
+            if abs(det) < 1e-9 or x1 < x0 or y1 < y0:
+                continue
+            gx, gy = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+            l0 = ((b[1] - c[1]) * (gx - c[0]) + (c[0] - b[0]) * (gy - c[1])) / det
+            l1 = ((c[1] - a[1]) * (gx - c[0]) + (a[0] - c[0]) * (gy - c[1])) / det
+            l2 = 1 - l0 - l1
+            inside = (l0 >= -0.04) & (l1 >= -0.04) & (l2 >= -0.04)
+            if not inside.any():
+                continue
+            p = pos3[list(tri)]
+            pos = l0[..., None] * p[0] + l1[..., None] * p[1] + l2[..., None] * p[2]
+            colors = shade(pos, noise[gy, gx]) * (1 + (soft[gy, gx] - 0.5) * 0.05)[..., None]
+            image[gy[inside], gx[inside]] = colors[inside]
+
+    img = bpy.data.images.new(f'face_{gender}', size, size, alpha=True)
+    rgba = np.ones((size, size, 4), np.float32)
+    rgba[..., :3] = np.clip(image, 0, 1)
+    img.pixels.foreach_set(rgba.ravel())
+    img.pack()
+    tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
+    tex.image = img
+    mat.node_tree.links.new(tex.outputs['Color'], mat.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+
+    ids = sorted({i for f in flist for i in f})
+    idx = {v: n for n, v in enumerate(ids)}
+    make('skin_head', [co[i] for i in ids], [[idx[i] for i in f] for f in flist],
+         [vw.get(i, {}) for i in ids], lambda _n: 'face', face_uv)
+
+
+def make_hair(co, parts, scalp, eye_z, eye_y, arm, make, waist_z):
+    neck_z = arm.bones['neck_01'].head_local.z
+    body = [co[i] for key in ('torso', 'hips', 'head') for f in parts[key] for i in f]
+    skull = [co[i] for f in scalp for i in f if co[i].z > eye_z]
+    half_x = max(abs(p.x) for p in skull) + 0.016
+    back_y = max(p.y for p in skull) + 0.018
+
+    def surface(z, front, x_lim=0.14):
+        ys = [p.y for p in body if abs(p.z - z) < 0.03 and abs(p.x) < x_lim]
+        return (min(ys) if front else max(ys)) if ys else 0.0
+
+    def weight(z):
+        head = max(0.0, min(1.0, (z - neck_z + 0.04) / 0.1))
+        chest = max(0.0, min(1.0, (z - (waist_z + 0.14)) / 0.2))
+        return {'head': head, 'spine_03': (1 - head) * chest, 'spine_02': (1 - head) * (1 - chest)}
+
+    def sheet(name, rows, seg, point, mat='hair'):
+        vl, wl, fl, uv = [], [], [], []
+        for r in range(rows + 1):
+            for s in range(seg + 1):
+                p = point(r / rows, s / seg)
+                vl.append(p)
+                wl.append(weight(p.z))
+        for r in range(rows):
+            for s in range(seg):
+                a = r * (seg + 1) + s
+                fl.append([a, a + 1, a + seg + 2, a + seg + 1])
+                u0, u1, v0, v1 = s / seg * 8, (s + 1) / seg * 8, r / rows * 2, (r + 1) / rows * 2
+                uv.append([(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
+        ob = make(name, vl, fl, wl, lambda _n: mat, uv)
+        for m in ob.data.materials:
+            m.use_backface_culling = False
+        return ob
+
+    def tube(path, radius, vl, wl, fl, uv, seg=10, twist=0.0):
+        """Прядь вдоль пути; radius(t) задаёт толщину."""
+        start = len(vl)
+        steps = len(path) - 1
+        for r, p in enumerate(path):
+            d = (path[min(r + 1, steps)] - path[max(r - 1, 0)]).normalized()
+            one = d.orthogonal().normalized() if abs(d.z) > 0.999 else d.cross(Vector((0, 1, 0))).normalized()
+            two = d.cross(one)
+            for s in range(seg):
+                ang = 2 * math.pi * s / seg + twist * r
+                q = p + (one * math.cos(ang) + two * math.sin(ang) * 0.6) * radius(r / steps)
+                vl.append(q)
+                wl.append(weight(q.z))
+        for r in range(steps):
+            for s in range(seg):
+                a, b = start + r * seg + s, start + r * seg + (s + 1) % seg
+                fl.append([a, b, b + seg, a + seg])
+                u0, u1 = s / seg * 2, (s + 1) / seg * 2
+                uv.append([(u0, r / 6), (u1, r / 6), (u1, (r + 1) / 6), (u0, (r + 1) / 6)])
+
+    def strands(name, items, mat='hair'):
+        vl, wl, fl, uv = [], [], [], []
+        for path, radius in items:
+            tube(path, radius, vl, wl, fl, uv)
+        make(name, vl, fl, wl, lambda _n: mat, uv)
+
+    def curve(points, n):
+        """Плавная кривая через опорные точки (Catmull-Rom)."""
+        pts = [points[0], *points, points[-1]]
+        out = []
+        for k in range(len(points) - 1):
+            a, b, c, d = pts[k:k + 4]
+            for i in range(n):
+                t = i / n
+                out.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t
+                                  + (3 * b - a - 3 * c + d) * t * t * t))
+        out.append(points[-1])
+        return out
+
+    # Длинные мужские
+    def male_long(t, s):
+        a = math.pi * s
+        x = half_x * math.cos(a) * (1.0 + 0.2 * t)
+        y = eye_y + 0.075 + (back_y - eye_y - 0.075) * math.sin(a) + 0.04 * t
+        return Vector((x, y, eye_z + 0.03 - 0.3 * t))
+
+    sheet('hair_long_back', 10, 20, male_long)
+
+    # Распущенные волнистые волосы до середины спины
+    def flow(t, s):
+        start = 40 - 54 * min(1.0, t / 0.28)  # сверху пряди начинаются за висками
+        a = math.radians(start + (180 - 2 * start) * s)  # 0 и 180 градусов: виски
+        z = eye_z + 0.075 - 0.55 * t
+        drop = min(1.0, t / 0.25)
+        wave = 0.01 * math.sin(t * 17 + s * 25) * drop
+        # верх спрятан под шапкой волос, чтобы не было видно края
+        tuck = 0.024 * max(0.0, 1 - t / 0.16)
+        x = (half_x - tuck + 0.03 * t + wave) * math.cos(a)
+        deep = back_y - eye_y - 0.05 - tuck
+        y = eye_y + 0.075 + deep * math.sin(a) + wave
+        if math.sin(a) > 0.2:
+            y = max(y, surface(z, False) + 0.028 + wave)
+        # крайние пряди переходят через плечи на грудь
+        edge = max(0.0, 1 - min(s, 1 - s) / 0.2)
+        forward = edge * max(0.0, min(1.0, (t - 0.22) / 0.3))
+        if forward:
+            y += (surface(z, True) - 0.03 + wave - y) * forward
+            x += (math.copysign(0.105 - 0.05 * (1 - edge), x) - x) * forward
+        ragged = 0.035 * abs(math.sin(s * 31)) * max(0.0, t - 0.7) / 0.3
+        return Vector((x, y, z + ragged))
+
+    sheet('hair_flow', 26, 40, flow)
+
+    locks, braids, ties, wisps = [], [], [], []
+    for sign in (1, -1):
+        temple = Vector((sign * (half_x - 0.012), eye_y + 0.045, eye_z + 0.055))
+        cheek = Vector((sign * (half_x + 0.008), eye_y + 0.05, eye_z - 0.05))
+        collar = Vector((sign * 0.085, surface(neck_z - 0.04, True) - 0.012, neck_z - 0.04))
+        chest = Vector((sign * 0.105, surface(neck_z - 0.2, True) - 0.025, neck_z - 0.2))
+        locks.append((curve([temple, cheek, collar, chest], 8), lambda t: 0.009 * (1 - t * t) + 0.001))
+        jaw = Vector((sign * (half_x + 0.004), eye_y + 0.035, eye_z - 0.085))
+        wisps.append((curve([temple, cheek, jaw], 8), lambda t: 0.005 * (1 - t) + 0.001))
+
+        # Қос бұрым: две косы ложатся на грудь
+        path = curve([
+            Vector((sign * (half_x - 0.02), eye_y + 0.11, eye_z - 0.02)),
+            Vector((sign * 0.092, eye_y + 0.085, eye_z - 0.1)),
+            Vector((sign * 0.095, surface(neck_z - 0.04, True) - 0.014, neck_z - 0.045)),
+            Vector((sign * 0.11, surface(neck_z - 0.2, True) - 0.032, neck_z - 0.2)),
+            Vector((sign * 0.09, surface(waist_z + 0.08, True) - 0.04, waist_z + 0.08)),
+        ], 14)
+        for k in range(3):  # три пряди, переплетённые по синусоидам
+            phase = 2 * math.pi * k / 3
+            weave = []
+            for i, p in enumerate(path):
+                t = i / (len(path) - 1)
+                swing = 0.017 * (1 - 0.4 * t)
+                angle = i * 0.75 + phase
+                weave.append(p + Vector((swing * math.sin(angle), 0.6 * swing * math.sin(2 * angle), 0)))
+            braids.append((weave, lambda t: 0.016 * (1 - 0.4 * t)))
+        end = path[-1]
+        ties.append(([end + Vector((0, 0, 0.012)), end + Vector((0, 0, -0.012))], lambda t: 0.017))
+        for off in (-0.008, 0.0, 0.008):
+            ties.append(([end + Vector((off, 0, -0.012)), end + Vector((off * 2, 0, -0.07))], lambda t: 0.0035 + 0.003 * t))
+
+    strands('hair_locks', locks)
+    strands('braids', braids)
+    strands('braid_ties', ties, 'trim')
+    strands('hair_wisps', wisps)
+
+    # Высокий пучок из витых прядей
+    top_z = max(p.z for p in skull)
+    crown = Vector((0, eye_y + 0.115, top_z + 0.022))
+    coil = []
+    for k in range(4):
+        path = []
+        for i in range(30):
+            t = i / 29
+            a = t * 2 * math.pi * 1.6 + k * math.pi / 2
+            r = 0.05 * math.sin(math.pi * (0.12 + 0.8 * t))
+            path.append(crown + Vector((r * math.cos(a), r * math.sin(a) * 0.9, -0.035 + 0.085 * t)))
+        coil.append((path, lambda t: 0.022 * math.sin(math.pi * (0.1 + 0.85 * t))))
+    strands('bun_high', coil)
+
+    # Үкі: перья на женской тақие
+    feathers = []
+    base = Vector((0, eye_y + 0.075, top_z + 0.018))
+    for dx, dy, h in ((0, 0, 0.13), (-0.035, 0.015, 0.1), (0.035, 0.015, 0.1), (-0.015, -0.02, 0.09), (0.018, -0.02, 0.085)):
+        tip = base + Vector((dx * 1.6, dy + 0.03, h))
+        feathers.append((curve([base, base + Vector((dx * 0.6, dy * 0.5, h * 0.65)), tip], 8),
+                         lambda t: 0.012 * math.sin(math.pi * (0.08 + 0.88 * t))))
+    strands('uki', feathers, 'feather')
 
 
 def animate(rig_ob, gender):

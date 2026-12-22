@@ -37,6 +37,14 @@ function showPreview() {
   scene.add(preview.root);
 }
 
+// названия причёсок зависят от того, кто выбран
+function nameHair() {
+  const { values, female, title } = OPTIONS.find((o) => o.key === 'hair');
+  $('options').querySelector(`[aria-label="${title}"]`).querySelectorAll('button').forEach((b, i) => {
+    b.textContent = b.ariaLabel = look.g ? female[i] : values[i].text;
+  });
+}
+
 function buildOptions() {
   for (const { key, title, values } of OPTIONS) {
     const row = document.createElement('div');
@@ -60,6 +68,7 @@ function buildOptions() {
       b.onclick = () => {
         look[key] = value;
         row.querySelectorAll('button').forEach((x) => (x.ariaChecked = String(x === b)));
+        if (key === 'g') nameHair();
         localStorage.setItem('nightcit-look', JSON.stringify(look));
         showPreview();
       };
@@ -71,6 +80,7 @@ function buildOptions() {
 
 loadModels().then(() => {
   buildOptions();
+  nameHair();
   showPreview();
   tamada = makeAvatar('Тамада', { g: 0, outfit: 2, hair: 0, hairColor: 0, skin: 1, color: 0x9c2436, hat: true });
   tamada.root.position.set(HALL.x, 0.5, HALL.z - HALL.d / 2 + 2);
