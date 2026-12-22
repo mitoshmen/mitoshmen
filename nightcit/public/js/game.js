@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildWorld, colliders, benches, HALL } from './world.js';
+import { buildWorld, colliders, benches, HALL, READING } from './world.js';
+import { openReader, closeReader, reading } from './reader.js';
 import { makeAvatar, animate, loadModels, OPTIONS } from './avatar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -207,7 +208,13 @@ const toggleSit = () => {
   if (b) Object.assign(self, { x: b.x, z: b.z, ry: b.ry, sit: true });
 };
 
+const nearBook = () => Math.hypot(READING.x - self.x, READING.z - self.z) < 3;
+const openBook = () => {
+  keys.clear();
+  openReader();
+};
 $('view').onclick = toggleView;
+$('read').onclick = openBook;
 $('sit').onclick = toggleSit;
 for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => send({ t: id });
 $('chat').onsubmit = (e) => {
@@ -220,10 +227,12 @@ $('chat').onsubmit = (e) => {
 const keys = new Set();
 const typing = () => document.activeElement?.tagName === 'INPUT';
 addEventListener('keydown', (e) => {
-  if (!me || typing()) return;
+  if (e.code === 'Escape') closeReader();
+  if (!me || typing() || reading()) return;
   keys.add(e.code);
   if (e.code === 'KeyV') toggleView();
   if (e.code === 'KeyE') toggleSit();
+  if (e.code === 'KeyF' && nearBook()) openBook();
   if (e.code === 'Enter') { e.preventDefault(); $('msg').focus(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -323,6 +332,7 @@ function frame() {
     $('sit').textContent = self.sit ? 'Встать' : 'Сесть';
     $('toi').hidden = toiOn || !inHall(self);
     $('gift').hidden = !toiOn;
+    $('read').hidden = !nearBook();
   } else {
     // предпросмотр: персонаж в свободной от формы части экрана
     const tall = innerHeight > innerWidth;

@@ -26,6 +26,7 @@
   <div id="stick"><i></i></div>
   <div id="actions">
     <button id="sit" type="button" hidden>Сесть</button>
+    <button id="read" type="button" hidden>📖 Читать</button>
     <button id="toi" type="button" hidden>Той бастау</button>
     <button id="gift" type="button" hidden>🎁 10</button>
     <button id="dance" type="button">💃 Танец</button>
@@ -33,6 +34,12 @@
   </div>
   <form id="chat"><input id="msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button>➤</button></form>
 </div>
+<section id="reader" role="dialog" aria-modal="true" aria-label="Книга" hidden>
+  <header><h2 id="book-title">Абай</h2><button id="smaller" type="button" aria-label="Мельче">A−</button><button id="bigger" type="button" aria-label="Крупнее">A+</button><button id="book-close" type="button" aria-label="Закрыть">✕</button></header>
+  <nav id="book-list"></nav>
+  <article id="book-text" tabindex="0"></article>
+  <footer id="book-source"></footer>
+</section>
 <script type="module" src="js/game.js"></script>
 </body>
 </html>

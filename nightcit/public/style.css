@@ -46,3 +46,14 @@ h1 { font-size: 30px; letter-spacing: 1px; text-align: center; } h1 b { color: #
   #chat { left: 160px; right: 10px; }
   #log { bottom: 140px; left: 150px; width: 260px; }
 }
+#read { background: #14506b; }
+#reader { position: fixed; inset: max(12px, env(safe-area-inset-top)) max(12px, calc((100% - 720px) / 2)) max(12px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; background: #f6efdc; color: #2a1c10; z-index: 2; }
+#reader header { display: flex; gap: 8px; align-items: center; }
+#reader h2 { flex: 1; min-width: 0; font: bold 20px/1.25 Georgia, serif; }
+#reader button { background: #e7dcc0; border-color: #b9a67c; min-width: 44px; }
+#book-list { display: flex; gap: 8px; overflow-x: auto; flex: none; padding-bottom: 4px; }
+#book-list button { flex: none; font-size: 14px; }
+#book-list button[aria-current="true"] { background: #7a1f2b; color: #fff; }
+#book-text { flex: 1; overflow-y: auto; white-space: pre-wrap; font: 18px/1.7 Georgia, serif; padding: 4px 6px; }
+#book-source { font-size: 12px; opacity: .7; }
