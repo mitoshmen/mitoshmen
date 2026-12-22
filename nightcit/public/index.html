@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>NightCit</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<form id="start">
+  <h1>Night<b>Cit</b></h1>
+  <p>Ночной город, где всегда есть той</p>
+  <input id="name" maxlength="16" placeholder="Ваше имя" autocomplete="nickname">
+  <div id="colors" role="radiogroup" aria-label="Цвет одежды"></div>
+  <button>Войти в город</button>
+</form>
+
+<div id="hud" hidden>
+  <div id="top"><span id="coins"></span><span id="online"></span><button id="view" type="button">👁 Вид</button></div>
+  <div id="tamada" hidden></div>
+  <div id="note" hidden></div>
+  <div id="log"></div>
+  <div id="stick"><i></i></div>
+  <div id="actions">
+    <button id="sit" type="button" hidden>Сесть</button>
+    <button id="toi" type="button" hidden>Той бастау</button>
+    <button id="gift" type="button" hidden>🎁 10</button>
+    <button id="dance" type="button">💃 Танец</button>
+    <button id="shashu" type="button">✨ Шашу</button>
+  </div>
+  <form id="chat"><input id="msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button>➤</button></form>
+</div>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

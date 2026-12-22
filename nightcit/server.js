@@ -1,0 +1,101 @@
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+import { Room, GIFT } from './lib/room.js';
+
+const root = fileURLToPath(new URL('.', import.meta.url));
+const PUBLIC = join(root, 'public');
+const THREE = join(root, 'node_modules/three/build');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const MAX_PLAYERS = 40;
+
+const http = createServer(async (req, res) => {
+  try {
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const vendor = path.startsWith('/vendor/');
+    const base = vendor ? THREE : PUBLIC;
+    const file = normalize(join(base, vendor ? path.slice(8) : path === '/' ? 'index.html' : path));
+    if (!file.startsWith(base + sep)) throw new Error('outside root');
+    const body = await readFile(file);
+    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+    res.end(body);
+  } catch {
+    res.writeHead(404).end('not found');
+  }
+});
+
+const room = new Room();
+const sockets = new Map(); // id -> ws
+let timers = [];
+
+const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
+const broadcast = (msg) => sockets.forEach((ws) => send(ws, msg));
+const coins = (id) => sockets.has(id) && send(sockets.get(id), { t: 'coins', coins: room.players.get(id).coins });
+
+function stopToi() {
+  timers.forEach(clearTimeout);
+  timers = [];
+  room.endToi();
+  broadcast({ t: 'toi', on: false });
+}
+
+const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 1024 });
+
+wss.on('connection', (ws) => {
+  let me = null;
+  let budget = 60; // сообщений в секунду
+  const refill = setInterval(() => (budget = 60), 1000);
+  const last = {};
+  const every = (key, ms) => (Date.now() - (last[key] ?? 0) < ms ? false : ((last[key] = Date.now()), true));
+  ws.on('error', () => {});
+  ws.on('message', (raw) => {
+    if (budget-- <= 0) return;
+    let m;
+    try { m = JSON.parse(raw); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+    if (!me) {
+      if (m.t !== 'join') return;
+      if (sockets.size >= MAX_PLAYERS) return ws.close(1013, 'full');
+      me = room.join(m.name, m.color);
+      sockets.set(me.id, ws);
+      send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi });
+      return;
+    }
+    if (m.t === 'move') room.move(me.id, m);
+    else if (m.t === 'chat' && every('chat', 700)) {
+      const text = room.chat(m.text);
+      if (text) broadcast({ t: 'chat', id: me.id, name: me.name, text });
+    } else if ((m.t === 'dance' || m.t === 'shashu') && every(m.t, 1500)) {
+      broadcast({ t: m.t, id: me.id });
+    } else if (m.t === 'toi') {
+      const steps = room.startToi(me.id);
+      if (!steps) return send(ws, { t: 'note', text: room.toi ? 'Той уже идёт' : 'Той начинается внутри той-холла' });
+      broadcast({ t: 'toi', on: true });
+      timers = steps.map((s) => setTimeout(() => {
+        broadcast({ t: 'tamada', text: s.text, action: s.action });
+        if (s.action === 'end') stopToi();
+      }, s.at));
+    } else if (m.t === 'gift' && every('gift', 500)) {
+      if (!room.gift(me.id)) return send(ws, { t: 'note', text: 'Подарок дарят гости во время тоя, нужно 10 монет' });
+      coins(me.id);
+      coins(room.toi.hostId);
+      broadcast({ t: 'chat', id: 0, name: '🎁', text: `${me.name} дарит ${GIFT} монет` });
+    }
+  });
+  ws.on('close', () => {
+    clearInterval(refill);
+    if (!me) return;
+    const wasHost = room.toi?.hostId === me.id;
+    room.leave(me.id);
+    sockets.delete(me.id);
+    broadcast({ t: 'left', id: me.id });
+    if (wasHost) stopToi();
+  });
+});
+
+setInterval(() => sockets.size && broadcast({ t: 'state', players: [...room.players.values()] }), 100);
+
+const port = Number(process.env.PORT) || 3000;
+http.listen(port, () => console.log(`NightCit: http://localhost:${port}`));

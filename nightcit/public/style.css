@@ -1,0 +1,38 @@
+* { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; background: #0b0e22; color: #fff; font: 15px/1.35 system-ui, sans-serif; }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+button, input { font: inherit; color: inherit; border: 0; border-radius: 12px; min-height: 44px; }
+button { padding: 0 14px; background: #1c2147e6; border: 1px solid #ffffff2e; cursor: pointer; user-select: none; }
+input { padding: 0 14px; background: #1c2147e6; min-width: 0; }
+#start { position: fixed; left: 50%; top: 50%; translate: -50% -50%; width: min(92vw, 340px); max-height: 96dvh; overflow: auto;
+  display: grid; gap: 12px; padding: 24px; border-radius: 20px; background: #10142fee; text-align: center; border: 1px solid #ffffff22; }
+h1 { font-size: 40px; letter-spacing: 1px; } h1 b { color: #ffc54d; }
+#start > button, #toi { background: #ffc54d; color: #1a1200; font-weight: 700; }
+#colors { display: flex; justify-content: center; gap: 10px; }
+#colors button { width: 44px; padding: 0; border-radius: 50%; }
+#colors button[aria-checked="true"] { border: 3px solid #fff; }
+#top { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 8px; align-items: center; }
+#top span { background: #1c2147e6; padding: 8px 12px; border-radius: 12px; }
+#view { margin-left: auto; }
+#tamada, #note { position: fixed; left: 50%; translate: -50% 0; width: min(92vw, 560px); padding: 10px 16px; border-radius: 14px; text-align: center; }
+#tamada { top: 70px; background: #7a1f2bee; border: 1px solid #ffc54d; }
+#note { top: 150px; background: #000c; }
+#log { position: fixed; left: 10px; bottom: 210px; width: min(70vw, 340px); pointer-events: none; text-shadow: 0 1px 3px #000; overflow-wrap: anywhere; }
+#log b { color: #ffc54d; }
+#actions { position: fixed; right: 10px; bottom: calc(66px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+#chat { position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
+#chat input { flex: 1; }
+#stick { position: fixed; left: 18px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 120px; height: 120px; border-radius: 50%;
+  background: #ffffff1c; border: 1px solid #ffffff40; touch-action: none; }
+#stick i { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: #ffffffaa; }
+@media (hover: hover) and (pointer: fine) {
+  #stick { display: none; }
+  #chat { right: auto; width: 380px; }
+  #log { bottom: 70px; }
+}
+@media (max-height: 500px) {
+  #actions { flex-direction: row; }
+  #chat { left: 160px; right: 10px; }
+  #log { bottom: 140px; left: 150px; width: 260px; }
+}

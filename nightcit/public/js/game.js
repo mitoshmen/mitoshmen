@@ -1,0 +1,302 @@
+import * as THREE from 'three';
+import { buildWorld, colliders, benches, HALL } from './world.js';
+import { makeAvatar, animate } from './avatar.js';
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 300);
+buildWorld(scene);
+
+const tamada = makeAvatar('Тамада', 0xffc54d);
+tamada.root.position.set(HALL.x, 0.5, HALL.z - HALL.d / 2 + 2);
+scene.add(tamada.root);
+
+const resize = () => {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 1 ? 75 : 62;
+  camera.updateProjectionMatrix();
+};
+addEventListener('resize', resize);
+resize();
+
+// --- вход ---
+const COLORS = [0x3aa6ff, 0xff5c7a, 0x35c48a, 0x9d6bff, 0xf2f2f2];
+let color = COLORS[0];
+for (const c of COLORS) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.role = 'radio';
+  b.ariaLabel = 'Цвет ' + (COLORS.indexOf(c) + 1);
+  b.ariaChecked = String(c === color);
+  b.style.background = '#' + c.toString(16).padStart(6, '0');
+  b.onclick = () => {
+    color = c;
+    [...$('colors').children].forEach((x) => (x.ariaChecked = String(x === b)));
+  };
+  $('colors').append(b);
+}
+
+let ws, me, avatar;
+const others = new Map();
+const self = { x: 0, z: 8, ry: Math.PI, sit: false };
+let yaw = 0, pitch = 0.35, first = false, toiOn = false;
+
+const send = (msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
+
+let noteTimer;
+function note(text, ms = 3000) {
+  $('note').textContent = text;
+  $('note').hidden = false;
+  clearTimeout(noteTimer);
+  if (ms) noteTimer = setTimeout(() => ($('note').hidden = true), ms);
+}
+
+function log(name, text) {
+  const line = document.createElement('div');
+  const b = document.createElement('b');
+  b.textContent = name + ': ';
+  line.append(b, text);
+  $('log').append(line);
+  while ($('log').children.length > 5) $('log').firstChild.remove();
+  setTimeout(() => line.remove(), 12000);
+}
+
+function addOther(p) {
+  const a = makeAvatar(p.name, p.color);
+  a.root.position.set(p.x, 0, p.z);
+  scene.add(a.root);
+  others.set(p.id, { a, p });
+}
+
+const particles = [];
+const bit = new THREE.BoxGeometry(0.14, 0.14, 0.05);
+const bitMats = [0xffc54d, 0xffffff, 0xff5c7a, 0x4ad7ff].map((c) => new THREE.MeshBasicMaterial({ color: c }));
+function shashu(x, z) {
+  for (let i = 0; i < 70; i++) {
+    const m = new THREE.Mesh(bit, bitMats[i % bitMats.length]);
+    m.position.set(x, 2.4, z);
+    scene.add(m);
+    particles.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * 6, 3 + Math.random() * 5, (Math.random() - 0.5) * 6) });
+  }
+}
+
+const now = () => performance.now() / 1000;
+const avatarOf = (id) => (id === me?.id ? avatar : others.get(id)?.a);
+
+const handlers = {
+  welcome(m) {
+    me = m.me;
+    Object.assign(self, { x: me.x, z: me.z, ry: me.ry });
+    avatar = makeAvatar(me.name, me.color);
+    scene.add(avatar.root);
+    m.players.filter((p) => p.id !== me.id).forEach(addOther);
+    toiOn = m.toi;
+    $('start').hidden = true;
+    $('hud').hidden = false;
+    $('coins').textContent = `🪙 ${me.coins}`;
+    note('Идите в той-холл: он в конце улицы', 6000);
+  },
+  state(m) {
+    for (const p of m.players) {
+      if (p.id === me?.id) continue;
+      if (!others.has(p.id)) addOther(p);
+      others.get(p.id).p = p;
+    }
+    $('online').textContent = `👥 ${m.players.length}`;
+  },
+  left(m) {
+    const o = others.get(m.id);
+    if (o) scene.remove(o.a.root);
+    others.delete(m.id);
+  },
+  chat(m) { log(m.name, m.text); },
+  coins(m) { $('coins').textContent = `🪙 ${m.coins}`; },
+  note(m) { note(m.text); },
+  dance(m) { const a = avatarOf(m.id); if (a) a.danceUntil = now() + 6; },
+  shashu(m) { const a = avatarOf(m.id); if (a) shashu(a.root.position.x, a.root.position.z); },
+  toi(m) {
+    toiOn = m.on;
+    if (!m.on) setTimeout(() => !toiOn && ($('tamada').hidden = true), 4000);
+  },
+  tamada(m) {
+    $('tamada').textContent = '🎤 ' + m.text;
+    $('tamada').hidden = false;
+    if (m.action === 'dance') {
+      tamada.danceUntil = now() + 9;
+      for (const a of [avatar, ...[...others.values()].map((o) => o.a)])
+        if (a && inHall(a.root.position)) a.danceUntil = now() + 9;
+    }
+    if (m.action === 'shashu') shashu(HALL.x, HALL.z);
+  },
+};
+
+$('start').onsubmit = (e) => {
+  e.preventDefault();
+  if (ws && ws.readyState < 2) return;
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.onopen = () => send({ t: 'join', name: $('name').value, color });
+  ws.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    handlers[m.t]?.(m);
+  };
+  ws.onclose = () => note('Связь потеряна. Обновите страницу.', 0);
+};
+
+// --- управление ---
+const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.z - HALL.z) <= HALL.d / 2;
+const nearBench = () => benches.find((b) => Math.hypot(b.x - self.x, b.z - self.z) < 2.2);
+const toggleView = () => (first = !first);
+const toggleSit = () => {
+  if (self.sit) return (self.sit = false);
+  const b = nearBench();
+  if (b) Object.assign(self, { x: b.x, z: b.z, ry: b.ry, sit: true });
+};
+
+$('view').onclick = toggleView;
+$('sit').onclick = toggleSit;
+for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => send({ t: id });
+$('chat').onsubmit = (e) => {
+  e.preventDefault();
+  if ($('msg').value.trim()) send({ t: 'chat', text: $('msg').value });
+  $('msg').value = '';
+  $('msg').blur();
+};
+
+const keys = new Set();
+const typing = () => document.activeElement?.tagName === 'INPUT';
+addEventListener('keydown', (e) => {
+  if (!me || typing()) return;
+  keys.add(e.code);
+  if (e.code === 'KeyV') toggleView();
+  if (e.code === 'KeyE') toggleSit();
+  if (e.code === 'Enter') { e.preventDefault(); $('msg').focus(); }
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+let look = null;
+canvas.addEventListener('pointerdown', (e) => {
+  look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId);
+  $('msg').blur();
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (look?.id !== e.pointerId) return;
+  yaw -= (e.clientX - look.x) * 0.006;
+  pitch = Math.max(-0.6, Math.min(1.2, pitch + (e.clientY - look.y) * 0.004));
+  Object.assign(look, { x: e.clientX, y: e.clientY });
+});
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => look?.id === e.pointerId && (look = null));
+
+const stick = { id: null, x: 0, y: 0 };
+const knob = $('stick').firstElementChild;
+function moveStick(e) {
+  const r = $('stick').getBoundingClientRect();
+  let x = (e.clientX - r.left - r.width / 2) / 45, y = (e.clientY - r.top - r.height / 2) / 45;
+  const len = Math.max(1, Math.hypot(x, y));
+  stick.x = x / len;
+  stick.y = y / len;
+  knob.style.translate = `${stick.x * 35}px ${stick.y * 35}px`;
+}
+$('stick').addEventListener('pointerdown', (e) => {
+  stick.id = e.pointerId;
+  $('stick').setPointerCapture(e.pointerId);
+  moveStick(e);
+});
+$('stick').addEventListener('pointermove', (e) => e.pointerId === stick.id && moveStick(e));
+for (const t of ['pointerup', 'pointercancel'])
+  $('stick').addEventListener(t, () => {
+    Object.assign(stick, { id: null, x: 0, y: 0 });
+    knob.style.translate = '';
+  });
+
+const blocked = (x, z) =>
+  Math.abs(x) > 60 || Math.abs(z) > 60 ||
+  colliders.some((c) => x > c.x1 - 0.45 && x < c.x2 + 0.45 && z > c.z1 - 0.45 && z < c.z2 + 0.45);
+
+// --- цикл ---
+let prev = performance.now();
+let sent = 0;
+function frame() {
+  const t = now(), dt = Math.min(t - prev / 1000, 0.1);
+  prev = t * 1000;
+
+  if (avatar) {
+    const down = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
+    let side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick.x;
+    let fwd = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown') - stick.y;
+    const len = Math.hypot(side, fwd);
+    const moving = len > 0.15;
+    if (moving) {
+      self.sit = false;
+      if (len > 1) { side /= len; fwd /= len; }
+      // yaw = 0: камера смотрит в сторону -z
+      const dx = (-Math.sin(yaw) * fwd + Math.cos(yaw) * side) * 7 * dt;
+      const dz = (-Math.cos(yaw) * fwd - Math.sin(yaw) * side) * 7 * dt;
+      if (!blocked(self.x + dx, self.z)) self.x += dx;
+      if (!blocked(self.x, self.z + dz)) self.z += dz;
+      self.ry = Math.atan2(dx, dz);
+    }
+    avatar.root.position.set(self.x, 0, self.z);
+    avatar.root.rotation.y = self.ry;
+    avatar.root.visible = !first;
+    animate(avatar, t, dt, moving, self.sit);
+
+    const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+    const head = new THREE.Vector3(self.x, self.sit ? 1.85 : 2.1, self.z);
+    if (first) {
+      camera.position.copy(head);
+      camera.lookAt(head.clone().add(dir));
+    } else {
+      head.y += 0.4;
+      // не даём камере уйти в стену или под землю
+      let dist = 0.5;
+      for (let d = 0.5; d <= 8; d += 0.25) {
+        const x = head.x - dir.x * d, y = head.y - dir.y * d, z = head.z - dir.z * d;
+        if (y < 0.3 || (y < 5 && blocked(x, z))) break;
+        dist = d;
+      }
+      camera.position.copy(head).addScaledVector(dir, -dist);
+      camera.lookAt(head);
+    }
+
+    if ((sent += dt) > 0.1) {
+      sent = 0;
+      send({ t: 'move', ...self });
+    }
+    $('sit').hidden = !self.sit && !nearBench();
+    $('sit').textContent = self.sit ? 'Встать' : 'Сесть';
+    $('toi').hidden = toiOn || !inHall(self);
+    $('gift').hidden = !toiOn;
+  } else {
+    camera.position.set(Math.sin(t * 0.1) * 6, 9, 24);
+    camera.lookAt(0, 2, -20);
+  }
+
+  for (const { a, p } of others.values()) {
+    const pos = a.root.position, k = Math.min(1, dt * 12);
+    const moving = Math.hypot(p.x - pos.x, p.z - pos.z) > 0.08;
+    pos.x += (p.x - pos.x) * k;
+    pos.z += (p.z - pos.z) * k;
+    a.root.rotation.y = p.ry;
+    animate(a, t, dt, moving, p.sit);
+  }
+  animate(tamada, t, dt, false, false);
+
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const { m, v } = particles[i];
+    v.y -= 9 * dt;
+    m.position.addScaledVector(v, dt);
+    m.rotation.x += dt * 8;
+    if (m.position.y < 0.1) {
+      scene.remove(m);
+      particles.splice(i, 1);
+    }
+  }
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(frame);
