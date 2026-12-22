@@ -4,6 +4,20 @@ export const HALL = { x: 0, z: -30, w: 26, d: 20 };
 export const START_COINS = 100;
 export const GIFT = 10;
 
+// Сколько вариантов у каждой настройки; порядок совпадает с public/js/avatar.js
+export const LOOK = { g: 2, outfit: 3, hair: 3, hairColor: 5, skin: 4 };
+
+export function cleanLook(look) {
+  const out = {};
+  for (const [key, n] of Object.entries(LOOK)) {
+    const v = look?.[key];
+    out[key] = Number.isInteger(v) && v >= 0 && v < n ? v : 0;
+  }
+  out.color = Number.isInteger(look?.color) ? look.color & 0xffffff : 0x3aa6ff;
+  out.hat = look?.hat === true;
+  return out;
+}
+
 const clean = (s, max) => String(s ?? '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const clamp = (v) => Math.max(-BOUND, Math.min(BOUND, v));
 export const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.z - HALL.z) <= HALL.d / 2;
@@ -13,12 +27,12 @@ export class Room {
   toi = null;
   #nextId = 1;
 
-  join(name, color) {
+  join(name, look) {
     const p = {
       id: this.#nextId++,
       name: clean(name, 16) || 'Қонақ',
-      color: Number.isInteger(color) ? color & 0xffffff : 0x3aa6ff,
-      x: (Math.random() - 0.5) * 6, z: 8, ry: Math.PI,
+      look: cleanLook(look),
+      x: (Math.random() - 0.5) * 4, z: 8, ry: Math.PI,
       sit: false, coins: START_COINS,
     };
     this.players.set(p.id, p);

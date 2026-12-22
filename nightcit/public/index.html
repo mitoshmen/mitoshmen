@@ -6,17 +6,16 @@
 <title>NightCit</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
-<script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script>
+<script type="importmap">{ "imports": { "three": "/vendor/build/three.module.js", "three/addons/": "/vendor/examples/jsm/" } }</script>
 </head>
 <body>
 <canvas id="c"></canvas>
 
 <form id="start">
   <h1>Night<b>Cit</b></h1>
-  <p>Ночной город, где всегда есть той</p>
   <input id="name" maxlength="16" placeholder="Ваше имя" autocomplete="nickname">
-  <div id="colors" role="radiogroup" aria-label="Цвет одежды"></div>
-  <button>Войти в город</button>
+  <div id="options"></div>
+  <button id="enter" disabled>Загрузка…</button>
 </form>
 
 <div id="hud" hidden>

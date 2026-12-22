@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildWorld, colliders, benches, HALL } from './world.js';
-import { makeAvatar, animate } from './avatar.js';
+import { makeAvatar, animate, loadModels, OPTIONS } from './avatar.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('c');
@@ -10,9 +10,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 300);
 buildWorld(scene);
 
-const tamada = makeAvatar('Тамада', 0xffc54d);
-tamada.root.position.set(HALL.x, 0.5, HALL.z - HALL.d / 2 + 2);
-scene.add(tamada.root);
+let tamada, preview;
 
 const resize = () => {
   renderer.setSize(innerWidth, innerHeight, false);
@@ -23,22 +21,63 @@ const resize = () => {
 addEventListener('resize', resize);
 resize();
 
-// --- вход ---
-const COLORS = [0x3aa6ff, 0xff5c7a, 0x35c48a, 0x9d6bff, 0xf2f2f2];
-let color = COLORS[0];
-for (const c of COLORS) {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.role = 'radio';
-  b.ariaLabel = 'Цвет ' + (COLORS.indexOf(c) + 1);
-  b.ariaChecked = String(c === color);
-  b.style.background = '#' + c.toString(16).padStart(6, '0');
-  b.onclick = () => {
-    color = c;
-    [...$('colors').children].forEach((x) => (x.ariaChecked = String(x === b)));
-  };
-  $('colors').append(b);
+// --- вход и выбор персонажа ---
+const look = { g: 0, outfit: 0, hair: 0, hairColor: 0, skin: 1, color: 0x3aa6ff, hat: false };
+try { Object.assign(look, JSON.parse(localStorage.getItem('nightcit-look'))); } catch {}
+
+const PREVIEW = new THREE.Vector3(0, 0, 16);
+const lamp = new THREE.PointLight(0xfff0dd, 14, 9);
+lamp.position.set(1, 2.8, 18);
+scene.add(lamp);
+
+function showPreview() {
+  if (preview) scene.remove(preview.root);
+  preview = makeAvatar('', look);
+  preview.root.position.copy(PREVIEW);
+  scene.add(preview.root);
 }
+
+function buildOptions() {
+  for (const { key, title, values } of OPTIONS) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.role = 'radiogroup';
+    row.ariaLabel = title;
+    const caption = document.createElement('span');
+    caption.textContent = title;
+    row.append(caption);
+    values.forEach(({ value, text, swatch }) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.role = 'radio';
+      b.ariaLabel = text;
+      b.ariaChecked = String(look[key] === value);
+      if (swatch === undefined) b.textContent = text;
+      else {
+        b.className = 'dot';
+        b.style.background = '#' + swatch.toString(16).padStart(6, '0');
+      }
+      b.onclick = () => {
+        look[key] = value;
+        row.querySelectorAll('button').forEach((x) => (x.ariaChecked = String(x === b)));
+        localStorage.setItem('nightcit-look', JSON.stringify(look));
+        showPreview();
+      };
+      row.append(b);
+    });
+    $('options').append(row);
+  }
+}
+
+loadModels().then(() => {
+  buildOptions();
+  showPreview();
+  tamada = makeAvatar('Тамада', { g: 0, outfit: 2, hair: 0, hairColor: 0, skin: 1, color: 0x9c2436, hat: true });
+  tamada.root.position.set(HALL.x, 0.5, HALL.z - HALL.d / 2 + 2);
+  scene.add(tamada.root);
+  $('enter').disabled = false;
+  $('enter').textContent = 'Войти в город';
+}).catch(() => ($('enter').textContent = 'Не загрузилось. Обновите страницу.'));
 
 let ws, me, avatar;
 const others = new Map();
@@ -66,7 +105,7 @@ function log(name, text) {
 }
 
 function addOther(p) {
-  const a = makeAvatar(p.name, p.color);
+  const a = makeAvatar(p.name, p.look);
   a.root.position.set(p.x, 0, p.z);
   scene.add(a.root);
   others.set(p.id, { a, p });
@@ -91,7 +130,9 @@ const handlers = {
   welcome(m) {
     me = m.me;
     Object.assign(self, { x: me.x, z: me.z, ry: me.ry });
-    avatar = makeAvatar(me.name, me.color);
+    scene.remove(preview.root, lamp);
+    camera.clearViewOffset();
+    avatar = makeAvatar(me.name, me.look);
     scene.add(avatar.root);
     m.players.filter((p) => p.id !== me.id).forEach(addOther);
     toiOn = m.toi;
@@ -126,7 +167,7 @@ const handlers = {
     $('tamada').textContent = '🎤 ' + m.text;
     $('tamada').hidden = false;
     if (m.action === 'dance') {
-      tamada.danceUntil = now() + 9;
+      if (tamada) tamada.danceUntil = now() + 9;
       for (const a of [avatar, ...[...others.values()].map((o) => o.a)])
         if (a && inHall(a.root.position)) a.danceUntil = now() + 9;
     }
@@ -136,9 +177,9 @@ const handlers = {
 
 $('start').onsubmit = (e) => {
   e.preventDefault();
-  if (ws && ws.readyState < 2) return;
+  if ($('enter').disabled || (ws && ws.readyState < 2)) return;
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => send({ t: 'join', name: $('name').value, color });
+  ws.onopen = () => send({ t: 'join', name: $('name').value, look });
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     handlers[m.t]?.(m);
@@ -178,19 +219,19 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
-let look = null;
+let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
-  look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
   $('msg').blur();
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (look?.id !== e.pointerId) return;
-  yaw -= (e.clientX - look.x) * 0.006;
-  pitch = Math.max(-0.6, Math.min(1.2, pitch + (e.clientY - look.y) * 0.004));
-  Object.assign(look, { x: e.clientX, y: e.clientY });
+  if (drag?.id !== e.pointerId) return;
+  yaw -= (e.clientX - drag.x) * 0.006;
+  pitch = Math.max(-0.6, Math.min(1.2, pitch + (e.clientY - drag.y) * 0.004));
+  Object.assign(drag, { x: e.clientX, y: e.clientY });
 });
-for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => look?.id === e.pointerId && (look = null));
+for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => drag?.id === e.pointerId && (drag = null));
 
 const stick = { id: null, x: 0, y: 0 };
 const knob = $('stick').firstElementChild;
@@ -247,12 +288,12 @@ function frame() {
     animate(avatar, t, dt, moving, self.sit);
 
     const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    const head = new THREE.Vector3(self.x, self.sit ? 1.85 : 2.1, self.z);
+    const head = new THREE.Vector3(self.x, self.sit ? 1.55 : 2.05, self.z);
     if (first) {
       camera.position.copy(head);
       camera.lookAt(head.clone().add(dir));
     } else {
-      head.y += 0.4;
+      head.y += 0.3;
       // не даём камере уйти в стену или под землю
       let dist = 0.5;
       for (let d = 0.5; d <= 8; d += 0.25) {
@@ -273,8 +314,15 @@ function frame() {
     $('toi').hidden = toiOn || !inHall(self);
     $('gift').hidden = !toiOn;
   } else {
-    camera.position.set(Math.sin(t * 0.1) * 6, 9, 24);
-    camera.lookAt(0, 2, -20);
+    // предпросмотр: персонаж в свободной от формы части экрана
+    const tall = innerHeight > innerWidth;
+    camera.position.set(0, 1.7, PREVIEW.z + (tall ? 5.0 : 4.0));
+    camera.lookAt(0, 1.15, PREVIEW.z);
+    camera.setViewOffset(innerWidth, innerHeight, tall ? 0 : 190, tall ? innerHeight * 0.27 : 0, innerWidth, innerHeight);
+    if (preview) {
+      preview.root.rotation.y = Math.sin(t * 0.6) * 0.7;
+      animate(preview, t, dt, false, false);
+    }
   }
 
   for (const { a, p } of others.values()) {
@@ -285,7 +333,7 @@ function frame() {
     a.root.rotation.y = p.ry;
     animate(a, t, dt, moving, p.sit);
   }
-  animate(tamada, t, dt, false, false);
+  if (tamada) animate(tamada, t, dt, false, false);
 
   for (let i = particles.length - 1; i >= 0; i--) {
     const { m, v } = particles[i];

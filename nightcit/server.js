@@ -7,8 +7,8 @@ import { Room, GIFT } from './lib/room.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC = join(root, 'public');
-const THREE = join(root, 'node_modules/three/build');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
+const THREE = join(root, 'node_modules/three');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary' };
 const MAX_PLAYERS = 40;
 
 const http = createServer(async (req, res) => {
@@ -58,7 +58,7 @@ wss.on('connection', (ws) => {
     if (!me) {
       if (m.t !== 'join') return;
       if (sockets.size >= MAX_PLAYERS) return ws.close(1013, 'full');
-      me = room.join(m.name, m.color);
+      me = room.join(m.name, m.look);
       sockets.set(me.id, ws);
       send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi });
       return;

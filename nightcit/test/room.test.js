@@ -9,6 +9,15 @@ test('join чистит имя и даёт монеты', () => {
   assert.equal(p.coins, 100);
 });
 
+test('внешность проверяется по списку', () => {
+  const r = new Room();
+  const ok = { g: 1, outfit: 2, hair: 1, hairColor: 3, skin: 2, color: 0x35c48a, hat: true };
+  assert.deepEqual(r.join('A', ok).look, ok);
+  const bad = r.join('B', { g: 7, outfit: -1, hair: 'x', skin: 1.5, color: 'red', hat: 'да', extra: 1 }).look;
+  assert.deepEqual(bad, { g: 0, outfit: 0, hair: 0, hairColor: 0, skin: 0, color: 0x3aa6ff, hat: false });
+  assert.deepEqual(r.join('C', null).look, bad);
+});
+
 test('move не выпускает за границы мира и отбрасывает не-числа', () => {
   const r = new Room();
   const p = r.join('A');

@@ -1,41 +1,96 @@
 import * as THREE from 'three';
-import { box, label } from './world.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { label } from './world.js';
 
-export function makeAvatar(name, color) {
+// Порядок значений совпадает с LOOK в lib/room.js
+const HAIR = [0x1a120e, 0x4a2c1a, 0x8a5a2b, 0xc9a35b, 0x8d8d92];
+const SKIN = [0xf1cbab, 0xdcaa86, 0xbd8560, 0x8d5c40];
+const CLOTH = [0x3aa6ff, 0xc2334d, 0x1f8a63, 0x6a48b8, 0xe9e5dc, 0x23242c];
+const list = (names) => names.map((text, value) => ({ value, text }));
+const colors = (hex, what) => hex.map((swatch, value) => ({ value, swatch, text: `${what} ${value + 1}` }));
+
+export const OPTIONS = [
+  { key: 'g', title: 'Кто вы', values: list(['Жігіт', 'Қыз']) },
+  { key: 'outfit', title: 'Одежда', values: list(['Городская', 'Костюм', 'Ұлттық']) },
+  { key: 'color', title: 'Цвет', values: CLOTH.map((c, i) => ({ value: c, swatch: c, text: `Цвет ${i + 1}` })) },
+  { key: 'hair', title: 'Причёска', values: list(['Короткая', 'Длинная', 'Пучок']) },
+  { key: 'hairColor', title: 'Волосы', values: colors(HAIR, 'Цвет волос') },
+  { key: 'skin', title: 'Кожа', values: colors(SKIN, 'Тон кожи') },
+  { key: 'hat', title: 'Тақия', values: [{ value: false, text: 'Без' }, { value: true, text: 'Надеть' }] },
+];
+
+const models = [];
+export async function loadModels() {
+  const loader = new GLTFLoader();
+  const files = await Promise.all(['male', 'female'].map((g) => loader.loadAsync(`models/${g}.glb`)));
+  models.push(...files);
+}
+
+const COMMON = ['skin_head', 'skin_hands', 'eyes_l', 'eyes_r', 'lips', 'brows', 'shoes_l', 'shoes_r'];
+const HAIRSTYLE = [['hair_short'], ['hair_long', 'hair_long_back'], ['hair_bun', 'hair_bun_ball']];
+function outfit(look) {
+  if (look.outfit === 0) return ['tee', 'skin_forearm', 'pants'];
+  if (look.outfit === 1) return ['jacket', 'collar', 'pants'];
+  return look.g === 0 ? ['jacket', 'collar', 'pants', 'coat', 'belt'] : ['jacket', 'skirt', 'belt', 'skin_shin'];
+}
+
+// Цвет материала зависит от образа
+function paint(look, part, material) {
+  const main = new THREE.Color(look.color);
+  const dark = main.clone().multiplyScalar(0.35);
+  if (material === 'skin') return new THREE.Color(SKIN[look.skin]);
+  if (material === 'lips') return new THREE.Color(SKIN[look.skin]).multiply(new THREE.Color(look.g ? 0xe08a8a : 0xe0b0a8));
+  if (material === 'hair' || material === 'brows') return new THREE.Color(HAIR[look.hairColor]);
+  if (material === 'cloth') return main;
+  if (material === 'cloth2') {
+    if (part === 'hat') return dark;
+    return look.outfit === 1 ? dark : new THREE.Color(0x2b3150);
+  }
+  return null;
+}
+
+export function makeAvatar(name, look) {
+  const source = models[look.g] ?? models[0];
   const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  const skin = 0xe8b48c;
-  box(body, color, 0.8, 0.9, 0.45, 0, 1.3, 0, 0.15);
-  box(body, skin, 0.55, 0.55, 0.5, 0, 2.05, 0, 0.15);
-  box(body, 0x231812, 0.6, 0.2, 0.55, 0, 2.38, 0);
-  for (const s of [-0.13, 0.13]) box(body, 0x111111, 0.08, 0.08, 0.02, s, 2.1, 0.26);
-  const limb = (c, x, y, len, w) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(x, y, 0);
-    box(pivot, c, w, len, w, 0, -len / 2, 0, 0.1);
-    body.add(pivot);
-    return pivot;
-  };
-  const arms = [limb(color, -0.53, 1.7, 0.8, 0.22), limb(color, 0.53, 1.7, 0.8, 0.22)];
-  const legs = [limb(0x2a2f55, -0.21, 0.85, 0.85, 0.3), limb(0x2a2f55, 0.21, 0.85, 0.85, 0.3)];
+  const model = clone(source.scene);
+  model.scale.setScalar(1.3);
+  root.add(model);
+
+  const shown = new Set([...COMMON, ...outfit(look), ...HAIRSTYLE[look.hair], ...(look.hat ? ['hat', 'hat_band'] : [])]);
+  if (look.hat) shown.delete('hair_bun_ball');
+  const rig = model.getObjectByName('rig') ?? model;
+  for (const part of rig.children) {
+    if (part.isBone) continue;
+    part.visible = shown.has(part.name);
+    part.traverse((mesh) => {
+      if (!mesh.isMesh) return;
+      mesh.frustumCulled = false;
+      mesh.material = mesh.material.clone();
+      const color = paint(look, part.name, mesh.material.name);
+      if (color) mesh.material.color.copy(color);
+    });
+  }
+
+  const mixer = new THREE.AnimationMixer(model);
+  const actions = Object.fromEntries(source.animations.map((c) => [c.name, mixer.clipAction(c)]));
+  actions.idle.play();
+
   if (name) {
-    const tag = label(name, 0.45);
-    tag.position.y = 3;
+    const tag = label(name, 0.4);
+    tag.position.y = 2.65;
     root.add(tag);
   }
-  return { root, body, arms, legs, danceUntil: 0, walk: 0 };
+  return { root, mixer, actions, current: 'idle', danceUntil: 0 };
 }
 
 export function animate(a, t, dt, moving, sitting) {
-  a.walk = moving ? a.walk + dt * 10 : 0;
-  const swing = Math.sin(a.walk) * 0.7;
-  const dancing = t < a.danceUntil && !moving && !sitting;
-  a.body.position.y = sitting ? -0.25 : dancing ? Math.abs(Math.sin(t * 7)) * 0.18 : 0;
-  a.body.rotation.y = dancing ? Math.sin(t * 3.5) * 0.5 : 0;
-  a.legs.forEach((l, i) => (l.rotation.x = sitting ? -Math.PI / 2 : i ? -swing : swing));
-  a.arms.forEach((arm, i) => {
-    // қара жорға: руки вперёд и поочерёдные взмахи плечами
-    arm.rotation.x = dancing ? -1.4 + Math.sin(t * 7 + i * Math.PI) * 0.45 : i ? swing : -swing;
-  });
+  const next = sitting ? 'sit' : moving ? 'walk' : t < a.danceUntil ? 'dance' : 'idle';
+  if (next !== a.current) {
+    a.actions[a.current].fadeOut(0.2);
+    a.actions[next].reset().fadeIn(0.2).play();
+    a.current = next;
+  }
+  a.actions.walk.timeScale = 1.5;
+  a.mixer.update(dt);
 }

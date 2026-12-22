@@ -9,6 +9,17 @@ npm start      # http://localhost:3000
 npm test
 ```
 
+## Персонажи
+Перед входом выбираются: жігіт или қыз, одежда (городская, костюм, ұлттық), цвет, причёска, цвет волос, тон кожи, тақия.
+
+Модели собираются в Blender скриптом. Чтобы пересобрать (нужен Python 3.13):
+```
+pip install bpy
+git clone --depth 1 https://github.com/makehumancommunity/mpfb2
+python tools/build_characters.py mpfb2
+```
+Основа тела, формы и скелет взяты из MakeHuman / MPFB, их ассеты распространяются по CC0.
+
 ## Управление
 | Действие | Компьютер | Телефон |
 |---|---|---|
