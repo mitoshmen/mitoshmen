@@ -101,7 +101,7 @@ def build(gender):
         'shirt': material('shirt', (240, 238, 232)), 'face': material('face', (224, 172, 135), 0.55),
         'orn': material('orn', (255, 255, 255), 0.5), 'vest': material('vest', (60, 24, 40), 0.6),
         'pupil': material('pupil', (8, 6, 6), 0.1), 'glint': material('glint', (255, 255, 255), 0.05),
-        'feather': material('feather', (244, 240, 232), 0.9), 'steel': material('steel', (225, 232, 240), 0.2),
+        'feather': material('feather', (244, 240, 232), 0.9), 'steel': material('steel', (225, 232, 240), 0.2), 'boot': material('boot', (250, 250, 252), 0.4), 'boot_trim': material('boot_trim', (196, 34, 58), 0.45),
     }
 
     # --- скелет ---
@@ -378,19 +378,44 @@ def build(gender):
                   if f'joint-{side}-toe-1-1' in faces else {f'foot_{side}': 1.0} for v in vl]
         make(f'shoes_{side}', vl, fl, weight, lambda _n: 'shoes')
 
-    # Коньки: лезвие под ботинком, видно только на катке
+    # Коньки: белый высокий ботинок, стальное лезвие с зубцом; видны только на катке
     for side in ('l', 'r'):
         shoe = bpy.data.objects[f'shoes_{side}'].data.vertices
-        xs, ys = [v.co.x for v in shoe], [v.co.y for v in shoe]
-        cx, y0, y1 = (min(xs) + max(xs)) / 2, min(ys) - 0.025, max(ys) + 0.015
+        xs, ys, zs = ([v.co[k] for v in shoe] for k in range(3))
+        cx, y0, y1 = (min(xs) + max(xs)) / 2, min(ys), max(ys)
+        half = (max(xs) - min(xs)) / 2 + 0.014
+
+        def loft(name, rings, matname, w):
+            # кольца: (центр Y, высота Z, полуширина X, полудлина Y)
+            n, vl = 14, []
+            for cy, z, rx, ry in rings:
+                vl += [Vector((cx + math.cos(a) * rx, cy + math.sin(a) * ry, z)) for a in (i / n * 2 * math.pi for i in range(n))]
+            fl = [[r * n + i, r * n + (i + 1) % n, (r + 1) * n + (i + 1) % n, (r + 1) * n + i] for r in range(len(rings) - 1) for i in range(n)]
+            fl += [list(range(n))[::-1], [(len(rings) - 1) * n + i for i in range(n)]]
+            make(name, vl, fl, w(vl), lambda _n: matname)
+
+        mid, ln = (y0 + y1) / 2, (y1 - y0) / 2 + 0.012
+        heel = y1 - 0.075
+        foot = lambda vl: [{f'foot_{side}': 1.0} if v.z < 0.13 else {f'calf_{side}': 1.0} for v in vl]
+        loft(f'skate_boot_{side}', [(mid, -0.006, half, ln), (mid, 0.035, half + 0.006, ln + 0.004), (mid + 0.03, 0.075, half * 0.95, ln * 0.7),
+                                    (heel, 0.12, half * 0.82, 0.075), (heel, 0.19, half * 0.86, 0.072), (heel, 0.215, half * 0.9, 0.078)], 'boot', foot)
+        only_foot = lambda vl: [{f'foot_{side}': 1.0}] * len(vl)
+        loft(f'skate_trim_{side}', [(heel, 0.2, half * 0.93, 0.081), (heel, 0.225, half * 0.95, 0.083)], 'boot_trim',
+             lambda vl: [{f'calf_{side}': 1.0}] * len(vl))
+        loft(f'skate_sole_{side}', [(mid, -0.022, half * 0.8, ln), (mid, -0.004, half * 0.9, ln + 0.008)], 'boot_trim', only_foot)
+
         vl, fl = [], []
-        for bx0, bx1, by0, by1, bz0, bz1 in ((cx - 0.007, cx + 0.007, y0, y1, -0.038, -0.022),
-                                             (cx - 0.006, cx + 0.006, y0 + 0.05, y0 + 0.07, -0.024, 0.012),
-                                             (cx - 0.006, cx + 0.006, y1 - 0.06, y1 - 0.04, -0.024, 0.012)):
-            n = len(vl)
-            vl += [Vector((x, y, z)) for z in (bz0, bz1) for y in (by0, by1) for x in (bx0, bx1)]
-            fl += [[n + i for i in q] for q in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5))]
-        make(f'skate_{side}', vl, fl, [{f'foot_{side}': 1.0}] * len(vl), lambda _n: 'steel')
+        outline = [(y0 - 0.05, -0.02), (y0 - 0.075, -0.045), (y0 - 0.04, -0.062), (y0 + 0.02, -0.072), (y1 - 0.02, -0.072), (y1 + 0.03, -0.055), (y1 + 0.02, -0.045), (y0 - 0.02, -0.048)]
+        for x in (cx - 0.008, cx + 0.008):
+            vl += [Vector((x, y, z)) for y, z in outline]
+        m = len(outline)
+        fl += [list(range(m)), [m + i for i in range(m)][::-1]]
+        fl += [[i, m + i, m + (i + 1) % m, (i + 1) % m] for i in range(m)]
+        for by in (y0 + 0.03, y1 - 0.04):
+            n0 = len(vl)
+            vl += [Vector((x, y, z)) for z in (-0.05, -0.018) for y in (by - 0.012, by + 0.012) for x in (cx - 0.012, cx + 0.012)]
+            fl += [[n0 + i for i in q] for q in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5))]
+        make(f'skate_blade_{side}', vl, fl, [{f'foot_{side}': 1.0}] * len(vl), lambda _n: 'steel')
 
     # --- полы, юбка, чапан: кольца вокруг бёдер ---
     hips_z = arm.bones['thigh_l'].head_local.z

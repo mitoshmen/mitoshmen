@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -8,7 +9,7 @@ import { Room, GIFT } from './lib/room.js';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC = join(root, 'public');
 const THREE = join(root, 'node_modules/three');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json', '.mp4': 'video/mp4' };
 const MAX_PLAYERS = 40;
 
 const http = createServer(async (req, res) => {
@@ -18,6 +19,16 @@ const http = createServer(async (req, res) => {
     const base = vendor ? THREE : PUBLIC;
     const file = normalize(join(base, vendor ? path.slice(8) : path === '/' ? 'index.html' : path));
     if (!file.startsWith(base + sep)) throw new Error('outside root');
+    if (extname(file) === '.mp4') {
+      // фильм отдаём кусками: без этого нельзя перемотать на середину сеанса, а iPhone не играет вовсе
+      const { size } = await stat(file);
+      const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+      const start = range?.[1] ? Number(range[1]) : 0;
+      const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+      if (start > end) return res.writeHead(416, { 'content-range': `bytes */${size}` }).end();
+      res.writeHead(range ? 206 : 200, { 'content-type': TYPES['.mp4'], 'accept-ranges': 'bytes', 'content-length': end - start + 1, ...(range && { 'content-range': `bytes ${start}-${end}/${size}` }) });
+      return createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
+    }
     const body = await readFile(file);
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
     res.end(body);
@@ -41,7 +52,7 @@ function stopToi() {
   broadcast({ t: 'toi', on: false });
 }
 
-const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 1024 });
+const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16384 }); // описания голосового соединения длиннее обычных сообщений
 
 wss.on('connection', (ws) => {
   let me = null;
@@ -63,7 +74,10 @@ wss.on('connection', (ws) => {
       send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi });
       return;
     }
-    if (m.t === 'move') room.move(me.id, m);
+    if (m.t === 'rtc') {
+      // «пока» должно доходить и после выхода из зала
+      if (m.data && (m.data.bye === true ? sockets.has(m.to) : room.canTalk(me.id, m.to))) send(sockets.get(m.to), { t: 'rtc', from: me.id, data: m.data });
+    } else if (m.t === 'move') room.move(me.id, m);
     else if (m.t === 'chat' && every('chat', 700)) {
       const text = room.chat(m.text);
       if (text) broadcast({ t: 'chat', id: me.id, name: me.name, text });

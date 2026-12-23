@@ -455,6 +455,143 @@ for z in (1.62, 1.38, 1.13):
     ball('needle_light' if z != 1.62 else 'red', 0.07, (0, -0.255, z), (1, 0.7, 1), 2)
 finish('gingerman')
 
+
+# ---------- мелкие предметы ----------
+mat('velvet', (132, 14, 34), 0.75)
+mat('popcorn', (255, 236, 176), 0.8, 0, 0.12)
+mat('soda_red', (200, 30, 52), 0.35)
+
+# ведро попкорна: полосатый конус и горка зёрен
+for i in range(12):
+    a0, a1 = i / 12 * 2 * math.pi, (i + 1) / 12 * 2 * math.pi
+    bm = bmesh.new()
+    vs = [bm.verts.new((math.cos(a) * r, math.sin(a) * r, z)) for a, r, z in ((a0, 0.14, 0), (a1, 0.14, 0), (a1, 0.21, 0.4), (a0, 0.21, 0.4))]
+    bm.faces.new(vs)
+    obj_from(bm, 'soda_red' if i % 2 else 'porcelain', False)
+lathe('porcelain', [(0.212, 0.39), (0.225, 0.41), (0.205, 0.43)], seg=24)
+for i in range(60):
+    r = random.uniform(0, 0.17)
+    a = random.uniform(0, 6.28)
+    z = 0.41 + (0.17 - r) * 0.75 + random.uniform(-0.01, 0.03)
+    ball('popcorn', random.uniform(0.032, 0.048), (math.cos(a) * r, math.sin(a) * r, z), (1, 1, 0.85), 1)
+finish('popcorn')
+
+lathe('soda_red', [(0.085, 0), (0.12, 0.34)], seg=16)
+lathe('porcelain', [(0.128, 0.335), (0.125, 0.36), (0.05, 0.39)], seg=16)
+tube('porcelain', [(0.02, 0, 0.36), (0.035, 0, 0.5), (0.09, 0, 0.55)], 0.014)
+finish('soda')
+
+# раскрытая книга: выгнутые страницы
+for side in (-1, 1):
+    bm = bmesh.new()
+    rows = []
+    for i in range(8):
+        t = i / 7
+        x = side * t * 0.27
+        z = 0.028 + math.sin(t * math.pi) * 0.028 + (1 - t) * 0.008
+        rows.append((bm.verts.new((x, -0.18, z)), bm.verts.new((x, 0.18, z))))
+    for a, b in zip(rows, rows[1:]):
+        bm.faces.new((a[0], b[0], b[1], a[1]) if side > 0 else (a[0], a[1], b[1], b[0]))
+    obj_from(bm, 'paper')
+    for k in range(7):
+        rbox('walnut_dark', (0.19 - (0.05 if k == 6 else 0), 0.008, 0.002), (side * 0.145, 0.13 - k * 0.042, 0.063), 0.001)
+rbox('red', (0.6, 0.39, 0.022), (0, 0, 0.012), 0.008)
+tube('gold', [(0.0, 0.1, 0.05), (0.03, -0.14, 0.066), (0.06, -0.24, 0.02)], 0.008)
+finish('book_open')
+
+for i, col in enumerate(('red', 'needle', 'blue')):
+    w = 0.4 - i * 0.04
+    z = i * 0.085
+    rot = (0, 0, random.uniform(-0.25, 0.25))
+    rbox(col, (w, 0.3, 0.022), (0, 0, z + 0.011), 0.006, 1, rot)
+    rbox('paper', (w - 0.035, 0.27, 0.05), (0, 0, z + 0.047), 0.006, 1, rot)
+    rbox(col, (w, 0.3, 0.022), (0, 0, z + 0.083), 0.006, 1, rot)
+finish('books')
+
+# складки занавеса высотой 6 м
+bm = bmesh.new()
+cols = []
+for i in range(17):
+    x = -0.45 + i * 0.9 / 16
+    y = math.sin(i / 16 * math.pi * 4) * 0.13
+    cols.append((bm.verts.new((x, y * 1.25, 0)), bm.verts.new((x * 0.93, y, 3)), bm.verts.new((x, y * 0.8, 6))))
+for a, b in zip(cols, cols[1:]):
+    for k in range(2):
+        bm.faces.new((a[k], b[k], b[k + 1], a[k + 1]))
+obj_from(bm, 'velvet')
+finish('curtain')
+
+rbox('iron', (0.55, 0.7, 0.3), (0, 0, 0), 0.07, 3)
+lathe('iron', [(0.11, 0), (0.12, 0.12), (0.09, 0.14)], (0, -0.35, 0), 16, rot=(math.radians(90), 0, 0))
+lathe('bulb', [(0.075, 0), (0.0, 0.01)], (0, -0.5, 0), 16, rot=(math.radians(90), 0, 0))
+for y in (-0.05, 0.25):
+    lathe('gold', [(0.2, -0.03), (0.2, 0.03)], (0, y, 0.36), 20, rot=(0, math.radians(90), 0))
+tube('iron', [(0, 0, 0.15), (0, 0.1, 1.6)], 0.04)
+finish('projector')
+
+# колонна с каннелюрами и капителью, высота 8 м
+rbox('porcelain', (0.9, 0.9, 0.25), (0, 0, 0.125), 0.05, 2)
+lathe('porcelain', [(0.4, 0.25), (0.45, 0.38), (0.34, 0.55)], seg=24)
+lathe('porcelain', [(0.32, 0.55), (0.3, 3.5), (0.26, 7.2)], seg=48, wave=0.07, folds=16)
+lathe('gold', [(0.28, 7.2), (0.36, 7.3), (0.3, 7.4), (0.46, 7.72), (0.42, 7.76)], seg=24)
+for k in range(4):
+    a = k * math.pi / 2 + math.pi / 4
+    c, s_ = math.cos(a), math.sin(a)
+    tube('gold', [(c * 0.3, s_ * 0.3, 7.45), (c * 0.55, s_ * 0.55, 7.7), (c * 0.62, s_ * 0.62, 7.52), (c * 0.5, s_ * 0.5, 7.5)], 0.035)
+rbox('gold', (0.95, 0.95, 0.16), (0, 0, 7.84), 0.04, 2)
+finish('column')
+
+# бра с тремя свечами
+lathe('gold', [(0.14, 0), (0.12, 0.03), (0.04, 0.06)], (0, 0, 0), 16, rot=(math.radians(90), 0, 0))
+for x in (-0.3, 0, 0.3):
+    z = 0.22 if x == 0 else 0.14
+    tube('gold', [(0, -0.04, 0), (x * 0.5, -0.22, -0.16), (x, -0.26, z - 0.1)], 0.018)
+    lathe('gold', [(0.02, 0), (0.07, 0.03)], (x, -0.26, z - 0.1), 10)
+    lathe('porcelain', [(0.022, 0), (0.022, 0.16)], (x, -0.26, z - 0.07), 8)
+    ball('flame', 0.03, (x, -0.26, z + 0.13), (1, 1, 2), 1)
+for x in (-0.3, -0.15, 0.15, 0.3):
+    ball('crystal', 0.03, (x, -0.25, -0.2), (1, 1, 2.2), 1)
+finish('sconce')
+
+# большая напольная ваза с цветами
+lathe('porcelain', [(0.24, 0), (0.16, 0.1), (0.34, 0.5), (0.3, 0.75), (0.13, 1.0), (0.2, 1.14)], seg=24)
+lathe('gold', [(0.342, 0.48), (0.355, 0.53), (0.335, 0.58)], seg=24)
+for i in range(70):
+    a, r = random.uniform(0, 6.28), random.uniform(0, 0.55)
+    z = 1.75 - r * r * 1.1 + random.uniform(-0.12, 0.12)
+    col = random.choice(['porcelain', 'cloth_violet', 'icing', 'needle_light', 'needle_light'])
+    ball(col, random.uniform(0.07, 0.13), (math.cos(a) * r, math.sin(a) * r, z), (1, 1, 0.7), 1)
+    if i % 6 == 0:
+        tube('needle', [(0, 0, 1.05), (math.cos(a) * r * 0.5, math.sin(a) * r * 0.5, 1.4), (math.cos(a) * r, math.sin(a) * r, z)], 0.014)
+finish('vase')
+
+# лампочка гирлянды с патроном
+lathe('iron', [(0.025, 0.03), (0.028, 0.08)], seg=8)
+ball('bulb', 0.055, (0, 0, -0.01), (1, 1, 1.35), 2)
+finish('bulb')
+
+# мягкий клубный диван
+mat('plum', (150, 24, 92), 0.6)
+mat('speaker', (24, 24, 30), 0.55)
+rbox('plum', (2.9, 0.85, 0.3), (0, 0, 0.22), 0.12, 3)
+for x in (-0.9, 0, 0.9):
+    rbox('plum', (0.88, 0.75, 0.26), (x, -0.06, 0.45), 0.12, 3)
+    rbox('plum', (0.9, 0.28, 0.72), (x, 0.33, 0.85), 0.13, 3, (math.radians(-10), 0, 0))
+    ball('gold', 0.035, (x, 0.17, 0.9))
+for x in (-1.47, 1.47):
+    rbox('plum', (0.26, 0.9, 0.55), (x, 0, 0.45), 0.12, 3)
+for x in (-1.3, 1.3):
+    for y in (-0.3, 0.3):
+        lathe('gold', [(0.03, 0), (0.06, 0.1)], (x, y, 0), 10)
+finish('sofa')
+
+# колонка с динамиками
+rbox('speaker', (0.9, 0.8, 2.2), (0, 0, 1.1), 0.08, 2)
+for z, r in ((0.55, 0.32), (1.3, 0.32), (1.88, 0.15)):
+    lathe('iron', [(r, 0), (r * 0.82, 0.05), (r * 0.5, 0.0), (r * 0.22, 0.05), (0.0, 0.07)], (0, -0.4, z), 24, rot=(math.radians(90), 0, 0))
+    lathe('crystal', [(r * 1.02, 0), (r * 1.1, 0.03), (r, 0.05)], (0, -0.4, z), 24, rot=(math.radians(90), 0, 0))
+finish('speaker')
+
 bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True, export_apply=True,
                           export_texcoords=False, export_materials='EXPORT', export_animations=False)
 for o in bpy.context.collection.objects:

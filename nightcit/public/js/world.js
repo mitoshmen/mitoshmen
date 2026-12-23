@@ -10,7 +10,10 @@ import { park } from './places/park.js';
 
 export { colliders, benches, label } from './kit.js';
 export { HALL, LIBRARY, CINEMA, CLUB };
-export { READING } from './places/library.js';
+export { READING, SPOTS } from './places/library.js';
+export { cinemaFloor as floorAt } from './places/cinema.js';
+// внутри этих зданий камера не поднимается выше потолка
+export const indoorAt = (x, z) => [HALL, LIBRARY, CINEMA, CLUB].some((r) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
 export { RINK, onRink } from './places/park.js';
 
 // Достопримечательности Астаны на горизонте (стилизованные)
@@ -68,16 +71,21 @@ export function buildWorld(scene) {
   }
   landmarks(g);
 
+  const bulbGeo = new THREE.SphereGeometry(0.07, 10, 8).scale(1, 1.45, 1);
+  const capGeo = new THREE.CylinderGeometry(0.03, 0.035, 0.07, 8);
   for (let z = -14; z <= 52; z += 13) {
     for (const x of [-6.6, 6.6]) {
       prop(g, 'streetlamp', x, 0, z, x < 0 ? Math.PI / 2 : -Math.PI / 2);
       shadow(g, x, z, 0.5, 0.5, 0.06);
     }
-    // гирлянда над улицей
-    for (let i = 0; i <= 20; i++) {
-      const x = -6.6 + i * 0.66;
-      box(g, [0xff3b5c, 0xffd23f, 0x22e0ff, 0x6dff8a][i % 4], 0.13, 0.18, 0.13, x, 4.6 - Math.sin((i / 20) * Math.PI) * 0.7, z, 1);
-    }
+    // гирлянда над улицей: провод и настоящие лампочки
+    const wire = Array.from({ length: 21 }, (_, i) => new THREE.Vector3(-6.6 + i * 0.66, 4.75 - Math.sin((i / 20) * Math.PI) * 0.7, z));
+    shape(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(wire), 40, 0.012, 4), 0x2a2e44, 0, 0, 0);
+    wire.forEach((p, i) => {
+      if (i === 0 || i === 20) return;
+      shape(g, bulbGeo, [0xff3b5c, 0xffd23f, 0x22e0ff, 0x6dff8a][i % 4], p.x, p.y - 0.11, p.z, 1);
+      shape(g, capGeo, 0x2a2e44, p.x, p.y - 0.035, p.z);
+    });
   }
   // дальние дома
   for (let i = 0; i < 26; i++) {
@@ -118,8 +126,7 @@ export function buildWorld(scene) {
     new THREE.PointsMaterial({ map: dot, size: 0.16, transparent: true, depthWrite: false }));
   const flakes = snow.geometry.attributes.position;
   const wrap = (v, c) => c + ((((v - c + AREA / 2) % AREA) + AREA) % AREA) - AREA / 2;
-  // внутри зданий снег не идёт
-  const indoors = (x, z) => [HALL, LIBRARY, CINEMA, CLUB].some((r) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
+  const indoors = indoorAt; // внутри зданий снег не идёт
 
   const night = { sky: new THREE.Color(0x0d1233), hemi: new THREE.Color(0x93a6ff), ground: new THREE.Color(0x3a2a55), sun: new THREE.Color(0xc4d2ff) };
   const day = { sky: new THREE.Color(0x86c9ff), hemi: new THREE.Color(0xeaf4ff), ground: new THREE.Color(0xb9c4dd), sun: new THREE.Color(0xfff1d0) };

@@ -49,6 +49,12 @@ export class Room {
     Object.assign(p, { x: clamp(x), z: clamp(z), ry, sit: sit === true });
   }
 
+  // Голосом можно связаться только с другим гостем, и только находясь в зале
+  canTalk(from, to) {
+    const a = this.players.get(from), b = this.players.get(to);
+    return !!a && !!b && a !== b && inHall(a) && inHall(b);
+  }
+
   chat(text) {
     return clean(text, 120);
   }

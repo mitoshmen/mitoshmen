@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildWorld, colliders, benches, HALL, READING, onRink, CINEMA } from './world.js';
+import { buildWorld, colliders, benches, HALL, SPOTS, onRink, CINEMA, floorAt, indoorAt } from './world.js';
+import { createVoice } from './voice.js';
 import { loadProps } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { openMedia, closeMedia, watching } from './media.js';
@@ -140,7 +141,63 @@ function shashu(x, z) {
   }
 }
 
+// Коньки: ледяная крошка из-под лезвий и тающие следы на льду
+const spray = [], tracks = [];
+const chip = new THREE.OctahedronGeometry(0.04);
+const chipMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const trackGeo = new THREE.PlaneGeometry(0.05, 0.55).rotateX(-Math.PI / 2);
+function skateFx(a, speedNow, ry, dt) {
+  const p = a.root.position, fx = Math.sin(ry), fz = Math.cos(ry);
+  if ((a.trackClock = (a.trackClock ?? 0) + dt) > 0.06) {
+    a.trackClock = 0;
+    for (const side of [-0.17, 0.17]) {
+      const m = new THREE.Mesh(trackGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }));
+      m.position.set(p.x + fz * side, 0.085, p.z - fx * side);
+      m.rotation.y = ry + side;
+      scene.add(m);
+      tracks.push(m);
+    }
+  }
+  for (let i = 0; i < Math.min(5, Math.round(speedNow * dt * 14)); i++) {
+    const m = new THREE.Mesh(chip, chipMat);
+    m.position.set(p.x - fx * 0.3 + (Math.random() - 0.5) * 0.4, 0.12, p.z - fz * 0.3 + (Math.random() - 0.5) * 0.4);
+    scene.add(m);
+    spray.push({ m, life: 0.55, v: new THREE.Vector3(-fx * (1 + Math.random() * 2) + (Math.random() - 0.5) * 2, 1 + Math.random() * 1.8, -fz * (1 + Math.random() * 2) + (Math.random() - 0.5) * 2) });
+  }
+}
+function fadeFx(dt) {
+  for (let i = spray.length - 1; i >= 0; i--) {
+    const c = spray[i];
+    c.v.y -= 9 * dt;
+    c.m.position.addScaledVector(c.v, dt);
+    if ((c.life -= dt) < 0) {
+      scene.remove(c.m);
+      spray.splice(i, 1);
+    }
+  }
+  for (let i = tracks.length - 1; i >= 0; i--) {
+    const m = tracks[i];
+    if ((m.material.opacity -= dt * 0.22) <= 0) {
+      scene.remove(m);
+      m.material.dispose();
+      tracks.splice(i, 1);
+    }
+  }
+}
+
 const now = () => performance.now() / 1000;
+
+// Тамада говорит вслух голосом телефона; казахский, если он там есть
+function say(text) {
+  if (!window.speechSynthesis || !inHall(self)) return;
+  const voices = speechSynthesis.getVoices();
+  const speech = new SpeechSynthesisUtterance(text);
+  speech.voice = ['kk', 'ru', 'tr'].map((l) => voices.find((v) => v.lang.toLowerCase().startsWith(l))).find(Boolean) ?? null;
+  speech.lang = speech.voice?.lang ?? 'ru-RU';
+  speech.rate = 0.95;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(speech);
+}
 const avatarOf = (id) => (id === me?.id ? avatar : others.get(id)?.a);
 
 const handlers = {
@@ -180,7 +237,9 @@ const handlers = {
     toiOn = m.on;
     if (!m.on) setTimeout(() => !toiOn && ($('tamada').hidden = true), 4000);
   },
+  rtc(m) { voice.handle(m); },
   tamada(m) {
+    say(m.text);
     $('tamada').textContent = '🎤 ' + m.text;
     $('tamada').hidden = false;
     if (m.action === 'dance') {
@@ -210,8 +269,15 @@ const seatDistance = (b) => Math.hypot(b.x - self.x, b.z - self.z);
 const nearBench = () => benches.filter((b) => seatDistance(b) < 2.2).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
 const toggleView = () => (first = !first);
 let satFrom = null;
+let viewBefore = null; // каким был вид до кинокресла
 const standUp = () => {
-  if (self.sit) Object.assign(self, satFrom, { sit: false });
+  if (!self.sit) return;
+  Object.assign(self, satFrom, { sit: false });
+  if (viewBefore !== null) {
+    first = viewBefore;
+    viewBefore = null;
+    pitch = 0.35;
+  }
 };
 const toggleSit = () => {
   if (self.sit) return standUp();
@@ -219,9 +285,15 @@ const toggleSit = () => {
   if (!b) return;
   satFrom = { x: self.x, z: self.z };
   Object.assign(self, { x: b.x, z: b.z, ry: b.ry, sit: true });
+  if (inCinema()) {
+    viewBefore = first;
+    first = true;
+    yaw = Math.PI / 2;
+    pitch = -0.14;
+  }
 };
 
-const nearBook = () => Math.hypot(READING.x - self.x, READING.z - self.z) < 3;
+const nearBook = () => SPOTS.some((s) => Math.hypot(s.x - self.x, s.z - self.z) < 2.6);
 const openBook = () => {
   keys.clear();
   openReader();
@@ -236,6 +308,8 @@ $('music').onclick = () => openMedia('music');
 $('view').onclick = toggleView;
 $('read').onclick = openBook;
 $('sit').onclick = toggleSit;
+const voice = createVoice({ send, note, onChange: (on) => ($('mic').textContent = on ? '🎙 Выключить' : '🎙 Микрофон') });
+$('mic').onclick = () => (voice.on() ? voice.stop() : voice.start(me.id, [...others.values()].filter((o) => inHall(o.p)).map((o) => o.p.id)));
 for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => send({ t: id });
 $('chat').onsubmit = (e) => {
   e.preventDefault();
@@ -338,13 +412,14 @@ function frame() {
     else speed.z = 0;
     const moving = Math.hypot(speed.x, speed.z) > 0.6;
     if (moving) self.ry = Math.atan2(speed.x, speed.z);
-    avatar.root.position.set(self.x, 0, self.z);
+    avatar.root.position.set(self.x, floorAt(self.x, self.z), self.z);
     avatar.root.rotation.y = self.ry;
     avatar.root.visible = !first;
     animate(avatar, t, dt, moving, self.sit, skating);
+    if (skating && moving) skateFx(avatar, Math.hypot(speed.x, speed.z), self.ry, dt);
 
     const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    const head = new THREE.Vector3(self.x, self.sit ? 1.55 : 2.05, self.z);
+    const head = new THREE.Vector3(self.x, floorAt(self.x, self.z) + (self.sit ? 1.55 : 2.05), self.z);
     if (first) {
       camera.position.copy(head);
       camera.lookAt(head.clone().add(dir));
@@ -352,9 +427,10 @@ function frame() {
       head.y += 0.3;
       // не даём камере уйти в стену или под землю
       let dist = 0.5;
-      for (let d = 0.5; d <= 8; d += 0.25) {
+      const far = onRink(self.x, self.z) ? 4.4 : 8; // на льду камера ближе, чтобы видеть коньки
+      for (let d = 0.5; d <= far; d += 0.25) {
         const x = head.x - dir.x * d, y = head.y - dir.y * d, z = head.z - dir.z * d;
-        if (y < 0.3 || blocked(x, z, y)) break;
+        if (y < 0.3 || blocked(x, z, y) || (y > 6.6 && indoorAt(self.x, self.z))) break;
         dist = d;
       }
       camera.position.copy(head).addScaledVector(dir, -dist);
@@ -368,6 +444,8 @@ function frame() {
     $('sit').hidden = !self.sit && !nearBench();
     $('sit').textContent = self.sit ? 'Встать' : 'Сесть';
     $('toi').hidden = toiOn || !inHall(self);
+    $('mic').hidden = !inHall(self);
+    if (voice.on() && !inHall(self)) voice.stop();
     $('gift').hidden = !toiOn;
     $('read').hidden = !nearBook();
     $('watch').hidden = !inCinema();
@@ -389,7 +467,9 @@ function frame() {
     pos.x += (p.x - pos.x) * k;
     pos.z += (p.z - pos.z) * k;
     a.root.rotation.y = p.ry;
+    pos.y = floorAt(pos.x, pos.z);
     animate(a, t, dt, moving, p.sit, onRink(pos.x, pos.z) && !p.sit);
+    if (moving && onRink(pos.x, pos.z) && !p.sit) skateFx(a, 7, p.ry, dt);
   }
   if (tamada) animate(tamada, t, dt, false, false);
 
@@ -403,6 +483,7 @@ function frame() {
       particles.splice(i, 1);
     }
   }
+  fadeFx(dt);
   const people = avatar ? [self, ...[...others.values()].map((o) => o.p)] : [];
   world.update(dt, t, camera, people);
   if (t - clockShown > 1) {

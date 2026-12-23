@@ -2,12 +2,29 @@
 import * as THREE from 'three';
 import { add, animated, benches, box, canvasTexture, collide, door, lamp, shadow, sign, solid } from '../kit.js';
 import { prop } from '../props.js';
+import { schedule } from '../media.js';
+import { onAir } from '../schedule.js';
+import { astanaClock, now } from '../astana.js';
 
 export const CINEMA = { x: -19, z: 17, w: 20, d: 18 };
-const WALL = 0x241c1a, H = 7.5;
+const WALL = 0x17100f, H = 8;
+const FIRST_ROW = CINEMA.x - CINEMA.w / 2 + 6, ROW = 2.3, STEP = 0.45;
+const smooth = (v) => Math.max(0, Math.min(1, v));
+
+// Высота пола: зал поднимается ступенями, фойе наверху, от двери идёт пандус
+export function cinemaFloor(x, z) {
+  const { w, d } = CINEMA;
+  if (Math.abs(x - CINEMA.x) > w / 2 || Math.abs(z - CINEMA.z) > d / 2) return 0;
+  const top = STEP * 3;
+  if (x > CINEMA.x + 7) return top * smooth((CINEMA.x + w / 2 - x) / 3);
+  const curved = x + (z - CINEMA.z) ** 2 / 40; // ряды стоят дугой
+  let y = 0;
+  for (let row = 1; row < 4; row++) y += STEP * smooth((curved - (FIRST_ROW + row * ROW - 1.25)) / 0.35);
+  return y;
+}
 
 // Свой мультфильм для экрана: зимняя степь, скакун и луна
-function film(g, w, h, t) {
+function film(g, w, h, t, air) {
   const sky = g.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, '#0b1440');
   sky.addColorStop(1, '#5a4a8a');
@@ -47,13 +64,23 @@ function film(g, w, h, t) {
   for (let i = 0; i < 70; i++) g.fillRect((i * 89 + t * 12) % w, (i * 47 + t * (20 + (i % 4) * 9)) % h, 3, 3);
   g.textAlign = 'center';
   g.font = 'bold 30px Georgia, serif';
-  g.fillText('NightCit кино · «Қысқы дала»', w / 2, h - 18);
+  g.fillStyle = '#000a';
+  g.fillRect(0, h - 74, w, 74);
+  g.fillStyle = '#ffd479';
+  g.font = 'bold 26px Georgia, serif';
+  g.fillText(air?.current ? `● Сейчас: ${air.current.title}` : 'NightCit кино', w / 2, h - 42, w - 30);
+  g.fillStyle = '#fff';
+  g.font = '19px system-ui, sans-serif';
+  g.fillText(air?.next ? `Следующий сеанс в ${air.next.time} — ${air.next.title}` : 'Сядьте в кресло и нажмите «Смотреть кино»', w / 2, h - 13, w - 30);
 }
 
 function recliner(g, x, z) {
-  collide(x, z, 0.9, 0.95, 1.1);
-  prop(g, 'recliner', x, 0.1, z, -Math.PI / 2);
-  shadow(g, x, z, 0.75);
+  const y = cinemaFloor(x, z);
+  collide(x, z, 0.9, 0.95, 1.1 + y);
+  prop(g, 'recliner', x, y + 0.1, z, -Math.PI / 2);
+  shadow(g, x, z, 0.75, 0.75, y + 0.14);
+  // ведёрко попкорна на подлокотнике
+  if ((Math.round(x * 3 + z * 7) & 3) === 0) prop(g, 'popcorn', x - 0.2, y + 0.8, z + 0.45, 0, 0.55);
   benches.push({ x: x - 0.1, z, ry: -Math.PI / 2 });
 }
 
@@ -61,8 +88,20 @@ export function cinema(g, scene) {
   const { x, z, w, d } = CINEMA;
   const face = x + w / 2, west = x - w / 2, hallEdge = x + 4.4;
   box(g, 0x2a1f1c, w, 0.1, d, x, 0.05, z, 0.1);
-  box(g, 0x23408e, face - hallEdge - 0.4, 0.02, d - 0.8, (face + hallEdge) / 2, 0.11, z, 0.35); // синий ковёр фойе
-  for (let i = 0; i < 24; i++) box(g, 0xffc54d, 0.14, 0.012, 0.14, hallEdge + 0.8 + (i % 4) * 1.2, 0.126, z - 7 + Math.floor(i / 4) * 2.6, 0.5).rotation.y = 0.8;
+  // фойе поднято, от двери пандус
+  const top = STEP * 3;
+  box(g, 0x23408e, 1.8, top, d - 0.8, x + 6.1, top / 2, z, 0.3);
+  const ramp = box(g, 0x23408e, Math.hypot(3, top), 0.08, d - 0.8, x + 8.5, top / 2, z, 0.3);
+  ramp.rotation.z = -Math.atan2(top, 3);
+  for (let i = 0; i < 24; i++) box(g, 0xffc54d, 0.14, 0.012, 0.14, x + 5.5 + (i % 4) * 0.45, top + 0.02, z - 7 + Math.floor(i / 4) * 2.6, 0.5).rotation.y = 0.8;
+  // ступени зала: полосы повторяют дугу рядов
+  for (let row = 1; row < 4; row++)
+    for (let zz = -d / 2 + 0.3; zz < d / 2 - 0.3; zz += 0.6) {
+      const edge = FIRST_ROW + row * ROW - 1.1 - (zz + 0.3) ** 2 / 40;
+      const end = x + 5.2;
+      box(g, 0x2a1512, end - edge, STEP, 0.62, (edge + end) / 2, STEP * (row - 0.5), z + zz + 0.3, 0.08);
+      box(g, 0xffb85c, 0.05, 0.05, 0.3, edge - 0.02, STEP * row - 0.03, z + zz + 0.3, 1);
+    }
 
   solid(g, WALL, 0.6, H, d, west, z);
   for (const s of [-1, 1]) {
@@ -77,19 +116,40 @@ export function cinema(g, scene) {
   for (const s of [-1, 1]) solid(g, 0x3a1f4a, 0.6, H, part, face, z + s * (1.8 + part / 2));
 
   // перегородка между фойе и залом с широким проходом
-  for (const s of [-1, 1]) solid(g, WALL, 0.3, 3.2, d / 2 - 2.6, hallEdge, z + s * (2.3 + (d / 2 - 2.6) / 2));
-  sign(scene, 'VIP ЗАЛ', 1.8, 0.5, hallEdge + 0.2, 2.5, z + 4.6, Math.PI / 2, '#ffd479', '#1c1210');
+  for (const s of [-1, 1]) solid(g, WALL, 0.3, top + 0.9, d / 2 - 2.6, hallEdge + 0.3, z + s * (2.3 + (d / 2 - 2.6) / 2));
+  sign(scene, 'VIP ЗАЛ', 1.8, 0.5, hallEdge + 0.5, top + 0.45, z + 4.6, Math.PI / 2, '#ffd479', '#1c1210');
 
-  // экран
-  const cv = canvasTexture(640, 320, (c, cw, ch) => film(c, cw, ch, 0));
-  box(g, 0x08080c, 0.2, 5.8, 11.4, west + 0.38, 3.7, z);
-  add(scene, new THREE.PlaneGeometry(10.8, 5.3), new THREE.MeshBasicMaterial({ map: cv }), west + 0.5, 3.75, z).rotation.y = Math.PI / 2;
+  // экран: пока идёт сеанс, на нём название фильма
+  const cv = canvasTexture(640, 320, (c, cw, ch) => film(c, cw, ch, 0, null));
+  box(g, 0x050507, 0.2, 5.9, 11.8, west + 0.38, 4.3, z);
+  add(scene, new THREE.PlaneGeometry(11.2, 5.4), new THREE.MeshBasicMaterial({ map: cv }), west + 0.52, 4.35, z).rotation.y = Math.PI / 2;
   box(g, 0x3a241c, 1.6, 0.3, 10, west + 1.3, 0.15, z);
-  let drawn = 0;
+  // бархатный занавес и ламбрекен
+  for (const s of [-1, 1])
+    for (let i = 0; i < 4; i++) prop(g, 'curtain', west + 0.75 + (i % 2) * 0.08, 0, z + s * (6.2 + i * 0.62), Math.PI / 2, 1.25);
+  for (let i = 0; i < 20; i++) prop(g, 'curtain', west + 0.9, 6.9, z - 8.2 + i * 0.86, Math.PI / 2, 0.22);
+
+  // проектор и луч
+  prop(g, 'projector', hallEdge + 0.6, 5.6, z, -Math.PI / 2, 1.3);
+  const beam = new THREE.ConeGeometry(2.8, hallEdge - west, 24, 1, true).rotateZ(-Math.PI / 2).scale(1, 0.9, 1.9);
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0xbfd4ff, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  add(scene, beam, beamMat, (hallEdge + west) / 2 + 0.3, 4.9, z);
+
+  // тёмный потолок со «звёздами» (виден только изнутри)
+  add(scene, new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0a0708 }), x, H, z);
+  for (let i = 0; i < 90; i++) add(g, new THREE.SphereGeometry(0.035, 6, 4), lamp(i % 5 ? 0x8fa8ff : 0xfff0c8), west + 0.6 + ((i * 7.31) % (w - 1.2)), H - 0.05, z - d / 2 + 0.6 + ((i * 5.17) % (d - 1.2)));
+
+  let drawn = 0, sessions = [], air = null, asked = 0;
+  schedule.then((list) => (sessions = list));
   animated.push((t, camera) => {
-    if (t - drawn < 0.08 || Math.hypot(camera.position.x - x, camera.position.z - z) > 26) return;
+    beamMat.opacity = 0.04 + Math.sin(t * 9) * 0.006 + Math.sin(t * 23) * 0.004;
+    if (t - drawn < 0.1 || Math.hypot(camera.position.x - x, camera.position.z - z) > 26) return;
     drawn = t;
-    film(cv.image.getContext('2d'), 640, 320, t);
+    if (t - asked > 5) {
+      asked = t;
+      air = onAir(sessions, astanaClock(now()));
+    }
+    film(cv.image.getContext('2d'), 640, 320, t, air);
     cv.needsUpdate = true;
   });
 
@@ -101,8 +161,8 @@ export function cinema(g, scene) {
 
   // снек-бар: стойка, меню, попкорн, чёрные лампы
   const bz = z - d / 2 + 2.2;
-  solid(g, 0x1c1210, 4.2, 1.15, 0.9, face - 2.8, bz);
-  box(g, 0xd9a441, 4.3, 0.08, 1, face - 2.8, 1.19, bz, 0.4);
+  solid(g, 0x1c1210, 4.2, 1.15 + top, 0.9, face - 3.6, bz);
+  box(g, 0xd9a441, 4.3, 0.08, 1, face - 3.6, top + 1.19, bz, 0.4);
   const menu = canvasTexture(1024, 256, (c, cw, ch) => {
     [['#c8283c', 'ПОПКОРН', '900 ₸'], ['#1d6fd1', 'СУСЫН', '500 ₸'], ['#7b2fb5', 'КОМБО', '1500 ₸']].forEach(([color, name, price], i) => {
       c.fillStyle = color;
@@ -114,13 +174,13 @@ export function cinema(g, scene) {
       c.fillText(price, i * 345 + 165, 195);
     });
   });
-  add(scene, new THREE.PlaneGeometry(4.4, 1.1), new THREE.MeshBasicMaterial({ map: menu }), face - 2.8, 3.2, z - d / 2 + 0.33);
-  for (const ox of [-4.2, -2.8, -1.4]) {
-    add(g, new THREE.CylinderGeometry(0.2, 0.14, 0.42, 10), lamp(0xd9304a), face + ox, 1.45, bz);
-    add(g, new THREE.SphereGeometry(0.22, 8, 6), lamp(0xffe9a0), face + ox, 1.72, bz);
-    add(g, new THREE.SphereGeometry(0.34, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x111114 }), face + ox, 3.95, bz);
-    add(g, new THREE.CircleGeometry(0.3, 16).rotateX(Math.PI / 2), lamp(0xfff0cc), face + ox, 3.95, bz);
-    box(g, 0x111114, 0.03, 2.4, 0.03, face + ox, 5.4, bz);
+  add(scene, new THREE.PlaneGeometry(4.4, 1.1), new THREE.MeshBasicMaterial({ map: menu }), face - 3.6, top + 2.9, z - d / 2 + 0.33);
+  for (const ox of [-5, -3.6, -2.2]) {
+    prop(g, 'popcorn', face + ox, top + 1.23, bz);
+    prop(g, 'soda', face + ox + 0.5, top + 1.23, bz);
+    add(g, new THREE.SphereGeometry(0.34, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x111114 }), face + ox, top + 3.4, bz);
+    add(g, new THREE.CircleGeometry(0.3, 16).rotateX(Math.PI / 2), lamp(0xfff0cc), face + ox, top + 3.4, bz);
+    box(g, 0x111114, 0.03, 2.4, 0.03, face + ox, top + 4.9, bz);
   }
 
   // фасад с огнями и афишами

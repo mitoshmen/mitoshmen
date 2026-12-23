@@ -5,6 +5,7 @@ import { prop } from '../props.js';
 
 export const LIBRARY = { x: -19, z: -4, w: 20, d: 18 };
 export const READING = { x: -26.4, z: -4 }; // аналой с книгой
+export const SPOTS = [READING]; // где можно читать: аналой и каждый стол
 
 const WALL = 0x5a3524, WOOD = 0x6b3f22, DARK = 0x3b2416, GOLD = 0xffc54d;
 
@@ -80,6 +81,7 @@ function chair(g, x, z, ry) {
 
 function readingTable(g, x, z) {
   collide(x, z, 4.6, 1.3, 1);
+  SPOTS.push({ x, z });
   prop(g, 'table_library', x, 0.1, z);
   shadow(g, x, z, 2.8, 1.1);
   for (const sx of [-1.4, 1.4]) {
@@ -89,8 +91,10 @@ function readingTable(g, x, z) {
   // свеча, раскрытая книга и стопка
   add(g, new THREE.CylinderGeometry(0.05, 0.05, 0.22, 8), lamp(0xfff2d8), x, 1.18, z);
   add(g, new THREE.ConeGeometry(0.045, 0.14, 8), lamp(0xffa53b), x, 1.37, z);
-  for (const s of [-1, 1]) box(g, 0xfff8e6, 0.27, 0.035, 0.36, x - 0.6 + s * 0.14, 1.095, z + 0.25, 0.3).rotation.z = s * 0.1;
-  for (let i = 0; i < 3; i++) box(g, [0x9c2436, 0x2f7d4f, 0x1f6f8b][i], 0.5, 0.1, 0.36, x + 0.7, 1.12 + i * 0.1, z - 0.2, 0.15).rotation.y = i * 0.2 - 0.2;
+  // раскрытая книга перед каждым стулом и две стопки
+  for (const sx of [-1.5, 0, 1.5])
+    for (const s of [-1, 1]) prop(g, 'book_open', x + sx, 1.07, z + s * 0.38, s > 0 ? 0 : Math.PI, 0.85);
+  for (const sx of [-0.75, 0.75]) prop(g, 'books', x + sx, 1.07, z, sx, 0.85);
   for (const sx of [-1.5, 0, 1.5]) {
     chair(g, x + sx, z + 1.05, Math.PI);
     chair(g, x + sx, z - 1.05, 0);
@@ -147,14 +151,42 @@ export function library(g, scene) {
 
   // парящие фонарики и тёплый свет
   const floating = new THREE.Group();
-  const paper = new THREE.CylinderGeometry(0.2, 0.26, 0.42, 10);
-  for (let i = 0; i < 26; i++)
+  const paper = new THREE.LatheGeometry([[0.1, -0.24], [0.22, -0.15], [0.25, 0.02], [0.18, 0.2], [0.07, 0.24]].map(([r, y]) => new THREE.Vector2(r, y)), 14);
+  for (let i = 0; i < 14; i++)
     add(floating, paper, lamp(i % 3 ? 0xffb85c : 0xffd58a), x - 8 + ((i * 6.7) % 16), 5 + ((i * 1.7) % 2.6), z - 6.5 + ((i * 4.3) % 13));
   scene.add(floating);
   animated.push((t) => floating.children.forEach((m, i) => (m.position.y = 5 + ((i * 1.7) % 2.6) + Math.sin(t * 0.6 + i) * 0.18)));
   const light = new THREE.PointLight(0xffb467, 130, 30);
   light.position.set(x - 1, 5, z);
   scene.add(light);
+
+  // кессонный потолок: балки, расписные квадраты и три кованые люстры
+  const coffer = canvasTexture(256, 256, (c, w) => {
+    c.fillStyle = '#4a2a18';
+    c.fillRect(0, 0, w, w);
+    for (const [inset, color] of [[14, '#2f1a0e'], [30, '#c99a45'], [36, '#5a3320'], [62, '#1f4a3c']]) {
+      c.fillStyle = color;
+      c.fillRect(inset, inset, w - inset * 2, w - inset * 2);
+    }
+    c.strokeStyle = '#e8bd62';
+    c.lineWidth = 6;
+    for (let i = 0; i < 8; i++) {
+      c.beginPath();
+      c.ellipse(w / 2 + Math.cos((i * Math.PI) / 4) * 30, w / 2 + Math.sin((i * Math.PI) / 4) * 30, 30, 11, (i * Math.PI) / 4, 0, Math.PI * 2);
+      c.stroke();
+    }
+  });
+  coffer.wrapS = coffer.wrapT = THREE.RepeatWrapping;
+  coffer.repeat.set(w / 3.4, d / 3.4);
+  // одна сторона: сверху, с улицы, потолок не мешает
+  add(scene, new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ map: coffer, color: 0xbba48c }), x, H, z);
+  for (let bx = west + 3.4; bx < face - 1; bx += 3.4) box(g, DARK, 0.3, 0.3, d, bx, H - 0.16, z, 0.2);
+  for (let bz = z - d / 2 + 3.4; bz < z + d / 2 - 1; bz += 3.4) box(g, DARK, w, 0.24, 0.28, x, H - 0.13, bz, 0.2);
+  for (const bx of [x - 5, x + 1, x + 6]) {
+    prop(g, 'chandelier', bx, 6.6, z, 0, 0.9);
+    box(g, DARK, 0.05, 0.7, 0.05, bx, H - 0.35, z);
+  }
+  for (const s of [-1, 1]) for (const bx of [x - 4, x + 0.8, x + 5.6]) prop(g, 'sconce', bx, 5.2, z + s * (d / 2 - 0.92), s > 0 ? Math.PI : 0, 0.8);
 
   // фасад: колонны и фронтон
   for (const cz of [-8, -3, 3, 8]) {

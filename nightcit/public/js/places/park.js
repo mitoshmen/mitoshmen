@@ -8,12 +8,15 @@ export const RINK = { x: 23, z: 2, rx: 11, rz: 9 };
 export const onRink = (x, z) => ((x - RINK.x) / RINK.rx) ** 2 + ((z - RINK.z) / RINK.rz) ** 2 < 1;
 
 const GOLD = 0xffc54d, PATH_Z = 14;
-const warm = []; // точки всех гирлянд, рисуются одним облаком
+const warm = []; // лампочки всех гирлянд
+const wires = []; // отрезки проводов
 
 const bulbs = (ax, ay, az, bx, by, bz, n, sag = 0) => {
   for (let i = 0; i <= n; i++) {
     const t = i / n;
-    warm.push(ax + (bx - ax) * t, ay + (by - ay) * t - Math.sin(t * Math.PI) * sag, az + (bz - az) * t);
+    const point = [ax + (bx - ax) * t, ay + (by - ay) * t - Math.sin(t * Math.PI) * sag, az + (bz - az) * t];
+    if (i) wires.push(...warm.slice(-3), ...point);
+    warm.push(...point);
   }
 };
 const glowBox = (g, color, w, h, d, x, y, z) => add(g, new THREE.BoxGeometry(w, h, d), lamp(color), x, y, z);
@@ -57,11 +60,14 @@ function rink(g, scene) {
   // башенка в центре катка
   collide(x, z, 1, 1, 2);
   shape(g, new THREE.CylinderGeometry(0.5, 0.65, 0.7, 12), 0xf4ead6, x, 0.4, z, 0.3);
-  shape(g, new THREE.CylinderGeometry(0.1, 0.1, 4.6, 8), GOLD, x, 2.9, z, 0.6);
-  for (let i = 0; i < 4; i++) add(g, new THREE.BoxGeometry(1.8, 0.09, 0.09), lamp(0xcdf0ff), x, 5.4, z).rotation.z = (i * Math.PI) / 4;
-  for (let k = 0; k < 14; k++) {
-    const a = (k / 14) * Math.PI * 2;
-    bulbs(x, 5.2, z, x + Math.cos(a) * (rx + 0.3), 1.6, z + Math.sin(a) * (rz + 0.3), 22, 1.1);
+  shape(g, new THREE.CylinderGeometry(0.1, 0.1, 7, 8), GOLD, x, 4.1, z, 0.6);
+  for (let i = 0; i < 4; i++) add(g, new THREE.BoxGeometry(1.8, 0.09, 0.09), lamp(0xcdf0ff), x, 7.8, z).rotation.z = (i * Math.PI) / 4;
+  // шатёр из гирлянд высоко над льдом, на фонарных столбах
+  for (let k = 0; k < 8; k++) {
+    const a = ((k + 0.5) / 8) * Math.PI * 2;
+    const px = x + Math.cos(a) * (rx + 0.6), pz = z + Math.sin(a) * (rz + 0.6);
+    shape(g, new THREE.CylinderGeometry(0.07, 0.11, 5.4, 8), GOLD, px, 2.7, pz, 0.5);
+    bulbs(x, 7.5, z, px, 5.4, pz, 24, 0.7);
   }
   sign(scene, 'МҰЗ АЙДЫНЫ · КАТОК', 6, 0.9, x, 2.6, z - rz - 0.8, 0, '#9fe8ff', '#0b2e4a');
   for (const s of [-3.1, 3.1]) box(g, 0x8892b8, 0.15, 2.8, 0.15, x + s, 1.4, z - rz - 0.82);
@@ -203,17 +209,11 @@ export function park(g, scene) {
     benches.push({ x: 8.5, z, ry: -Math.PI / 2 });
   }
 
-  // все гирлянды одним облаком светящихся точек
-  const dot = canvasTexture(64, 64, (c) => {
-    const grad = c.createRadialGradient(32, 32, 0, 32, 32, 31);
-    grad.addColorStop(0, '#fff8e0');
-    grad.addColorStop(0.3, '#ffd36a');
-    grad.addColorStop(1, 'rgba(255,170,40,0)');
-    c.fillStyle = grad;
-    c.fillRect(0, 0, 64, 64);
-  });
-  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(warm, 3));
-  const material = new THREE.PointsMaterial({ map: dot, size: 0.26, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-  scene.add(new THREE.Points(geo, material));
-  animated.push((t) => (material.size = 0.26 + Math.sin(t * 3) * 0.025));
+  // все гирлянды: вытянутые лампочки (один вызов отрисовки) и провода между ними
+  const bulb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 7, 5).scale(1, 1.5, 1), lamp(0xffd36a), warm.length / 3);
+  const at = new THREE.Matrix4();
+  for (let n = 0; n < warm.length / 3; n++) bulb.setMatrixAt(n, at.makeTranslation(warm[n * 3], warm[n * 3 + 1] - 0.07, warm[n * 3 + 2]));
+  scene.add(bulb);
+  scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)),
+    new THREE.LineBasicMaterial({ color: 0x1c2236 })));
 }
