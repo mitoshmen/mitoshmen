@@ -1,0 +1,12 @@
+{
+  "films": [
+    { "title": "Менің атым Қожа (1963)", "id": "XZO7DDzSpQ4" },
+    { "title": "Золотая коллекция казахского кино", "list": "PLep7U8bAf-bSleFh9PPv-BUswQL36o9b1" },
+    { "title": "Мультфильмы Blender (открытые)", "list": "PLFWm4sfmOjH3NnIr7hXIqVWUhr2bxZLfO" }
+  ],
+  "music": [
+    { "title": "Құрманғазы «Адай», ансамбль «Мұрагер»", "id": "B6ln1zIZBSQ" },
+    { "title": "Құрманғазы «Адай», Танат Саденов", "id": "4S7ZURnQHBc" },
+    { "title": "«Қара жорға дүбірле» (той)", "id": "Y6kIUpTcBSQ" }
+  ]
+}

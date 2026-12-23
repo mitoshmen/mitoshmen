@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { buildWorld, colliders, benches, HALL, READING, onRink } from './world.js';
+import { buildWorld, colliders, benches, HALL, READING, onRink, CINEMA } from './world.js';
+import { loadProps } from './props.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { openMedia, closeMedia, watching } from './media.js';
 import { astanaClock, now as astanaNow } from './astana.js';
 import { openReader, closeReader, reading } from './reader.js';
 import { makeAvatar, animate, loadModels, OPTIONS } from './avatar.js';
@@ -10,6 +13,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 300);
+// мягкие отражения на золоте, стекле и лаке
+await loadProps(new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture);
 const world = buildWorld(scene);
 
 let tamada, preview;
@@ -221,6 +226,13 @@ const openBook = () => {
   keys.clear();
   openReader();
 };
+const inCinema = () => Math.abs(self.x - CINEMA.x) < CINEMA.w / 2 && Math.abs(self.z - CINEMA.z) < CINEMA.d / 2;
+const watch = () => {
+  keys.clear();
+  openMedia('films');
+};
+$('watch').onclick = watch;
+$('music').onclick = () => openMedia('music');
 $('view').onclick = toggleView;
 $('read').onclick = openBook;
 $('sit').onclick = toggleSit;
@@ -235,12 +247,13 @@ $('chat').onsubmit = (e) => {
 const keys = new Set();
 const typing = () => document.activeElement?.tagName === 'INPUT';
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') closeReader();
-  if (!me || typing() || reading()) return;
+  if (e.code === 'Escape') { closeReader(); closeMedia(); }
+  if (!me || typing() || reading() || watching()) return;
   keys.add(e.code);
   if (e.code === 'KeyV') toggleView();
   if (e.code === 'KeyE') toggleSit();
   if (e.code === 'KeyF' && nearBook()) openBook();
+  if (e.code === 'KeyF' && inCinema()) watch();
   if (e.code === 'Enter') { e.preventDefault(); $('msg').focus(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -357,6 +370,7 @@ function frame() {
     $('toi').hidden = toiOn || !inHall(self);
     $('gift').hidden = !toiOn;
     $('read').hidden = !nearBook();
+    $('watch').hidden = !inCinema();
   } else {
     // предпросмотр: персонаж в свободной от формы части экрана
     const tall = innerHeight > innerWidth;

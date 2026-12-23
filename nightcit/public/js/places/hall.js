@@ -1,7 +1,8 @@
 // Банкетный зал: волнистый потолок, хрустальные люстры, звёздные панели, круглые столы
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { add, animated, benches, box, canvasTexture, collide, door, frieze, lamp, shape, sign, solid } from '../kit.js';
+import { add, animated, benches, box, canvasTexture, collide, door, frieze, lamp, shadow, shape, sign, solid } from '../kit.js';
+import { prop } from '../props.js';
 
 export const HALL = { x: 0, z: -30, w: 26, d: 20 };
 const GOLD = 0xffc54d, CREAM = 0xefe3c6, H = 8;
@@ -36,19 +37,9 @@ function wave(x, y, z, width, phase) {
   return geo.translate(x, y, z);
 }
 
-function chandelier(g, scene, x, y, z, size) {
-  const crystal = new THREE.OctahedronGeometry(0.06 * size);
-  const parts = [];
-  [[1, 0, 22], [0.72, -0.3, 16], [0.42, -0.58, 10], [0.55, 0.32, 12]].forEach(([r, dy, n]) => {
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      for (let k = 0; k < 2; k++)
-        parts.push(crystal.clone().scale(1, 1.8, 1).translate(x + Math.cos(a) * r * size, y + dy * size - k * 0.26 * size, z + Math.sin(a) * r * size));
-    }
-  });
-  parts.push(crystal.clone().scale(2.4, 4, 2.4).translate(x, y - 0.95 * size, z));
-  add(scene, mergeGeometries(parts), lamp(0xfff4d8));
-  box(g, GOLD, 0.06, H - y, 0.06, x, (H + y) / 2, z, 0.5);
+function chandelier(g, x, y, z, size) {
+  prop(g, 'chandelier', x, y, z, 0, size);
+  box(g, GOLD, 0.05, H - y - 0.6 * size, 0.05, x, (H + y + 0.6 * size) / 2, z, 0.5);
 }
 
 export function hall(g, scene) {
@@ -84,29 +75,18 @@ export function hall(g, scene) {
   ring(0.7, 0.06);
   for (let i = 0; i < 8; i++) add(g, new THREE.BoxGeometry(3.7, 0.06, 0.06), lamp(0xffd479), x, 3.3, back + 0.4).rotation.z = (i * Math.PI) / 8;
 
-  // круглые столы и прозрачные стулья
-  const acrylic = new THREE.MeshLambertMaterial({ color: 0xb08cff, emissive: 0x3a1d7a, transparent: true, opacity: 0.55, depthWrite: false });
-  const seat = new THREE.CylinderGeometry(0.3, 0.3, 0.08, 14), backrest = new THREE.TorusGeometry(0.28, 0.06, 6, 16),
-    leg = new THREE.CylinderGeometry(0.03, 0.03, 0.52, 6);
+  // круглые столы и стулья
   const table = (tx, tz) => {
     collide(tx, tz, 2.2, 2.2, 1.2);
-    shape(g, new THREE.CylinderGeometry(1.2, 1.4, 0.92, 24), 0xfaf3e3, tx, 0.46, tz, 0.1);
-    shape(g, new THREE.CylinderGeometry(1.24, 1.24, 0.06, 24), 0x8a6fb8, tx, 0.95, tz, 0.15);
+    prop(g, 'table_banquet', tx, 0.1, tz);
+    shadow(g, tx, tz, 2.3);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-      shape(g, new THREE.CylinderGeometry(0.22, 0.22, 0.03, 14), GOLD, tx + c * 0.88, 1, tz + s * 0.88, 0.45);
-      shape(g, new THREE.SphereGeometry(0.1, 8, 6), [0xffa53b, 0xd9432f, 0x8bc34a, 0xfff1c9][i % 4], tx + c * 0.52, 1.07, tz + s * 0.52, 0.3);
-      // свободные стулья вокруг стола
-      const cx = tx + c * 1.72, cz = tz + s * 1.72;
-      add(g, seat, acrylic, cx, 0.55, cz);
-      add(g, backrest, acrylic, tx + c * 2.02, 1.02, tz + s * 2.02).rotation.y = Math.PI / 2 - a;
-      add(g, leg, acrylic, cx, 0.27, cz);
-      if (i % 2 === 0) benches.push({ x: cx, z: cz, ry: Math.atan2(-c, -s) });
+      // стулья стоят спинкой наружу
+      const cx = tx + c * 1.72, cz = tz + s * 1.72, ry = Math.atan2(-c, -s);
+      prop(g, 'chair_banquet', cx, 0.1, cz, ry);
+      if (i % 2 === 0) benches.push({ x: cx, z: cz, ry });
     }
-    // канделябр
-    box(g, GOLD, 0.08, 1.3, 0.08, tx, 1.6, tz, 0.6);
-    box(g, GOLD, 0.8, 0.06, 0.06, tx, 2.05, tz, 0.6);
-    for (const o of [-0.4, 0, 0.4]) add(g, new THREE.ConeGeometry(0.055, 0.18, 8), lamp(0xffc46b), tx + o, o ? 2.2 : 2.36, tz);
   };
   for (const s of [-1, 1]) {
     table(x + s * 6, z + 4.5);
@@ -118,8 +98,8 @@ export function hall(g, scene) {
   const waves = [];
   for (let i = 0; i < 16; i++) waves.push(wave(x, H - 0.2, back + 1 + i * 1.18, w - 0.8, i * 0.45));
   add(scene, mergeGeometries(waves), new THREE.MeshLambertMaterial({ color: 0xd9cdb8, emissive: 0x4a4034, side: THREE.DoubleSide }));
-  chandelier(g, scene, x, 6.5, z + 0.5, 1.3);
-  for (const s of [-1, 1]) for (const oz of [-5.5, 5]) chandelier(g, scene, x + s * 7.5, 6.4, z + oz, 0.95);
+  chandelier(g, x, 6.3, z + 0.5, 1.5);
+  for (const s of [-1, 1]) for (const oz of [-5.5, 5]) chandelier(g, x + s * 7.5, 6.5, z + oz, 1.05);
 
   // лучи прожекторов меняют цвет, как в настоящем тойхана
   const moods = [new THREE.Color(0xff8ad8), new THREE.Color(0xc9ff9a), new THREE.Color(0xffd29a), new THREE.Color(0x9ab8ff)];

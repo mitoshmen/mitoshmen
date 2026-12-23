@@ -1,6 +1,7 @@
 // Читальный зал при свечах: длинные столы, зелёные лампы, арочные окна в осенние горы
 import * as THREE from 'three';
-import { add, animated, benches, box, canvasTexture, collide, door, frieze, lamp, shape, sign, solid, window_ } from '../kit.js';
+import { add, animated, benches, box, canvasTexture, collide, door, frieze, lamp, shape, shadow, sign, solid, window_ } from '../kit.js';
+import { prop } from '../props.js';
 
 export const LIBRARY = { x: -19, z: -4, w: 20, d: 18 };
 export const READING = { x: -26.4, z: -4 }; // аналой с книгой
@@ -72,30 +73,24 @@ function bookshelf(g, cx, cz, length, facing) {
 }
 
 function chair(g, x, z, ry) {
-  const c = new THREE.Group();
-  c.position.set(x, 0, z);
-  c.rotation.y = ry;
-  box(c, WOOD, 0.7, 0.1, 0.65, 0, 0.55, 0);
-  box(c, WOOD, 0.7, 0.75, 0.08, 0, 1, -0.3);
-  for (const sx of [-0.28, 0.28]) for (const sz of [-0.26, 0.26]) box(c, DARK, 0.08, 0.55, 0.08, sx, 0.27, sz);
-  g.add(c);
+  prop(g, 'chair_wood', x, 0.1, z, ry);
+  shadow(g, x, z, 0.55);
   benches.push({ x, z, ry });
 }
 
 function readingTable(g, x, z) {
   collide(x, z, 4.6, 1.3, 1);
-  box(g, WOOD, 4.6, 0.14, 1.3, x, 0.92, z);
-  for (const sx of [-2.1, 2.1]) box(g, DARK, 0.16, 0.86, 1.1, x + sx, 0.43, z);
+  prop(g, 'table_library', x, 0.1, z);
+  shadow(g, x, z, 2.8, 1.1);
   for (const sx of [-1.4, 1.4]) {
-    box(g, GOLD, 0.06, 0.42, 0.06, x + sx, 1.2, z, 0.5);
-    add(g, new THREE.CylinderGeometry(0.14, 0.34, 0.24, 12), lamp(0x49c98a), x + sx, 1.45, z);
-    add(g, new THREE.CircleGeometry(0.55, 20).rotateX(-Math.PI / 2), lamp(0xffd9a0), x + sx, 0.995, z).scale.set(0.8, 1, 0.55);
+    prop(g, 'lamp_banker', x + sx, 1.07, z);
+    add(g, new THREE.CircleGeometry(0.55, 20).rotateX(-Math.PI / 2), lamp(0xffd9a0), x + sx, 1.074, z).scale.set(0.8, 1, 0.55);
   }
-  // свеча и раскрытая книга
-  add(g, new THREE.CylinderGeometry(0.05, 0.05, 0.22, 8), lamp(0xfff2d8), x, 1.1, z);
-  add(g, new THREE.ConeGeometry(0.045, 0.14, 8), lamp(0xffa53b), x, 1.29, z);
-  box(g, 0xfff8e6, 0.55, 0.05, 0.38, x - 0.6, 1.01, z + 0.25, 0.3);
-  for (let i = 0; i < 3; i++) box(g, [0x9c2436, 0x2f7d4f, 0x1f6f8b][i], 0.5, 0.11, 0.36, x + 0.7, 1.05 + i * 0.11, z - 0.2, 0.15);
+  // свеча, раскрытая книга и стопка
+  add(g, new THREE.CylinderGeometry(0.05, 0.05, 0.22, 8), lamp(0xfff2d8), x, 1.18, z);
+  add(g, new THREE.ConeGeometry(0.045, 0.14, 8), lamp(0xffa53b), x, 1.37, z);
+  for (const s of [-1, 1]) box(g, 0xfff8e6, 0.27, 0.035, 0.36, x - 0.6 + s * 0.14, 1.095, z + 0.25, 0.3).rotation.z = s * 0.1;
+  for (let i = 0; i < 3; i++) box(g, [0x9c2436, 0x2f7d4f, 0x1f6f8b][i], 0.5, 0.1, 0.36, x + 0.7, 1.12 + i * 0.1, z - 0.2, 0.15).rotation.y = i * 0.2 - 0.2;
   for (const sx of [-1.5, 0, 1.5]) {
     chair(g, x + sx, z + 1.05, Math.PI);
     chair(g, x + sx, z - 1.05, 0);

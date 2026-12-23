@@ -1,9 +1,10 @@
 // Кинотеатр с VIP-залом: мягкие кресла, светящиеся полосы на стенах, большой экран, снек-бар
 import * as THREE from 'three';
-import { add, animated, benches, box, canvasTexture, collide, door, lamp, sign, solid } from '../kit.js';
+import { add, animated, benches, box, canvasTexture, collide, door, lamp, shadow, sign, solid } from '../kit.js';
+import { prop } from '../props.js';
 
 export const CINEMA = { x: -19, z: 17, w: 20, d: 18 };
-const WALL = 0x241c1a, CREAM = 0xe3bd86, H = 7.5;
+const WALL = 0x241c1a, H = 7.5;
 
 // Свой мультфильм для экрана: зимняя степь, скакун и луна
 function film(g, w, h, t) {
@@ -51,9 +52,8 @@ function film(g, w, h, t) {
 
 function recliner(g, x, z) {
   collide(x, z, 0.9, 0.95, 1.1);
-  box(g, CREAM, 0.95, 0.5, 0.9, x, 0.35, z, 0.4);
-  box(g, CREAM, 0.3, 1.15, 0.86, x + 0.5, 0.95, z, 0.34).rotation.z = -0.2;
-  for (const s of [-0.52, 0.52]) box(g, 0x8a6f52, 0.95, 0.72, 0.16, x, 0.42, z + s, 0.3);
+  prop(g, 'recliner', x, 0.1, z, -Math.PI / 2);
+  shadow(g, x, z, 0.75);
   benches.push({ x: x - 0.1, z, ry: -Math.PI / 2 });
 }
 

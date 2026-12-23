@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { daylight, sunElevation } from './astana.js';
-import { animated, box, canvasTexture, doors, glows, merge, shape } from './kit.js';
+import { animated, box, canvasTexture, doors, glows, merge, shadow, shape } from './kit.js';
+import { prop } from './props.js';
 import { club, CLUB } from './places/club.js';
 import { library, LIBRARY } from './places/library.js';
 import { hall, HALL } from './places/hall.js';
@@ -60,18 +61,17 @@ export function buildWorld(scene) {
   }
   for (let z = -18.5; z < -16; z += 0.9) box(g, 0xf4f4ee, 9, 0.02, 0.45, 0, 0.035, z, 0.2); // переход
 
-  hall(g, scene);
-  library(g, scene);
-  cinema(g, scene);
-  club(g, scene);
-  park(g, scene);
+  for (const place of [hall, library, cinema, club, park]) {
+    const part = new THREE.Group();
+    place(part, scene);
+    merge(part, scene);
+  }
   landmarks(g);
 
   for (let z = -14; z <= 52; z += 13) {
     for (const x of [-6.6, 6.6]) {
-      shape(g, new THREE.CylinderGeometry(0.07, 0.12, 4.2, 8), 0x555a70, x, 2.1, z);
-      box(g, 0x555a70, 0.9, 0.1, 0.1, x - Math.sign(x) * 0.4, 4.2, z);
-      shape(g, new THREE.SphereGeometry(0.24, 10, 8), 0xffe2a0, x - Math.sign(x) * 0.8, 4.05, z, 1);
+      prop(g, 'streetlamp', x, 0, z, x < 0 ? Math.PI / 2 : -Math.PI / 2);
+      shadow(g, x, z, 0.5, 0.5, 0.06);
     }
     // гирлянда над улицей
     for (let i = 0; i <= 20; i++) {

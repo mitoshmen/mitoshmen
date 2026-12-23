@@ -67,3 +67,20 @@ h1 { font-size: 30px; letter-spacing: 1px; text-align: center; } h1 b { color: #
 #reader #book-done { background: #3b2416; color: #fff6e4; }
 #reader [hidden] { display: none; }
 #book-source { font-size: 12px; opacity: .7; }
+
+#media { position: fixed; z-index: 3; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: #101228f2; color: #fff; }
+#media header { display: flex; align-items: center; gap: 8px; }
+#media h2 { flex: 1; font: bold 16px Georgia, serif; }
+#media-screen { background: #000; border-radius: 8px; overflow: hidden; flex: none; }
+#media-screen iframe { display: block; width: 100%; height: 100%; border: 0; }
+#media-screen:empty::before { content: 'Выберите запись ниже'; display: grid; place-items: center; height: 100%; font-size: 13px; opacity: .6; }
+#media-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
+#media-list button { text-align: left; font-size: 13px; }
+#media-link { display: flex; gap: 6px; }
+#media-link input { flex: 1; min-width: 0; }
+#media-error { font-size: 12px; color: #ffb3b3; }
+#media-error:empty { display: none; }
+#media.music { top: calc(env(safe-area-inset-top) + 64px); right: 10px; width: min(260px, calc(100vw - 20px)); max-height: 70vh; }
+#media.music #media-screen { height: 200px; }
+#media.films { inset: max(10px, env(safe-area-inset-top)) max(10px, calc((100% - 900px) / 2)) max(10px, env(safe-area-inset-bottom)); }
+#media.films #media-screen { aspect-ratio: 16 / 9; width: 100%; max-height: 62vh; }

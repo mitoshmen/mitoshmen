@@ -47,6 +47,22 @@ export function add(parent, geo, material, x = 0, y = 0, z = 0) {
   return m;
 }
 
+// Мягкая тень под предметом: без неё мебель будто парит над полом
+let blob;
+export function shadow(parent, x, z, rx, rz = rx, y = 0.13) {
+  if (!blob) {
+    const map = canvasTexture(64, 64, (g) => {
+      const grad = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+      grad.addColorStop(0, 'rgba(0,0,0,.5)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 64, 64);
+    });
+    blob = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  }
+  add(parent, new THREE.PlaneGeometry(rx * 2, rz * 2).rotateX(-Math.PI / 2), blob, x, y, z);
+}
+
 // h — высота препятствия: камера проходит над низкой мебелью
 export const collide = (x, z, w, d, h = 9) => colliders.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, h });
 export function solid(parent, color, w, h, d, x, z) {

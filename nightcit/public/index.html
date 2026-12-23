@@ -19,14 +19,14 @@
 </form>
 
 <div id="hud" hidden>
-  <div id="top"><span id="coins"></span><span id="online"></span><span id="clock"></span><button id="view" type="button">👁 Вид</button></div>
+  <div id="top"><span id="coins"></span><span id="online"></span><span id="clock"></span><button id="music" type="button">🎵</button><button id="view" type="button">👁 Вид</button></div>
   <div id="tamada" hidden></div>
   <div id="note" hidden></div>
   <div id="log"></div>
   <div id="stick"><i></i></div>
   <div id="actions">
     <button id="sit" type="button" hidden>Сесть</button>
-    <button id="read" type="button" hidden>📖 Читать</button>
+    <button id="read" type="button" hidden>📖 Читать</button><button id="watch" type="button" hidden>🎬 Смотреть кино</button>
     <button id="toi" type="button" hidden>Той бастау</button>
     <button id="gift" type="button" hidden>🎁 10</button>
     <button id="dance" type="button">💃 Танец</button>
@@ -34,6 +34,13 @@
   </div>
   <form id="chat"><input id="msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button>➤</button></form>
 </div>
+<section id="media" aria-label="Плеер" hidden>
+  <header><h2 id="media-title">Музыка</h2><button id="media-close" type="button" aria-label="Выключить">✕</button></header>
+  <div id="media-screen"></div>
+  <div id="media-list"></div>
+  <form id="media-link"><input id="media-url" inputmode="url" placeholder="Вставьте ссылку YouTube" autocomplete="off"><button type="submit">▶</button></form>
+  <p id="media-error" role="status"></p>
+</section>
 <section id="reader" role="dialog" aria-modal="true" aria-label="Книга" hidden>
   <header><button id="book-back" type="button" aria-label="Назад к полке" hidden>←</button><h2 id="book-title">Кітапхана</h2><button id="smaller" type="button" aria-label="Мельче">A−</button><button id="bigger" type="button" aria-label="Крупнее">A+</button><button id="book-close" type="button" aria-label="Закрыть">✕</button></header>
   <p id="book-progress"></p>

@@ -1,7 +1,8 @@
 // Зимний парк: гирлянды шатром, золотая ёлка, каток с ажурной оградой, пряничный домик, ярмарка
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { add, animated, benches, box, canvasTexture, collide, lamp, shape, sign, solid } from '../kit.js';
+import { add, animated, benches, box, canvasTexture, collide, lamp, shadow, shape, sign, solid } from '../kit.js';
+import { prop } from '../props.js';
 
 export const RINK = { x: 23, z: 2, rx: 11, rz: 9 };
 export const onRink = (x, z) => ((x - RINK.x) / RINK.rx) ** 2 + ((z - RINK.z) / RINK.rz) ** 2 < 1;
@@ -116,59 +117,27 @@ function gingerbreadHouse(g, x, z) {
 }
 
 function gingerbreadMan(g, x, z) {
-  collide(x, z, 0.5, 1.6, 2.6);
-  const dough = (geo, y, oz) => shape(g, geo, 0xc0762f, x, y, z + oz, 0.35);
-  const ball = (r) => new THREE.SphereGeometry(r, 16, 12).scale(0.35, 1, 1);
-  dough(ball(0.6), 2.15, 0);
-  dough(ball(0.68), 1.15, 0);
-  for (const s of [-1, 1]) {
-    dough(ball(0.3), 1.35, s * 0.78);
-    dough(ball(0.34), 0.4, s * 0.42);
-    add(g, new THREE.SphereGeometry(0.07, 8, 6), lamp(0xffffff), x - 0.22, 2.3, z + s * 0.22);
-  }
-  for (const y of [0.95, 1.3, 1.6]) add(g, new THREE.SphereGeometry(0.09, 8, 6), lamp(0xff3b4e), x - 0.26, y, z);
-  add(g, new THREE.TorusGeometry(0.22, 0.03, 6, 14, Math.PI), lamp(0xffffff), x - 0.23, 2.05, z).rotation.set(0, Math.PI / 2, Math.PI);
+  collide(x, z, 0.5, 1.8, 2.6);
+  prop(g, 'gingerman', x, -0.05, z, -Math.PI / 2);
+  shadow(g, x, z, 0.8, 1.2, 0.03);
 }
 
 function deerAndSleigh(g, x, z) {
   collide(x, z, 6, 2.4, 1.6);
-  const deer = (dx, dz) => {
-    const part = (w, h, d, ox, y, oz = 0) => glowBox(g, 0xffd36a, w, h, d, dx + ox, y, dz + oz);
-    part(1.1, 0.5, 0.4, 0, 1);
-    part(0.22, 0.7, 0.22, -0.55, 1.4);
-    part(0.5, 0.3, 0.26, -0.72, 1.82);
-    for (const ox of [-0.4, 0.4]) for (const oz of [-0.14, 0.14]) part(0.1, 0.8, 0.1, ox, 0.4, oz);
-    for (const s of [-0.16, 0.16]) {
-      part(0.06, 0.7, 0.06, -0.6, 2.3, s);
-      part(0.45, 0.06, 0.06, -0.45, 2.4, s);
-      part(0.3, 0.06, 0.06, -0.72, 2.65, s);
-    }
-  };
-  deer(x - 2.2, z - 0.55);
-  deer(x - 2.2, z + 0.55);
-  box(g, 0xb3121f, 2, 0.8, 1.5, x + 1.2, 0.8, z, 0.3);
-  box(g, 0xb3121f, 0.3, 0.9, 1.5, x + 2.3, 1.4, z, 0.3);
-  for (const s of [-0.7, 0.7]) {
-    glowBox(g, 0xffd36a, 2.8, 0.09, 0.09, x + 1.1, 0.2, z + s);
-    for (let i = 0; i < 3; i++) box(g, [0x1f7a4a, 0xffc54d, 0x2b5ad6][i], 0.45, 0.45, 0.45, x + 0.6 + i * 0.55, 1.4, z + s * 0.4, 0.4);
-  }
+  for (const s of [-0.6, 0.6]) prop(g, 'deer', x - 2.2, 0, z + s, -Math.PI / 2);
+  prop(g, 'sleigh', x + 1.2, 0, z, -Math.PI / 2, 1.1);
+  shadow(g, x - 2.2, z, 1.2, 1.3, 0.03);
+  shadow(g, x + 1.2, z, 1.9, 1.3, 0.03);
 }
 
-// Аяз Ата на троне: синяя шуба, белая борода
+// Аяз Ата стоит перед троном
 function ayazAta(g, scene, x, z) {
   collide(x, z, 2.6, 2.2);
-  box(g, 0xa81830, 0.4, 3.6, 2.4, x + 0.7, 1.8, z, 0.3);
-  add(g, new THREE.TorusGeometry(1.2, 0.12, 8, 24, Math.PI), lamp(0xffd36a), x + 0.45, 3.5, z).rotation.y = Math.PI / 2;
-  box(g, 0xa81830, 1.2, 0.7, 1.8, x + 0.1, 0.35, z, 0.3);
-  shape(g, new THREE.ConeGeometry(0.75, 1.9, 16), 0x2350b8, x, 1.55, z, 0.3);
-  shape(g, new THREE.SphereGeometry(0.3, 16, 12), 0xf0b890, x - 0.05, 2.65, z, 0.25);
-  shape(g, new THREE.ConeGeometry(0.3, 0.8, 12), 0xffffff, x - 0.24, 2.2, z, 0.35).rotation.x = Math.PI;
-  shape(g, new THREE.CylinderGeometry(0.34, 0.34, 0.16, 16), 0xffffff, x - 0.05, 2.9, z, 0.35);
-  shape(g, new THREE.ConeGeometry(0.3, 0.55, 16), 0x2350b8, x - 0.05, 3.25, z, 0.3);
-  for (const s of [-1, 1]) shape(g, new THREE.SphereGeometry(0.2, 10, 8), 0x2350b8, x - 0.3, 1.6, z + s * 0.55, 0.3);
-  box(g, 0xffc54d, 0.08, 2.8, 0.08, x - 0.4, 1.5, z + 0.75, 0.6);
-  add(g, new THREE.OctahedronGeometry(0.2), lamp(0xcdf0ff), x - 0.4, 3, z + 0.75);
-  sign(scene, 'АЯЗ АТА', 1.9, 0.5, x + 0.46, 4.3, z, -Math.PI / 2, '#cdeaff', '#12306a');
+  box(g, 0xa81830, 0.4, 3.6, 2.4, x + 1, 1.8, z, 0.3);
+  add(g, new THREE.TorusGeometry(1.2, 0.12, 8, 24, Math.PI), lamp(0xffd36a), x + 0.75, 3.5, z).rotation.y = Math.PI / 2;
+  prop(g, 'ayaz', x, 0, z, -Math.PI / 2, 1.15);
+  shadow(g, x, z, 1.3, 1.5, 0.03);
+  sign(scene, 'АЯЗ АТА', 1.9, 0.5, x + 0.76, 4.3, z, -Math.PI / 2, '#cdeaff', '#12306a');
 }
 
 // Ярмарочный домик со снежной крышей; прилавок смотрит в -X
@@ -195,17 +164,14 @@ function yurt(g, x, z) {
 }
 
 function tree(g, x, z, i) {
-  collide(x, z, 0.6, 0.6);
-  shape(g, new THREE.CylinderGeometry(0.2, 0.32, 1.4, 8), 0x5a3a26, x, 0.7, z);
-  const green = i % 2 ? 0x1f7a4a : 0x2e9e5b;
-  for (let k = 0; k < 3; k++) {
-    shape(g, new THREE.ConeGeometry(1.7 - k * 0.38, 1.6, 10), green, x, 1.9 + k * 0.95, z, 0.05);
-    shape(g, new THREE.ConeGeometry((1.7 - k * 0.38) * 0.62, 0.72, 10), 0xf4f9ff, x, 2.36 + k * 0.95, z, 0.1);
-  }
+  collide(x, z, 0.8, 0.8);
+  const size = 0.85 + (i % 4) * 0.12;
+  prop(g, 'fir', x, 0, z, i * 1.7, size);
+  shadow(g, x, z, 1.9 * size, 1.9 * size, 0.03);
   // часть деревьев обмотана огнями
   if (i % 3 === 0) for (let k = 0; k < 90; k++) {
-    const t = k / 90, a = k * 0.7, r = 1.75 * (1 - t) + 0.15;
-    warm.push(x + Math.cos(a) * r, 1.2 + t * 3.4, z + Math.sin(a) * r);
+    const t = k / 90, a = k * 0.7, r = (1.8 * (1 - t) + 0.15) * size;
+    warm.push(x + Math.cos(a) * r, (0.9 + t * 3.6) * size, z + Math.sin(a) * r);
   }
 }
 
@@ -232,16 +198,8 @@ export function park(g, scene) {
     shape(g, new THREE.SphereGeometry(0.3 + (i % 4) * 0.12, 8, 5), 0xf4f9ff, x, 0.02, z, 0.08);
   }
   for (const z of [-4, 8, 20, 32]) {
-    const b = new THREE.Group();
-    b.position.set(8.5, 0, z);
-    b.rotation.y = -Math.PI / 2;
-    for (let k = 0; k < 3; k++) box(b, 0xb5722f, 2.6, 0.08, 0.22, 0, 0.55, -0.26 + k * 0.27);
-    for (let k = 0; k < 2; k++) box(b, 0xb5722f, 2.6, 0.22, 0.08, 0, 0.9 + k * 0.3, -0.4);
-    for (const s of [-1.1, 1.1]) {
-      box(b, 0x222233, 0.12, 0.55, 0.75, s, 0.27, 0);
-      box(b, 0x222233, 0.12, 0.8, 0.1, s, 0.9, -0.46);
-    }
-    g.add(b);
+    prop(g, 'bench', 8.5, 0, z, -Math.PI / 2);
+    shadow(g, 8.5, z, 0.8, 1.6, 0.08);
     benches.push({ x: 8.5, z, ry: -Math.PI / 2 });
   }
 
