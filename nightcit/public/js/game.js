@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { buildWorld, colliders, benches, HALL, SPOTS, onRink, CINEMA, floorAt, indoorAt } from './world.js';
+import { buildWorld, colliders, benches, HALL, SPOTS, onRink, CINEMA, floorAt, indoorAt, poolBalls } from './world.js';
+import { createGames } from './games/ui.js';
+import { SPOTS as TABLES, tableNear } from './games/spots.js';
 import { createVoice } from './voice.js';
 import { loadProps } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -238,6 +240,7 @@ const handlers = {
     if (!m.on) setTimeout(() => !toiOn && ($('tamada').hidden = true), 4000);
   },
   rtc(m) { voice.handle(m); },
+  table(m) { games.update(m); },
   tamada(m) {
     say(m.text);
     $('tamada').textContent = '🎤 ' + m.text;
@@ -308,6 +311,22 @@ $('music').onclick = () => openMedia('music');
 $('view').onclick = toggleView;
 $('read').onclick = openBook;
 $('sit').onclick = toggleSit;
+// шары на 3D-столе повторяют то, что происходит в партии
+const games = createGames({
+  send,
+  showBalls: (positions) => positions.forEach((p, n) => {
+    const ball = poolBalls[n];
+    ball.visible = !!p;
+    if (p) ball.position.set(TABLES.pool.x + (p[0] - 1) * 1.48, 1.05, TABLES.pool.z + (p[1] - 0.5) * 1.48);
+  }),
+});
+const play = () => {
+  const key = tableNear(self);
+  if (!key) return;
+  keys.clear();
+  games.open(key);
+};
+$('play').onclick = play;
 const voice = createVoice({ send, note, onChange: (on) => ($('mic').textContent = on ? '🎙 Выключить' : '🎙 Микрофон') });
 $('mic').onclick = () => (voice.on() ? voice.stop() : voice.start(me.id, [...others.values()].filter((o) => inHall(o.p)).map((o) => o.p.id)));
 for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => send({ t: id });
@@ -321,13 +340,14 @@ $('chat').onsubmit = (e) => {
 const keys = new Set();
 const typing = () => document.activeElement?.tagName === 'INPUT';
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') { closeReader(); closeMedia(); }
-  if (!me || typing() || reading() || watching()) return;
+  if (e.code === 'Escape') { closeReader(); closeMedia(); games.close(); }
+  if (!me || typing() || reading() || watching() || games.playing()) return;
   keys.add(e.code);
   if (e.code === 'KeyV') toggleView();
   if (e.code === 'KeyE') toggleSit();
   if (e.code === 'KeyF' && nearBook()) openBook();
   if (e.code === 'KeyF' && inCinema()) watch();
+  if (e.code === 'KeyF') play();
   if (e.code === 'Enter') { e.preventDefault(); $('msg').focus(); }
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -449,6 +469,9 @@ function frame() {
     $('gift').hidden = !toiOn;
     $('read').hidden = !nearBook();
     $('watch').hidden = !inCinema();
+    const table = tableNear(self);
+    $('play').hidden = !table || games.playing();
+    if (table) $('play').textContent = `Играть: ${TABLES[table].title}`;
   } else {
     // предпросмотр: персонаж в свободной от формы части экрана
     const tall = innerHeight > innerWidth;
@@ -484,6 +507,7 @@ function frame() {
     }
   }
   fadeFx(dt);
+  games.tick(dt);
   const people = avatar ? [self, ...[...others.values()].map((o) => o.p)] : [];
   world.update(dt, t, camera, people);
   if (t - clockShown > 1) {

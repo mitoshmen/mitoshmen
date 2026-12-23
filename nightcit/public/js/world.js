@@ -7,13 +7,15 @@ import { library, LIBRARY } from './places/library.js';
 import { hall, HALL } from './places/hall.js';
 import { cinema, CINEMA } from './places/cinema.js';
 import { park } from './places/park.js';
+import { games, GAMES } from './places/games.js';
+export { poolBalls } from './places/games.js';
 
 export { colliders, benches, label } from './kit.js';
-export { HALL, LIBRARY, CINEMA, CLUB };
+export { HALL, LIBRARY, CINEMA, CLUB, GAMES };
 export { READING, SPOTS } from './places/library.js';
 export { cinemaFloor as floorAt } from './places/cinema.js';
 // внутри этих зданий камера не поднимается выше потолка
-export const indoorAt = (x, z) => [HALL, LIBRARY, CINEMA, CLUB].some((r) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
+export const indoorAt = (x, z) => [HALL, LIBRARY, CINEMA, CLUB, GAMES].some((r) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
 export { RINK, onRink } from './places/park.js';
 
 // Достопримечательности Астаны на горизонте (стилизованные)
@@ -64,7 +66,7 @@ export function buildWorld(scene) {
   }
   for (let z = -18.5; z < -16; z += 0.9) box(g, 0xf4f4ee, 9, 0.02, 0.45, 0, 0.035, z, 0.2); // переход
 
-  for (const place of [hall, library, cinema, club, park]) {
+  for (const place of [hall, library, cinema, club, games, park]) {
     const part = new THREE.Group();
     place(part, scene);
     merge(part, scene);

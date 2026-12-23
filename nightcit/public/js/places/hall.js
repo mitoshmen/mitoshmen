@@ -91,33 +91,46 @@ export function hall(g, scene) {
   light.position.set(x, 6, z);
   scene.add(light);
 
-  // фасад
+  // фасад дворца торжеств: высокие окна с портьерами, навес, цветочная арка, ковровая дорожка
+  const STONE = 0xf3e9dc, WINE = 0x7a1f2b;
   for (const s of [-1, 1]) {
-    const cx = x + s * (w / 4 + 1.5);
-    solid(g, CREAM, w / 2 - 3, H, 0.6, cx, front);
-    frieze(scene, w / 2 - 3, 0.9, cx, 6.9, front + 0.32, 0);
-    box(g, 0xb89a6a, w / 2 - 2.8, 0.8, 0.8, cx, 0.4, front);
-    for (const o of [-2.4, 1.6]) {
-      box(g, GOLD, 1.7, 3.8, 0.1, cx + o, 3.3, front + 0.31);
-      box(g, 0xffd68a, 1.45, 3.55, 0.12, cx + o, 3.3, front + 0.33, 0.75);
-      box(g, GOLD, 0.08, 3.55, 0.14, cx + o, 3.3, front + 0.34);
+    const cx = x + s * (w / 4 + 1.5), part = w / 2 - 3;
+    solid(g, STONE, part, H, 0.6, cx, front);
+    box(g, 0x8a6a55, part + 0.2, 0.7, 0.8, cx, 0.35, front);
+    for (const o of [-3, 0, 3]) {
+      box(g, 0x3a2a22, 2.4, 4.9, 0.1, cx + o, 3.4, front + 0.31);
+      box(g, 0xffdca0, 2.2, 4.7, 0.12, cx + o, 3.4, front + 0.33, 0.8);
+      for (const k of [-1, 1]) {
+        box(g, WINE, 0.45, 4.7, 0.14, cx + o + k * 0.86, 3.4, front + 0.34, 0.25);
+        box(g, WINE, 0.75, 0.6, 0.15, cx + o + k * 0.72, 5.45, front + 0.345, 0.25);
+      }
+      for (const y of [2.3, 4.6]) box(g, 0x3a2a22, 2.2, 0.07, 0.16, cx + o, y, front + 0.34);
+      box(g, 0x3a2a22, 0.07, 4.7, 0.16, cx + o, 3.4, front + 0.34);
     }
-    shape(g, new THREE.CylinderGeometry(0.35, 0.42, H, 12), CREAM, x + s * 3.4, H / 2, front + 0.5);
-    box(g, GOLD, 1, 0.3, 1, x + s * 3.4, H + 0.15, front + 0.5, 0.4);
-    const dx = x + s * (w / 2 - 1.6);
-    shape(g, new THREE.CylinderGeometry(1.2, 1.3, 1, 20), CREAM, dx, H + 0.5, front - 1);
-    shape(g, new THREE.SphereGeometry(1.25, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), 0x1fa3d8, dx, H + 1, front - 1, 0.2);
-    shape(g, new THREE.ConeGeometry(0.14, 0.9, 8), GOLD, dx, H + 2.6, front - 1, 0.6);
-    box(g, 0xffffff, w / 2 - 3, 0.16, 0.9, cx, H + 0.08, front);
+    box(g, GOLD, part, 0.14, 0.72, cx, 6.25, front, 0.5);
+    prop(g, 'topiary', x + s * 4.3, 0, front + 1.3, 0, 1.3);
+    prop(g, 'topiary', x + s * 11.8, 0, front + 1.3);
+    for (const o of [4.3, 11.8]) collide(x + s * o, front + 1.3, 0.9, 0.9, 2.4);
   }
-  box(g, CREAM, 8, H - 4.2, 0.9, x, 4.2 + (H - 4.2) / 2, front);
-  frieze(scene, 7.6, 0.9, x, 7.2, front + 0.47, 0, '#14506b');
-  const crown = (r, tube) => shape(g, new THREE.TorusGeometry(r, tube, 8, 28), GOLD, x, H + 1.7, front, 0.7);
-  crown(1.5, 0.14);
-  crown(0.55, 0.08);
-  for (let i = 0; i < 8; i++) box(g, GOLD, 2.9, 0.09, 0.09, x, H + 1.7, front, 0.7).rotation.z = (i * Math.PI) / 8;
-  door(scene, x, front, 6, 4.2, false, -1, 0x7a1f2b);
-  sign(scene, 'ТОЙХАНА «ШАҢЫРАҚ»', 7, 0.9, x, 5.2, front + 0.55, 0, '#ffc54d', '#3a0f18');
-  for (let i = 0; i <= 26; i++)
-    box(g, [0xffc54d, 0xff5c7a, 0x4ad7ff][i % 3], 0.16, 0.16, 0.16, x - w / 2 + i, H - 0.1 - Math.abs(Math.sin(i * 0.72)) * 0.45, front + 0.45, 1);
+  box(g, STONE, 8, H - 4.2, 0.9, x, 4.2 + (H - 4.2) / 2, front);
+  // ровная крыша с тёмным карнизом, посередине щит с вензелем
+  box(g, 0x4a2f28, w + 0.8, 0.5, 1.1, x, H + 0.25, front);
+  box(g, GOLD, w + 0.9, 0.12, 1.2, x, H + 0.55, front, 0.5);
+  box(g, 0x4a2f28, 9, 1.7, 0.5, x, H + 1.4, front);
+  sign(scene, 'ТОЙХАНА «ШАҢЫРАҚ»', 8.4, 1.2, x, H + 1.4, front + 0.27, 0, '#ffd479', '#4a1620');
+  // навес на золотых стойках
+  const canopy = box(g, WINE, 8.4, 0.18, 3.6, x, 6.05, front + 2.1, 0.2);
+  canopy.rotation.x = 0.07;
+  for (let i = 0; i <= 14; i++) shape(g, new THREE.SphereGeometry(0.28, 10, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), i % 2 ? WINE : 0xf6e7c4, x - 4.2 + i * 0.6, 5.86, front + 3.88, 0.3);
+  for (const s of [-1, 1]) {
+    shape(g, new THREE.CylinderGeometry(0.09, 0.09, 5.9, 10), GOLD, x + s * 4, 2.95, front + 3.7, 0.5);
+    collide(x + s * 4, front + 3.7, 0.3, 0.3);
+  }
+  prop(g, 'flower_arch', x, 0, front + 0.85);
+  box(g, 0xa3142c, 3.6, 0.03, 6, x, 0.05, front + 3.2, 0.2);
+  for (const s of [-1, 1]) box(g, GOLD, 0.14, 0.035, 6, x + s * 1.8, 0.055, front + 3.2, 0.5);
+  door(scene, x, front, 6, 4.2, false, -1, WINE);
+  sign(scene, 'ҚОШ КЕЛДІҢІЗДЕР', 6, 0.7, x, 6.45, front + 3.95, 0, '#ffc54d', '#3a0f18');
+  for (let i = 0; i <= 52; i++)
+    add(g, new THREE.SphereGeometry(0.06, 6, 5), lamp(0xffe2a0), x - w / 2 + i * 0.5, H - 0.1 - Math.abs(Math.sin(i * 0.36)) * 0.4, front + 0.62);
 }

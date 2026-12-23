@@ -26,6 +26,7 @@
   <div id="stick"><i></i></div>
   <div id="actions">
     <button id="sit" type="button" hidden>Сесть</button>
+    <button id="play" type="button" hidden>🎲 Играть</button>
     <button id="read" type="button" hidden>📖 Читать</button><button id="watch" type="button" hidden>🎬 Смотреть кино</button>
     <button id="mic" type="button" hidden>🎙 Микрофон</button>
     <button id="toi" type="button" hidden>Той бастау</button>
@@ -35,6 +36,11 @@
   </div>
   <form id="chat"><input id="msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button>➤</button></form>
 </div>
+<section id="game" role="dialog" aria-label="Игра" hidden>
+  <header><h2 id="game-title">Игра</h2><button id="game-close" type="button" aria-label="Встать из-за стола">✕</button></header>
+  <div id="game-body"></div>
+  <p id="game-hint"></p>
+</section>
 <section id="media" aria-label="Плеер" hidden>
   <header><h2 id="media-title">Музыка</h2><button id="media-close" type="button" aria-label="Выключить">✕</button></header>
   <div id="media-screen"></div>

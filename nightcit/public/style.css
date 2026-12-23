@@ -86,3 +86,32 @@ h1 { font-size: 30px; letter-spacing: 1px; text-align: center; } h1 b { color: #
 #media.films #media-screen { aspect-ratio: 16 / 9; width: 100%; max-height: 62vh; }
 #media-screen video { display: block; width: 100%; height: 100%; }
 #media-list button[aria-current] { background: #7a1f2b; color: #fff; }
+#play { background: #1d6b45; }
+#game { position: fixed; z-index: 2; inset: max(10px, env(safe-area-inset-top)) max(10px, calc((100% - 760px) / 2)) max(10px, env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: #101a2ef7; overflow: auto; }
+#game header { display: flex; align-items: center; gap: 8px; }
+#game h2 { flex: 1; font: bold 20px Georgia, serif; }
+#game-body { display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; margin: auto 0; min-width: 0; }
+#game-hint { font-size: 12px; opacity: .7; text-align: center; }
+#game .status { font-size: 18px; font-weight: 700; color: #ffd479; }
+#game .seats { font-size: 13px; opacity: .8; }
+#game button.main { background: #ffc54d; color: #1a1200; font-weight: 700; }
+#game button:disabled { opacity: .45; cursor: default; }
+#game .row { justify-content: center; }
+#game .row > span { width: auto; }
+#game .chip { padding: 6px 10px; border-radius: 10px; background: #ffffff18; font-size: 13px; }
+#game .chip.on { outline: 2px solid #ffc54d; }
+.table-center { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; }
+.hand { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+#game button.card { width: 58px; height: 84px; padding: 0; border: 3px solid #fff; border-radius: 10px; font: bold 26px Georgia, serif; text-shadow: 0 2px 0 #0006; }
+.bir { font: bold 28px Georgia, serif; color: #ff5c7a; }
+.holes { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; width: 100%; }
+#game button.hole { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 0; min-height: 66px; background: #5a3418; }
+#game button.hole:disabled { opacity: .7; }
+#game button.hole:not(:disabled) { background: #8a5626; outline: 1px solid #ffc54d; }
+.hole b { font-size: 18px; } .hole small { font-size: 10px; opacity: .6; }
+#game button.hole.tuz { background: #7a1f2b; }
+#game button.hole.last { border: 2px solid #7cf6ff; }
+.kazan { font-weight: 700; }
+.felt { width: 100%; max-height: 52vh; object-fit: contain; touch-action: none; aspect-ratio: 1000 / 540; border-radius: 10px; }
+#game input[type=range] { flex: 1; min-width: 120px; max-width: 260px; padding: 0; }

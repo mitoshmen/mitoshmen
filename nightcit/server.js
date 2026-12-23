@@ -5,6 +5,11 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room, GIFT } from './lib/room.js';
+import { Table } from './lib/games/table.js';
+import * as cards from './lib/games/cards.js';
+import * as pool from './lib/games/pool.js';
+import * as togyz from './lib/games/togyz.js';
+import { SPOTS, tableNear } from './public/js/games/spots.js';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC = join(root, 'public');
@@ -45,6 +50,38 @@ const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
 const broadcast = (msg) => sockets.forEach((ws) => send(ws, msg));
 const coins = (id) => sockets.has(id) && send(sockets.get(id), { t: 'coins', coins: room.players.get(id).coins });
 
+const GAMES = { pool, cards, togyz };
+const tables = Object.fromEntries(Object.keys(SPOTS).map((k) => [k, new Table(GAMES[k])]));
+const botTimers = {};
+
+// каждый получает свой вид стола: чужие карты не отправляются
+function showTable(key, only) {
+  for (const [id, ws] of only ? [[only, sockets.get(only)]] : sockets) send(ws, { t: 'table', key, ...tables[key].view(id) });
+  if (only || botTimers[key] || !tables[key].botToMove) return;
+  // бильярдному боту даём досмотреть, как катятся шары
+  botTimers[key] = setTimeout(() => {
+    botTimers[key] = null;
+    if (tables[key].botMove()) showTable(key);
+  }, key === 'pool' ? 6000 : 1100);
+}
+
+function leaveTables(id) {
+  for (const key of Object.keys(tables)) if (tables[key].leave(id)) showTable(key);
+}
+
+function playTable(id, m) {
+  const table = tables[m.key];
+  if (!Object.hasOwn(tables, m.key) || tableNear(room.players.get(id)) !== m.key) return false;
+  if (m.cmd === 'look') return showTable(m.key, id), true;
+  const done = m.cmd === 'join' ? table.join(id, room.players.get(id).name)
+    : m.cmd === 'bot' ? table.addBot(id)
+    : m.cmd === 'start' ? table.start(id)
+    : m.cmd === 'act' ? table.act(id, m.action)
+    : false;
+  if (done) showTable(m.key);
+  return done;
+}
+
 function stopToi() {
   timers.forEach(clearTimeout);
   timers = [];
@@ -77,6 +114,9 @@ wss.on('connection', (ws) => {
     if (m.t === 'rtc') {
       // «пока» должно доходить и после выхода из зала
       if (m.data && (m.data.bye === true ? sockets.has(m.to) : room.canTalk(me.id, m.to))) send(sockets.get(m.to), { t: 'rtc', from: me.id, data: m.data });
+    } else if (m.t === 'table') {
+      if (m.cmd === 'leave') leaveTables(me.id);
+      else playTable(me.id, m);
     } else if (m.t === 'move') room.move(me.id, m);
     else if (m.t === 'chat' && every('chat', 700)) {
       const text = room.chat(m.text);
@@ -104,6 +144,7 @@ wss.on('connection', (ws) => {
     const wasHost = room.toi?.hostId === me.id;
     room.leave(me.id);
     sockets.delete(me.id);
+    leaveTables(me.id);
     broadcast({ t: 'left', id: me.id });
     if (wasHost) stopToi();
   });

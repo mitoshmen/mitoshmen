@@ -592,6 +592,113 @@ for z, r in ((0.55, 0.32), (1.3, 0.32), (1.88, 0.15)):
     lathe('crystal', [(r * 1.02, 0), (r * 1.1, 0.03), (r, 0.05)], (0, -0.4, z), 24, rot=(math.radians(90), 0, 0))
 finish('speaker')
 
+
+mat('felt', (18, 118, 74), 0.95)
+mat('ivory', (246, 236, 208), 0.35)
+mat('card_red', (190, 34, 52), 0.5)
+mat('card_blue', (38, 92, 190), 0.5)
+mat('pink', (244, 160, 186), 0.7)
+mat('leaf', (52, 120, 68), 0.85)
+
+# бильярдный стол: сукно, борта, шесть луз, точёные ножки
+rbox('felt', (3.04, 1.54, 0.08), (0, 0, 0.86), 0.01)
+for x, w in ((-0.79, 1.34), (0.79, 1.34)):
+    for y in (-0.82, 0.82):
+        rbox('walnut_dark', (w, 0.16, 0.16), (x, y, 0.94), 0.05, 3)
+        rbox('felt', (w - 0.06, 0.05, 0.06), (x, y - math.copysign(0.085, y), 0.935), 0.02, 2)
+for x in (-1.6, 1.6):
+    rbox('walnut_dark', (0.16, 1.34, 0.16), (x, 0, 0.94), 0.05, 3)
+    rbox('felt', (0.05, 1.3, 0.06), (x - math.copysign(0.085, x), 0, 0.935), 0.02, 2)
+for x in (-1.56, 0, 1.56):
+    for y in (-0.79, 0.79):
+        lathe('black', [(0.0, 0.89), (0.09, 0.9), (0.105, 1.0)], (x, y, 0), 20)
+        lathe('gold', [(0.105, 0.995), (0.135, 1.015), (0.12, 1.03)], (x, y, 0), 20)
+rbox('walnut', (3.2, 1.7, 0.2), (0, 0, 0.73), 0.04, 2)
+for x in (-1.35, 1.35):
+    for y in (-0.62, 0.62):
+        lathe('walnut_dark', [(0.09, 0), (0.13, 0.08), (0.08, 0.14), (0.15, 0.42), (0.11, 0.6), (0.14, 0.66)], (x, y, 0), 20)
+finish('pool_table')
+
+# круглый карточный стол
+lathe('walnut', [(0.0, 0.76), (1.3, 0.76), (1.36, 0.82), (1.3, 0.88), (1.16, 0.86)], seg=48)
+lathe('felt', [(1.16, 0.85), (0.0, 0.855)], seg=48)
+lathe('gold', [(1.362, 0.8), (1.375, 0.82), (1.362, 0.84)], seg=48)
+lathe('walnut_dark', [(0.5, 0), (0.55, 0.06), (0.14, 0.14), (0.12, 0.6), (0.3, 0.76)], seg=24)
+for i in range(16):
+    rbox(('card_red', 'card_blue', 'gold', 'needle_light')[i % 4], (0.17, 0.26, 0.006), (random.uniform(-0.12, 0.12), random.uniform(-0.1, 0.1), 0.862 + i * 0.007), 0.002, 1, (0, 0, random.uniform(-0.6, 0.6)))
+for k in range(4):
+    a = k * math.pi / 2
+    for i in range(5):
+        t = (i - 2) * 0.09
+        rbox('ivory', (0.16, 0.24, 0.006), (math.cos(a) * 0.82 - math.sin(a) * t, math.sin(a) * 0.82 + math.cos(a) * t, 0.862 + i * 0.004), 0.002, 1, (0, 0, a + math.pi / 2 - t * 1.5))
+finish('card_table')
+
+# доска тоғызқұмалақ: лунки, два казана, камни
+lathe('walnut_dark', [(0.5, 0), (0.55, 0.06), (0.14, 0.14), (0.12, 0.62), (0.3, 0.74)], seg=24)
+rbox('walnut', (2.3, 1.1, 0.14), (0, 0, 0.8), 0.08, 3)
+for side in (-1, 1):
+    for i in range(9):
+        x = -0.92 + i * 0.23
+        lathe('walnut_dark', [(0.0, 0.872), (0.07, 0.874), (0.095, 0.9), (0.105, 0.87)], (x, side * 0.33, 0), 16)
+        for k in range(5):
+            ball('black', 0.03, (x + random.uniform(-0.035, 0.035), side * 0.33 + random.uniform(-0.04, 0.04), 0.9 + k * 0.008), (1, 1.3, 0.8), 1)
+    rbox('walnut_dark', (0.95, 0.19, 0.03), (side * 0.52, 0, 0.87), 0.08, 3)
+for i in range(30):
+    ball('black', 0.03, (random.uniform(-0.9, -0.15), random.uniform(-0.05, 0.05), 0.9), (1, 1.3, 0.8), 1)
+finish('togyz_board')
+
+# кий
+tube('walnut', [(0, 0, 0), (0.7, 0, 0)], 0.022, 8)
+tube('ivory', [(0.7, 0, 0), (1.42, 0, 0)], 0.013, 8)
+ball('card_blue', 0.016, (1.44, 0, 0), (1, 1, 1), 1)
+finish('cue')
+
+# игровой автомат
+rbox('speaker', (0.8, 0.7, 1.1), (0, 0, 0.55), 0.06, 2)
+rbox('speaker', (0.8, 0.45, 0.75), (0, 0.12, 1.45), 0.06, 2)
+rbox('card_blue', (0.66, 0.06, 0.52), (0, -0.12, 1.47), 0.02, 2, (math.radians(-12), 0, 0))
+rbox('bulb', (0.8, 0.5, 0.22), (0, 0.08, 1.93), 0.08, 3)
+rbox('card_red', (0.8, 0.34, 0.09), (0, -0.36, 1.06), 0.03, 2, (math.radians(10), 0, 0))
+tube('iron', [(-0.18, -0.4, 1.1), (-0.18, -0.42, 1.24)], 0.018)
+ball('card_red', 0.045, (-0.18, -0.42, 1.27))
+for i, col in enumerate(('gold', 'needle_light', 'card_blue')):
+    lathe(col, [(0.035, 0), (0.028, 0.03), (0.0, 0.035)], (0.07 + i * 0.11, -0.4, 1.11), 12)
+finish('arcade')
+
+# мишень для дартса
+for r, col in ((0.5, 'black'), (0.42, 'ivory'), (0.32, 'card_red'), (0.22, 'needle'), (0.12, 'ivory'), (0.05, 'card_red')):
+    lathe(col, [(r, 0), (r * 0.98, 0.03), (0.0, 0.035)], (0, 0.03 - (0.5 - r) * 0.06, 0), 32, rot=(math.radians(90), 0, 0))
+finish('dartboard')
+
+# стул-пуф у стола
+lathe('card_red', [(0.0, 0.46), (0.28, 0.47), (0.31, 0.54), (0.24, 0.6), (0.0, 0.61)], seg=20)
+lathe('gold', [(0.22, 0), (0.24, 0.04), (0.04, 0.08), (0.035, 0.44), (0.2, 0.47)], seg=20)
+finish('stool')
+
+# свадебная арка из цветов и шаров, проём 6.6 м
+for i in range(230):
+    t = i / 229
+    a = math.pi * t
+    x, z = -math.cos(a) * 3.55, math.sin(a) * 2.2 + 3.1
+    if i % 2:
+        ball(random.choice(('ivory', 'ivory', 'pink', 'gold')), random.uniform(0.14, 0.26), (x + random.uniform(-0.2, 0.2), random.uniform(-0.2, 0.2), z + random.uniform(-0.2, 0.2)), (1, 1, 1), 1)
+    else:
+        ball('leaf', random.uniform(0.1, 0.2), (x + random.uniform(-0.3, 0.3), random.uniform(-0.1, 0.2), z + random.uniform(-0.3, 0.3)), (1.6, 0.5, 0.8), 1)
+for side in (-1, 1):
+    for i in range(70):
+        ball(random.choice(('ivory', 'pink', 'leaf', 'leaf', 'gold')), random.uniform(0.12, 0.22), (side * 3.55 + random.uniform(-0.25, 0.25), random.uniform(-0.2, 0.2), random.uniform(0.2, 3.2)), (1, 1, 0.9), 1)
+finish('flower_arch')
+
+# стриженое деревце в вазоне
+lathe('ivory', [(0.3, 0), (0.42, 0.55), (0.47, 0.62), (0.4, 0.66)], seg=20)
+tube('bark', [(0, 0, 0.6), (0.02, 0, 1.6)], 0.05)
+for z, r in ((1.15, 0.45), (1.85, 0.34)):
+    ball('leaf', r, (0, 0, z), (1, 1, 0.92), 3)
+    for i in range(14):
+        a, c = random.uniform(0, 6.28), random.uniform(-0.6, 0.8)
+        ball('bulb', 0.025, (math.cos(a) * r * math.sqrt(1 - c * c), math.sin(a) * r * math.sqrt(1 - c * c), z + c * r * 0.92), (1, 1, 1), 1)
+finish('topiary')
+
 bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True, export_apply=True,
                           export_texcoords=False, export_materials='EXPORT', export_animations=False)
 for o in bpy.context.collection.objects:
