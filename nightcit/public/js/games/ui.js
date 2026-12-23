@@ -1,13 +1,17 @@
 // Экран игры за столом: «Бір!», бильярд, тоғызқұмалақ. Правила проверяет сервер.
 import { R, positions, rack, simulate } from './pool-physics.js';
 import { SPOTS } from './spots.js';
+import { VIEWS, asykState, asykTick, resetSelection } from './views.js';
 
 const $ = (id) => document.getElementById(id);
 const COLOR = { r: '#c62839', y: '#e0a80d', g: '#1d8a4f', b: '#2257c4', w: '#23232e' };
 const NAMES = { r: 'красный', y: 'жёлтый', g: 'зелёный', b: 'синий' };
 const FACE = { skip: '⊘', rev: '⇄', wild: '✦', '+2': '+2', '+4': '+4' };
 const BALLS = ['#f4f0e4', '#f2c012', '#1f5fd0', '#d0242c', '#6a2a9c', '#ef7018', '#168a4a', '#8a1c22', '#15151a'];
-const HINT = { pool: 'Восьмёрка: забейте свою группу, потом чёрный шар.', cards: 'Сбросьте все карты первым. Подходит тот же цвет или знак.', togyz: 'Берите камни из своей лунки. Чётное число у соперника — ваш улов. Нужно больше 81.' };
+const HINT = { pool: 'Восьмёрка: забейте свою группу, потом чёрный шар.', cards: 'Сбросьте все карты первым. Подходит тот же цвет или знак.', togyz: 'Берите камни из своей лунки. Чётное число у соперника — ваш улов. Нужно больше 81.',
+  durak: 'Подкидной, 36 карт. Кто остался с картами — тот и дурак.', chess: 'Полные правила: рокировка, взятие на проходе, мат и пат.',
+  draughts: 'Русские шашки: бить обязательно, дамка ходит по всей диагонали.', domino: 'Кладите кость к подходящему концу. Нет хода — берите из базара.',
+  asyk: 'Выбейте асыки из круга своей сақой. Выбили — бросаете ещё раз.' };
 
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const button = (text, onclick, cls) => Object.assign(el('button', cls, text), { type: 'button', onclick });
@@ -26,6 +30,7 @@ export function createGames({ send, table3d }) {
   function open(k) {
     key = k;
     wild = null;
+    resetSelection();
     panel.hidden = false;
     // бильярд виден прямо на столе, поэтому экран не закрываем, а кнопки разводим по краям
     panel.classList.toggle('table-view', k === 'pool');
@@ -49,6 +54,7 @@ export function createGames({ send, table3d }) {
   function update(m) {
     last[m.key] = m;
     if (m.key === 'pool') shoot(m.state);
+    if (m.key === 'asyk') asykState(m.state);
     if (m.key === key) render();
   }
 
@@ -74,6 +80,7 @@ export function createGames({ send, table3d }) {
   const current = () => (frames ? frames[Math.min(frames.length - 1, Math.floor(frame))] : positions(balls));
 
   function tick(dt) {
+    if (asykTick(dt) && key === 'asyk') render(); // сақа остановилась
     if (strike) strike = Math.max(0, strike - dt);
     else if (frames) {
       frame += dt * 60;
@@ -101,6 +108,9 @@ export function createGames({ send, table3d }) {
     if (!s || over) {
       if (over) status.textContent = s.winner === -1 ? 'Ничья!' : s.winner === m.seat ? '🏆 Вы победили!' : `Победил(а): ${m.seats[s.winner]?.name ?? 'соперник'}`;
       else status.textContent = !seated ? (m.seats.length >= m.max ? 'Мест нет, идёт набор' : 'Сядьте за стол') : m.seats.length < m.min ? 'Ждём соперника или добавьте бота' : 'Можно начинать';
+      if (over && key === 'chess') parts.push(el('p', 'seats', s.reason));
+      if (over && key === 'durak' && s.loser !== null) status.textContent = s.loser === m.seat ? '🤡 Вы остались дураком' : `Дурак: ${m.seats[s.loser]?.name}`;
+      if (over && VIEWS[key]) parts.push(...VIEWS[key]({ m, s, mine: false, act, render }));
       parts.push(el('p', 'seats', m.seats.length ? `За столом: ${m.seats.map((p) => p.name).join(', ')}` : 'За столом пока никого'));
       const row = el('div', 'row');
       if (!seated && m.seats.length < m.max) row.append(button('Сесть за стол', () => send({ t: 'table', key, cmd: 'join' })));
@@ -111,9 +121,12 @@ export function createGames({ send, table3d }) {
       const mine = seated && s.turn === m.seat;
       status.textContent = mine ? 'Ваш ход' : `Ходит: ${m.seats[s.turn]?.name}`;
       if (!seated) status.textContent += ' · вы смотрите';
-      parts.push(...{ cards: cardsView, pool: poolView, togyz: togyzView }[key](m, s, mine));
+      const own = { cards: cardsView, pool: poolView, togyz: togyzView }[key];
+      parts.push(...(own ? own(m, s, mine) : VIEWS[key]({ m, s, mine, act, render })));
     }
+    const top = panel.scrollTop;
     body.replaceChildren(...parts);
+    panel.scrollTop = top;
   }
 
   // ---------- Бір! ----------

@@ -770,7 +770,7 @@ def mansard(w, d, slate):
 
 mansard(24, 24, 'slate')
 finish('roof_club')
-mansard(18, 20, 'slate_green')
+mansard(24, 22, 'slate_green')
 finish('roof_games')
 
 # арочное окно с каменным наличником: ширина 1.9, высота 3, лицом к -Y
@@ -1177,6 +1177,122 @@ for i in range(9):
     tube('iron', [(x, 0, 0), (x, 0, 1.5)], 0.022, 6, 1)
     ball('gold', 0.045, (x, 0, 1.54), (1, 1, 1.5), 1)
 finish('park_fence')
+
+
+mat('piece_white', (244, 236, 214), 0.28)
+mat('piece_black', (46, 34, 32), 0.3)
+mat('board_light', (232, 206, 160), 0.4)
+mat('board_dark', (132, 84, 50), 0.4)
+mat('bone', (222, 196, 154), 0.45)
+mat('bone_red', (178, 52, 40), 0.4)
+
+
+def base(m, r):
+    lathe(m, [(r, 0.0), (r * 1.04, 0.05), (r * 0.82, 0.09), (r * 0.86, 0.13), (r * 0.6, 0.17)], seg=24)
+
+
+# шахматы (высота короля ≈ 1.2 «клетки») и шашки, по одному набору на цвет
+for tone, m in (('w', 'piece_white'), ('b', 'piece_black')):
+    base(m, 0.3)
+    lathe(m, [(0.18, 0.17), (0.1, 0.42), (0.19, 0.45), (0.09, 0.49)], seg=24)
+    ball(m, 0.14, (0, 0, 0.6), (1, 1, 1), 3)
+    finish(f'cm_{tone}p')
+    base(m, 0.33)
+    lathe(m, [(0.22, 0.17), (0.18, 0.55), (0.25, 0.6), (0.25, 0.76), (0.17, 0.76), (0.15, 0.68)], seg=24)
+    for i in range(6):
+        a = i * math.pi / 3
+        rbox(m, (0.09, 0.09, 0.1), (math.cos(a) * 0.2, math.sin(a) * 0.2, 0.8), 0.015, rot=(0, 0, a))
+    finish(f'cm_{tone}r')
+    base(m, 0.33)
+    # конь: вытянутый силуэт головы
+    outline = [(-0.17, 0.16), (0.2, 0.16), (0.17, 0.38), (0.08, 0.5), (0.27, 0.56), (0.3, 0.66), (0.2, 0.76), (0.06, 0.82), (0.04, 0.94), (-0.04, 0.84), (-0.17, 0.74), (-0.24, 0.55), (-0.21, 0.34)]
+    bm = bmesh.new()
+    front = [bm.verts.new((x, -0.09, z)) for x, z in outline]
+    back = [bm.verts.new((x, 0.09, z)) for x, z in outline]
+    bm.faces.new(front)
+    bm.faces.new(back[::-1])
+    for i in range(len(outline)):
+        j = (i + 1) % len(outline)
+        bm.faces.new((front[i], back[i], back[j], front[j]))
+    bmesh.ops.bevel(bm, geom=bm.edges, offset=0.025, segments=2, affect='EDGES', profile=0.5)
+    obj_from(bm, m)
+    for y in (-0.095, 0.095):
+        ball('gold', 0.025, (0.09, y, 0.71), (1, 0.6, 1), 1)
+    finish(f'cm_{tone}n')
+    base(m, 0.32)
+    lathe(m, [(0.2, 0.17), (0.09, 0.56), (0.19, 0.6), (0.1, 0.64), (0.16, 0.76), (0.13, 0.9), (0.03, 0.98)], seg=24)
+    ball(m, 0.05, (0, 0, 1.02), (1, 1, 1), 2)
+    tube('gold', [(-0.12, -0.11, 0.78), (0.0, -0.16, 0.86), (0.1, -0.11, 0.93)], 0.018, 6, 4)
+    finish(f'cm_{tone}b')
+    base(m, 0.36)
+    lathe(m, [(0.22, 0.17), (0.11, 0.7), (0.22, 0.74), (0.12, 0.79), (0.22, 1.0), (0.1, 0.98)], seg=24)
+    for i in range(8):
+        a = i * math.pi / 4
+        ball('gold', 0.045, (math.cos(a) * 0.2, math.sin(a) * 0.2, 1.04), (1, 1, 1), 2)
+    ball(m, 0.1, (0, 0, 1.04), (1, 1, 1), 2)
+    finish(f'cm_{tone}q')
+    base(m, 0.37)
+    lathe(m, [(0.23, 0.17), (0.12, 0.74), (0.23, 0.78), (0.13, 0.83), (0.19, 1.04), (0.06, 1.1)], seg=24)
+    rbox('gold', (0.07, 0.07, 0.24), (0, 0, 1.21), 0.015)
+    rbox('gold', (0.2, 0.07, 0.07), (0, 0, 1.23), 0.015)
+    finish(f'cm_{tone}k')
+    for name, levels in (('man', 1), ('king', 2)):
+        for n in range(levels):
+            z = n * 0.17
+            lathe(m, [(0.38, z), (0.42, z + 0.04), (0.42, z + 0.12), (0.37, z + 0.16), (0.3, z + 0.13), (0.24, z + 0.16), (0.16, z + 0.13), (0.0, z + 0.15)], seg=32)
+        if name == 'king':
+            for i in range(5):
+                a = i * 2 * math.pi / 5 + math.pi / 2
+                lathe('gold', [(0.055, 0.32), (0.0, 0.48)], (math.cos(a) * 0.16, math.sin(a) * 0.16, 0), 10)
+            tube('gold', [(math.cos(a) * 0.19, math.sin(a) * 0.19, 0.33) for a in (i / 20 * 2 * math.pi for i in range(21))], 0.025, 8, 2)
+        finish(f'dr_{tone}{name}')
+
+# асык (бараний альчик) и тяжёлая крашеная сақа
+for name, m in (('asyk', 'bone'), ('saka', 'bone_red')):
+    for loc, r, sc in (((-0.55, 0, 0.42), 0.4, (1, 1.05, 0.95)), ((0.55, 0, 0.45), 0.44, (1, 1, 1.05)), ((0, 0, 0.36), 0.36, (1.6, 0.85, 0.8)),
+                       ((-0.66, 0.22, 0.6), 0.2, (1, 1, 1)), ((0.72, -0.2, 0.68), 0.21, (1, 1, 1)), ((0.3, 0.27, 0.55), 0.17, (1.2, 1, 1))):
+        ball(m, r, loc, sc, 3)
+    fuse(0.05, 0.12)
+    finish(name)
+
+# стол с клетчатой доской (шахматы и шашки): клетка 0.16 м
+rbox('walnut', (1.7, 1.7, 0.09), (0, 0, 0.78), 0.03, 2)
+for r in range(8):
+    for c in range(8):
+        rbox('board_dark' if (r + c) % 2 == 0 else 'board_light', (0.16, 0.16, 0.012), (-0.56 + c * 0.16, -0.56 + r * 0.16, 0.829), 0.001)
+for s in (-1, 1):
+    rbox('gold', (1.32, 0.02, 0.014), (0, s * 0.65, 0.83), 0.003)
+    rbox('gold', (0.02, 1.32, 0.014), (s * 0.65, 0, 0.83), 0.003)
+lathe('walnut_dark', [(0.42, 0.0), (0.34, 0.07), (0.1, 0.14), (0.09, 0.6), (0.24, 0.74)], seg=28)
+finish('chess_table')
+
+# стол для домино с костями «змейкой»
+rbox('walnut', (1.8, 1.8, 0.09), (0, 0, 0.78), 0.05, 2)
+rbox('leather_green', (1.62, 1.62, 0.012), (0, 0, 0.828), 0.004)
+for s in (-1, 1):
+    for t in (-1, 1):
+        lathe('walnut_dark', [(0.07, 0.0), (0.05, 0.74)], (s * 0.75, t * 0.75, 0), 16)
+
+
+def tile(x, y, along, a, b):
+    w, h = (0.2, 0.1) if along else (0.1, 0.2)
+    rbox('ivory', (w, h, 0.035), (x, y, 0.852), 0.012, 2)
+    rbox('black', (0.006, h * 0.8, 0.002) if along else (w * 0.8, 0.006, 0.002), (x, y, 0.871), 0.001)
+    spots = {0: [], 1: [(0, 0)], 2: [(-1, -1), (1, 1)], 3: [(-1, -1), (0, 0), (1, 1)], 4: [(-1, -1), (1, -1), (-1, 1), (1, 1)],
+             5: [(-1, -1), (1, -1), (0, 0), (-1, 1), (1, 1)], 6: [(-1, -1), (0, -1), (1, -1), (-1, 1), (0, 1), (1, 1)]}
+    for k, n in enumerate((a, b)):
+        cx, cy = (x + (k - 0.5) * 0.1, y) if along else (x, y + (k - 0.5) * 0.1)
+        for u, v in spots[n]:
+            ball('black', 0.0085, (cx + u * 0.025, cy + v * 0.025, 0.868), (1, 1, 0.5), 1)
+
+
+for i, (a, b) in enumerate(((2, 5), (5, 5), (5, 1), (1, 3), (3, 6))):
+    tile(-0.42 + i * 0.21, 0.0, True, a, b)
+tile(0.53, 0.105, False, 6, 4)
+for i in range(6):
+    tile(-0.35 + i * 0.13, -0.66, False, 0, 0)
+    tile(-0.35 + i * 0.13, 0.66, False, 0, 0)
+finish('domino_table')
 
 bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True, export_apply=True,
                           export_texcoords=False, export_materials='EXPORT', export_animations=False)

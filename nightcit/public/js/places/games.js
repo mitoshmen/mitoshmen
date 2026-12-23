@@ -79,25 +79,26 @@ export function games(g, scene) {
     add(g, new THREE.SphereGeometry(0.09, 8, 6), lamp([0xff4f9a, 0xffd23f, 0x3fe0ff, 0x7dff8a][i % 4]), front - 0.7, H - 0.45, z - d / 2 + i * 0.5);
   box(g, 0x0f4a5a, 2, 0.16, 5, front - 1.2, 4.35, z, 0.3); // козырёк
 
-  const lampOver = (px, pz, color, at = 3.4) => {
+  const lampOver = (px, pz, color, at = 5.5) => {
     box(g, 0x1a1a22, 0.04, H - at, 0.04, px, (H + at) / 2, pz);
-    shape(g, new THREE.ConeGeometry(0.75, 0.45, 24, 1, true), color, px, at, pz, 0.6);
-    add(g, new THREE.SphereGeometry(0.16, 12, 8), lamp(0xfff0c0), px, at - 0.2, pz);
+    shape(g, new THREE.ConeGeometry(0.42, 0.28, 24, 1, true), color, px, at, pz, 0.6);
+    add(g, new THREE.SphereGeometry(0.1, 10, 8), lamp(0xfff0c0), px, at - 0.12, pz);
   };
 
   // ковры под столами
-  for (const [k, spot] of Object.values(SPOTS).entries()) {
-    box(g, [0x1d5c46, 0x6a1b45, 0x6b4a1a][k], 6, 0.02, 5, spot.x, 0.13, spot.z);
-    for (const s of [-1, 1]) box(g, 0xffc54d, 6, 0.025, 0.14, spot.x, 0.14, spot.z + s * 2.3, 0.4);
-  }
+  Object.values(SPOTS).forEach((spot, k) => {
+    const color = [0x1d5c46, 0x6a1b45, 0x6b4a1a, 0x1d3f6b][k % 4];
+    box(g, color, 5.4, 0.02, 4.6, spot.x, 0.13, spot.z);
+    for (const s of [-1, 1]) box(g, 0xffc54d, 5.4, 0.025, 0.12, spot.x, 0.14, spot.z + s * 2.15, 0.4);
+  });
 
   // бильярд
   const pool = SPOTS.pool;
   collide(pool.x, pool.z, 3.4, 1.9, 1.1);
   prop(g, 'pool_table', pool.x, 0.1, pool.z);
   shadow(g, pool.x, pool.z, 2.3, 1.4, 0.16);
-  lampOver(pool.x - 0.8, pool.z, 0x1f7a52, 5);
-  lampOver(pool.x + 0.8, pool.z, 0x1f7a52, 5);
+  lampOver(pool.x - 0.8, pool.z, 0x1f7a52);
+  lampOver(pool.x + 0.8, pool.z, 0x1f7a52);
   const ballGeo = new THREE.SphereGeometry(BALL, 24, 18);
   for (let n = 0; n <= 15; n++) {
     const map = canvasTexture(256, 128, (c) => {
@@ -133,19 +134,49 @@ export function games(g, scene) {
   stick.visible = sight.visible = ghost.visible = false;
   scene.add(stick, sight, ghost);
 
-  // карточный стол и тоғызқұмалақ
-  for (const [spot, model, seats, color] of [[SPOTS.cards, 'card_table', 4, 0x8a1c4a], [SPOTS.togyz, 'togyz_board', 2, 0x8a5a1c]]) {
-    collide(spot.x, spot.z, 2.3, spot === SPOTS.cards ? 2.3 : 1.2, 1);
-    prop(g, model, spot.x, 0.1, spot.z);
-    shadow(g, spot.x, spot.z, 1.7, 1.7, 0.16);
-    lampOver(spot.x, spot.z, color);
-    for (let i = 0; i < seats; i++) {
-      const a = (i / seats) * Math.PI * 2 + Math.PI / 2;
+  // остальные столы: модель, число стульев, цвет абажура
+  const stools = (spot, n) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.PI / 2;
       prop(g, 'stool', spot.x + Math.cos(a) * 1.75, 0.1, spot.z + Math.sin(a) * 1.75);
     }
+  };
+  for (const [key, model, seats, color, size] of [
+    ['cards', 'card_table', 4, 0x8a1c4a, 2.3], ['durak', 'card_table', 4, 0x1c4a8a, 2.3], ['togyz', 'togyz_board', 2, 0x8a5a1c, 1.2],
+    ['chess', 'chess_table', 2, 0x6a6a7a, 1.8], ['draughts', 'chess_table', 2, 0x7a3a1a, 1.8], ['domino', 'domino_table', 4, 0x1f6a4a, 1.8],
+  ]) {
+    const spot = SPOTS[key];
+    collide(spot.x, spot.z, 2, size, 1);
+    prop(g, model, spot.x, 0.1, spot.z);
+    shadow(g, spot.x, spot.z, 1.6, 1.6, 0.16);
+    lampOver(spot.x, spot.z, color);
+    stools(spot, seats);
   }
-  for (const [s, text] of [[SPOTS.pool, 'БИЛЬЯРД'], [SPOTS.cards, 'БІР!'], [SPOTS.togyz, 'ТОҒЫЗҚҰМАЛАҚ']])
-    sign(scene, text, 3.4, 0.6, s.x, 4.4, s.z, 0, '#ffd479', '#141a2e');
+  // расставленные фигуры: клетка доски 0.16 м
+  const cell = (spot, col, row) => [spot.x - 0.56 + col * 0.16, spot.z + 0.56 - row * 0.16];
+  for (const [row, set, tone] of [[0, 'rnbqkbnr', 'w'], [1, 'pppppppp', 'w'], [6, 'pppppppp', 'b'], [7, 'rnbqkbnr', 'b']])
+    [...set].forEach((kind, col) => {
+      const [px, pz] = cell(SPOTS.chess, col, row);
+      prop(g, `cm_${tone}${kind}`, px, 0.935, pz, tone === 'w' ? Math.PI / 2 : -Math.PI / 2, 0.15);
+    });
+  for (let row = 0; row < 8; row++)
+    for (let col = 0; col < 8; col++) {
+      if ((row + col) % 2 || row === 3 || row === 4) continue;
+      const [px, pz] = cell(SPOTS.draughts, col, row);
+      prop(g, `dr_${row < 3 ? 'w' : 'b'}man`, px, 0.935, pz, 0, 0.16);
+    }
+  // карты на столе дурака
+  for (const [i, dx] of [-0.3, 0, 0.3].entries()) {
+    box(g, 0xfbf6e8, 0.17, 0.006, 0.25, SPOTS.durak.x + dx, 0.99, SPOTS.durak.z).rotation.y = (i - 1) * 0.25;
+    box(g, i === 1 ? 0xc62839 : 0x1c1c28, 0.06, 0.004, 0.06, SPOTS.durak.x + dx, 0.995, SPOTS.durak.z).rotation.y = Math.PI / 4;
+  }
+  // асық ату: меловой круг на полу и асыки в ряд
+  const ring = SPOTS.asyk;
+  add(g, new THREE.TorusGeometry(1.25, 0.03, 6, 48).rotateX(Math.PI / 2), lamp(0xfff6e0), ring.x, 0.17, ring.z - 0.3);
+  for (let i = 0; i < 7; i++) prop(g, 'asyk', ring.x + (i - 3) * 0.26, 0.14, ring.z - 0.3, i * 0.4, 0.1);
+  prop(g, 'saka', ring.x, 0.14, ring.z + 1.6, 0.3, 0.14);
+  lampOver(ring.x, ring.z, 0xa0522d);
+  for (const s of Object.values(SPOTS)) sign(scene, s.sign, 3, 0.55, s.x, 4.4, s.z, -Math.PI / 2, '#ffd479', '#141a2e');
 
   // автоматы вдоль дальней стены, стойки с киями, дартс и диваны для болельщиков
   for (let i = 0; i < 6; i++) {
@@ -164,7 +195,7 @@ export function games(g, scene) {
     add(g, new THREE.BoxGeometry(0.08, 0.08, d - 1), lamp(color), x + w / 2 - 0.36, H - 0.5 - i * 0.3, z);
     for (const s of [-1, 1]) add(g, new THREE.BoxGeometry(w - 1, 0.08, 0.08), lamp(color), x, H - 0.5 - i * 0.3, z + s * (d / 2 - 0.36));
   }
-  const light = new THREE.PointLight(0xdcecff, 190, 36);
+  const light = new THREE.PointLight(0xdcecff, 260, 42);
   light.position.set(x, 5, z);
   scene.add(light);
 }

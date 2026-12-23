@@ -6,6 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Room, GIFT } from './lib/room.js';
 import { Table } from './lib/games/table.js';
+import * as durak from './lib/games/durak.js';
+import * as chess from './lib/games/chess.js';
+import * as draughts from './lib/games/draughts.js';
+import * as domino from './lib/games/domino.js';
+import * as asyk from './lib/games/asyk.js';
 import { Moments } from './lib/moments.js';
 import { order, DRINKS } from './lib/order.js';
 import * as cards from './lib/games/cards.js';
@@ -53,7 +58,7 @@ const broadcast = (msg) => sockets.forEach((ws) => send(ws, msg));
 const coins = (id) => sockets.has(id) && send(sockets.get(id), { t: 'coins', coins: room.players.get(id).coins });
 
 const moments = new Moments(); // живут, пока работает сервер
-const GAMES = { pool, cards, togyz };
+const GAMES = { pool, cards, togyz, durak, chess, draughts, domino, asyk };
 const tables = Object.fromEntries(Object.keys(SPOTS).map((k) => [k, new Table(GAMES[k])]));
 const botTimers = {};
 
@@ -65,7 +70,7 @@ function showTable(key, only) {
   botTimers[key] = setTimeout(() => {
     botTimers[key] = null;
     if (tables[key].botMove()) showTable(key);
-  }, key === 'pool' ? 6000 : 1100);
+  }, key === 'pool' || key === 'asyk' ? 6000 : 1100);
 }
 
 function leaveTables(id) {
