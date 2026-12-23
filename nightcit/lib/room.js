@@ -1,5 +1,6 @@
 // Состояние города и правила. Сервер доверяет только этому модулю.
 export const BOUND = 60;
+export const EAST = 105; // на востоке большой парк
 export const HALL = { x: 0, z: -30, w: 26, d: 20 };
 export const START_COINS = 100;
 export const GIFT = 10;
@@ -19,7 +20,7 @@ export function cleanLook(look) {
 }
 
 const clean = (s, max) => String(s ?? '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
-const clamp = (v) => Math.max(-BOUND, Math.min(BOUND, v));
+const clamp = (v, max = BOUND) => Math.max(-BOUND, Math.min(max, v));
 export const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.z - HALL.z) <= HALL.d / 2;
 
 export class Room {
@@ -46,7 +47,7 @@ export class Room {
   move(id, { x, z, y, ry, sit } = {}) {
     const p = this.players.get(id);
     if (!p || ![x, z, ry].every(Number.isFinite)) return;
-    Object.assign(p, { x: clamp(x), z: clamp(z), y: Number.isFinite(y) ? Math.max(0, Math.min(6, y)) : 0, ry, sit: sit === true });
+    Object.assign(p, { x: clamp(x, EAST), z: clamp(z), y: Number.isFinite(y) ? Math.max(0, Math.min(6, y)) : 0, ry, sit: sit === true });
   }
 
   // Голосом можно связаться только с другим гостем, и только находясь в зале

@@ -9,7 +9,7 @@ test('момент: мусор отбрасывается, числа огран
   const feed = new Moments();
   assert.equal(feed.add(author, { x: 'a', z: 0, ry: 0 }), null);
   const m = feed.add(author, { x: 900, y: 50, z: 0, ry: 1, pose: 'hack', hour: 99, caption: '<b>Сәлем</b>' });
-  assert.equal(m.x, 60);
+  assert.equal(m.x, 105);
   assert.equal(m.y, 6);
   assert.equal(m.pose, 'idle');
   assert.equal(m.hour, 23);

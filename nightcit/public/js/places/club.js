@@ -11,8 +11,8 @@ const bottle = new THREE.LatheGeometry([[0, 0], [0.09, 0.02], [0.09, 0.3], [0.03
 export function club(g, scene) {
   const { x, z, w, d } = CLUB;
   const face = x + w / 2, west = x - w / 2, north = z - d / 2, south = z + d / 2;
-  const WALL = 0x241a44, FLOOR = 0x2a1f4a, GOLD = 0xffc54d;
-  box(g, 0x14122a, w, 0.1, d, x, 0.05, z);
+  const WALL = 0x4a368c, FLOOR = 0x483784, GOLD = 0xffc54d;
+  box(g, 0x2e2862, w, 0.1, d, x, 0.05, z, 0.25);
   solid(g, WALL, 0.6, H, d, west, z);
   solid(g, WALL, w, H, 0.6, x, north);
   solid(g, WALL, w, H, 0.6, x, south);
@@ -21,28 +21,44 @@ export function club(g, scene) {
   box(g, WALL, 0.6, H - 4.3, 3.2, face, 4.3 + (H - 4.3) / 2, z);
   add(scene, new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0c0920 }), x, H, z);
 
-  // снаружи: кирпич, арочные окна в два этажа, мансардная крыша
-  for (const s of [-1, 1]) brickWall(scene, part, H, face + 0.32, H / 2, z + s * (1.6 + part / 2), Math.PI / 2);
-  brickWall(scene, 3.2, H - 4.3, face + 0.32, 4.3 + (H - 4.3) / 2, z, Math.PI / 2);
-  brickWall(scene, w, H, x, H / 2, north - 0.32, Math.PI);
-  brickWall(scene, w, H, x, H / 2, south + 0.32, 0);
-  for (const s of [-1, 1])
-    for (const o of [4.2, 7.8, 10.8]) for (const y of [1.2, 5.8]) prop(g, 'arch_window', face + 0.42, y, z + s * o, Math.PI / 2);
-  for (let i = -3; i <= 3; i++)
-    for (const y of [1.2, 5.8]) {
-      prop(g, 'arch_window', x + i * 3.2, y, north - 0.42, Math.PI);
-      prop(g, 'arch_window', x + i * 3.2, y, south + 0.42, 0);
-    }
-  prop(g, 'roof_club', x, H, z);
-  box(g, 0xd8c9ae, 0.5, 0.35, d + 0.6, face + 0.35, 4.95, z);
-  sign(scene, 'ASTANA NIGHT CLUB', 9, 1.2, face + 0.66, 7.9, z, Math.PI / 2, '#ff6fe0', '#140b2e');
-  box(g, 0x7a1f5a, 2.2, 0.18, 5, face + 1.3, 4.5, z, 0.3); // козырёк над входом
+  // снаружи: тёмное стекло, неоновые рёбра, большой экран над входом и плоская крыша
   for (const s of [-1, 1]) {
-    box(g, GOLD, 0.12, 4.5, 0.12, face + 2.3, 2.25, z + s * 2.4, 0.5);
-    prop(g, 'topiary', face + 1.2, 0, z + s * 3.6, 0, 1.2);
-    collide(face + 1.2, z + s * 3.6, 0.9, 0.9, 2.4);
+    for (let o = 3; o < d / 2 - 1; o += 2.4) prop(g, 'club_panel', face + 0.34, 0, z + s * o, Math.PI / 2);
+    for (let o = 4.2; o < d / 2; o += 4.8) prop(g, 'neon_fin', face + 0.6, 0, z + s * o, Math.PI / 2);
+    for (let i = 0; i < 12; i++) prop(g, 'club_panel', west + 2 + i * 2.7, 0, s > 0 ? south + 0.34 : north - 0.34, s > 0 ? 0 : Math.PI);
+    for (let i = 0; i < 4; i++) prop(g, 'neon_fin', west + 4 + i * 8.4, 0, s > 0 ? south + 0.6 : north - 0.6, s > 0 ? 0 : Math.PI);
   }
-  for (let i = 0; i <= 20; i++) add(g, new THREE.SphereGeometry(0.09, 8, 6), glow([0xff2fd0, 0x22e0ff][i % 2]), face + 2.45, 4.42, z - 2.5 + i * 0.25);
+  box(g, 0x0f0d22, w + 0.8, 0.5, d + 0.8, x, H + 0.3, z);
+  for (const [sx, sz, sw, sd] of [[face + 0.45, z, 0.14, d + 0.9], [west - 0.45, z, 0.14, d + 0.9], [x, north - 0.45, w + 0.9, 0.14], [x, south + 0.45, w + 0.9, 0.14]])
+    add(g, new THREE.BoxGeometry(sw, 0.16, sd), glow(0xff2fd0), sx, H + 0.6, sz);
+  const screen = canvasTexture(512, 192, () => {});
+  add(scene, new THREE.PlaneGeometry(8, 3), new THREE.MeshBasicMaterial({ map: screen }), face + 0.56, 6.7, z).rotation.y = Math.PI / 2;
+  let painted = 0;
+  animated.push((t, camera) => {
+    if (t - painted < 0.12 || Math.hypot(camera.position.x - face, camera.position.z - z) > 45) return;
+    painted = t;
+    const c = screen.image.getContext('2d');
+    c.fillStyle = '#0b0720';
+    c.fillRect(0, 0, 512, 192);
+    for (let i = 0; i < 32; i++) {
+      const h = 20 + Math.abs(Math.sin(t * 3 + i * 0.7) * Math.cos(t * 1.7 + i * 0.23)) * 80;
+      c.fillStyle = `hsl(${(i * 11 + t * 60) % 360} 95% 60%)`;
+      c.fillRect(i * 16 + 3, 190 - h, 11, h);
+    }
+    c.fillStyle = '#fff';
+    c.textAlign = 'center';
+    c.font = 'bold 52px system-ui, sans-serif';
+    c.fillText('ASTANA NIGHT', 256, 62);
+    screen.needsUpdate = true;
+  });
+  box(g, 0x111024, 3, 0.25, 6.4, face + 1.7, 4.65, z);
+  for (let i = 0; i <= 32; i++) add(g, new THREE.SphereGeometry(0.09, 8, 6), glow([0xff2fd0, 0x22e0ff][i % 2]), face + 3.2, 4.5, z - 3.1 + i * 0.195);
+  for (const s of [-1, 1]) {
+    prop(g, 'searchlight', face - 1, H + 0.6, z + s * 9, Math.PI / 2);
+    for (const o of [1.4, 2.9]) prop(g, 'rope_post', face + 0.5 + o, 0, z + s * 2.3, Math.PI / 2);
+    prop(g, 'topiary', face + 1.2, 0, z + s * 4, 0, 1.2);
+    collide(face + 1.2, z + s * 4, 0.9, 0.9, 2.4);
+  }
   door(scene, face, z, 3.2, 4.3, true, -1, 0x241a52);
 
   // балкон буквой П
@@ -66,7 +82,7 @@ export function club(g, scene) {
   rail(STAIR.x1 + 0.2, south - DEPTH, face - 0.3, south - DEPTH);
   rail(west + DEPTH, north + DEPTH, west + DEPTH, STAIR.z1);
   // колонны под балконом
-  for (const [cx, cz] of [[west + DEPTH, north + DEPTH], [x - 1, north + DEPTH], [x + 6, north + DEPTH], [x + 1, south - DEPTH], [x + 7, south - DEPTH], [west + DEPTH, z]]) {
+  for (const [cx, cz] of [[west + DEPTH, north + DEPTH], [x - 3, north + DEPTH], [x + 5, north + DEPTH], [x + 13, north + DEPTH], [x + 2, south - DEPTH], [x + 9, south - DEPTH], [west + DEPTH, z]]) {
     box(g, GOLD, 0.3, UP - 0.3, 0.3, cx, (UP - 0.3) / 2, cz, 0.4);
     collide(cx, cz, 0.35, 0.35, UP - 0.5);
   }
@@ -81,11 +97,11 @@ export function club(g, scene) {
   const colors = [0xff2fd0, 0x22e0ff, 0x9d5cff, 0xffd23f];
   const tiles = colors.map((c) => new THREE.MeshBasicMaterial({ color: c }));
   const floor = new THREE.Group(); // плитки склеиваются по цветам, иначе телефон рисует их по одной
-  for (let i = 0; i < 10; i++)
-    for (let k = 0; k < 8; k++) {
+  for (let i = 0; i < 12; i++)
+    for (let k = 0; k < 10; k++) {
       const m = new THREE.Mesh(boxGeo, tiles[(i + k) % 4]);
       m.scale.set(1.15, 0.03, 1.15);
-      m.position.set(x - 6 + i * 1.22, 0.12, z - 5.5 + k * 1.22);
+      m.position.set(x - 6.7 + i * 1.22, 0.12, z - 5.5 + k * 1.22);
       floor.add(m);
     }
   merge(floor, scene);
@@ -94,7 +110,7 @@ export function club(g, scene) {
   ball.position.set(x, 7.4, z - 1);
   scene.add(ball);
   box(g, 0x666680, 0.05, H - 8.2, 0.05, x, (H + 8.2) / 2, z - 1);
-  const lamp = new THREE.PointLight(0xff4fd8, 160, 40);
+  const lamp = new THREE.PointLight(0xff4fd8, 320, 60);
   lamp.position.set(x, 6.5, z);
   scene.add(lamp);
   animated.push((t) => {
@@ -144,21 +160,36 @@ export function club(g, scene) {
   neon(note8, 0x6dff8a, x + 7, 7.4, nz, 0);
   neon(heart, 0x6dff8a, x + 6, 7.4, sz, Math.PI, true);
   neon(star, 0x22e0ff, x - 6, 7.4, sz, Math.PI, true);
-  const beamGeo = new THREE.ConeGeometry(1.7, 9.4, 20, 1, true).translate(0, -4.7, 0);
-  const beams = [[-4, -4], [6, -4], [-4, 2], [6, 2]].map(([px, pz], i) => {
-    const m = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: colors[i], transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    m.position.set(x + px, H - 0.2, z + pz);
-    scene.add(m);
-    return m;
+  animated.push((t) => glowing.forEach((n, i) => {
+    const beat = 0.75 + Math.sin(t * 4 + i * 1.3) * 0.25;
+    n.halo.opacity = 0.55 * beat;
+    n.pool.opacity = 0.6 * beat;
+  }));
+
+  // фермы с прожекторами: головы водят лучами по танцполу, под лучом — пятно света
+  const beamGeo = new THREE.ConeGeometry(1, 1, 18, 1, true).translate(0, -0.5, 0);
+  const down = new THREE.Vector3(0, -1, 0), aim = new THREE.Vector3();
+  const heads = [];
+  for (const dz of [-6.5, 6.5]) {
+    for (let i = -2; i <= 2; i++) prop(g, 'truss', x + i * 4, H - 0.5, z + dz);
+    for (let i = 0; i < 4; i++) heads.push([x - 7.5 + i * 5, H - 0.75, z + dz]);
+  }
+  const lights = heads.map(([hx, hy, hz], i) => {
+    const head = prop(scene, 'moving_head', hx, hy, hz);
+    const color = colors[i % 4];
+    const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.11, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.set(hx, hy - 0.4, hz);
+    const dot = new THREE.Mesh(new THREE.PlaneGeometry(3, 3).rotateX(-Math.PI / 2), spill(color, 0.7));
+    scene.add(beam, dot);
+    return { head, beam, dot };
   });
-  animated.push((t) => {
-    glowing.forEach((n, i) => {
-      const beat = 0.75 + Math.sin(t * 4 + i * 1.3) * 0.25;
-      n.halo.opacity = 0.55 * beat;
-      n.pool.opacity = 0.6 * beat;
-    });
-    beams.forEach((b, k) => b.rotation.set(Math.sin(t * 1.3 + k) * 0.4, 0, Math.cos(t + k * 2) * 0.4));
-  });
+  animated.push((t) => lights.forEach(({ head, beam, dot }, i) => {
+    dot.position.set(x + Math.sin(t * 0.9 + i * 1.7) * 7, 0.2, z + Math.cos(t * 1.1 + i * 2.3) * 5);
+    aim.copy(dot.position).sub(beam.position);
+    beam.scale.set(1.1, aim.length(), 1.1);
+    head.quaternion.setFromUnitVectors(down, aim.normalize());
+    beam.quaternion.copy(head.quaternion);
+  }));
 
   // пульт диджея и колонки под западным балконом
   solid(g, 0x22223a, 1, 1.1, 3, west + 1.2, z);
@@ -166,38 +197,134 @@ export function club(g, scene) {
   for (const s of [-1, 1])
     for (const o of [2.6, 3.7]) prop(g, 'speaker', west + 0.8, 0.1, z + s * o, Math.PI / 2);
 
-  // бар под северным балконом
+  // длинный бар под северным балконом
   const bz = north + 2;
-  solid(g, 0x241a52, 9, 1.2, 0.9, x + 2, bz);
-  box(g, GOLD, 9.3, 0.1, 1.1, x + 2, 1.26, bz, 0.5);
-  box(g, 0xff2fd0, 8.6, 0.08, 0.06, x + 2, 0.3, bz + 0.48, 1);
-  for (let i = 0; i < 6; i++) prop(g, 'stool', x - 1.75 + i * 1.5, 0.1, bz + 1.15, 0, 1.25);
-  for (let i = 0; i < 5; i++) prop(g, 'soda', x - 1 + i * 1.6, 1.31, bz);
-  for (const y of [2, 2.8]) {
-    box(g, 0x666680, 8, 0.08, 0.35, x + 2, y, north + 0.5);
-    for (let i = 0; i < 20; i++) add(g, bottle, glow([0x22e0ff, 0x6dff8a, 0xff5c7a, 0xffd23f][i % 4]), x - 1.8 + i * 0.4, y + 0.04, north + 0.5);
+  for (let i = 0; i < 9; i++) prop(g, 'bar_counter', x - 7 + i * 2, 0.1, bz);
+  collide(x + 1, bz, 18, 1, 1.3);
+  for (let i = 0; i < 12; i++) {
+    const bx0 = x - 7.4 + i * 1.5;
+    prop(g, 'stool', bx0, 0.1, bz + 1.25, 0, 1.25);
+    benches.push({ x: bx0, z: bz + 1.25, y: 0, ry: Math.PI });
+  }
+  for (let i = 0; i < 10; i++) prop(g, 'soda', x - 6 + i * 1.6, 1.32, bz);
+  for (const y of [2.1, 2.9, 3.7]) {
+    box(g, 0x666680, 16, 0.08, 0.35, x + 1, y, north + 0.5);
+    for (let i = 0; i < 40; i++) add(g, bottle, glow([0x22e0ff, 0x6dff8a, 0xff5c7a, 0xffd23f][i % 4]), x - 6.8 + i * 0.4, y + 0.04, north + 0.5);
+  }
+  sign(scene, 'BAR', 2.4, 0.8, x + 1, 4.45, north + 0.34, 0, '#22e0ff', '#0b0720');
+
+  // VIP-кабинки: внизу под южным балконом и наверху по трём сторонам
+  let cabin = 0;
+  const booth = (bx0, bz0, ry, level) => {
+    const c = Math.cos(ry), sn = Math.sin(ry), across = Math.abs(sn) > 0.5;
+    const at = (lx, lz) => [bx0 + lx * c + lz * sn, bz0 - lx * sn + lz * c];
+    prop(g, 'booth', bx0, level + 0.05, bz0, ry);
+    collide(bx0, bz0, across ? 2.4 : 4.8, across ? 4.8 : 2.4, level + 1.6, level);
+    for (const lx of [-1.3, 0, 1.3]) {
+      const [sx, sz0] = at(lx, -0.55);
+      benches.push({ x: sx, z: sz0, y: level, ry });
+    }
+    const [tx, tz] = at(0, 0.45);
+    prop(g, 'soda', tx + 0.2, level + 0.82, tz);
+    prop(g, 'popcorn', tx - 0.25, level + 0.82, tz, 0, 0.55);
+    if (level) {
+      const [nx, nz0] = at(0, -1.12);
+      sign(scene, `VIP ${++cabin}`, 1.4, 0.45, nx, level + 2.35, nz0, ry, '#ffd23f', '#3a0a22');
+    }
+  };
+  for (let i = 0; i < 5; i++) {
+    const bx0 = west + 4 + i * 6.3;
+    booth(bx0, south - 1.6, Math.PI, 0);
+    booth(bx0, south - 1.6, Math.PI, UP);
+    booth(bx0, north + 1.6, 0, UP);
+  }
+  for (const o of [-6, 0, 6]) booth(west + 1.6, z + o, Math.PI / 2, UP);
+
+  // столики у танцпола с высокими стульями
+  for (const [tx, tz] of [[x + 10.5, z - 6], [x + 10.5, z - 2.8], [x + 10.5, z + 2.8], [x + 10.5, z + 6], [x + 13.8, z - 4.5], [x + 13.8, z + 4.5]]) {
+    prop(g, 'cafe_table', tx, 0.1, tz);
+    collide(tx, tz, 0.9, 0.9, 1.2);
+    for (const s of [-1, 1]) {
+      prop(g, 'stool', tx + s * 0.95, 0.1, tz, 0, 1.2);
+      benches.push({ x: tx + s * 0.95, z: tz, y: 0, ry: -s * Math.PI / 2 });
+    }
   }
 
-  // диваны: внизу под южным балконом и наверху в VIP, на них можно сесть
-  const sofa = (sx, sz, ry, level) => {
-    const across = Math.abs(Math.sin(ry)) > 0.5;
-    collide(sx, sz, across ? 0.9 : 3, across ? 3 : 0.9, level + 0.9, level);
-    prop(g, 'sofa', sx, level + 0.1, sz, ry);
-    shadow(g, sx, sz, across ? 0.8 : 1.8, across ? 1.8 : 0.8, level + 0.14);
-    const fx = Math.sin(ry), fz = Math.cos(ry); // куда сидящий смотрит
-    for (const o of [-0.8, 0.8]) benches.push({ x: sx + fx * 0.1 + (across ? 0 : o), z: sz + fz * 0.1 + (across ? o : 0), y: level, ry });
+  // два робота-официанта: внизу и на балконе
+  const lane = (n, w0, s, level) => [[face - 2.5, n], [w0, n], [w0, s], [face - 2.5, s]].map(([px, pz]) => new THREE.Vector3(px, level, pz));
+  waiters = [waiter(scene, lane(north + 4.6, west + 4.4, south - 4.2, 0)), waiter(scene, lane(north + 4.4, west + 4.4, south - 4.4, UP))];
+}
+
+// Робот ходит по своему маршруту; получив заказ, доезжает до гостя, ставит стакан и возвращается
+let waiters = [];
+export function serve(x, y, z) {
+  waiters[y > UP / 2 ? 1 : 0]?.order(new THREE.Vector3(x, y > UP / 2 ? UP : 0, z));
+}
+
+function waiter(scene, path) {
+  const robot = new THREE.Group();
+  prop(robot, 'waiter', 0, 0.1, 0);
+  scene.add(robot);
+  const lengths = path.slice(1).map((p, i) => p.distanceTo(path[i]));
+  const total = lengths.reduce((a, b) => a + b, 0);
+  const point = (s, out) => {
+    let i = 0;
+    while (i < lengths.length - 1 && s > lengths[i]) s -= lengths[i++];
+    return out.lerpVectors(path[i], path[i + 1], Math.min(1, s / lengths[i]));
   };
-  for (const cx of [x - 6.5, x - 1, x + 4.5]) sofa(cx, south - 1.2, Math.PI, 0);
-  for (const cx of [x - 7, x - 1, x + 5]) {
-    sofa(cx, south - 1.2, Math.PI, UP);
-    sofa(cx + 1, north + 1.2, 0, UP);
-  }
-  for (const cz of [z - 3.5, z + 3]) sofa(west + 1.2, cz, Math.PI / 2, UP);
-  for (const [tx, tz] of [[x - 7, south - 2.8], [x - 1, south - 2.8], [x + 5, south - 2.8], [x - 6, north + 2.8], [x, north + 2.8], [x + 6, north + 2.8], [west + 2.8, z - 3.5], [west + 2.8, z + 3]]) {
-    collide(tx, tz, 0.9, 0.9, UP + 0.9, UP);
-    prop(g, 'stool', tx, UP, tz, 0, 1.4);
-    prop(g, 'soda', tx + 0.15, UP + 0.86, tz);
-    prop(g, 'popcorn', tx - 0.2, UP + 0.86, tz, 0, 0.6);
-  }
-  sign(scene, 'VIP', 1.8, 0.9, x - 1, 8.6, south - 0.32, Math.PI, '#ffd23f', '#3a0a22');
+  const near = (target) => {
+    let best = 0, dist = Infinity;
+    const at = new THREE.Vector3();
+    for (let s = 0; s <= total; s += 0.5) {
+      const d = point(s, at).distanceTo(target);
+      if (d < dist) [best, dist] = [s, d];
+    }
+    return best;
+  };
+  const queue = [], goal = new THREE.Vector3(), drinks = [];
+  let s = 0, dir = 1, job = null, last = null;
+  const moveTo = (to, step) => {
+    const d = robot.position.distanceTo(to);
+    if (d > 0.02) robot.rotation.y = Math.atan2(to.x - robot.position.x, to.z - robot.position.z);
+    robot.position.lerp(to, d > step ? step / d : 1);
+    return d <= step;
+  };
+  point(0, robot.position);
+  animated.push((t) => {
+    const dt = Math.min(0.1, t - (last ?? t));
+    last = t;
+    for (const drink of drinks.filter((d) => t > d.until)) {
+      scene.remove(drink.node);
+      drinks.splice(drinks.indexOf(drink), 1);
+    }
+    if (!job && queue.length) {
+      const guest = queue.shift();
+      job = { guest, s: near(guest), stage: 'lane' };
+    }
+    if (!job) {
+      s += dir * 1.1 * dt;
+      if (s > total || s < 0) {
+        dir = -dir;
+        s = Math.max(0, Math.min(total, s));
+      }
+      moveTo(point(s, goal), 3 * dt);
+    } else if (job.stage === 'lane') {
+      const step = 4 * dt;
+      s += Math.sign(job.s - s) * Math.min(Math.abs(job.s - s), step);
+      moveTo(point(s, goal), step * 1.5);
+      if (Math.abs(job.s - s) < 0.05) job.stage = 'guest';
+    } else if (job.stage === 'guest') {
+      // останавливается в шаге от гостя
+      goal.copy(job.guest).lerp(point(s, new THREE.Vector3()), Math.min(1, 1 / (job.guest.distanceTo(point(s, new THREE.Vector3())) || 1)));
+      if (moveTo(goal, 2.5 * dt)) {
+        job.stage = 'wait';
+        job.until = t + 2.5;
+        const node = prop(scene, 'soda', job.guest.x + 0.35, job.guest.y + 0.85, job.guest.z + 0.35, 0, 1.3);
+        drinks.push({ node, until: t + 30 });
+      }
+    } else if (job.stage === 'wait') {
+      if (t > job.until) job.stage = 'back';
+    } else if (moveTo(point(s, goal), 2.5 * dt)) job = null;
+  });
+  return { order: (guest) => queue.length < 5 && queue.push(guest) };
 }

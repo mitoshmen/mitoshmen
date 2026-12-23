@@ -152,3 +152,4 @@ body.at-pool #top, body.at-pool #actions, body.at-pool #stick, body.at-pool #log
 #feed-new { align-self: center; margin-top: 12px; background: linear-gradient(100deg, #ff2f7a, #7a3cff); font-weight: 700; }
 body.at-feed #hud { display: none; }
 @media (max-width: 500px) { #top { gap: 4px; flex-wrap: wrap; } #top span, #top button { padding-left: 8px; padding-right: 8px; font-size: 13px; } }
+#order { background: linear-gradient(100deg, #0fb5d6, #7a3cff); font-weight: 700; }

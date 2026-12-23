@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildWorld, colliders, benches, HALL, SPOTS, onRink, CINEMA, floorAt, ceilingAt, poolTable } from './world.js';
+import { buildWorld, colliders, benches, HALL, SPOTS, onRink, CINEMA, floorAt, ceilingAt, poolTable, CLUB, serve } from './world.js';
 import { createGames } from './games/ui.js';
 import { SPOTS as TABLES, tableNear } from './games/spots.js';
 import { createVoice } from './voice.js';
@@ -224,6 +224,7 @@ const handlers = {
     note('Идите в той-холл: он в конце улицы', 6000);
   },
   feed(m) { feed.update(m); },
+  order(m) { serve(m.x, m.y, m.z); },
   posted() {
     note('📸 Момент в ленте!');
     daily.did('moment');
@@ -400,6 +401,12 @@ function momentCamera(t, dt) {
   camera.position.set(moment.x + Math.sin(angle) * dist, head + 0.6, moment.z + Math.cos(angle) * dist);
   camera.lookAt(moment.x, head - 0.35, moment.z);
 }
+$('order').onclick = () => ($('menu').hidden = !$('menu').hidden);
+$('menu-close').onclick = () => ($('menu').hidden = true);
+for (const b of $('menu').querySelectorAll('[data-item]')) b.onclick = () => {
+  send({ t: 'order', item: b.dataset.item });
+  $('menu').hidden = true;
+};
 $('snap').onclick = () => ($('composer').hidden = false);
 $('composer-close').onclick = () => ($('composer').hidden = true);
 let pose = 'dance';
@@ -476,7 +483,7 @@ for (const t of ['pointerup', 'pointercancel'])
   });
 
 const blocked = (x, z, y = 0) =>
-  Math.abs(x) > 60 || Math.abs(z) > 60 ||
+  x < -60 || x > 105 || Math.abs(z) > 60 ||
   colliders.some((c) => y < c.h && y >= c.base - 1 && x > c.x1 - 0.45 && x < c.x2 + 0.45 && z > c.z1 - 0.45 && z < c.z2 + 0.45);
 
 // --- цикл ---
@@ -503,6 +510,10 @@ let sent = 0;
 function frame() {
   const t = now(), dt = Math.min(t - prev / 1000, 0.1);
   tuneQuality(t);
+  if (avatar) {
+    const near = camera.position.distanceTo(avatar.root.position) < 4;
+    avatar.root.traverse((o) => o.isSprite && (o.visible = !near));
+  }
   prev = t * 1000;
 
   if (avatar) {
@@ -570,6 +581,8 @@ function frame() {
     }
     $('sit').hidden = !self.sit && !nearBench();
     $('sit').textContent = self.sit ? 'Встать' : 'Сесть';
+    $('order').hidden = !(Math.abs(self.x - CLUB.x) < CLUB.w / 2 && Math.abs(self.z - CLUB.z) < CLUB.d / 2);
+    if ($('order').hidden) $('menu').hidden = true;
     $('toi').hidden = toiOn || !inHall(self);
     $('mic').hidden = !inHall(self);
     if (voice.on() && !inHall(self)) voice.stop();

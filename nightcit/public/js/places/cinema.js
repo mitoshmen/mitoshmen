@@ -112,8 +112,8 @@ export function cinema(g, scene) {
       strip.rotation.z = (i % 2 ? 0.28 : 0.12) * s;
     }
   }
-  const part = d / 2 - 1.8;
-  for (const s of [-1, 1]) solid(g, 0x3a1f4a, 0.6, H, part, face, z + s * (1.8 + part / 2));
+  const part = d / 2 - 3.1;
+  for (const s of [-1, 1]) solid(g, 0x3a1f4a, 0.6, H, part, face, z + s * (3.1 + part / 2));
 
   // перегородка между фойе и залом с широким проходом
   for (const s of [-1, 1]) solid(g, WALL, 0.3, top + 0.9, d / 2 - 2.6, hallEdge + 0.3, z + s * (2.3 + (d / 2 - 2.6) / 2));
@@ -183,20 +183,35 @@ export function cinema(g, scene) {
     box(g, 0x111114, 0.03, 2.4, 0.03, face + ox, top + 4.9, bz);
   }
 
-  // фасад с огнями и афишами
-  door(scene, face, z, 3.6, 4.2, true, -1, 0x2a1030);
-  box(g, 0x3a1f4a, 0.6, H - 4.2, 3.6, face, 4.2 + (H - 4.2) / 2, z);
+  // большой вход, как у настоящего кинотеатра: портал, козырёк, вывеска, дорожка, касса и прожекторы
+  door(scene, face, z, 6.2, 5, true, -1, 0x2a1030);
+  box(g, 0x3a1f4a, 0.6, H - 5, 6.2, face, 5 + (H - 5) / 2, z);
   box(g, 0xffe3b0, 0.9, 0.3, d + 0.6, face, H + 0.15, z);
   box(g, 0xffffff, 1, 0.18, d + 0.8, face, H + 0.39, z);
-  prop(g, 'marquee', face + 0.3, 4.35, z, Math.PI / 2);
+  prop(g, 'portal', face + 0.3, 0, z, Math.PI / 2);
   for (const s of [-1, 1]) {
-    brickWall(scene, d / 2 - 1.8, H, face + 0.31, H / 2, z + s * (1.8 + (d / 2 - 1.8) / 2), Math.PI / 2, 0xd0788a);
+    brickWall(scene, d / 2 - 3.1, H, face + 0.31, H / 2, z + s * (3.1 + (d / 2 - 3.1) / 2), Math.PI / 2, 0xd0788a);
     brickWall(scene, w, H, x, H / 2, z + s * (d / 2 + 0.31), s > 0 ? 0 : Math.PI, 0xd0788a);
     prop(g, 'pilaster', face + 0.42, 0, z + s * (d / 2 - 0.2), Math.PI / 2);
-    prop(g, 'pilaster', face + 0.42, 0, z + s * 2.2, Math.PI / 2);
+    collide(face + 1.1, z + s * 3.9, 1.3, 1.1, 5);
+    for (const o of [1.5, 3]) prop(g, 'rope_post', face + 0.4 + o, 0, z + s * 2.6, Math.PI / 2);
+    prop(g, 'searchlight', face + 1.6, H + 0.4, z + s * 7, Math.PI / 2);
   }
-  prop(g, 'film_reel', face + 0.5, H + 1.5, z, Math.PI / 2);
-  sign(scene, 'КИНОТЕАТР · VIP', 8, 1.2, face + 0.32, 5.9, z, Math.PI / 2, '#ff8fc4');
+  box(g, 0xa3122b, 7.6, 0.03, 4.6, face + 3.9, 0.07, z, 0.15); // красная дорожка
+  prop(g, 'kiosk', face + 1.4, 0, z + 9.6, Math.PI / 2);
+  collide(face + 1.4, z + 9.6, 1.8, 1.8, 3);
+  sign(scene, 'КАССА', 1.5, 0.45, face + 2.42, 2.75, z + 9.6, Math.PI / 2, '#ffd479', '#3a0a22');
+  prop(g, 'film_reel', face + 0.9, H + 4.6, z, Math.PI / 2, 1.3);
+  sign(scene, 'КИНОТЕАТР · VIP', 7.6, 1.4, face + 2.14, 7.05, z, Math.PI / 2, '#ff8fc4');
+  sign(scene, 'СЕГОДНЯ В КИНО', 5.6, 0.7, face + 1.0, 9.9, z, Math.PI / 2, '#ffd479', '#1c1210');
+  const beams = [-1, 1].map((s) => {
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(1.5, 22, 18, 1, true).rotateX(Math.PI).translate(0, 11, 0),
+      new THREE.MeshBasicMaterial({ color: 0xcfe0ff, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    beam.position.set(face + 1.6, H + 1.1, z + s * 7);
+    scene.add(beam);
+    return beam;
+  });
+  animated.push((t) => beams.forEach((b, i) => b.rotation.set(Math.sin(t * 0.7 + i * 3) * 0.45, 0, -0.2 + Math.cos(t * 0.5 + i) * 0.25)));
   const poster = (name, top, bottom) => new THREE.MeshBasicMaterial({
     map: canvasTexture(256, 384, (c, cw, ch) => {
       const gr = c.createLinearGradient(0, 0, 0, ch);
@@ -213,9 +228,9 @@ export function cinema(g, scene) {
   });
   [['ҚЫСҚЫ ДАЛА', '#0b1440', '#8f9cc8'], ['АЛТЫН ҚЫРАН', '#7a3b10', '#f0b040'], ['ТҮНГІ ҚАЛА', '#3a0a4a', '#ff5ca8'], ['АҚ БОРАН', '#1d5c7a', '#cfe9f5']]
     .forEach(([name, a, b], i) => {
-      const pz = z + [-6.8, -4.1, 4.1, 6.8][i];
-      box(g, 0xffd479, 0.1, 3.1, 2.2, face + 0.33, 2.3, pz, 0.4);
-      add(scene, new THREE.PlaneGeometry(1.95, 2.85), poster(name, a, b), face + 0.4, 2.3, pz).rotation.y = Math.PI / 2;
+      const pz = z + [-7.55, -5.3, 5.3, 7.55][i];
+      box(g, 0xffd479, 0.1, 3.1, 2.05, face + 0.33, 2.3, pz, 0.4);
+      add(scene, new THREE.PlaneGeometry(1.82, 2.85), poster(name, a, b), face + 0.4, 2.3, pz).rotation.y = Math.PI / 2;
     });
 }
 

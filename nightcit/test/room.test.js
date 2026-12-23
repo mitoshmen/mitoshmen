@@ -22,9 +22,9 @@ test('move не выпускает за границы мира и отбрас�
   const r = new Room();
   const p = r.join('A');
   r.move(p.id, { x: 9999, z: -9999, ry: 1 });
-  assert.deepEqual([p.x, p.z], [60, -60]);
+  assert.deepEqual([p.x, p.z], [105, -60]);
   r.move(p.id, { x: NaN, z: 'a', ry: 1 });
-  assert.deepEqual([p.x, p.z], [60, -60]);
+  assert.deepEqual([p.x, p.z], [105, -60]);
 });
 
 test('той начинается только из той-холла и только один', () => {

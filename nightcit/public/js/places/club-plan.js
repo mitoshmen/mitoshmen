@@ -1,6 +1,6 @@
 // План двухэтажного клуба без графики: где балкон, где лестница, какая высота пола под ногами.
-export const CLUB = { x: -24, z: 40, w: 24, d: 24 };
-export const UP = 4.6, HEIGHT = 10, DEPTH = 5; // высота балкона, потолка и ширина балкона
+export const CLUB = { x: -29, z: 42, w: 34, d: 30 };
+export const UP = 4.6, HEIGHT = 10, DEPTH = 6; // высота балкона, потолка и ширина балкона
 
 const west = CLUB.x - CLUB.w / 2, north = CLUB.z - CLUB.d / 2, south = CLUB.z + CLUB.d / 2;
 // лестница поднимается с востока на запад вдоль южного балкона

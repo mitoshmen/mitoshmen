@@ -7,6 +7,7 @@ import { WebSocketServer } from 'ws';
 import { Room, GIFT } from './lib/room.js';
 import { Table } from './lib/games/table.js';
 import { Moments } from './lib/moments.js';
+import { order, DRINKS } from './lib/order.js';
 import * as cards from './lib/games/cards.js';
 import * as pool from './lib/games/pool.js';
 import * as togyz from './lib/games/togyz.js';
@@ -132,6 +133,13 @@ wss.on('connection', (ws) => {
       send(sockets.get(item.by), { t: 'note', text: `❤️ ${me.name} оценил(а) ваш момент: +2 монеты` });
     } else if (m.t === 'report' && every('report', 1000)) {
       moments.report(m.id, me.id);
+    } else if (m.t === 'order') {
+      if (!every('order', 4000)) return;
+      const done = order(me, m.item);
+      if (!done) return send(ws, { t: 'note', text: 'Заказ можно сделать в клубе, если хватает монет' });
+      coins(me.id);
+      send(ws, { t: 'note', text: `🤖 Официант несёт: ${DRINKS[done.item].name}` });
+      broadcast({ t: 'order', ...done });
     } else if (m.t === 'table') {
       if (m.cmd === 'leave') leaveTables(me.id);
       else playTable(me.id, m);

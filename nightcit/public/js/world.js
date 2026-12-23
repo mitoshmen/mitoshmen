@@ -9,8 +9,10 @@ import { library, LIBRARY } from './places/library.js';
 import { hall, HALL } from './places/hall.js';
 import { cinema, CINEMA } from './places/cinema.js';
 import { park } from './places/park.js';
+import { parkEast } from './places/park-east.js';
 import { games, GAMES } from './places/games.js';
 export { poolTable } from './places/games.js';
+export { serve } from './places/club.js';
 
 export { colliders, benches, label } from './kit.js';
 export { HALL, LIBRARY, CINEMA, CLUB, GAMES };
@@ -52,7 +54,7 @@ function landmarks(g) {
   shape(g, new THREE.SphereGeometry(4.2, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), 0x1f8fe0, 36, 7, -68, 0.35);
   shape(g, new THREE.ConeGeometry(0.3, 6, 8), 0xffc54d, 36, 14, -68, 0.8);
   // Пирамида Мира и Согласия
-  const pyramid = shape(g, new THREE.ConeGeometry(9, 14, 4), 0x9be7d8, 55, 7, -40, 0.3);
+  const pyramid = shape(g, new THREE.ConeGeometry(9, 14, 4), 0x9be7d8, 90, 7, -58, 0.3);
   pyramid.rotation.y = Math.PI / 4;
 }
 
@@ -61,11 +63,12 @@ export function buildWorld(scene) {
   scene.fog = new THREE.Fog(0x0b0e22, 60, 170);
   const hemi = new THREE.HemisphereLight(0x8fa2ff, 0x2a1c30, 1.5);
   const sun = new THREE.DirectionalLight(0xbfcaff, 0.9);
-  sun.position.set(20, 40, 25);
-  sun.position.set(34, 46, 24);
+  sun.position.set(54, 56, 30);
+  sun.target.position.set(20, 0, 8);
+  scene.add(sun.target);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 160 });
+  Object.assign(sun.shadow.camera, { left: -90, right: 90, top: 90, bottom: -90, near: 1, far: 200 });
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.06;
   scene.add(hemi, sun);
@@ -90,7 +93,7 @@ export function buildWorld(scene) {
       c.fillRect(Math.random() * 256, Math.random() * 256, size, size);
     }
   };
-  ground(150, 150, 0, -0.01, 0, 7, '#dfe8f7', (c) => {
+  ground(260, 180, 25, -0.01, 0, 7, '#dfe8f7', (c) => {
     for (let i = 0; i < 60; i++) {
       const x = (i * 83) % 256, y = (i * 149) % 256, r = 8 + (i % 7) * 5;
       const grad = c.createRadialGradient(x, y, 0, x, y, r);
@@ -115,7 +118,7 @@ export function buildWorld(scene) {
   }
   for (let z = -18.5; z < -16; z += 0.9) box(g, 0xf4f4ee, 9, 0.02, 0.45, 0, 0.035, z, 0.2); // переход
 
-  for (const place of [hall, library, cinema, club, games, park]) {
+  for (const place of [hall, library, cinema, club, games, park, parkEast]) {
     const part = new THREE.Group();
     place(part, scene);
     merge(part, scene);
@@ -140,13 +143,13 @@ export function buildWorld(scene) {
   }
   // город вокруг: три вида башен из Blender, разной высоты
   const towers = ['tower_glass', 'tower_stone', 'tower_round'];
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 36; i++) {
     const x = -62 + i * 5;
     for (const z of [-82, 68])
       prop(g, towers[(i + (z > 0 ? 1 : 0)) % 3], x, 0, z - (i % 2) * 2.5 * Math.sign(z), z < 0 ? 0 : Math.PI, 0.8 + ((i * 7) % 5) * 0.13);
   }
   for (let i = 0; i < 9; i++)
-    for (const s of [-1, 1]) prop(g, towers[(i + 2) % 3], s * (66 + (i % 3) * 3), 0, -56 + i * 14, -s * Math.PI / 2, 0.75 + (i % 4) * 0.15);
+    for (const s of [-1, 1]) prop(g, towers[(i + 2) % 3], (s < 0 ? -66 - (i % 3) * 3 : 112 + (i % 3) * 3), 0, -56 + i * 14, -s * Math.PI / 2, 0.75 + (i % 4) * 0.15);
   merge(g, scene);
 
   // кто отбрасывает и принимает тени
