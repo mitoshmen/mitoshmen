@@ -88,3 +88,28 @@ test('бильярд: кадры показа пронумерованы так 
   const { frames } = simulate(before, Math.PI, 0.2);
   for (const b of before.filter((x) => x.n !== 0)) assert.deepEqual(frames[0][b.n], [b.x, b.y]);
 });
+
+test('бильярд: пирамида каждый раз разная, восьмёрка в середине', () => {
+  const racks = Array.from({ length: 12 }, () => rack());
+  for (const r of racks) {
+    assert.equal(r.length, 16);
+    assert.equal(new Set(r.map((b) => b.n)).size, 16);
+    assert.ok(Math.abs(r.find((b) => b.n === 8).y - 0.5) < 0.002);
+    assert.equal(r[5].n, 8);
+    const corners = [r.at(-5).n, r.at(-1).n];
+    assert.ok(corners.some((n) => n < 8) && corners.some((n) => n > 8));
+  }
+  assert.ok(new Set(racks.map((r) => r.map((b) => b.n).join())).size > 8);
+});
+
+test('бильярд: один и тот же удар разбивает по-разному', () => {
+  const first = new Set(Array.from({ length: 30 }, () => simulate(rack(), 0, 1).potted[0] ?? 'none'));
+  assert.ok(first.size > 3, [...first].join());
+});
+
+test('бильярд: оттяжка возвращает биток назад, накат ведёт вперёд', () => {
+  const two = [{ n: 0, x: 0.5, y: 0.5, in: false }, { n: 1, x: 0.8, y: 0.5, in: false }];
+  const end = (spin) => simulate(two, 0, 0.3, spin).balls[0].x;
+  assert.ok(end(-1) < end(0) - 0.05);
+  assert.ok(end(1) > end(0) + 0.05);
+});

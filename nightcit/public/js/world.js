@@ -3,17 +3,25 @@ import { daylight, sunElevation } from './astana.js';
 import { animated, box, canvasTexture, doors, glows, merge, shadow, shape } from './kit.js';
 import { prop } from './props.js';
 import { club, CLUB } from './places/club.js';
+import { clubCeiling, clubFloor } from './places/club-plan.js';
+import { cinemaFloor } from './places/cinema.js';
 import { library, LIBRARY } from './places/library.js';
 import { hall, HALL } from './places/hall.js';
 import { cinema, CINEMA } from './places/cinema.js';
 import { park } from './places/park.js';
 import { games, GAMES } from './places/games.js';
-export { poolBalls } from './places/games.js';
+export { poolTable } from './places/games.js';
 
 export { colliders, benches, label } from './kit.js';
 export { HALL, LIBRARY, CINEMA, CLUB, GAMES };
 export { READING, SPOTS } from './places/library.js';
-export { cinemaFloor as floorAt } from './places/cinema.js';
+// высота пола под ногами; y — где игрок сейчас (в клубе два этажа)
+export const floorAt = (x, z, y = 0) => cinemaFloor(x, z) || clubFloor(x, z, y);
+// выше этого камера внутри здания не поднимается
+export const ceilingAt = (x, z, y) => {
+  const room = [[HALL, 7.8], [LIBRARY, 7.8], [CINEMA, 7.8], [GAMES, 6.2]].find(([r]) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
+  return room ? room[1] : clubCeiling(x, z, y);
+};
 // внутри этих зданий камера не поднимается выше потолка
 export const indoorAt = (x, z) => [HALL, LIBRARY, CINEMA, CLUB, GAMES].some((r) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
 export { RINK, onRink } from './places/park.js';
@@ -166,7 +174,7 @@ export function buildWorld(scene) {
       if (y < 0) y += HEIGHT;
       x = wrap(x, c.x);
       z = wrap(z, c.z);
-      if (indoors(x, z) && y < 9) y += 9;
+      if (indoors(x, z) && y < 11) y += 11;
       flakes.setXYZ(i, x, y, z);
     }
     flakes.needsUpdate = true;

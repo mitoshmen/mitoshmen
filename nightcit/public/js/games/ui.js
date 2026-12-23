@@ -1,5 +1,5 @@
 // Экран игры за столом: «Бір!», бильярд, тоғызқұмалақ. Правила проверяет сервер.
-import { R, POCKET, POCKETS, positions, rack, simulate } from './pool-physics.js';
+import { R, positions, rack, simulate } from './pool-physics.js';
 import { SPOTS } from './spots.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,19 +12,24 @@ const HINT = { pool: 'Восьмёрка: забейте свою группу, 
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls ?? '', textContent: text ?? '' });
 const button = (text, onclick, cls) => Object.assign(el('button', cls, text), { type: 'button', onclick });
 
-export function createGames({ send, showBalls }) {
+const STRIKE = 0.22;
+
+export function createGames({ send, table3d }) {
   let key = null;      // за каким столом открыт экран
   const last = {};     // последний вид каждого стола
   let balls = rack(), frames = null, frame = 0, shownShot = 0;
-  let angle = 0, power = 0.6, canvas = null, wild = null;
+  let angle = 0, power = 0.6, spin = 0, strike = 0, wild = null;
 
   const panel = $('game');
   const act = (action) => send({ t: 'table', key, cmd: 'act', action });
 
   function open(k) {
     key = k;
-    wild = canvas = null;
+    wild = null;
     panel.hidden = false;
+    // бильярд виден прямо на столе, поэтому экран не закрываем, а кнопки разводим по краям
+    panel.classList.toggle('table-view', k === 'pool');
+    document.body.classList.toggle('at-pool', k === 'pool');
     $('game-title').textContent = SPOTS[k].title;
     $('game-hint').textContent = HINT[k];
     send({ t: 'table', key: k, cmd: 'join' });
@@ -35,8 +40,10 @@ export function createGames({ send, showBalls }) {
   function close() {
     if (!key) return;
     send({ t: 'table', cmd: 'leave' });
-    key = canvas = null;
+    key = null;
     panel.hidden = true;
+    document.body.classList.remove('at-pool');
+    table3d.aim(null);
   }
 
   function update(m) {
@@ -51,28 +58,33 @@ export function createGames({ send, showBalls }) {
       balls = state?.balls ?? rack();
       frames = null;
       shownShot = 0;
-      return showBalls(positions(balls));
+      return table3d.balls(positions(balls));
     }
     if (state.shot.id === shownShot) return;
     shownShot = state.shot.id;
-    frames = simulate(state.shot.from, state.shot.angle, state.shot.power).frames;
+    const { from, angle: a, power: p, spin: k } = state.shot;
+    frames = simulate(from, a, p, k).frames;
     frame = 0;
+    angle = a;
+    power = p;
+    strike = STRIKE;
     balls = state.balls;
   }
 
   const current = () => (frames ? frames[Math.min(frames.length - 1, Math.floor(frame))] : positions(balls));
 
   function tick(dt) {
-    if (frames) {
+    if (strike) strike = Math.max(0, strike - dt);
+    else if (frames) {
       frame += dt * 60;
-      showBalls(current());
+      table3d.balls(current());
       if (frame >= frames.length) {
         frames = null;
-        showBalls(current());
+        table3d.balls(current());
         if (key === 'pool') render();
       }
     }
-    if (key === 'pool' && canvas) draw();
+    if (key === 'pool') showCue();
   }
 
   function render() {
@@ -95,7 +107,6 @@ export function createGames({ send, showBalls }) {
       if (seated && m.seats.length < m.max) row.append(button('+ Бот', () => send({ t: 'table', key, cmd: 'bot' })));
       if (seated && m.seats.length >= m.min) row.append(button(over ? 'Ещё раз' : 'Начать', () => send({ t: 'table', key, cmd: 'start' }), 'main'));
       parts.push(row);
-      canvas = null;
     } else {
       const mine = seated && s.turn === m.seat;
       status.textContent = mine ? 'Ваш ход' : `Ходит: ${m.seats[s.turn]?.name}`;
@@ -171,88 +182,77 @@ export function createGames({ send, showBalls }) {
   }
 
   // ---------- бильярд ----------
+  // куда полетит биток: первый шар или борт на пути
+  function predict(all) {
+    const [cx, cy] = all[0], dx = Math.cos(angle), dy = Math.sin(angle);
+    let best = Infinity, target = null;
+    for (const [n, p] of all.entries()) {
+      if (!n || !p) continue;
+      const rx = p[0] - cx, ry = p[1] - cy;
+      const along = rx * dx + ry * dy, off = rx * rx + ry * ry - along * along;
+      if (along <= 0 || off >= 4 * R * R) continue;
+      const t = along - Math.sqrt(4 * R * R - off);
+      if (t < best) [best, target] = [t, p];
+    }
+    const wall = Math.min(dx > 0 ? (2 - R - cx) / dx : dx < 0 ? (R - cx) / dx : Infinity, dy > 0 ? (1 - R - cy) / dy : dy < 0 ? (R - cy) / dy : Infinity);
+    if (wall < best) [best, target] = [wall, null];
+    const ghost = [cx + dx * best, cy + dy * best];
+    if (!target) return { ghost, after: null };
+    const nx = target[0] - ghost[0], ny = target[1] - ghost[1], len = Math.hypot(nx, ny) || 1;
+    return { ghost, after: [target, [target[0] + (nx / len) * 0.25, target[1] + (ny / len) * 0.25]] };
+  }
+
+  const myTurn = () => {
+    const m = last.pool;
+    return !!m?.state && m.state.winner === null && m.seat >= 0 && m.state.turn === m.seat && !frames && !strike;
+  };
+
+  function showCue() {
+    const all = current();
+    if (key !== 'pool' || !all[0] || !(myTurn() || strike)) return table3d.aim(null);
+    // во время удара кий коротко идёт в шар
+    const pull = strike ? (strike / STRIKE) * power : power;
+    table3d.aim({ cue: all[0], angle, pull, ...predict(all), guide: !strike });
+  }
+
+  // палец или мышь по столу: кий смотрит в эту точку
+  function aim(x, y) {
+    const cue = current()[0];
+    if (cue && myTurn()) angle = Math.atan2(y - cue[1], x - cue[0]);
+  }
+
   function poolView(m, s, mine) {
     const group = s.groups[m.seat];
-    const info = el('p', 'seats', s.foul ? 'Биток упал в лузу — ход переходит' : group ? `Ваши шары: ${group === 'solid' ? 'сплошные 1–7' : 'полосатые 9–15'}` : 'Группа ещё не выбрана');
-    canvas = el('canvas', 'felt');
-    canvas.width = 1000;
-    canvas.height = 540;
-    const aim = (e) => {
-      const box = canvas.getBoundingClientRect();
-      const [x, y] = [((e.clientX - box.left) / box.width) * 1000, ((e.clientY - box.top) / box.height) * 540];
-      const cue = current()[0];
-      if (cue) angle = Math.atan2((y - 20) / 500 - cue[1], (x - 20) / 480 - cue[0]);
-    };
-    canvas.onpointerdown = (e) => {
-      canvas.setPointerCapture(e.pointerId);
-      aim(e);
-    };
-    canvas.onpointermove = (e) => e.buttons && aim(e);
+    const info = el('p', 'seats', s.foul ? 'Биток упал в лузу — ход переходит' : group ? `Ваши шары: ${group === 'solid' ? 'сплошные 1–7' : 'полосатые 9–15'}` : mine ? 'Коснитесь стола, чтобы направить кий' : '');
+    const spins = el('div', 'row');
+    spins.role = 'radiogroup';
+    spins.ariaLabel = 'Удар по битку';
+    for (const [value, text] of [[1, '⤒ Накат'], [0, '● Стоп'], [-1, '⤓ Оттяжка']]) {
+      const b = button(text, () => {
+        spin = value;
+        render();
+      });
+      b.role = 'radio';
+      b.ariaChecked = String(spin === value);
+      spins.append(b);
+    }
     const controls = el('div', 'row');
     const slider = Object.assign(el('input'), { type: 'range', min: 0.05, max: 1, step: 0.01, value: power, ariaLabel: 'Сила удара' });
     slider.oninput = () => (power = Number(slider.value));
-    const hit = button('Удар', () => act({ angle, power }), 'main');
+    const turn = (step) => () => (angle += step);
+    const hit = button('Удар', () => {
+      hit.disabled = true;
+      act({ angle, power, spin });
+    }, 'main');
     hit.disabled = !mine || !!frames;
-    controls.append(el('span', '', 'Сила'), slider, hit);
-    return [info, canvas, el('p', 'seats', 'Проведите по столу, чтобы прицелиться'), controls];
-  }
-
-  function draw() {
-    const c = canvas.getContext('2d'), k = 480, ox = 20, oy = 20;
-    c.fillStyle = '#5a3418';
-    c.fillRect(0, 0, 1000, 540);
-    c.fillStyle = '#12764a';
-    c.fillRect(ox, oy, 960, 500);
-    c.fillStyle = '#08080a';
-    for (const [x, y] of POCKETS) {
-      c.beginPath();
-      c.arc(ox + x * k, oy + y * 500, POCKET * k * 0.85, 0, 7);
-      c.fill();
-    }
-    const now = current();
-    const at = (p) => [ox + p[0] * k, oy + p[1] * 500];
-    now.forEach((p, n) => {
-      if (!p) return;
-      const [x, y] = at(p);
-      c.fillStyle = n > 8 ? BALLS[0] : BALLS[n];
-      c.beginPath();
-      c.arc(x, y, R * k, 0, 7);
-      c.fill();
-      if (n > 8) {
-        c.fillStyle = BALLS[n - 8];
-        c.fillRect(x - R * k * 0.95, y - R * k * 0.55, R * k * 1.9, R * k * 1.1);
-      }
-      if (!n) return;
-      c.fillStyle = '#fff';
-      c.beginPath();
-      c.arc(x, y, R * k * 0.55, 0, 7);
-      c.fill();
-      c.fillStyle = '#000';
-      c.font = 'bold 12px system-ui';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillText(n, x, y + 1);
-    });
-    const m = last.pool;
-    if (frames || !now[0] || m?.state?.turn !== m?.seat) return;
-    const [x, y] = at(now[0]), dx = Math.cos(angle), dy = Math.sin(angle) * (500 / k);
-    c.strokeStyle = '#ffffffaa';
-    c.setLineDash([8, 8]);
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(x + dx * 260, y + dy * 260);
-    c.stroke();
-    c.setLineDash([]);
-    c.strokeStyle = '#d9a45a';
-    c.lineWidth = 7;
-    c.beginPath();
-    c.moveTo(x - dx * (24 + power * 60), y - dy * (24 + power * 60));
-    c.lineTo(x - dx * (300 + power * 60), y - dy * (300 + power * 60));
-    c.stroke();
-    c.lineWidth = 1;
+    const left = button('↶', turn(-0.008)), right = button('↷', turn(0.008));
+    left.ariaLabel = 'Чуть левее';
+    right.ariaLabel = 'Чуть правее';
+    controls.append(left, right, slider, hit);
+    return mine ? [info, spins, controls] : [info];
   }
 
   $('game-close').onclick = close;
-  showBalls(current()); // пирамида на столе до первой партии
-  return { open, close, update, tick, playing: () => !!key };
+  table3d.balls(current()); // пирамида на столе до первой партии
+  return { open, close, update, tick, aim, playing: () => !!key, atPool: () => key === 'pool' };
 }

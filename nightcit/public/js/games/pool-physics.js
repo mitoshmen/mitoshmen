@@ -3,13 +3,20 @@ export const R = 0.028, POCKET = 0.065;
 export const POCKETS = [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]];
 const DT = 1 / 240, FRICTION = 0.55, BOUNCE = 0.86;
 
-export function rack() {
+// Пирамида каждый раз новая: восьмёрка в середине, в нижних углах разные группы, между шарами случайные щели
+export function rack(random = Math.random) {
+  const pick = (list) => list.splice(Math.floor(random() * list.length), 1)[0];
+  const solids = [1, 2, 3, 4, 5, 6, 7], stripes = [9, 10, 11, 12, 13, 14, 15];
+  const corners = [pick(solids), pick(stripes)];
+  if (random() < 0.5) corners.reverse();
+  const rest = [...solids, ...stripes];
   const balls = [{ n: 0, x: 0.5, y: 0.5, in: false }];
-  // восьмёрка в середине треугольника, в нижних углах разные группы
-  const order = [1, 9, 2, 10, 8, 3, 11, 4, 12, 5, 13, 6, 14, 15, 7];
-  let k = 0;
+  const gap = () => (random() - 0.5) * R * 0.03;
   for (let row = 0; row < 5; row++)
-    for (let i = 0; i <= row; i++) balls.push({ n: order[k++], x: 1.45 + row * R * 1.75, y: 0.5 + (i - row / 2) * R * 2.02, in: false });
+    for (let i = 0; i <= row; i++) {
+      const n = row === 2 && i === 1 ? 8 : row === 4 && i === 0 ? corners[0] : row === 4 && i === 4 ? corners[1] : pick(rest);
+      balls.push({ n, x: 1.45 + row * R * 1.775 + gap(), y: 0.5 + (i - row / 2) * R * 2.055 + gap(), in: false });
+    }
   return balls;
 }
 
@@ -17,7 +24,8 @@ export function rack() {
 export const positions = (balls) => balls.reduce((out, b) => ((out[b.n] = b.in ? null : [b.x, b.y]), out), []);
 
 // Возвращает новое положение шаров, забитые по порядку и кадры для показа
-export function simulate(start, angle, power) {
+// spin: 1 — накат (биток идёт следом), -1 — оттяжка (возвращается), 0 — стоп
+export function simulate(start, angle, power, spin = 0) {
   const balls = start.map((b) => ({ ...b, vx: 0, vy: 0 }));
   const cue = balls.find((b) => b.n === 0);
   const v = 0.3 + Math.max(0, Math.min(1, power)) * 2.7;
@@ -63,7 +71,8 @@ export function simulate(start, angle, power) {
         if (b.in) continue;
         const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy);
         if (dist >= R * 2 || dist === 0) continue;
-        if (a.n === 0 && first === null) first = b.n;
+        const contact = a.n === 0 && first === null;
+        if (contact) first = b.n;
         const nx = dx / dist, ny = dy / dist, push = (R * 2 - dist) / 2;
         a.x -= nx * push;
         a.y -= ny * push;
@@ -75,6 +84,11 @@ export function simulate(start, angle, power) {
         a.vy -= along * ny;
         b.vx += along * nx;
         b.vy += along * ny;
+        if (contact && spin) {
+          const k = Math.sign(spin) * 0.42 * along;
+          a.vx += Math.cos(angle) * k;
+          a.vy += Math.sin(angle) * k;
+        }
       }
     }
     if (step % 4 === 0) frames.push(positions(balls));

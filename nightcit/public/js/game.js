@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildWorld, colliders, benches, HALL, SPOTS, onRink, CINEMA, floorAt, indoorAt, poolBalls } from './world.js';
+import { buildWorld, colliders, benches, HALL, SPOTS, onRink, CINEMA, floorAt, ceilingAt, poolTable } from './world.js';
 import { createGames } from './games/ui.js';
 import { SPOTS as TABLES, tableNear } from './games/spots.js';
 import { createVoice } from './voice.js';
@@ -101,7 +101,7 @@ loadModels().then(() => {
 
 let ws, me, avatar;
 const others = new Map();
-const self = { x: 0, z: 8, ry: Math.PI, sit: false };
+const self = { x: 0, z: 8, y: 0, ry: Math.PI, sit: false };
 let yaw = 0, pitch = 0.35, first = false, toiOn = false;
 
 const send = (msg) => ws?.readyState === 1 && ws.send(JSON.stringify(msg));
@@ -126,7 +126,7 @@ function log(name, text) {
 
 function addOther(p) {
   const a = makeAvatar(p.name, p.look);
-  a.root.position.set(p.x, 0, p.z);
+  a.root.position.set(p.x, p.y ?? 0, p.z);
   scene.add(a.root);
   others.set(p.id, { a, p });
 }
@@ -269,7 +269,7 @@ $('start').onsubmit = (e) => {
 // --- управление ---
 const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.z - HALL.z) <= HALL.d / 2;
 const seatDistance = (b) => Math.hypot(b.x - self.x, b.z - self.z);
-const nearBench = () => benches.filter((b) => seatDistance(b) < 2.2).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
+const nearBench = () => benches.filter((b) => seatDistance(b) < 2.2 && Math.abs((b.y ?? self.y) - self.y) < 1.5).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
 const toggleView = () => (first = !first);
 let satFrom = null;
 let viewBefore = null; // каким был вид до кинокресла
@@ -286,8 +286,8 @@ const toggleSit = () => {
   if (self.sit) return standUp();
   const b = nearBench();
   if (!b) return;
-  satFrom = { x: self.x, z: self.z };
-  Object.assign(self, { x: b.x, z: b.z, ry: b.ry, sit: true });
+  satFrom = { x: self.x, z: self.z, y: self.y };
+  Object.assign(self, { x: b.x, z: b.z, y: b.y ?? floorAt(b.x, b.z, self.y), ry: b.ry, sit: true });
   if (inCinema()) {
     viewBefore = first;
     first = true;
@@ -311,15 +311,25 @@ $('music').onclick = () => openMedia('music');
 $('view').onclick = toggleView;
 $('read').onclick = openBook;
 $('sit').onclick = toggleSit;
-// шары на 3D-столе повторяют то, что происходит в партии
-const games = createGames({
-  send,
-  showBalls: (positions) => positions.forEach((p, n) => {
-    const ball = poolBalls[n];
-    ball.visible = !!p;
-    if (p) ball.position.set(TABLES.pool.x + (p[0] - 1) * 1.48, 1.05, TABLES.pool.z + (p[1] - 0.5) * 1.48);
-  }),
-});
+const games = createGames({ send, table3d: poolTable });
+// камера смотрит на бильярдный стол сверху; на высоком экране стол встаёт вдоль
+function poolCamera() {
+  const tall = camera.aspect < 1, spot = TABLES.pool;
+  const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const [wide, high] = tall ? [2, 3.5] : [3.6, 1.95];
+  const height = Math.max(wide / 2 / (half * camera.aspect), high / 2 / (half * (tall ? 0.6 : 0.62)));
+  // стол чуть выше середины экрана: внизу кнопки
+  const shift = 2 * half * height * (tall ? 0.05 : 0.07);
+  camera.up.set(tall ? 1 : 0, 0, tall ? 0 : -1);
+  const x = spot.x - (tall ? shift : 0), z = spot.z + (tall ? 0 : shift);
+  camera.position.set(x - (tall ? height * 0.16 : 0), poolTable.height + height, z + (tall ? 0 : height * 0.16));
+  camera.lookAt(x, poolTable.height, z);
+}
+const ray = new THREE.Raycaster(), cloth = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.04), hit = new THREE.Vector3();
+function aimAt(e) {
+  ray.setFromCamera(new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2), camera);
+  if (ray.ray.intersectPlane(cloth, hit)) games.aim(...poolTable.fromWorld(hit));
+}
 const play = () => {
   const key = tableNear(self);
   if (!key) return;
@@ -355,12 +365,14 @@ addEventListener('blur', () => keys.clear());
 
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
+  if (games.atPool()) aimAt(e);
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
   $('msg').blur();
 });
 canvas.addEventListener('pointermove', (e) => {
   if (drag?.id !== e.pointerId) return;
+  if (games.atPool()) return aimAt(e);
   yaw -= (e.clientX - drag.x) * 0.006;
   pitch = Math.max(-0.6, Math.min(1.2, pitch + (e.clientY - drag.y) * 0.004));
   Object.assign(drag, { x: e.clientX, y: e.clientY });
@@ -391,7 +403,7 @@ for (const t of ['pointerup', 'pointercancel'])
 
 const blocked = (x, z, y = 0) =>
   Math.abs(x) > 60 || Math.abs(z) > 60 ||
-  colliders.some((c) => y < c.h && x > c.x1 - 0.45 && x < c.x2 + 0.45 && z > c.z1 - 0.45 && z < c.z2 + 0.45);
+  colliders.some((c) => y < c.h && y >= c.base - 1 && x > c.x1 - 0.45 && x < c.x2 + 0.45 && z > c.z1 - 0.45 && z < c.z2 + 0.45);
 
 // --- цикл ---
 let prev = performance.now();
@@ -426,20 +438,21 @@ function frame() {
       speed.z = wantZ;
     }
     const dx = speed.x * dt, dz = speed.z * dt;
-    if (!blocked(self.x + dx, self.z)) self.x += dx;
+    if (!blocked(self.x + dx, self.z, self.y)) self.x += dx;
     else speed.x = 0;
-    if (!blocked(self.x, self.z + dz)) self.z += dz;
+    if (!blocked(self.x, self.z + dz, self.y)) self.z += dz;
     else speed.z = 0;
     const moving = Math.hypot(speed.x, speed.z) > 0.6;
     if (moving) self.ry = Math.atan2(speed.x, speed.z);
-    avatar.root.position.set(self.x, floorAt(self.x, self.z), self.z);
+    if (!self.sit) self.y = floorAt(self.x, self.z, self.y);
+    avatar.root.position.set(self.x, self.y, self.z);
     avatar.root.rotation.y = self.ry;
     avatar.root.visible = !first;
     animate(avatar, t, dt, moving, self.sit, skating);
     if (skating && moving) skateFx(avatar, Math.hypot(speed.x, speed.z), self.ry, dt);
 
     const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    const head = new THREE.Vector3(self.x, floorAt(self.x, self.z) + (self.sit ? 1.55 : 2.05), self.z);
+    const head = new THREE.Vector3(self.x, self.y + (self.sit ? 1.55 : 2.05), self.z);
     if (first) {
       camera.position.copy(head);
       camera.lookAt(head.clone().add(dir));
@@ -450,7 +463,7 @@ function frame() {
       const far = onRink(self.x, self.z) ? 4.4 : 8; // на льду камера ближе, чтобы видеть коньки
       for (let d = 0.5; d <= far; d += 0.25) {
         const x = head.x - dir.x * d, y = head.y - dir.y * d, z = head.z - dir.z * d;
-        if (y < 0.3 || blocked(x, z, y) || (y > 6.6 && indoorAt(self.x, self.z))) break;
+        if (y < 0.3 || blocked(x, z, y) || y > ceilingAt(x, z, self.y)) break;
         dist = d;
       }
       camera.position.copy(head).addScaledVector(dir, -dist);
@@ -490,7 +503,7 @@ function frame() {
     pos.x += (p.x - pos.x) * k;
     pos.z += (p.z - pos.z) * k;
     a.root.rotation.y = p.ry;
-    pos.y = floorAt(pos.x, pos.z);
+    pos.y += ((p.y ?? 0) - pos.y) * k;
     animate(a, t, dt, moving, p.sit, onRink(pos.x, pos.z) && !p.sit);
     if (moving && onRink(pos.x, pos.z) && !p.sit) skateFx(a, 7, p.ry, dt);
   }
@@ -508,6 +521,11 @@ function frame() {
   }
   fadeFx(dt);
   games.tick(dt);
+  camera.up.set(0, 1, 0);
+  if (avatar && games.atPool()) {
+    avatar.root.visible = false;
+    poolCamera();
+  }
   const people = avatar ? [self, ...[...others.values()].map((o) => o.p)] : [];
   world.update(dt, t, camera, people);
   if (t - clockShown > 1) {

@@ -10,14 +10,14 @@ export function init(players) {
 
 const cleared = (s, group) => group !== null && s.balls.every((b) => b.in || groupOf(b.n) !== group);
 
-export function act(s, seat, { angle, power }) {
-  if (s.winner !== null || seat !== s.turn || !Number.isFinite(angle) || !Number.isFinite(power)) return false;
+export function act(s, seat, { angle, power, spin = 0 }) {
+  if (s.winner !== null || seat !== s.turn || !Number.isFinite(angle) || !Number.isFinite(power) || ![-1, 0, 1].includes(spin)) return false;
   const from = s.balls.map((b) => ({ ...b }));
   const own = s.groups[seat];
   const mayPotEight = cleared(s, own);
-  const { balls, potted } = simulate(from, angle, power);
+  const { balls, potted } = simulate(from, angle, power, spin);
   s.balls = balls;
-  s.shot = { id: (s.shot?.id ?? 0) + 1, from, angle, power };
+  s.shot = { id: (s.shot?.id ?? 0) + 1, from, angle, power, spin };
   s.foul = potted.includes(0);
   if (s.foul) Object.assign(balls[0], { in: false, x: 0.5, y: freeSpot(balls) });
   const other = s.players > 1 ? 1 - seat : seat;

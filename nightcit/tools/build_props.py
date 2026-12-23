@@ -603,16 +603,25 @@ mat('leaf', (52, 120, 68), 0.85)
 # бильярдный стол: сукно, борта, шесть луз, точёные ножки
 rbox('felt', (3.04, 1.54, 0.08), (0, 0, 0.86), 0.01)
 for x, w in ((-0.79, 1.34), (0.79, 1.34)):
-    for y in (-0.82, 0.82):
+    for y in (-0.84, 0.84):
         rbox('walnut_dark', (w, 0.16, 0.16), (x, y, 0.94), 0.05, 3)
-        rbox('felt', (w - 0.06, 0.05, 0.06), (x, y - math.copysign(0.085, y), 0.935), 0.02, 2)
-for x in (-1.6, 1.6):
-    rbox('walnut_dark', (0.16, 1.34, 0.16), (x, 0, 0.94), 0.05, 3)
-    rbox('felt', (0.05, 1.3, 0.06), (x - math.copysign(0.085, x), 0, 0.935), 0.02, 2)
-for x in (-1.56, 0, 1.56):
-    for y in (-0.79, 0.79):
-        lathe('black', [(0.0, 0.89), (0.09, 0.9), (0.105, 1.0)], (x, y, 0), 20)
-        lathe('gold', [(0.105, 0.995), (0.135, 1.015), (0.12, 1.03)], (x, y, 0), 20)
+        rbox('felt', (w - 0.06, 0.04, 0.05), (x, math.copysign(0.762, y), 0.93), 0.018, 2)
+        for k in (-0.45, 0, 0.45):
+            ball('ivory', 0.014, (x + k, y, 1.02), (1, 1, 0.35), 1)
+for x in (-1.61, 1.61):
+    rbox('walnut_dark', (0.16, 1.36, 0.16), (x, 0, 0.94), 0.05, 3)
+    rbox('felt', (0.04, 1.3, 0.05), (math.copysign(1.512, x), 0, 0.93), 0.018, 2)
+    for k in (-0.4, 0, 0.4):
+        ball('ivory', 0.014, (x, k, 1.02), (1, 1, 0.35), 1)
+rbox('needle_light', (0.008, 1.44, 0.001), (-0.74, 0, 0.901), 0.0003)
+ball('ivory', 0.012, (0.666, 0, 0.9), (1, 1, 0.15), 1)
+mat('pocket', (2, 2, 3), 1.0)
+# лузы: тёмное отверстие на уровне сукна и тонкая латунная скоба вокруг
+for x in (-1.5, 0, 1.5):
+    for y in (-0.765, 0.765):
+        lathe('pocket', [(0.092, 0.896), (0.088, 0.904)], (x, y, 0), 24)
+        away = math.atan2(math.copysign(1, y), math.copysign(1, x) if x else 0)
+        tube('gold', [(x + math.cos(away + a) * 0.112, y + math.sin(away + a) * 0.112, 1.025) for a in (i / 8 * 3.4 - 1.7 for i in range(9))], 0.022, 8, 3)
 rbox('walnut', (3.2, 1.7, 0.2), (0, 0, 0.73), 0.04, 2)
 for x in (-1.35, 1.35):
     for y in (-0.62, 0.62):
@@ -698,6 +707,127 @@ for z, r in ((1.15, 0.45), (1.85, 0.34)):
         a, c = random.uniform(0, 6.28), random.uniform(-0.6, 0.8)
         ball('bulb', 0.025, (math.cos(a) * r * math.sqrt(1 - c * c), math.sin(a) * r * math.sqrt(1 - c * c), z + c * r * 0.92), (1, 1, 1), 1)
 finish('topiary')
+
+
+mat('slate', (58, 62, 92), 0.55, 0.15)
+mat('slate_green', (34, 92, 100), 0.5, 0.15)
+mat('stone', (222, 208, 182), 0.85)
+mat('glow', (255, 204, 120), 0.3, 0, 0.9)
+
+
+def quad(material, pts):
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new(p) for p in pts])
+    return obj_from(bm, material, False)
+
+
+def mansard(w, d, slate):
+    # крутой нижний скат с изломом, пологий верх; мансардные окна и золотой гребень
+    hw, hd = w / 2 + 0.5, d / 2 + 0.5
+    levels = [(0.0, 0.0), (0.35, 0.25), (1.6, 2.5), (1.75, 2.7), (5.5, 3.9)]
+    corners = lambda i, z: [(-hw + i, -hd + i, z), (hw - i, -hd + i, z), (hw - i, hd - i, z), (-hw + i, hd - i, z)]
+    for (i0, z0), (i1, z1) in zip(levels, levels[1:]):
+        a, b = corners(i0, z0), corners(i1, z1)
+        for k in range(4):
+            quad(slate, [a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k]])
+    quad(slate, corners(5.5, 3.9))
+    # ряды черепицы
+    for i, z in ((0.55, 0.65), (0.85, 1.2), (1.15, 1.7), (1.45, 2.2)):
+        c = corners(i, z)
+        for k in range(4):
+            tube('iron', [c[k], c[(k + 1) % 4]], 0.035, 4, 1)
+    for i, z, r in ((0.0, 0.02, 0.16), (1.68, 2.62, 0.1), (5.5, 3.95, 0.08)):
+        c = corners(i, z)
+        for k in range(4):
+            tube('gold', [c[k], c[(k + 1) % 4]], r, 6, 1)
+    for x, y in ((-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)):
+        sx, sy = math.copysign(1, x), math.copysign(1, y)
+        tube('gold', [(x, y, 0), (x - sx * 1.68, y - sy * 1.68, 2.6)], 0.09, 6, 1)
+    # окна-люкарны на каждом скате
+    for face, (span, depth) in enumerate(((w, hd), (d, hw), (w, hd), (d, hw))):
+        turn = Matrix.Rotation(face * math.pi / 2, 4, 'Z')
+        count = max(2, int(span // 5))
+        for n in range(count):
+            u = (n - (count - 1) / 2) * (span - 5) / max(1, count - 1)
+            start = len(PARTS)
+            y = -depth + 0.55
+            rbox('stone', (1.3, 1.2, 1.35), (u, y + 0.45, 1.25), 0.05)
+            rbox('glow', (0.85, 0.06, 0.9), (u, y - 0.17, 1.22), 0.02)
+            rbox('walnut_dark', (0.07, 0.08, 0.9), (u, y - 0.18, 1.22), 0.01)
+            rbox('walnut_dark', (0.85, 0.08, 0.07), (u, y - 0.18, 1.3), 0.01)
+            for side in (-1, 1):
+                quad(slate, [(u + side * 0.85, y - 0.3, 1.9), (u, y - 0.3, 2.55), (u, y + 1.3, 2.55), (u + side * 0.85, y + 1.3, 1.9)])
+                tube('gold', [(u + side * 0.85, y - 0.3, 1.9), (u, y - 0.3, 2.55)], 0.06, 6, 1)
+            quad('stone', [(u - 0.65, y - 0.15, 1.92), (u + 0.65, y - 0.15, 1.92), (u, y - 0.15, 2.45)])
+            ball('gold', 0.1, (u, y - 0.3, 2.66), (1, 1, 1.6), 1)
+            for o in PARTS[start:]:
+                o.data.transform(turn)
+    for sx in (-0.55, 0.55):
+        x = sx * (hw - 5.5) * 1.4
+        rbox('red', (0.9, 0.9, 1.7), (x, 0, 4.6), 0.05)
+        rbox('stone', (1.1, 1.1, 0.22), (x, 0, 5.5), 0.05)
+
+
+mansard(24, 24, 'slate')
+finish('roof_club')
+mansard(18, 20, 'slate_green')
+finish('roof_games')
+
+# арочное окно с каменным наличником: ширина 1.9, высота 3, лицом к -Y
+def arch(material, w, h, y, z0=0.0):
+    pts = [(-w / 2, y, z0), (w / 2, y, z0)]
+    pts += [(math.cos(a) * w / 2, y, z0 + h - w / 2 + math.sin(a) * w / 2) for a in (math.pi * i / 16 for i in range(17))]
+    return quad(material, pts)
+
+
+arch('stone', 1.9, 3.0, -0.02)
+arch('glow', 1.5, 2.72, -0.05, 0.14)
+tube('stone', [(-0.95, -0.08, 0), (-0.95, -0.08, 2.05)], 0.09, 8, 1)
+tube('stone', [(0.95, -0.08, 0), (0.95, -0.08, 2.05)], 0.09, 8, 1)
+tube('stone', [(math.cos(a) * 0.95, -0.08, 2.05 + math.sin(a) * 0.95) for a in (math.pi * i / 10 for i in range(11))], 0.11, 8, 3)
+rbox('stone', (0.26, 0.24, 0.4), (0, -0.1, 3.02), 0.04)
+rbox('stone', (2.2, 0.32, 0.16), (0, -0.1, -0.02), 0.04, 2)
+for x in (-0.38, 0.38, 0):
+    rbox('walnut_dark', (0.06, 0.05, 2.4), (x, -0.07, 1.35), 0.01)
+for z in (0.9, 1.8):
+    rbox('walnut_dark', (1.5, 0.05, 0.06), (0, -0.07, z), 0.01)
+tube('walnut_dark', [(math.cos(a) * 0.55, -0.07, 2.1 + math.sin(a) * 0.55) for a in (math.pi * i / 8 for i in range(9))], 0.035, 6, 3)
+finish('arch_window')
+
+# секция перил 2 м с точёными балясинами
+for i in range(8):
+    lathe('gold', [(0.045, 0), (0.025, 0.08), (0.055, 0.32), (0.022, 0.62), (0.038, 0.95)], (-0.875 + i * 0.25, 0, 0), 8)
+rbox('walnut', (2.02, 0.13, 0.09), (0, 0, 1.0), 0.04, 2)
+rbox('walnut_dark', (2.0, 0.1, 0.06), (0, 0, 0.03), 0.02)
+for x in (-1.0, 1.0):
+    lathe('walnut_dark', [(0.07, 0), (0.07, 1.0), (0.1, 1.05), (0.02, 1.16)], (x, 0, 0), 10)
+finish('railing')
+
+# лестница 9 м на высоту 4.6: ступени, ковёр, перила; поднимается к -X
+N = 26
+for i in range(N):
+    x = 4.5 - (i + 0.5) * 9 / N
+    z = 4.6 * (i + 0.5) / N
+    rbox('walnut', (9 / N + 0.03, 2.3, 0.1), (x, 0, z - 0.04), 0.025)
+    rbox('red', (9 / N + 0.04, 1.3, 0.02), (x, 0, z + 0.02), 0.006)
+    if i % 3 == 0:
+        for y in (-1.12, 1.12):
+            lathe('gold', [(0.035, 0), (0.028, 0.5), (0.045, 1.0)], (x, y, z), 8)
+for y in (-1.12, 1.12):
+    tube('walnut', [(4.5, y, 1.05), (-4.5, y, 5.65)], 0.07, 8, 1)
+    tube('walnut_dark', [(4.5, y, -0.05), (-4.5, y, 4.45)], 0.11, 6, 1)
+finish('stair')
+
+# стойка с киями у стены
+rbox('walnut_dark', (1.5, 0.16, 0.14), (0, 0, 0.45), 0.04, 2)
+rbox('walnut_dark', (1.5, 0.16, 0.1), (0, 0, 1.55), 0.04, 2)
+rbox('walnut', (1.6, 0.04, 1.6), (0, 0.1, 1.05), 0.02)
+for i in range(6):
+    x = -0.6 + i * 0.24
+    tube('walnut', [(x, -0.06, 0.5), (x, -0.06, 1.3)], 0.022, 8, 1)
+    tube('ivory', [(x, -0.06, 1.3), (x, -0.06, 1.98)], 0.013, 8, 1)
+    ball('card_blue', 0.016, (x, -0.06, 1.99), (1, 1, 1), 1)
+finish('cue_rack')
 
 bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True, export_apply=True,
                           export_texcoords=False, export_materials='EXPORT', export_animations=False)

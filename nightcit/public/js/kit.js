@@ -63,8 +63,8 @@ export function shadow(parent, x, z, rx, rz = rx, y = 0.13) {
   add(parent, new THREE.PlaneGeometry(rx * 2, rz * 2).rotateX(-Math.PI / 2), blob, x, y, z);
 }
 
-// h — высота препятствия: камера проходит над низкой мебелью
-export const collide = (x, z, w, d, h = 9) => colliders.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, h });
+// h — верх препятствия (камера проходит над низкой мебелью), base — этаж, на котором оно стоит
+export const collide = (x, z, w, d, h = 9, base = 0) => colliders.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, h, base });
 export function solid(parent, color, w, h, d, x, z) {
   collide(x, z, w, d, h);
   return box(parent, color, w, h, d, x, h / 2, z);
@@ -182,3 +182,25 @@ export function merge(group, scene) {
   for (const [material, list] of byMaterial) scene.add(new THREE.Mesh(mergeGeometries(list), material));
 }
 
+
+// Кирпичная кладка снаружи: плоскость с нарисованными кирпичами разных оттенков
+let bricks;
+export function brickWall(scene, width, height, x, y, z, ry, tint = 0xffffff) {
+  bricks ??= canvasTexture(256, 256, (c) => {
+    c.fillStyle = '#d9c9b4';
+    c.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 16; row++)
+      for (let i = -1; i < 4; i++) {
+        const shade = ((row * 7 + i * 13) % 5) * 7;
+        c.fillStyle = `rgb(${150 - shade}, ${72 - shade / 2}, ${56 - shade / 2})`;
+        c.fillRect(i * 64 + (row % 2) * 32 + 2, row * 16 + 2, 60, 12);
+      }
+  });
+  const map = bricks.clone();
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(width / 3, height / 3);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshLambertMaterial({ map, color: tint }));
+  m.position.set(x, y, z);
+  m.rotation.y = ry;
+  scene.add(m);
+}

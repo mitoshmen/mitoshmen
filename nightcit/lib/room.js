@@ -43,10 +43,10 @@ export class Room {
     this.players.delete(id);
   }
 
-  move(id, { x, z, ry, sit } = {}) {
+  move(id, { x, z, y, ry, sit } = {}) {
     const p = this.players.get(id);
     if (!p || ![x, z, ry].every(Number.isFinite)) return;
-    Object.assign(p, { x: clamp(x), z: clamp(z), ry, sit: sit === true });
+    Object.assign(p, { x: clamp(x), z: clamp(z), y: Number.isFinite(y) ? Math.max(0, Math.min(6, y)) : 0, ry, sit: sit === true });
   }
 
   // Голосом можно связаться только с другим гостем, и только находясь в зале
