@@ -201,12 +201,19 @@ $('start').onsubmit = (e) => {
 
 // --- управление ---
 const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.z - HALL.z) <= HALL.d / 2;
-const nearBench = () => benches.find((b) => Math.hypot(b.x - self.x, b.z - self.z) < 2.2);
+const seatDistance = (b) => Math.hypot(b.x - self.x, b.z - self.z);
+const nearBench = () => benches.filter((b) => seatDistance(b) < 2.2).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
 const toggleView = () => (first = !first);
+let satFrom = null;
+const standUp = () => {
+  if (self.sit) Object.assign(self, satFrom, { sit: false });
+};
 const toggleSit = () => {
-  if (self.sit) return (self.sit = false);
+  if (self.sit) return standUp();
   const b = nearBench();
-  if (b) Object.assign(self, { x: b.x, z: b.z, ry: b.ry, sit: true });
+  if (!b) return;
+  satFrom = { x: self.x, z: self.z };
+  Object.assign(self, { x: b.x, z: b.z, ry: b.ry, sit: true });
 };
 
 const nearBook = () => Math.hypot(READING.x - self.x, READING.z - self.z) < 3;
@@ -275,9 +282,9 @@ for (const t of ['pointerup', 'pointercancel'])
     knob.style.translate = '';
   });
 
-const blocked = (x, z) =>
+const blocked = (x, z, y = 0) =>
   Math.abs(x) > 60 || Math.abs(z) > 60 ||
-  colliders.some((c) => x > c.x1 - 0.45 && x < c.x2 + 0.45 && z > c.z1 - 0.45 && z < c.z2 + 0.45);
+  colliders.some((c) => y < c.h && x > c.x1 - 0.45 && x < c.x2 + 0.45 && z > c.z1 - 0.45 && z < c.z2 + 0.45);
 
 // --- цикл ---
 let prev = performance.now();
@@ -296,7 +303,7 @@ function frame() {
     const pushing = len > 0.15;
     const skating = onRink(self.x, self.z) && !self.sit;
     if (pushing) {
-      self.sit = false;
+      standUp();
       if (len > 1) { side /= len; fwd /= len; }
     } else side = fwd = 0;
     // yaw = 0: камера смотрит в сторону -z
@@ -334,7 +341,7 @@ function frame() {
       let dist = 0.5;
       for (let d = 0.5; d <= 8; d += 0.25) {
         const x = head.x - dir.x * d, y = head.y - dir.y * d, z = head.z - dir.z * d;
-        if (y < 0.3 || (y < 5 && blocked(x, z))) break;
+        if (y < 0.3 || blocked(x, z, y)) break;
         dist = d;
       }
       camera.position.copy(head).addScaledVector(dir, -dist);

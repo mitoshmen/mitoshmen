@@ -35,9 +35,16 @@
   <form id="chat"><input id="msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button>➤</button></form>
 </div>
 <section id="reader" role="dialog" aria-modal="true" aria-label="Книга" hidden>
-  <header><h2 id="book-title">Абай</h2><button id="smaller" type="button" aria-label="Мельче">A−</button><button id="bigger" type="button" aria-label="Крупнее">A+</button><button id="book-close" type="button" aria-label="Закрыть">✕</button></header>
-  <nav id="book-list"></nav>
+  <header><button id="book-back" type="button" aria-label="Назад к полке" hidden>←</button><h2 id="book-title">Кітапхана</h2><button id="smaller" type="button" aria-label="Мельче">A−</button><button id="bigger" type="button" aria-label="Крупнее">A+</button><button id="book-close" type="button" aria-label="Закрыть">✕</button></header>
+  <p id="book-progress"></p>
+  <div id="shelf">
+    <h3>Абайдың өлеңдері</h3>
+    <div id="book-list"></div>
+    <h3 id="done-head" hidden>Оқылғандар</h3>
+    <div id="done-list"></div>
+  </div>
   <article id="book-text" tabindex="0"></article>
+  <button id="book-done" type="button">Оқып шықтым ✓</button>
   <footer id="book-source"></footer>
 </section>
 <script type="module" src="js/game.js"></script>

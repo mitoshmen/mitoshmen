@@ -52,8 +52,18 @@ h1 { font-size: 30px; letter-spacing: 1px; text-align: center; } h1 b { color: #
 #reader header { display: flex; gap: 8px; align-items: center; }
 #reader h2 { flex: 1; min-width: 0; font: bold 20px/1.25 Georgia, serif; }
 #reader button { background: #e7dcc0; border-color: #b9a67c; min-width: 44px; }
-#book-list { display: flex; gap: 8px; overflow-x: auto; flex: none; padding-bottom: 4px; }
-#book-list button { flex: none; font-size: 14px; }
-#book-list button[aria-current="true"] { background: #7a1f2b; color: #fff; }
+#book-progress { font-size: 13px; opacity: .75; }
+#shelf { flex: 1; overflow-y: auto; }
+#reader h3 { font: bold 17px Georgia, serif; margin: 10px 0 8px; }
+#book-list, #done-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 10px; padding-bottom: 12px; border-bottom: 6px solid #eadfc4; }
+#done-list:empty { display: none; }
+#reader .cover { display: flex; flex-direction: column; gap: 5px; padding: 0; background: none; border: 0; text-align: left; min-width: 0; color: inherit; }
+.cover i { display: flex; flex-direction: column; justify-content: space-between; aspect-ratio: 2 / 3; width: 100%; padding: 10px 8px 8px 12px;
+  border-radius: 3px 8px 8px 3px; box-shadow: inset 4px 0 0 #0003, 0 6px 12px #3b241633; font: bold 13px/1.2 Georgia, serif; font-style: normal; overflow: hidden; overflow-wrap: anywhere; }
+.cover i small { font: 10px system-ui, sans-serif; opacity: .8; text-transform: uppercase; }
+.cover span { font-size: 12px; line-height: 1.25; }
+.cover.read i::after { content: '✓'; align-self: flex-end; }
 #book-text { flex: 1; overflow-y: auto; white-space: pre-wrap; font: 18px/1.7 Georgia, serif; padding: 4px 6px; }
+#reader #book-done { background: #3b2416; color: #fff6e4; }
+#reader [hidden] { display: none; }
 #book-source { font-size: 12px; opacity: .7; }
