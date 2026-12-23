@@ -3,6 +3,8 @@ import { buildWorld, colliders, benches, HALL, SPOTS, onRink, CINEMA, floorAt, c
 import { createGames } from './games/ui.js';
 import { SPOTS as TABLES, tableNear } from './games/spots.js';
 import { createVoice } from './voice.js';
+import { createDaily } from './daily.js';
+import { createFeed } from './feed.js';
 import { loadProps } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { openMedia, closeMedia, watching } from './media.js';
@@ -19,6 +21,9 @@ const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 300);
 // мягкие отражения на золоте, стекле и лаке
 await loadProps(new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture);
 const world = buildWorld(scene);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 
 let tamada, preview;
 
@@ -213,9 +218,15 @@ const handlers = {
     m.players.filter((p) => p.id !== me.id).forEach(addOther);
     toiOn = m.toi;
     $('start').hidden = true;
+    daily.begin();
     $('hud').hidden = false;
     $('coins').textContent = `🪙 ${me.coins}`;
     note('Идите в той-холл: он в конце улицы', 6000);
+  },
+  feed(m) { feed.update(m); },
+  posted() {
+    note('📸 Момент в ленте!');
+    daily.did('moment');
   },
   state(m) {
     for (const p of m.players) {
@@ -299,11 +310,13 @@ const toggleSit = () => {
 const nearBook = () => SPOTS.some((s) => Math.hypot(s.x - self.x, s.z - self.z) < 2.6);
 const openBook = () => {
   keys.clear();
+  daily.did('read');
   openReader();
 };
 const inCinema = () => Math.abs(self.x - CINEMA.x) < CINEMA.w / 2 && Math.abs(self.z - CINEMA.z) < CINEMA.d / 2;
 const watch = () => {
   keys.clear();
+  daily.did('cinema');
   openMedia('films');
 };
 $('watch').onclick = watch;
@@ -334,12 +347,72 @@ const play = () => {
   const key = tableNear(self);
   if (!key) return;
   keys.clear();
+  daily.did('game');
   games.open(key);
 };
 $('play').onclick = play;
 const voice = createVoice({ send, note, onChange: (on) => ($('mic').textContent = on ? '🎙 Выключить' : '🎙 Микрофон') });
 $('mic').onclick = () => (voice.on() ? voice.stop() : voice.start(me.id, [...others.values()].filter((o) => inHall(o.p)).map((o) => o.p.id)));
-for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => send({ t: id });
+for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => {
+  send({ t: id });
+  if (id === 'dance' || id === 'shashu') daily.did(id);
+};
+
+// --- задания дня и лента моментов ---
+const daily = createDaily(note);
+let actor = null, moment = null; // кто «играет» в открытом моменте
+function hideMoment(closing) {
+  if (actor) scene.remove(actor.root);
+  actor = moment = null;
+  if (!closing) return;
+  for (const { a } of others.values()) a.root.visible = true;
+  clockShown = 0; // вернуть настоящее время суток
+}
+const feed = createFeed({
+  send,
+  did: (id) => daily.did(id),
+  hide: hideMoment,
+  compose: () => ($('composer').hidden = false),
+  show: (m) => {
+    hideMoment(false);
+    moment = m;
+    actor = makeAvatar(m.name, m.look);
+    actor.root.position.set(m.x, m.y, m.z);
+    actor.root.rotation.y = m.ry;
+    if (m.pose === 'dance') actor.danceUntil = Infinity;
+    scene.add(actor.root);
+    actor.root.traverse((o) => o.isSprite && (o.visible = false)); // имя уже подписано внизу ленты
+    world.setTime(astanaNow(`?hour=${m.hour}`));
+  },
+});
+// камера медленно кружит вокруг героя момента и не заходит в стены
+function momentCamera(t, dt) {
+  animate(actor, t, dt, false, moment.pose === 'sit');
+  avatar.root.visible = false;
+  for (const { a } of others.values()) a.root.visible = false;
+  const angle = moment.ry + Math.sin(t * 0.35) * 1.3, head = moment.y + 1.3;
+  let dist = 1.4;
+  for (let d = 1.4; d <= 4.2; d += 0.2) {
+    const x = moment.x + Math.sin(angle) * d, z = moment.z + Math.cos(angle) * d;
+    if (blocked(x, z, head + 0.6) || head + 0.6 > ceilingAt(x, z, moment.y)) break;
+    dist = d;
+  }
+  camera.position.set(moment.x + Math.sin(angle) * dist, head + 0.6, moment.z + Math.cos(angle) * dist);
+  camera.lookAt(moment.x, head - 0.35, moment.z);
+}
+$('snap').onclick = () => ($('composer').hidden = false);
+$('composer-close').onclick = () => ($('composer').hidden = true);
+let pose = 'dance';
+for (const b of $('poses').children) b.onclick = () => {
+  pose = b.dataset.pose;
+  for (const other of $('poses').children) other.ariaChecked = String(other === b);
+};
+$('composer').onsubmit = (e) => {
+  e.preventDefault();
+  send({ t: 'moment', x: self.x, y: self.y, z: self.z, ry: self.ry, pose, hour: Number(astanaClock(astanaNow()).slice(0, 2)), caption: $('caption').value });
+  $('caption').value = '';
+  $('composer').hidden = true;
+};
 $('chat').onsubmit = (e) => {
   e.preventDefault();
   if ($('msg').value.trim()) send({ t: 'chat', text: $('msg').value });
@@ -350,7 +423,8 @@ $('chat').onsubmit = (e) => {
 const keys = new Set();
 const typing = () => document.activeElement?.tagName === 'INPUT';
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') { closeReader(); closeMedia(); games.close(); }
+  if (e.code === 'Escape') { closeReader(); closeMedia(); games.close(); feed.close(); $('composer').hidden = $('daily-panel').hidden = true; }
+  if (feed.isOpen()) return feed.key(e.code);
   if (!me || typing() || reading() || watching() || games.playing()) return;
   keys.add(e.code);
   if (e.code === 'KeyV') toggleView();
@@ -408,10 +482,27 @@ const blocked = (x, z, y = 0) =>
 // --- цикл ---
 let prev = performance.now();
 let clockShown = 0;
+// слабое устройство: если кадры идут медленно, отключаем тени и лишнюю чёткость
+let measured = 0, spent = 0, last = 0;
+function tuneQuality(at) {
+  const took = at - last;
+  last = at;
+  if (measured > 90 || !me || document.hidden || took > 1) return;
+  if (++measured <= 30) return;
+  spent += took;
+  if (measured < 90 || spent / 60 < 0.045) return;
+  measured = 91;
+  renderer.shadowMap.enabled = false;
+  scene.traverse((o) => o.isMesh && (o.material.needsUpdate = true));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  canvas.style.filter = 'none';
+  resize();
+}
 const speed = { x: 0, z: 0 }; // скольжение на льду
 let sent = 0;
 function frame() {
   const t = now(), dt = Math.min(t - prev / 1000, 0.1);
+  tuneQuality(t);
   prev = t * 1000;
 
   if (avatar) {
@@ -449,7 +540,10 @@ function frame() {
     avatar.root.rotation.y = self.ry;
     avatar.root.visible = !first;
     animate(avatar, t, dt, moving, self.sit, skating);
-    if (skating && moving) skateFx(avatar, Math.hypot(speed.x, speed.z), self.ry, dt);
+    if (skating && moving) {
+      skateFx(avatar, Math.hypot(speed.x, speed.z), self.ry, dt);
+      daily.did('skate');
+    }
 
     const dir = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     const head = new THREE.Vector3(self.x, self.y + (self.sit ? 1.55 : 2.05), self.z);
@@ -528,7 +622,8 @@ function frame() {
   }
   const people = avatar ? [self, ...[...others.values()].map((o) => o.p)] : [];
   world.update(dt, t, camera, people);
-  if (t - clockShown > 1) {
+  if (actor && avatar) momentCamera(t, dt);
+  if (t - clockShown > 1 && !feed.isOpen()) {
     clockShown = t;
     const date = astanaNow();
     world.setTime(date);

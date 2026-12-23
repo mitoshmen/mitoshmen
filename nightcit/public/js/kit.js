@@ -8,11 +8,29 @@ export const glows = [];     // материалы, которые гаснут 
 export const doors = [];     // створки, которые открываются перед игроком
 export const animated = [];  // то, что движется само: fn(t, camera)
 
+// Зернистость по мировым координатам и мягкое затемнение у земли: плоские стены перестают быть «пластиком»
+export function grain(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGrain;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvGrain = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vGrain;
+float grainAt(vec3 p) { return fract(sin(dot(floor(p), vec3(12.9898, 78.233, 37.719))) * 43758.5453); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+diffuseColor.rgb *= 0.93 + 0.08 * grainAt(vGrain * 9.0) + 0.06 * grainAt(vGrain * 1.7);
+diffuseColor.rgb *= mix(0.76, 1.0, smoothstep(0.05, 1.5, vGrain.y) + step(vGrain.y, 0.16));`);
+  };
+  material.customProgramCacheKey = () => 'grain';
+  return material;
+}
+
 const mats = new Map();
 const mat = (color, glow = 0) => {
   const key = color + ':' + glow;
   if (!mats.has(key)) {
-    mats.set(key, new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: glow }));
+    mats.set(key, grain(new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: glow })));
     if (glow) glows.push({ material: mats.get(key), glow });
   }
   return mats.get(key);
@@ -199,7 +217,7 @@ export function brickWall(scene, width, height, x, y, z, ry, tint = 0xffffff) {
   const map = bricks.clone();
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
   map.repeat.set(width / 3, height / 3);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshLambertMaterial({ map, color: tint }));
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(width, height), grain(new THREE.MeshLambertMaterial({ map, color: tint })));
   m.position.set(x, y, z);
   m.rotation.y = ry;
   scene.add(m);

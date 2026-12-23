@@ -1,6 +1,6 @@
 // Кинотеатр с VIP-залом: мягкие кресла, светящиеся полосы на стенах, большой экран, снек-бар
 import * as THREE from 'three';
-import { add, animated, benches, box, canvasTexture, collide, door, lamp, shadow, sign, solid } from '../kit.js';
+import { add, animated, benches, box, brickWall, canvasTexture, collide, door, lamp, shadow, sign, solid } from '../kit.js';
 import { prop } from '../props.js';
 import { schedule } from '../media.js';
 import { onAir } from '../schedule.js';
@@ -188,8 +188,14 @@ export function cinema(g, scene) {
   box(g, 0x3a1f4a, 0.6, H - 4.2, 3.6, face, 4.2 + (H - 4.2) / 2, z);
   box(g, 0xffe3b0, 0.9, 0.3, d + 0.6, face, H + 0.15, z);
   box(g, 0xffffff, 1, 0.18, d + 0.8, face, H + 0.39, z);
-  box(g, 0xff5ca8, 1.5, 0.2, 5.4, face + 0.8, 4.5, z, 0.4);
-  for (let o = -2.5; o <= 2.55; o += 0.42) add(g, new THREE.BoxGeometry(0.14, 0.14, 0.14), lamp(0xfff2b0), face + 1.6, 4.5, z + o);
+  prop(g, 'marquee', face + 0.3, 4.35, z, Math.PI / 2);
+  for (const s of [-1, 1]) {
+    brickWall(scene, d / 2 - 1.8, H, face + 0.31, H / 2, z + s * (1.8 + (d / 2 - 1.8) / 2), Math.PI / 2, 0xd0788a);
+    brickWall(scene, w, H, x, H / 2, z + s * (d / 2 + 0.31), s > 0 ? 0 : Math.PI, 0xd0788a);
+    prop(g, 'pilaster', face + 0.42, 0, z + s * (d / 2 - 0.2), Math.PI / 2);
+    prop(g, 'pilaster', face + 0.42, 0, z + s * 2.2, Math.PI / 2);
+  }
+  prop(g, 'film_reel', face + 0.5, H + 1.5, z, Math.PI / 2);
   sign(scene, 'КИНОТЕАТР · VIP', 8, 1.2, face + 0.32, 5.9, z, Math.PI / 2, '#ff8fc4');
   const poster = (name, top, bottom) => new THREE.MeshBasicMaterial({
     map: canvasTexture(256, 384, (c, cw, ch) => {
@@ -198,10 +204,7 @@ export function cinema(g, scene) {
       gr.addColorStop(1, bottom);
       c.fillStyle = gr;
       c.fillRect(0, 0, cw, ch);
-      c.fillStyle = '#fff3';
-      c.beginPath();
-      c.arc(cw / 2, ch * 0.42, 74, 0, Math.PI * 2);
-      c.fill();
+      posterArt(c, cw, ch, name);
       c.fillStyle = '#fff';
       c.textAlign = 'center';
       c.font = 'bold 34px Georgia, serif';
@@ -214,4 +217,42 @@ export function cinema(g, scene) {
       box(g, 0xffd479, 0.1, 3.1, 2.2, face + 0.33, 2.3, pz, 0.4);
       add(scene, new THREE.PlaneGeometry(1.95, 2.85), poster(name, a, b), face + 0.4, 2.3, pz).rotation.y = Math.PI / 2;
     });
+}
+
+// рисунок афиши: у каждого фильма свой сюжет
+function posterArt(c, w, h, name) {
+  const dot = (x, y, r, color) => {
+    c.fillStyle = color;
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+    c.fill();
+  };
+  const poly = (color, points) => {
+    c.fillStyle = color;
+    c.beginPath();
+    points.forEach(([x, y]) => c.lineTo(x, y));
+    c.fill();
+  };
+  if (name === 'ҚЫСҚЫ ДАЛА') {
+    dot(w * 0.7, h * 0.2, 34, '#fff4d0');
+    for (let i = 0; i < 60; i++) dot((i * 71) % w, (i * 113) % (h * 0.6), 1.5, '#fff');
+    poly('#dfe8f7', [[0, h * 0.68], [w * 0.4, h * 0.56], [w, h * 0.7], [w, h], [0, h]]);
+    poly('#1a1430', [[60, 250], [80, 215], [130, 212], [150, 175], [175, 180], [158, 215], [152, 262], [144, 262], [138, 228], [96, 232], [88, 264], [80, 264], [78, 232]]);
+  } else if (name === 'АЛТЫН ҚЫРАН') {
+    dot(w / 2, h * 0.38, 70, '#ffe9a0');
+    poly('#3a1c08', [[w / 2, 130], [w / 2 + 30, 160], [w - 16, 96], [w / 2 + 62, 190], [w / 2 + 16, 185], [w / 2 + 26, 240], [w / 2, 215], [w / 2 - 26, 240], [w / 2 - 16, 185], [w / 2 - 62, 190], [16, 96], [w / 2 - 30, 160]]);
+    poly('#5a2c0c', [[0, h * 0.78], [70, h * 0.62], [130, h * 0.72], [200, h * 0.58], [w, h * 0.74], [w, h], [0, h]]);
+  } else if (name === 'ТҮНГІ ҚАЛА') {
+    [[10, 180], [50, 120], [95, 210], [135, 90], [180, 160], [218, 200]].forEach(([x, top], i) => {
+      c.fillStyle = '#140826';
+      c.fillRect(x, top, 34, h - top);
+      for (let y = top + 10; y < h - 60; y += 16)
+        for (let k = 0; k < 3; k++) if ((y + k * 7 + i) % 3) { c.fillStyle = '#ffd36a'; c.fillRect(x + 5 + k * 9, y, 5, 8); }
+    });
+    dot(w * 0.22, h * 0.18, 22, '#ffd1ec');
+  } else {
+    poly('#ffffff', [[0, h * 0.72], [80, h * 0.3], [130, h * 0.52], [190, h * 0.24], [w, h * 0.6], [w, h], [0, h]]);
+    poly('#9fc4dc', [[190, h * 0.24], [w, h * 0.6], [w, h], [150, h]]);
+    for (let i = 0; i < 140; i++) dot((i * 97) % w, (i * 53) % (h * 0.8), 1 + (i % 3), '#ffffffcc');
+  }
 }

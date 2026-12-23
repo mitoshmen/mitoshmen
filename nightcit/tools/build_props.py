@@ -829,6 +829,108 @@ for i in range(6):
     ball('card_blue', 0.016, (x, -0.06, 1.99), (1, 1, 1), 1)
 finish('cue_rack')
 
+
+mat('glass_blue', (62, 118, 176), 0.12, 0.65)
+mat('glass_teal', (48, 140, 140), 0.12, 0.65)
+mat('facade', (196, 170, 148), 0.8)
+mat('facade_dark', (74, 70, 98), 0.6)
+random.seed(7)
+
+
+def windows(cx, w, h, y, z0, cols, floors, dark):
+    # окна на стене, смотрящей в -Y; часть горит
+    for f in range(floors):
+        for c in range(cols):
+            x = cx - w / 2 + (c + 0.5) * w / cols
+            z = z0 + (f + 0.5) * h / floors
+            hw, hh = w / cols * 0.36, h / floors * 0.32
+            m = 'glow' if random.random() < 0.34 else dark
+            quad(m, [(x - hw, y, z - hh), (x + hw, y, z - hh), (x + hw, y, z + hh), (x - hw, y, z + hh)])
+
+
+def block(material, w, d, z0, h, cols, floors, dark):
+    rbox(material, (w, d, h), (0, 0, z0 + h / 2), 0.08)
+    for k in range(2):  # фасад и боковая стена, видимые из города
+        start = len(PARTS)
+        span, depth = (w, d) if k == 0 else (d, w)
+        windows(0, span - 0.3, h - 0.5, -depth / 2 - 0.03, z0 + 0.25, cols, floors, dark)
+        for o in PARTS[start:]:
+            o.data.transform(Matrix.Rotation(k * math.pi / 2, 4, 'Z'))
+    rbox('stone', (w + 0.25, d + 0.25, 0.22), (0, 0, z0 + h), 0.05)
+
+
+block('facade_dark', 4.4, 3.4, 0, 11, 5, 10, 'glass_blue')
+block('facade_dark', 3.4, 2.8, 11, 5, 4, 5, 'glass_blue')
+block('facade_dark', 2.2, 2.0, 16, 2.6, 3, 2, 'glass_blue')
+tube('gold', [(0, 0, 18.6), (0, 0, 22)], (0.14, 0.02), 8, 1)
+finish('tower_glass')
+
+block('facade', 4.2, 3.2, 0, 1.6, 3, 1, 'glass_teal')
+block('facade', 3.8, 3.0, 1.6, 9, 4, 7, 'glass_teal')
+for x in (-1.9, -0.63, 0.63, 1.9):
+    rbox('stone', (0.18, 0.18, 9), (x, -1.52, 6.1), 0.04)
+block('facade', 2.6, 2.4, 10.6, 2.4, 3, 2, 'glass_teal')
+lathe('slate_green', [(1.5, 13.0), (1.0, 13.8), (0.25, 14.6), (0.06, 16.0)], seg=4, rot=(0, 0, math.radians(45)))
+finish('tower_stone')
+
+lathe('glass_teal', [(2.0, 0), (2.0, 12.5), (1.5, 13.6), (0.2, 14.4)], seg=28)
+for i in range(1, 15):
+    lathe('porcelain', [(2.07, i * 0.85), (2.07, i * 0.85 + 0.08)], seg=28)
+for i in range(70):
+    a, f = random.uniform(math.pi, 2 * math.pi), random.randrange(14)
+    z = f * 0.85 + 0.2
+    pts = [(math.cos(a + k) * 2.03, math.sin(a + k) * 2.03, z + dz) for k, dz in ((0, 0), (0.2, 0), (0.2, 0.55), (0, 0.55))]
+    quad('glow', pts)
+tube('gold', [(0, 0, 14.4), (0, 0, 16.6)], (0.1, 0.02), 8, 1)
+finish('tower_round')
+
+# козырёк кинотеатра: выгнутый, с лампочками по краю (лицом к -Y)
+def curved(material, z0, z1, depth, width=6.4):
+    front = [(-width / 2 + width * i / 20, -0.5 - math.sin(math.pi * i / 20) * depth) for i in range(21)]
+    ring = [(-width / 2, 0)] + front + [(width / 2, 0)]
+    bm = bmesh.new()
+    lo = [bm.verts.new((x, y, z0)) for x, y in ring]
+    hi = [bm.verts.new((x, y, z1)) for x, y in ring]
+    for i in range(len(ring)):
+        j = (i + 1) % len(ring)
+        bm.faces.new((lo[i], lo[j], hi[j], hi[i]))
+    bm.faces.new(hi)
+    bm.faces.new(lo[::-1])
+    return obj_from(bm, material, False)
+
+
+curved('velvet', 0.0, 0.5, 1.6)
+curved('gold', 0.5, 0.62, 1.72, 6.6)
+curved('gold', -0.08, 0.0, 1.72, 6.6)
+for i in range(29):
+    t = i / 28
+    x, y = -3.2 + 6.4 * t, -0.52 - math.sin(math.pi * t) * 1.62
+    ball('bulb', 0.07, (x, y, -0.12), (1, 1, 1.2), 1)
+    ball('bulb', 0.055, (x, y - 0.04, 0.66), (1, 1, 1), 1)
+finish('marquee')
+
+# катушка плёнки над входом
+for y in (-0.16, 0.16):
+    lathe('gold', [(1.25, 0), (1.25, 0.08), (1.12, 0.08), (1.12, 0)], (0, y, 0), 32, rot=(math.radians(90), 0, 0))
+    for k in range(6):
+        a = k * math.pi / 3
+        tube('gold', [(0, y - 0.04, 0), (math.cos(a) * 1.15, y - 0.04, math.sin(a) * 1.15)], 0.09, 8, 1)
+    lathe('velvet', [(0.3, 0), (0.3, 0.1), (0.0, 0.12)], (0, y, 0), 20, rot=(math.radians(90), 0, 0))
+for k in range(6):
+    a = k * math.pi / 3 + math.pi / 6
+    ball('bulb', 0.14, (math.cos(a) * 0.68, -0.2, math.sin(a) * 0.68), (1, 1, 1), 2)
+tube('iron', [(0, 0, -1.6), (0, 0, -0.3)], 0.09, 8, 1)
+finish('film_reel')
+
+# пилястра 8 м: цоколь, ствол с желобками, капитель
+rbox('stone', (0.8, 0.3, 0.5), (0, 0, 0.25), 0.05, 2)
+rbox('stone', (0.55, 0.16, 7.1), (0, 0, 4.05), 0.03)
+for x in (-0.14, 0, 0.14):
+    tube('gold', [(x, -0.09, 0.7), (x, -0.09, 7.4)], 0.022, 6, 1)
+rbox('gold', (0.7, 0.26, 0.16), (0, 0, 7.66), 0.04, 2)
+rbox('stone', (0.85, 0.32, 0.26), (0, 0, 7.87), 0.05, 2)
+finish('pilaster')
+
 bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True, export_apply=True,
                           export_texcoords=False, export_materials='EXPORT', export_animations=False)
 for o in bpy.context.collection.objects:

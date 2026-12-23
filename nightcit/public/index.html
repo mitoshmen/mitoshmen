@@ -19,7 +19,7 @@
 </form>
 
 <div id="hud" hidden>
-  <div id="top"><span id="coins"></span><span id="online"></span><span id="clock"></span><button id="music" type="button">🎵</button><button id="view" type="button">👁 Вид</button></div>
+  <div id="top"><span id="coins"></span><span id="online"></span><span id="clock"></span><button id="daily" type="button" aria-label="Задания дня">🔥</button><button id="music" type="button">🎵</button><button id="view" type="button">👁 Вид</button></div>
   <div id="tamada" hidden></div>
   <div id="note" hidden></div>
   <div id="log"></div>
@@ -31,11 +31,38 @@
     <button id="mic" type="button" hidden>🎙 Микрофон</button>
     <button id="toi" type="button" hidden>Той бастау</button>
     <button id="gift" type="button" hidden>🎁 10</button>
+    <button id="feed-open" type="button">▶ Лента</button>
+    <button id="snap" type="button">📸 Момент</button>
     <button id="dance" type="button">💃 Танец</button>
     <button id="shashu" type="button">✨ Шашу</button>
   </div>
   <form id="chat"><input id="msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button>➤</button></form>
 </div>
+<section id="daily-panel" class="sheet" aria-label="Задания дня" hidden>
+  <header><h2 id="daily-title">Задания дня</h2><button id="daily-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div class="bar"><i id="daily-bar"></i></div>
+  <ul id="daily-list"></ul>
+  <p>Новые задания каждый день по времени Астаны. Заходите подряд — бонус растёт.</p>
+</section>
+<form id="composer" class="sheet" aria-label="Новый момент" hidden>
+  <header><h2>📸 Ваш момент</h2><button id="composer-close" type="button" aria-label="Закрыть">✕</button></header>
+  <input id="caption" maxlength="80" placeholder="Подпись: что происходит?" autocomplete="off">
+  <div class="row" id="poses" role="radiogroup" aria-label="Поза">
+    <button type="button" role="radio" data-pose="dance" aria-checked="true">💃 Танец</button>
+    <button type="button" role="radio" data-pose="idle" aria-checked="false">🧍 Стоя</button>
+    <button type="button" role="radio" data-pose="sit" aria-checked="false">🪑 Сидя</button>
+  </div>
+  <button class="main">Выложить в ленту</button>
+</form>
+<section id="feed" aria-label="Лента моментов" hidden>
+  <header><b>▶ Лента</b><span id="feed-count"></span><button id="feed-close" type="button" aria-label="Закрыть ленту">✕</button></header>
+  <p id="feed-empty">Пока пусто. Снимите первый момент!</p>
+  <div id="feed-card">
+    <div class="side"><button id="feed-like" type="button" aria-label="Нравится">🤍 0</button><button id="feed-prev" type="button" aria-label="Предыдущий">▲</button><button id="feed-next" type="button" aria-label="Следующий">▼</button><button id="feed-report" type="button" aria-label="Пожаловаться">⚑</button></div>
+    <p id="feed-author"></p><p id="feed-caption"></p>
+  </div>
+  <button id="feed-new" type="button">📸 Снять свой</button>
+</section>
 <section id="game" role="dialog" aria-label="Игра" hidden>
   <header><h2 id="game-title">Игра</h2><button id="game-close" type="button" aria-label="Встать из-за стола">✕</button></header>
   <div id="game-body"></div>

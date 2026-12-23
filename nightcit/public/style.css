@@ -124,3 +124,31 @@ body.at-pool #top, body.at-pool #actions, body.at-pool #stick, body.at-pool #log
 #game.table-view #game-body { flex-flow: row wrap; justify-content: center; width: min(100%, 760px); }
 #game.table-view .status, #game.table-view .seats { width: 100%; }
 #game.table-view .seats:empty { display: none; }
+#c { filter: saturate(1.28) contrast(1.06); }
+#daily { background: #7a2a12e6; border-color: #ffb347; font-weight: 700; white-space: nowrap; }
+#feed-open { background: linear-gradient(100deg, #ff2f7a, #7a3cff); font-weight: 700; }
+.sheet { position: fixed; z-index: 2; left: 50%; top: max(64px, env(safe-area-inset-top)); translate: -50% 0; width: min(94vw, 420px); max-height: calc(100dvh - 80px); overflow: auto;
+  display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; background: #14183af5; border: 1px solid #ffffff33; }
+.sheet header { display: flex; align-items: center; gap: 8px; }
+.sheet h2 { flex: 1; font-size: 18px; }
+.sheet ul { list-style: none; padding: 0; display: grid; gap: 8px; }
+.sheet li { padding: 10px; border-radius: 12px; background: #ffffff14; }
+.sheet li.done { opacity: .6; }
+.sheet p { font-size: 12px; opacity: .7; }
+.sheet .main { background: #ffc54d; color: #1a1200; font-weight: 700; }
+.sheet [aria-checked="true"] { border: 2px solid #ffc54d; }
+.bar { height: 8px; border-radius: 8px; background: #ffffff1c; overflow: hidden; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb347, #ff2f7a); }
+#feed { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; justify-content: space-between; touch-action: none;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom)); text-shadow: 0 1px 4px #000; }
+#feed header { display: flex; align-items: center; gap: 10px; font-size: 18px; }
+#feed header span { flex: 1; font-size: 13px; opacity: .8; }
+#feed-empty { text-align: center; font-size: 18px; }
+#feed-card { margin-top: auto; padding-right: 72px; }
+#feed-card .side { position: absolute; right: 12px; bottom: 90px; display: flex; flex-direction: column; gap: 10px; }
+#feed-card .side button { min-width: 58px; min-height: 52px; border-radius: 26px; }
+#feed-author { font-weight: 700; font-size: 17px; }
+#feed-caption { font-size: 15px; overflow-wrap: anywhere; }
+#feed-new { align-self: center; margin-top: 12px; background: linear-gradient(100deg, #ff2f7a, #7a3cff); font-weight: 700; }
+body.at-feed #hud { display: none; }
+@media (max-width: 500px) { #top { gap: 4px; flex-wrap: wrap; } #top span, #top button { padding-left: 8px; padding-right: 8px; font-size: 13px; } }

@@ -62,14 +62,55 @@ export function buildWorld(scene) {
   const hemi = new THREE.HemisphereLight(0x8fa2ff, 0x2a1c30, 1.5);
   const sun = new THREE.DirectionalLight(0xbfcaff, 0.9);
   sun.position.set(20, 40, 25);
+  sun.position.set(34, 46, 24);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 160 });
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.06;
   scene.add(hemi, sun);
 
   const g = new THREE.Group();
-  box(g, 0xdfe8f7, 150, 0.1, 150, 0, -0.06, 0); // снег
-  box(g, 0x3a4054, 9, 0.02, 100, 0, 0.01, 30);
+  // снег с бликами и неровностями, асфальт с крошкой, тротуар из плитки
+  const ground = (w, d, x, y, z, tile, base, draw) => {
+    const map = canvasTexture(256, 256, (c) => {
+      c.fillStyle = base;
+      c.fillRect(0, 0, 256, 256);
+      draw(c);
+    });
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(w / tile, d / tile);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map }));
+    m.position.set(x, y, z);
+    scene.add(m);
+  };
+  const speckle = (c, n, colors, size) => {
+    for (let i = 0; i < n; i++) {
+      c.fillStyle = colors[i % colors.length];
+      c.fillRect(Math.random() * 256, Math.random() * 256, size, size);
+    }
+  };
+  ground(150, 150, 0, -0.01, 0, 7, '#dfe8f7', (c) => {
+    for (let i = 0; i < 60; i++) {
+      const x = (i * 83) % 256, y = (i * 149) % 256, r = 8 + (i % 7) * 5;
+      const grad = c.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, i % 2 ? '#ffffffaa' : '#b7c6e555');
+      grad.addColorStop(1, '#ffffff00');
+      c.fillStyle = grad;
+      c.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    speckle(c, 500, ['#ffffff', '#c4d2ee'], 2);
+  });
+  ground(9, 100, 0, 0.025, 30, 4.5, '#343a4c', (c) => speckle(c, 2600, ['#4a5166', '#262b39', '#5b6278'], 2));
+  for (const s of [-1, 1]) ground(2.4, 100, s * 5.8, 0.045, 30, 2.4, '#aab4cc', (c) => {
+    for (let row = 0; row < 8; row++)
+      for (let i = -1; i < 4; i++) {
+        c.fillStyle = (row + i) % 3 ? '#c3cbe0' : '#b2bbd2';
+        c.fillRect(i * 64 + (row % 2) * 32 + 2, row * 32 + 2, 60, 28);
+      }
+  });
   for (let z = -16; z < 60; z += 6) box(g, 0xffd23f, 0.22, 0.02, 2.4, 0, 0.03, z, 0.3);
   for (const s of [-1, 1]) {
-    box(g, 0xb9c3da, 2.4, 0.04, 100, s * 5.8, 0.02, 30);
     box(g, 0xffffff, 0.5, 0.22, 100, s * 4.6, 0.11, 30); // сугроб у бордюра
   }
   for (let z = -18.5; z < -16; z += 0.9) box(g, 0xf4f4ee, 9, 0.02, 0.45, 0, 0.035, z, 0.2); // переход
@@ -97,17 +138,22 @@ export function buildWorld(scene) {
       shape(g, capGeo, 0x2a2e44, p.x, p.y - 0.035, p.z);
     });
   }
-  // дальние дома
+  // город вокруг: три вида башен из Blender, разной высоты
+  const towers = ['tower_glass', 'tower_stone', 'tower_round'];
   for (let i = 0; i < 26; i++) {
-    const x = -62 + i * 5, h = 8 + ((i * 7) % 11);
-    for (const z of [-82, 66]) {
-      box(g, [0x4a5a8a, 0x6a4a86, 0x3f6f86, 0x8a5a6a][i % 4], 4.2, h, 3, x, h / 2, z);
-      box(g, 0xffffff, 4.3, 0.2, 3.1, x, h + 0.1, z);
-      for (let k = 0; k < 6; k++)
-        box(g, 0xffd68a, 0.6, 0.7, 0.1, x - 1.3 + ((i + k) % 3) * 1.2, 2 + ((k * 5 + i) % (h - 2)), z - Math.sign(z) * 1.55, 0.7);
-    }
+    const x = -62 + i * 5;
+    for (const z of [-82, 68])
+      prop(g, towers[(i + (z > 0 ? 1 : 0)) % 3], x, 0, z - (i % 2) * 2.5 * Math.sign(z), z < 0 ? 0 : Math.PI, 0.8 + ((i * 7) % 5) * 0.13);
   }
+  for (let i = 0; i < 9; i++)
+    for (const s of [-1, 1]) prop(g, towers[(i + 2) % 3], s * (66 + (i % 3) * 3), 0, -56 + i * 14, -s * Math.PI / 2, 0.75 + (i % 4) * 0.15);
   merge(g, scene);
+
+  // кто отбрасывает и принимает тени
+  scene.traverse((o) => {
+    if (!o.isMesh || o.material.isMeshBasicMaterial || o.material.transparent) return;
+    o.castShadow = o.receiveShadow = true;
+  });
 
   const points = (count, place, material) => {
     const array = new Float32Array(count * 3);
@@ -139,7 +185,7 @@ export function buildWorld(scene) {
   const indoors = indoorAt; // внутри зданий снег не идёт
 
   const night = { sky: new THREE.Color(0x0d1233), hemi: new THREE.Color(0x93a6ff), ground: new THREE.Color(0x3a2a55), sun: new THREE.Color(0xc4d2ff) };
-  const day = { sky: new THREE.Color(0x86c9ff), hemi: new THREE.Color(0xeaf4ff), ground: new THREE.Color(0xb9c4dd), sun: new THREE.Color(0xfff1d0) };
+  const day = { sky: new THREE.Color(0x58b4ff), hemi: new THREE.Color(0xeaf4ff), ground: new THREE.Color(0xb9c4dd), sun: new THREE.Color(0xffe6b0) };
   const dusk = new THREE.Color(0xff8a5c);
   let lit = -1;
 
@@ -150,9 +196,9 @@ export function buildWorld(scene) {
     scene.fog.color.copy(scene.background);
     hemi.color.lerpColors(night.hemi, day.hemi, d);
     hemi.groundColor.lerpColors(night.ground, day.ground, d);
-    hemi.intensity = 1.5 + d * 0.4;
+    hemi.intensity = 1.55 - d * 0.15;
     sun.color.lerpColors(night.sun, day.sun, d).lerp(dusk, glowOfDusk * 0.6);
-    sun.intensity = 0.6 + d * 1.1;
+    sun.intensity = 0.7 + d * 1.7;
     starMat.opacity = 1 - d;
     disc.material.color.setHex(d > 0.5 ? 0xffe27a : 0xfff4d6);
     disc.position.set(45, d > 0.5 ? 20 + sunElevation(date) : 55, -100);
