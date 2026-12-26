@@ -1,3 +1,4 @@
+import { BACK, birSVG } from './cardart.js';
 // Экран игры за столом: «Бір!», бильярд, тоғызқұмалақ. Правила проверяет сервер.
 import { R, positions, rack, simulate } from './pool-physics.js';
 import { SPOTS } from './spots.js';
@@ -131,8 +132,8 @@ export function createGames({ send, table3d }) {
 
   // ---------- Бір! ----------
   function card(c, onclick) {
-    const b = button(FACE[c.v] ?? c.v, onclick, 'card');
-    b.style.background = COLOR[c.c];
+    const b = button('', onclick, 'card');
+    b.innerHTML = birSVG(c);
     b.ariaLabel = `${FACE[c.v] ?? c.v} ${NAMES[c.c] ?? 'любой цвет'}`;
     return b;
   }
@@ -143,7 +144,9 @@ export function createGames({ send, table3d }) {
     const table = el('div', 'table-center');
     const color = el('span', 'chip', `Цвет: ${NAMES[s.color]}`);
     color.style.background = COLOR[s.color];
-    table.append(card(s.top), color);
+    const stack = el('span', 'stack');
+    stack.innerHTML = BACK;
+    table.append(stack, card(s.top), color);
     if (mine && !s.drawn) table.append(button('Взять карту', () => act({ draw: true })));
     if (mine && s.drawn) table.append(button('Пропустить', () => act({ pass: true })));
     const hand = el('div', 'hand');

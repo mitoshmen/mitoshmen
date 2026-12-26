@@ -150,10 +150,11 @@ wss.on('connection', (ws) => {
       moments.report(m.id, me.id);
     } else if (m.t === 'order') {
       if (!every('order', 4000)) return;
-      const done = order(me, m.item);
+      const done = order(me, m.item, m.adult);
       if (!done) return send(ws, { t: 'note', text: 'Заказ можно сделать в клубе, если хватает монет' });
+      if (done.limit) return send(ws, { t: 'note', text: 'Бармен: на сегодня хватит. Могу налить воды' });
       coins(me.id);
-      send(ws, { t: 'note', text: `🤖 Официант несёт: ${DRINKS[done.item].name}` });
+      send(ws, { t: 'note', text: `🍸 Официант пошёл за заказом: ${DRINKS[done.item].name}` });
       broadcast({ t: 'order', ...done });
     } else if (m.t === 'table') {
       if (m.cmd === 'leave') leaveTables(me.id);

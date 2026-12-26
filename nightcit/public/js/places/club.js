@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { add, animated, benches, box, boxGeo, brickWall, canvasTexture, collide, door, lamp as glow, merge, shadow, sign, solid } from '../kit.js';
 import { prop } from '../props.js';
+import { animate, avatarsReady, makeAvatar } from '../avatar.js';
 import { CLUB, DEPTH, HEIGHT as H, STAIR, UP } from './club-plan.js';
 
 export { CLUB };
 
-const bottle = new THREE.LatheGeometry([[0, 0], [0.09, 0.02], [0.09, 0.3], [0.035, 0.42], [0.035, 0.55], [0, 0.56]].map(([r, y]) => new THREE.Vector2(r, y)), 10);
 
 export function club(g, scene) {
   const { x, z, w, d } = CLUB;
@@ -191,9 +191,26 @@ export function club(g, scene) {
     beam.quaternion.copy(head.quaternion);
   }));
 
+  // лазеры от балкона над диджеем
+  const lasers = Array.from({ length: 10 }, (_, i) => {
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(west + DEPTH, UP + 3.4, z + (i - 4.5) * 0.5), new THREE.Vector3()]),
+      new THREE.LineBasicMaterial({ color: i % 2 ? 0x38ff8a : 0xff2f6a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+    line.frustumCulled = false;
+    scene.add(line);
+    return line;
+  });
+  animated.push((t) => lasers.forEach((line, i) => {
+    const p = line.geometry.attributes.position;
+    p.setXYZ(1, x + 8 + Math.sin(t * 0.8 + i * 0.5) * 5, 0.4 + Math.abs(Math.sin(t * 1.3 + i * 0.3)) * 2, z + Math.sin(t * 1.1 + i * 0.9) * 9);
+    p.needsUpdate = true;
+  }));
+
   // пульт диджея и колонки под западным балконом
-  solid(g, 0x22223a, 1, 1.1, 3, west + 1.2, z);
-  box(g, 0x22e0ff, 0.06, 0.5, 2.6, west + 1.73, 0.6, z, 1);
+  prop(g, 'dj_deck', west + 1.5, 0.1, z, Math.PI / 2);
+  collide(west + 1.5, z, 1, 3, 1.3);
+  for (let i = -3; i <= 3; i++) prop(g, 'par_can', west + 0.7, UP - 0.55, z + i * 0.9);
+  staff(scene, 'DJ Арман', { g: 0, outfit: 0, hair: 0, hairColor: 0, skin: 2, color: 0x23242c, hat: false }, west + 0.75, z, Math.PI / 2, true);
+  staff(scene, 'Бармен Дана', { g: 1, outfit: 1, hair: 2, hairColor: 0, skin: 1, color: 0x23242c, hat: false }, x + 3, north + 1, 0, false);
   for (const s of [-1, 1])
     for (const o of [2.6, 3.7]) prop(g, 'speaker', west + 0.8, 0.1, z + s * o, Math.PI / 2);
 
@@ -206,10 +223,12 @@ export function club(g, scene) {
     prop(g, 'stool', bx0, 0.1, bz + 1.25, 0, 1.25);
     benches.push({ x: bx0, z: bz + 1.25, y: 0, ry: Math.PI });
   }
-  for (let i = 0; i < 10; i++) prop(g, 'soda', x - 6 + i * 1.6, 1.32, bz);
+  const onBar = ['glass_cocktail', 'shaker', 'glass_wine', 'ice_bucket', 'glass_strong', 'beer_tap', 'glass_long', 'glass_wine', 'shaker', 'glass_cocktail', 'beer_tap', 'ice_bucket', 'glass_long'];
+  onBar.forEach((name, i) => prop(g, name, x - 6.6 + i * 1.25, 1.32, bz + (name === 'beer_tap' ? -0.1 : 0.12), name === 'beer_tap' ? Math.PI : 0, name.startsWith('glass') ? 1.15 : 1));
   for (const y of [2.1, 2.9, 3.7]) {
     box(g, 0x666680, 16, 0.08, 0.35, x + 1, y, north + 0.5);
-    for (let i = 0; i < 40; i++) add(g, bottle, glow([0x22e0ff, 0x6dff8a, 0xff5c7a, 0xffd23f][i % 4]), x - 6.8 + i * 0.4, y + 0.04, north + 0.5);
+    add(g, new THREE.BoxGeometry(16, 0.03, 0.03), glow([0x22e0ff, 0xff2fd0, 0xffd23f][Math.round((y - 2.1) / 0.8)]), x + 1, y - 0.06, north + 0.69);
+    for (let i = 0; i < 38; i++) prop(g, ['bottle_a', 'bottle_b', 'bottle_c'][(i * 7 + Math.round(y)) % 3], x - 6.7 + i * 0.41, y + 0.04, north + 0.5, i);
   }
   sign(scene, 'BAR', 2.4, 0.8, x + 1, 4.45, north + 0.34, 0, '#22e0ff', '#0b0720');
 
@@ -225,7 +244,9 @@ export function club(g, scene) {
       benches.push({ x: sx, z: sz0, y: level, ry });
     }
     const [tx, tz] = at(0, 0.45);
-    prop(g, 'soda', tx + 0.2, level + 0.82, tz);
+    prop(g, 'glass_long', tx + 0.2, level + 0.82, tz);
+    prop(g, 'ice_bucket', tx + 0.55, level + 0.82, tz);
+    prop(g, 'glass_wine', tx + 0.02, level + 0.82, tz - 0.12);
     prop(g, 'popcorn', tx - 0.25, level + 0.82, tz, 0, 0.55);
     if (level) {
       const [nx, nz0] = at(0, -1.12);
@@ -243,6 +264,8 @@ export function club(g, scene) {
   // столики у танцпола с высокими стульями
   for (const [tx, tz] of [[x + 10.5, z - 6], [x + 10.5, z - 2.8], [x + 10.5, z + 2.8], [x + 10.5, z + 6], [x + 13.8, z - 4.5], [x + 13.8, z + 4.5]]) {
     prop(g, 'cafe_table', tx, 0.1, tz);
+    prop(g, 'glass_cocktail', tx + 0.18, 0.95, tz - 0.1);
+    prop(g, 'glass_long', tx - 0.2, 0.95, tz + 0.14);
     collide(tx, tz, 0.9, 0.9, 1.2);
     for (const s of [-1, 1]) {
       prop(g, 'stool', tx + s * 0.95, 0.1, tz, 0, 1.2);
@@ -250,21 +273,42 @@ export function club(g, scene) {
     }
   }
 
-  // два робота-официанта: внизу и на балконе
+  // два официанта: внизу и на балконе
   const lane = (n, w0, s, level) => [[face - 2.5, n], [w0, n], [w0, s], [face - 2.5, s]].map(([px, pz]) => new THREE.Vector3(px, level, pz));
-  waiters = [waiter(scene, lane(north + 4.6, west + 4.4, south - 4.2, 0)), waiter(scene, lane(north + 4.4, west + 4.4, south - 4.4, UP))];
+  const bar = new THREE.Vector3(x + 1, 0, north + 3.6);
+  waiters = [
+    waiter(scene, 'Официант Нурлан', { g: 0, outfit: 1, hair: 0, hairColor: 0, skin: 1, color: 0xe9e5dc, hat: false }, lane(north + 4.6, west + 4.4, south - 4.2, 0), bar),
+    waiter(scene, 'Официант Әсел', { g: 1, outfit: 1, hair: 1, hairColor: 1, skin: 0, color: 0xe9e5dc, hat: false }, lane(north + 4.4, west + 4.4, south - 4.4, UP), null),
+  ];
 }
 
-// Робот ходит по своему маршруту; получив заказ, доезжает до гостя, ставит стакан и возвращается
+// Персонаж клуба: появляется, когда загрузились модели, и двигается, только пока его видно
+function staff(scene, name, look, px, pz, ry, dancing) {
+  let a = null, last = 0;
+  animated.push((t, camera) => {
+    if (!a) {
+      if (!avatarsReady()) return;
+      a = makeAvatar(name, look);
+      a.root.position.set(px, 0.1, pz);
+      a.root.rotation.y = ry;
+      if (dancing) a.danceUntil = Infinity;
+      scene.add(a.root);
+    }
+    a.root.visible = Math.hypot(camera.position.x - px, camera.position.z - pz) < 42;
+    const dt = Math.min(0.1, t - last);
+    last = t;
+    if (a.root.visible) animate(a, t, dt, false, false);
+  });
+}
+
+// Официант ходит по залу; получив заказ, берёт напиток у бара, несёт гостю на подносе и отдаёт
+const GLASS = { lemonade: 'glass_long', cocktail: 'glass_long', water: 'glass_long', tea: 'cup_tea', wine: 'glass_wine', night: 'glass_cocktail', strong: 'glass_strong' };
 let waiters = [];
-export function serve(x, y, z) {
-  waiters[y > UP / 2 ? 1 : 0]?.order(new THREE.Vector3(x, y > UP / 2 ? UP : 0, z));
+export function serve(x, y, z, item, onArrive) {
+  waiters[y > UP / 2 ? 1 : 0]?.order({ at: new THREE.Vector3(x, y > UP / 2 ? UP : 0, z), item, onArrive });
 }
 
-function waiter(scene, path) {
-  const robot = new THREE.Group();
-  prop(robot, 'waiter', 0, 0.1, 0);
-  scene.add(robot);
+function waiter(scene, name, look, path, bar) {
   const lengths = path.slice(1).map((p, i) => p.distanceTo(path[i]));
   const total = lengths.reduce((a, b) => a + b, 0);
   const point = (s, out) => {
@@ -281,16 +325,27 @@ function waiter(scene, path) {
     }
     return best;
   };
-  const queue = [], goal = new THREE.Vector3(), drinks = [];
-  let s = 0, dir = 1, job = null, last = null;
+  const queue = [], goal = new THREE.Vector3(), here = new THREE.Vector3(), drinks = [];
+  const home = bar ?? path[0]; // где берут напитки
+  let a = null, carried = null, s = 0, dir = 1, job = null, last = null, moving = false;
   const moveTo = (to, step) => {
-    const d = robot.position.distanceTo(to);
-    if (d > 0.02) robot.rotation.y = Math.atan2(to.x - robot.position.x, to.z - robot.position.z);
-    robot.position.lerp(to, d > step ? step / d : 1);
+    here.set(to.x, to.y + 0.1, to.z);
+    const root = a.root, d = root.position.distanceTo(here);
+    moving = d > 0.02;
+    if (moving) root.rotation.y = Math.atan2(here.x - root.position.x, here.z - root.position.z);
+    root.position.lerp(here, d > step ? step / d : 1);
     return d <= step;
   };
-  point(0, robot.position);
-  animated.push((t) => {
+  animated.push((t, camera) => {
+    if (!a) {
+      if (!avatarsReady()) return;
+      a = makeAvatar(name, look);
+      prop(a.root, 'apron', 0, 0, 0);
+      const tray = prop(a.root, 'tray', 0.34, 1.34, 0.36);
+      a.tray = tray;
+      point(0, a.root.position);
+      scene.add(a.root);
+    }
     const dt = Math.min(0.1, t - (last ?? t));
     last = t;
     for (const drink of drinks.filter((d) => t > d.until)) {
@@ -299,32 +354,52 @@ function waiter(scene, path) {
     }
     if (!job && queue.length) {
       const guest = queue.shift();
-      job = { guest, s: near(guest), stage: 'lane' };
+      job = { ...guest, s: near(guest.at), stage: 'bar', from: near(home) };
     }
+    moving = false;
     if (!job) {
-      s += dir * 1.1 * dt;
+      s += dir * 0.9 * dt;
       if (s > total || s < 0) {
         dir = -dir;
         s = Math.max(0, Math.min(total, s));
       }
       moveTo(point(s, goal), 3 * dt);
-    } else if (job.stage === 'lane') {
-      const step = 4 * dt;
-      s += Math.sign(job.s - s) * Math.min(Math.abs(job.s - s), step);
-      moveTo(point(s, goal), step * 1.5);
-      if (Math.abs(job.s - s) < 0.05) job.stage = 'guest';
+    } else if (job.stage === 'bar' || job.stage === 'lane') {
+      // сначала по маршруту к бару, потом по маршруту к гостю
+      const target = job.stage === 'bar' ? job.from : job.s;
+      s += Math.sign(target - s) * Math.min(Math.abs(target - s), 4.5 * dt);
+      const onPath = moveTo(point(s, goal), 6.5 * dt);
+      if (Math.abs(target - s) < 0.05 && onPath) {
+        if (job.stage === 'lane') job.stage = 'guest';
+        else [job.stage, job.until] = ['pour', t + 1.2];
+      }
+    } else if (job.stage === 'pour') {
+      if (t > job.until) {
+        carried = prop(a.tray, GLASS[job.item] ?? 'glass_long', 0, 0.012, 0, 0, 1.25);
+        job.stage = 'lane';
+      }
     } else if (job.stage === 'guest') {
       // останавливается в шаге от гостя
-      goal.copy(job.guest).lerp(point(s, new THREE.Vector3()), Math.min(1, 1 / (job.guest.distanceTo(point(s, new THREE.Vector3())) || 1)));
-      if (moveTo(goal, 2.5 * dt)) {
-        job.stage = 'wait';
-        job.until = t + 2.5;
-        const node = prop(scene, 'soda', job.guest.x + 0.35, job.guest.y + 0.85, job.guest.z + 0.35, 0, 1.3);
-        drinks.push({ node, until: t + 30 });
+      point(s, here);
+      const off = here.distanceTo(job.at) || 1;
+      goal.copy(job.at).lerp(here.clone(), Math.min(1, 1.1 / off));
+      if (moveTo(goal, 3.2 * dt)) {
+        a.root.rotation.y = Math.atan2(job.at.x - a.root.position.x, job.at.z - a.root.position.z);
+        [job.stage, job.until] = ['give', t + 2];
       }
-    } else if (job.stage === 'wait') {
-      if (t > job.until) job.stage = 'back';
-    } else if (moveTo(point(s, goal), 2.5 * dt)) job = null;
+    } else if (job.stage === 'give') {
+      if (t > job.until) {
+        if (carried) a.tray.remove(carried);
+        carried = null;
+        const node = prop(scene, GLASS[job.item] ?? 'glass_long', job.at.x + 0.35, job.at.y + 0.9, job.at.z + 0.35, 0, 1.5);
+        drinks.push({ node, until: t + 25 });
+        job.onArrive?.(() => scene.remove(node));
+        job.stage = 'back';
+      }
+    } else if (moveTo(point(s, goal), 3.2 * dt)) job = null;
+    a.root.visible = !!job || Math.hypot(camera.position.x - a.root.position.x, camera.position.z - a.root.position.z) < 42;
+    a.tray.visible = true;
+    if (a.root.visible) animate(a, t, dt, moving, false);
   });
-  return { order: (guest) => queue.length < 5 && queue.push(guest) };
+  return { order: (o) => queue.length < 5 && queue.push(o) };
 }

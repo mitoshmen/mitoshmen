@@ -1,3 +1,4 @@
+import { playingSVG } from './cardart.js';
 // Экраны дурака, шахмат, шашек, домино и асыка. Правила проверяет сервер, здесь только показ и ввод.
 import { CIRCLE, H, R, SAKA, START, W, inCircle, setup, simulate } from './asyk-physics.js';
 
@@ -15,7 +16,7 @@ const chips = (m, s, info) => row(...m.seats.map((p, i) => el('span', i === s.tu
 const SUIT = ['♠', '♣', '♦', '♥'], RANK = ['6', '7', '8', '9', '10', 'В', 'Д', 'К', 'Т'];
 function playing(c, onclick) {
   const b = button('', onclick, c.s > 1 ? 'pc red' : 'pc');
-  b.append(el('b', '', RANK[c.r]), el('i', '', SUIT[c.s]), el('u', '', SUIT[c.s]));
+  b.innerHTML = playingSVG(c);
   b.ariaLabel = `${RANK[c.r]} ${SUIT[c.s]}`;
   return b;
 }

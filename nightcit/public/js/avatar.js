@@ -22,6 +22,7 @@ export const OPTIONS = [
 ];
 
 const models = [];
+export const avatarsReady = () => models.length === 2;
 export async function loadModels() {
   const loader = new GLTFLoader();
   const files = await Promise.all(['male', 'female'].map((g) => loader.loadAsync(`models/${g}.glb`)));

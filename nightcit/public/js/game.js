@@ -6,6 +6,7 @@ import { createVoice } from './voice.js';
 import { createDaily } from './daily.js';
 import { createFeed } from './feed.js';
 import { createDrive } from './drive/index.js';
+import { createDrunk } from './drunk.js';
 import { loadProps } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { openMedia, closeMedia, watching } from './media.js';
@@ -225,7 +226,13 @@ const handlers = {
     note('Идите в той-холл: он в конце улицы', 6000);
   },
   feed(m) { feed.update(m); },
-  order(m) { serve(m.x, m.y, m.z); },
+  order(m) {
+    serve(m.x, m.y, m.z, m.item, m.id === me?.id ? (take) => {
+      glass = { item: m.item, take };
+      $('sip').hidden = false;
+      note('Ваш заказ принесли');
+    } : null);
+  },
   posted() {
     note('📸 Момент в ленте!');
     daily.did('moment');
@@ -368,7 +375,20 @@ const drive = createDrive({
   onExit: () => (clockShown = 0),
   others: () => [...others.values()].map((o) => o.p),
 });
+const drunk = createDrunk(canvas, note);
+let glass = null; // напиток, который принесли
+$('sip').onclick = () => {
+  drunk.drink(glass.item);
+  glass.take();
+  glass = null;
+  $('sip').hidden = true;
+};
+$('adult').onchange = () => {
+  for (const b of $('menu').querySelectorAll('[data-adult]')) b.disabled = !$('adult').checked;
+};
+$('adult').onchange();
 $('garage-open').onclick = () => {
+  if (drunk.level > 0) return note('После крепкого за руль нельзя. Выпейте воды или подождите', 5000);
   keys.clear();
   drive.open();
 };
@@ -415,7 +435,7 @@ function momentCamera(t, dt) {
 $('order').onclick = () => ($('menu').hidden = !$('menu').hidden);
 $('menu-close').onclick = () => ($('menu').hidden = true);
 for (const b of $('menu').querySelectorAll('[data-item]')) b.onclick = () => {
-  send({ t: 'order', item: b.dataset.item });
+  send({ t: 'order', item: b.dataset.item, adult: $('adult').checked });
   $('menu').hidden = true;
 };
 $('snap').onclick = () => ($('composer').hidden = false);
@@ -536,6 +556,7 @@ function frame() {
     const down = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
     let side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick.x;
     let fwd = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown') - stick.y;
+    if (side || fwd) side += drunk.stagger(t);
     const len = Math.hypot(side, fwd);
     const pushing = len > 0.15;
     const skating = onRink(self.x, self.z) && !self.sit;
@@ -658,6 +679,7 @@ function frame() {
     world.setTime(date);
     $('clock').textContent = `Астана ${astanaClock(date)}`;
   }
+  drunk.apply(camera, t);
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(frame);

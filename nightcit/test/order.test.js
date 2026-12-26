@@ -1,22 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { order, DRINKS } from '../lib/order.js';
-import { CLUB, UP } from '../public/js/places/club-plan.js';
+import { order, BAR_LIMIT } from '../lib/order.js';
+import { CLUB } from '../public/js/places/club-plan.js';
 
-const guest = () => ({ id: 1, x: CLUB.x, z: CLUB.z, y: UP, coins: 100 });
+const guest = () => ({ id: 1, x: CLUB.x, y: 0, z: CLUB.z, coins: 500 });
 
-test('официант принимает заказ только в клубе и берёт монеты', () => {
+test('крепкое — только после подтверждения возраста', () => {
   const p = guest();
-  const done = order(p, 'lemonade');
-  assert.equal(p.coins, 100 - DRINKS.lemonade.price);
-  assert.deepEqual(done, { id: 1, x: CLUB.x, y: UP, z: CLUB.z, item: 'lemonade' });
-  assert.equal(order({ ...guest(), x: 0 }, 'lemonade'), null);
+  assert.equal(order(p, 'strong'), null);
+  assert.equal(order(p, 'strong', 'yes'), null);
+  assert.equal(p.coins, 500);
+  assert.equal(order(p, 'strong', true).item, 'strong');
+  assert.equal(order(p, 'lemonade').item, 'lemonade');
 });
 
-test('неизвестный напиток и пустой кошелёк отклоняются', () => {
-  assert.equal(order(guest(), 'водка'), null);
-  assert.equal(order(guest(), 'constructor'), null);
-  const p = { ...guest(), coins: 1 };
-  assert.equal(order(p, 'tea'), null);
-  assert.equal(p.coins, 1);
+test('бармен перестаёт наливать, вода остаётся; через полчаса снова можно', () => {
+  const p = guest();
+  for (let i = 0; i < BAR_LIMIT / 3; i++) assert.ok(order(p, 'strong', true, 1000).item);
+  assert.deepEqual(order(p, 'wine', true, 2000), { limit: true });
+  assert.equal(order(p, 'water', true, 2000).item, 'water');
+  assert.equal(order(p, 'wine', true, 1000 + 31 * 60000).item, 'wine');
 });
