@@ -23,6 +23,7 @@ import { createMapView } from './mapview.js';
 import { busy } from './jams.js';
 import { createNavigator } from './navigator.js';
 import { createSergek, limitOf } from './sergek.js';
+import { VENUES, inRoom, lot, spotOf, venueNear } from './venues.js';
 
 const $ = (id) => document.getElementById(id);
 const STREETS = ['Әл-Фараби даңғылы', 'Төле би көшесі', 'Рысқұлов даңғылы', 'Розыбакиев көшесі', 'Абай даңғылы', 'Достық даңғылы', 'Саин көшесі', 'Райымбек даңғылы', 'Назарбаев даңғылы', 'Сейфуллин даңғылы', 'Жандосов көшесі', 'Тимирязев көшесі'];
@@ -41,7 +42,7 @@ const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
 });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function createDrive({ renderer, send, note, onExit, others, clock }) {
+export function createDrive({ renderer, send, note, onEnter, others, clock }) {
   const canvas = renderer.domElement;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.12, 9000);
@@ -188,8 +189,23 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     orbitTill = performance.now() + 6000;
   }
 
+  // встать на парковку у входа, носом к зданию
+  function park(v) {
+    const { to } = lot(v), h = Math.atan2(Math.sin(v.h + Math.PI), Math.cos(v.h + Math.PI));
+    const free = [0, 3, -3].map((a) => spotOf(v, a, to - 2.4)).find((p) => !others().some((o) => o.drive && Math.hypot(o.drive.x - p.x, o.drive.z - p.z) < 2.6));
+    settle({ ...(free ?? spotOf(v, 0, to + 2)), heading: h });
+    pitch = -0.14; // камера ненадолго поднята, чтобы было видно вывеску
+    orbitTill = performance.now() + 7000;
+  }
+
   async function start() {
     if (loading) return;
+    if (active) { // сменили машину, не выходя с улицы
+      Object.assign(me, createCar(choice.kind, me.x, me.z, me.heading));
+      $('garage').hidden = true;
+      sound.motor(CARS[choice.kind]);
+      return setCar();
+    }
     loading = true;
     const go = $('garage-go'), text = go.textContent;
     go.textContent = 'Загружаем улицы…';
@@ -212,7 +228,12 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
         guide = createNavigator({
           scene, city, view: view2d, places: places(), streets: STREETS, hour, settings, note,
           position: () => me, drivers: () => [...drivers.values()].map(({ p }) => p.drive), cams: sergek.list,
-          teleport: (x, z, id) => (PLACES[id] ? visit(id) : teleport(x, z)), onOpen: (open) => toggle('citymap', open),
+          teleport: (x, z, id) => {
+            const v = VENUES.find((o) => o.id === id);
+            if (v) park(v);
+            else if (PLACES[id]) visit(id);
+            else teleport(x, z);
+          }, onOpen: (open) => toggle('citymap', open),
         });
       }
       if (!quality().lite) await loadCar(choice.kind);
@@ -231,10 +252,14 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1;
     document.body.classList.add('driving');
+    document.body.classList.remove('picking');
     $('garage').hidden = true;
     $('drive').hidden = false;
     setCar();
-    if (!keep) teleport(...geo(43.2185, 76.9275, city).map((v) => v + (Math.random() - 0.5) * 240), 'Әл-Фараби даңғылы');
+    if (!keep) {
+      park(VENUES.find((v) => v.id === 'hall'));
+      note('Это Алматы. Клуб, кино, библиотека, игры и каток есть на карте: выберите и езжайте по маршруту', 8000);
+    }
     else streets.update(me.x, me.z, Math.round(quality().see), quality().rich, true);
     fit();
     sound.on();
@@ -245,7 +270,20 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     if (settings.drift === 'on') note('Дрифт включён: входите в поворот под газом');
   }
 
-  function exit() {
+  let near = null, asked = 0; // заведение, у которого стоим
+  const inside = (v) => others().filter((o) => !o.drive && inRoom(v.room, o)).length;
+  function approach(t) {
+    if (t - asked < 0.25) return;
+    asked = t;
+    near = Math.abs(me.speed) < 4 ? venueNear(VENUES, me.x, me.z) ?? null : null;
+    $('d-enter').hidden = !near;
+    if (!near) return;
+    const n = inside(near);
+    $('enter-name').textContent = near.title;
+    $('enter-info').textContent = n ? `внутри ${n} чел.` : near.about;
+  }
+
+  function exit(venue) {
     active = false;
     held.clear();
     guide.stop();
@@ -254,7 +292,7 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     honking = false;
     drift.drop();
     send({ t: 'drive', off: true });
-    for (const id of ['drive', 'citymap', 'setup', 'radio']) $(id).hidden = true;
+    for (const id of ['drive', 'citymap', 'setup', 'radio', 'garage']) $(id).hidden = true;
     document.body.classList.remove('driving', 'turned', 'tall');
     if (document.fullscreenElement) document.exitFullscreen();
     renderer.setPixelRatio(town.ratio);
@@ -262,8 +300,8 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     renderer.toneMappingExposure = town.exposure;
     [renderer.shadowMap.enabled, renderer.shadowMap.autoUpdate] = town.shadow;
     renderer.shadowMap.needsUpdate = true;
-    onExit();
     dispatchEvent(new Event('resize'));
+    onEnter(venue);
   }
 
   // ---------- тенге, номер, дрифт ----------
@@ -375,10 +413,13 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     for (const other of ['citymap', 'setup', 'radio']) $(other).hidden = other !== id || !show;
     return show;
   };
-  const places = () => Object.entries(PLACES).map(([id, title]) => {
-    const [, x, z] = city.data.marks.find((m) => m[0] === id);
-    return { id, title, x, z };
-  });
+  const places = () => [
+    ...VENUES.map((v) => ({ id: v.id, title: v.title, venue: true, ...spotOf(v, 0, lot(v).to) })),
+    ...Object.entries(PLACES).map(([id, title]) => {
+      const [, x, z] = city.data.marks.find((m) => m[0] === id);
+      return { id, title, x, z };
+    }),
+  ];
   $('d-map').onclick = $('minimap').onclick = () => toggle('citymap') && guide.open();
   $('map-close').onclick = () => toggle('citymap', false);
 
@@ -528,7 +569,11 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
       note(settings.drift === 'on' ? 'Дрифт включён: газ и руль в поворот, за занос платят тенге' : 'Дрифт выключен: машина держит дорогу');
     },
     'd-cam': () => view(cam + 1),
-    'd-exit': exit,
+    'd-exit': () => {
+      held.clear();
+      $('garage').hidden = !$('garage').hidden;
+    },
+    'd-enter': () => near && exit(near),
     'd-sound': () => {
       sound.muted = !sound.muted;
       press('d-sound', !sound.muted);
@@ -586,7 +631,7 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
   });
 
   const KEYS = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand' };
-  const TAPS = { KeyC: 'd-cam', KeyF: 'd-drift', KeyR: 'd-radio', KeyM: 'd-map', KeyQ: 'd-left', KeyE: 'd-right', KeyX: 'd-hazard', KeyL: 'd-lights' };
+  const TAPS = { KeyC: 'd-cam', KeyF: 'd-drift', KeyR: 'd-radio', KeyM: 'd-map', KeyQ: 'd-left', KeyE: 'd-right', KeyX: 'd-hazard', KeyL: 'd-lights', Enter: 'd-enter' };
   addEventListener('keydown', (e) => {
     if (!active || /^(INPUT|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range') return;
     if (e.code === 'KeyH') return void (e.repeat || honk(true));
@@ -752,9 +797,9 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     const steer = wheelTurn ?? (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
     const input = { gas: held.has('gas') ? 1 : 0, brake: held.has('brake') ? 1 : 0, steer, hand: held.has('hand') ? 1 : 0, drift: settings.drift === 'on' };
     const before = { x: me.x, z: me.z, speed: me.speed, heading: me.heading };
-    const road = city.roadAt(me.x, me.z), offroad = road.gap > 0.3;
+    const road = city.roadAt(me.x, me.z), lotHere = city.paved(me.x, me.z), offroad = road.gap > 0.3 && !lotHere;
     // мелкие шаги: на слабом телефоне машина едет так же, как на быстром
-    for (let left = dt; left > 1e-4; left -= 1 / 60) step(me, input, Math.min(left, 1 / 60), { offroad: road.gap > 2.5 });
+    for (let left = dt; left > 1e-4; left -= 1 / 60) step(me, input, Math.min(left, 1 / 60), { offroad: road.gap > 2.5 && !lotHere });
     const sin = Math.sin(me.heading), cos = Math.cos(me.heading), fitted = FIT[me.kind];
     // удар о дом: нос или корма внутри стен
     if ([fitted.nose, fitted.tail].some((l) => city.blocked(me.x + sin * l, me.z + cos * l))) {
@@ -815,6 +860,7 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     if (wheelView) wheelView.rotation.z = me.steer * 2.2;
     streets.update(me.x, me.z, Math.round(q.see), q.rich);
     pulse.time.value = t;
+    approach(t);
     people.update(dt, me.x, me.z, Math.round(q.people * (0.25 + 0.75 * busy(hour()))));
     showOthers(dt, blink);
 
@@ -865,7 +911,7 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     }
     if (t - checked > 0.2) {
       checked = t;
-      const name = road.name || 'Двор';
+      const name = lotHere ? venueNear(VENUES, me.x, me.z)?.title ?? 'Парковка' : road.name || 'Двор';
       if (name !== street) $('d-street').textContent = street = name;
       $('d-online').textContent = drivers.size ? `${drivers.size + 1} онлайн` : 'онлайн';
       guide.update(t);
@@ -907,6 +953,8 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     get active() { return active; },
     get state() { return { me, level, night, bots: cars.size, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
     open: () => ($('garage').hidden = false),
+    back: start, // из помещения снова к машине
+    park: (id) => park(VENUES.find((v) => v.id === id)),
     teleport,
     visit,
     frame,

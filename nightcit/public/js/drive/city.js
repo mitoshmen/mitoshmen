@@ -1,4 +1,6 @@
 // Город Алматы без графики: дороги, дома, где асфальт, куда можно ехать. Работает и в Node.
+import { VENUES, localOf, paved, spotOf } from './venues.js';
+
 export const TILE = 200;
 export const WIDTH = [21, 15.5, 11, 7], ONEWAY = [11.5, 10.5, 7.5, 5.5]; // полная ширина: в обе стороны и односторонняя
 export const LANE = 3.5;
@@ -18,7 +20,12 @@ function unpack(list) {
   return out;
 }
 
-export function createCity(data) {
+const within = (v, x, z) => {
+  const [a, b] = localOf(v, x, z);
+  return Math.abs(a) < v.w / 2 + 5 && b > -v.d / 2 - 5 && b < v.edge;
+};
+
+export function createCity(data, venues = VENUES) {
   const names = data.names.map((n) => n[0]);
   const tiles = new Map(), segments = [], degree = new Map();
   const tile = (x, z) => {
@@ -69,7 +76,15 @@ export function createCity(data) {
       cz += pts[i + 1];
     }
     const n = pts.length / 2;
+    // на участках заведений стоят наши здания
+    if (venues.some((v) => Math.hypot(cx / n - v.x, cz / n - v.z) < 90 && pts.some((_, i) => i % 2 === 0 && within(v, pts[i], pts[i + 1])))) continue;
     tile(cx / n, cz / n).houses.push({ h, pts, box, area: area / 2, x: cx / n, z: cz / n });
+  }
+
+  for (const v of venues) {
+    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => spotOf(v, (a * v.w) / 2, (b * v.d) / 2));
+    const xs = c.map((p) => p.x), zs = c.map((p) => p.z);
+    tile(v.x, v.z).houses.push({ h: 0, venue: true, pts: c.flatMap((p) => [p.x, p.z]), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], area: v.w * v.d, x: v.x, z: v.z });
   }
 
   function* around(x, z, r = 1) {
@@ -125,5 +140,11 @@ export function createCity(data) {
     return { x: best.ax + best.ux * d - best.uz * off, z: best.az + best.uz * d + best.ux * off, heading: Math.atan2(best.ux, best.uz) };
   }
 
-  return { data, names, roads, segments, around, roadAt, blocked, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
+  const pavedAt = (x, z, more) => venues.some((v) => Math.abs(v.x - x) < 90 && Math.abs(v.z - z) < 90 && paved(v, x, z, more));
+  // весь участок до проезда: здесь не растут чужие деревья
+  const claimed = (x, z) => venues.some((v) => {
+    const [a, b] = localOf(v, x, z);
+    return Math.abs(a) < v.w / 2 + 4 && b > -v.d / 2 - 3 && b < v.edge - 5;
+  });
+  return { data, names, roads, segments, venues, claimed, around, roadAt, blocked, paved: pavedAt, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
 }

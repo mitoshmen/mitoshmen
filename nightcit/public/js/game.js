@@ -7,6 +7,7 @@ import { createDaily } from './daily.js';
 import { createFeed } from './feed.js';
 import { createDrive } from './drive/index.js';
 import { createDrunk } from './drunk.js';
+import { VENUES, inRoom } from './drive/venues.js';
 import { loadProps } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { openMedia, closeMedia, watching } from './media.js';
@@ -223,9 +224,12 @@ const handlers = {
     toiOn = m.toi;
     $('start').hidden = true;
     daily.begin();
-    $('hud').hidden = false;
     $('coins').textContent = `${me.coins} ₸`;
-    note('Идите в той-холл: он в конце улицы', 6000);
+    // игра начинается с выбора машины, дальше улицы Алматы
+    if (inside) return void ($('hud').hidden = false); // связь прервалась и вернулась
+    if (drive.active) return;
+    document.body.classList.add('picking');
+    drive.open();
   },
   feed(m) { feed.update(m); },
   order(m) {
@@ -385,7 +389,17 @@ let serverAhead = 0; // на сколько часы сервера вперед
 const daily = createDaily(note);
 const drive = createDrive({
   renderer, send, note,
-  onExit: () => (clockShown = 0),
+  onEnter: (venue) => {
+    clockShown = 0;
+    inside = venue;
+    [self.x, self.z] = venue.at;
+    self.y = floorAt(self.x, self.z, 0);
+    yaw = venue.yaw;
+    self.ry = venue.yaw + Math.PI;
+    pitch = 0.1;
+    $('hud').hidden = false;
+    note(`${venue.title}: ${venue.about}`, 4000);
+  },
   others: () => [...others.values()].map((o) => o.p),
   clock: () => Date.now() + serverAhead,
 });
@@ -401,11 +415,25 @@ $('adult').onchange = () => {
   for (const b of $('menu').querySelectorAll('[data-adult]')) b.disabled = !$('adult').checked;
 };
 $('adult').onchange();
-$('garage-open').onclick = () => {
-  if (drunk.level > 0) return note('После крепкого за руль нельзя. Выпейте воды или подождите', 5000);
+// обратно на улицу, к своей машине
+let inside = null, warned = 0;
+function leave() {
+  if (drunk.level > 0) {
+    if (now() - warned > 4) note('После крепкого за руль нельзя. Выпейте воды или подождите', 4000);
+    warned = now();
+    [self.x, self.z] = inside.at;
+    return;
+  }
+  standUp();
   keys.clear();
-  drive.open();
-};
+  Object.assign(stick, { id: null, x: 0, y: 0 });
+  knob.style.translate = '';
+  inside = null;
+  $('hud').hidden = true;
+  for (const el of document.querySelectorAll('.sheet')) el.hidden = true;
+  drive.back();
+}
+$('garage-open').onclick = leave;
 let actor = null, moment = null; // кто «играет» в открытом моменте
 function hideMoment(closing) {
   if (actor) scene.remove(actor.root);
@@ -559,6 +587,10 @@ function frame() {
     prev = t * 1000;
     return;
   }
+  if (avatar && !inside) { // выбирают машину: помещения не рисуем
+    prev = t * 1000;
+    return;
+  }
   tuneQuality(t);
   if (avatar) {
     const near = camera.position.distanceTo(avatar.root.position) < 4;
@@ -595,6 +627,7 @@ function frame() {
     else speed.x = 0;
     if (!blocked(self.x, self.z + dz, self.y)) self.z += dz;
     else speed.z = 0;
+    if (inside && !self.sit && !inRoom(inside.room, self, 1.2)) leave(); // вышли за дверь
     const moving = Math.hypot(speed.x, speed.z) > 0.6;
     if (moving) self.ry = Math.atan2(speed.x, speed.z);
     if (!self.sit) self.y = floorAt(self.x, self.z, self.y);
@@ -620,6 +653,7 @@ function frame() {
       for (let d = 0.5; d <= far; d += 0.25) {
         const x = head.x - dir.x * d, y = head.y - dir.y * d, z = head.z - dir.z * d;
         if (y < 0.3 || blocked(x, z, y) || y > ceilingAt(x, z, self.y)) break;
+        if (inside && inside.id !== 'park' && !inRoom(inside.room, { x, z }, -0.4) && inRoom(inside.room, self)) break; // не за дверь
         dist = d;
       }
       camera.position.copy(head).addScaledVector(dir, -dist);

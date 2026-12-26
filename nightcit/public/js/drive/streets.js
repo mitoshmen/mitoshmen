@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prop } from '../props.js';
 import { TILE, sidewalk } from './city.js';
+import { createLots } from './lots.js';
 import { addShape, fuse, loadStock, pulse, shape, stockMaterial } from './stock.js';
 
 export const light = { night: { value: 0 }, sky: { value: new THREE.Color(0x9fc4ee) } }; // общие для всех материалов
@@ -138,6 +139,7 @@ const DARK = { red: 0x3a0c0a, yellow: 0x3a2a08, green: 0x07301e };
 
 export async function createStreets(scene, city, signals) {
   const [facade, snowMap, asphaltMap, marks] = await Promise.all([facadeTexture(), tiled('snow'), tiled('asphalt'), landmarks(scene, city), loadStock()]);
+  await createLots(scene, city, asphaltMap);
   const walls = facadeMaterial(facade);
   const snow = untile(new THREE.MeshLambertMaterial({ map: snowMap }), 0.8);
   const asphalt = untile(new THREE.MeshPhongMaterial({ map: asphaltMap, color: new THREE.Color(1.9, 1.95, 2.1), specular: 0x30343c, shininess: 28 }), 0.3);
@@ -248,7 +250,8 @@ export async function createStreets(scene, city, signals) {
     };
     const items = {}; // вещи этого куска: имя → [x, z, поворот, размер, цвет, высота]
     const put = (name, x, z, r = 0, k = 1, color = null, y = 0) => (items[name] ??= []).push([x, z, r, k, color, y]);
-    const free = (x, z, gap = 1.5) => city.roadAt(x, z).gap > gap && !city.blocked(x, z);
+    const free = (x, z, gap = 1.5) => city.roadAt(x, z).gap > gap && !city.blocked(x, z) && !city.claimed(x, z) && !city.paved(x, z, 1.5);
+    const lots = city.venues.some((v) => Math.abs(v.x - ox - TILE / 2) < 190 && Math.abs(v.z - oz - TILE / 2) < 190);
     const inTile = (x, z) => x >= ox && x < ox + TILE && z >= oz && z < oz + TILE;
     const tree = (x, z, scale = 1, wild = false) => {
       const n = dice(x, z, 7), kind = wild ? (n < 0.45 ? 'tree_spruce' : n < 0.7 ? 'tree_birch' : n < 0.88 ? 'tree_elm' : 'tree_ash') : n < 0.42 ? 'tree_elm' : n < 0.8 ? 'tree_ash' : n < 0.92 ? 'tree_birch' : 'tree_spruce';
@@ -280,9 +283,9 @@ export async function createStreets(scene, city, signals) {
       if (level < 3 && !road.link) {
         // бордюр, арык и тротуар — кусками по 12 м, чтобы не лезли на соседние дороги и в дома
         for (const side of road.one ? [1] : [-1, 1]) for (let d = from; d < till - 0.5; d += 12) {
-          const e = Math.min(till, d + 12), m = (d + e) / 2, clear = (o) => [d + 0.3, m, e - 0.3].every((v) => {
+          const e = Math.min(till, d + 12), m = (d + e) / 2, clear = (o) => (lots ? [0.3, 2.4, 4.5, 6, 7.5, 9.6, 11.7].map((v) => d + v) : [d + 0.3, m, e - 0.3]).every((v) => {
             const [x, z] = at(v, side * o);
-            return city.roadAt(x, z, road).gap > 0.6 && !city.blocked(x, z);
+            return city.roadAt(x, z, road).gap > 0.6 && !city.blocked(x, z) && !(lots && city.paved(x, z, 0.6));
           });
           if (!clear(w / 2 + 1)) continue;
           strip(strips.curb, s, d, e, side * (w / 2 + 0.3), 0.28, 0.17);
@@ -320,7 +323,7 @@ export async function createStreets(scene, city, signals) {
           for (let d = 4; d < len; d += 9)
             for (const side of [-1, 1]) {
               const [x, z] = at(d, side * (w / 2 + 0.9));
-              if (dice(x, z) < 0.55 || city.roadAt(x, z, road).gap < 1.5) continue;
+              if (dice(x, z) < 0.55 || city.roadAt(x, z, road).gap < 1.5 || (lots && city.paved(x, z, 3))) continue;
               put('snow_drift', x, z, ry + Math.PI / 2, 0.6 + dice(x, z, 2) * 0.4);
             }
         // киоски и рекламные щиты

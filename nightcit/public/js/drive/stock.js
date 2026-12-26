@@ -4,15 +4,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const pulse = { night: { value: 0 }, time: { value: 0 } };
+export const pulse = { night: { value: 0 }, time: { value: 0 }, skyTone: { value: new THREE.Color(0x9fc4ee) } };
 const shapes = new Map();
 
 const patch = (material) => {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, pulse);
-    // extra: x — светится ночью, y — перекрашивается у каждой копии, z — чем качает прохожий (нога +, рука −), w — высота сустава
+    // extra: x — светится ночью (−1 — стекло, в нём отражается небо), y — перекрашивается у каждой копии, z — чем качает прохожий (нога +, рука −), w — высота сустава
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 extra; varying float vShine; uniform float time;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 extra; varying float vShine; varying vec3 vPlace, vSide; uniform float time;')
       .replace('#include <color_vertex>', `vColor = vec4(1.0);
 #ifdef USE_COLOR
   vColor.rgb *= color;
@@ -21,6 +21,15 @@ const patch = (material) => {
   vColor.rgb *= mix(vec3(1.0), instanceColor, extra.y);
 #endif
 vShine = extra.x;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>
+vec4 placed = vec4(transformed, 1.0);
+vec3 turned = normal;
+#ifdef USE_INSTANCING
+placed = instanceMatrix * placed;
+turned = mat3(instanceMatrix) * turned;
+#endif
+vPlace = (modelMatrix * placed).xyz;
+vSide = mat3(modelMatrix) * turned;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
 if (extra.z != 0.0) {
@@ -30,8 +39,13 @@ if (extra.z != 0.0) {
 }
 #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShine; uniform float night;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * vShine * (0.15 + night * 1.5);');
+      .replace('#include <common>', '#include <common>\nvarying float vShine; varying vec3 vPlace, vSide; uniform float night; uniform vec3 skyTone;')
+      .replace('#include <emissivemap_fragment>', `if (vShine > 0.0) totalEmissiveRadiance += vColor.rgb * vShine * (0.15 + night * 1.5);
+else if (vShine < -0.5) {
+  vec3 ray = normalize(cameraPosition - vPlace), n = normalize(vSide);
+  float slant = pow(1.0 - abs(dot(ray, n)), 3.0), cloud = 0.6 + 0.4 * sin(vPlace.x * 0.7 + vPlace.y * 1.9 + vPlace.z * 0.6);
+  totalEmissiveRadiance += skyTone * (0.06 * cloud + 0.45 * slant) * (1.0 - night * 0.85);
+}`);
   };
   return material;
 };
@@ -58,7 +72,7 @@ export function fuse(node, seasonal = false) {
     for (let i = 0; i < n; i++) {
       const side = Math.sign(geo.attributes.position.getX(i));
       const swing = /^limb_/.test(name) ? [side * 0.5, 0.9] : /^(tint_arm|arm_)/.test(name) ? [-side * 0.45, 1.42] : [0, 0];
-      extra.set([/^glow_/.test(name) ? 1 : 0, /^tint_/.test(name) ? 1 : 0, ...swing], i * 4);
+      extra.set([/^glow_/.test(name) ? 1 : /^dim_/.test(name) ? 0.42 : /^glass/.test(name) ? -1 : 0, /^tint_/.test(name) ? 1 : 0, ...swing], i * 4);
     }
     geo.setAttribute('extra', new THREE.BufferAttribute(extra, 4));
     list.push(geo);
@@ -73,3 +87,20 @@ export async function loadStock() {
 }
 export const addShape = (name, geometry) => shapes.set(name, geometry);
 export const shape = (name) => shapes.get(name);
+
+// несколько вещей на одном месте навсегда: [имя, x, z, поворот, размер, цвет, высота] → одна геометрия
+export function bake(list) {
+  const spot = new THREE.Object3D(), tint = new THREE.Color();
+  return mergeGeometries(list.map(([name, x, z, r = 0, k = 1, color = null, y = 0]) => {
+    const geo = shapes.get(name).clone(), { color: paint, extra } = geo.attributes;
+    spot.position.set(x, y, z);
+    spot.rotation.y = r;
+    spot.scale.setScalar(k);
+    spot.updateMatrix();
+    if (color !== null) {
+      tint.setHex(color);
+      for (let i = 0; i < paint.count; i++) if (extra.getY(i)) paint.setXYZ(i, paint.getX(i) * tint.r, paint.getY(i) * tint.g, paint.getZ(i) * tint.b);
+    }
+    return geo.applyMatrix4(spot.matrix);
+  }));
+}

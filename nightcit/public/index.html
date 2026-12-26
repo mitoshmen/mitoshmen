@@ -35,7 +35,7 @@
     <button id="order" type="button" hidden>🍸 Официант</button>
     <button id="sip" type="button" hidden>🥂 Выпить</button>
     <button id="calm" type="button" hidden>🙂 Без головокружения</button>
-    <button id="garage-open" type="button">🚗 Алматы</button>
+    <button id="garage-open" type="button">🚗 К машине</button>
     <button id="feed-open" type="button">▶ Лента</button>
     <button id="snap" type="button">📸 Момент</button>
     <button id="dance" type="button">💃 Танец</button>
@@ -92,12 +92,12 @@
   <symbol id="i-map" viewBox="0 0 48 48"><path d="m4 11 13-5 14 5 13-5v31l-13 5-14-5-13 5ZM17 6v31M31 11v31"/></symbol>
   <symbol id="i-gear" viewBox="0 0 48 48"><path d="M8 13h20M36 13h4M32 8v10M8 24h4M20 24h20M16 19v10M8 35h18M34 35h6M30 30v10"/></symbol>
   <symbol id="i-sound" viewBox="0 0 48 48"><path d="M6 18h9l13-10v32L15 30H6ZM36 16c5 5 5 11 0 16"/></symbol>
-  <symbol id="i-exit" viewBox="0 0 48 48"><path d="M28 6H8v36h20M18 24h26M35 14l10 10-10 10"/></symbol>
+  <symbol id="i-garage" viewBox="0 0 48 48"><path d="M5 43V19L24 6l19 13v24M13 43V26h22v17M13 32h22M13 38h22"/></symbol>
   <symbol id="i-radio" viewBox="0 0 48 48"><path d="M6 17h36v23H6ZM12 17 34 6M16 35a6 6 0 1 0 0-12 6 6 0 0 0 0 12M28 25h8M28 32h8"/></symbol>
   <symbol id="i-drift" viewBox="0 0 48 48"><path d="M17 5h14l4 9v13H13V14ZM13 19h22M15 32c-1 5 5 6 1 12M29 32c-1 5 5 6 1 12"/></symbol>
 </svg>
 <section id="garage" class="sheet" aria-label="Гараж" hidden>
-  <header><h2>Гараж · Алматы</h2><button id="garage-close" type="button" aria-label="Закрыть">✕</button></header>
+  <header><h2>Выберите машину</h2><button id="garage-close" type="button" aria-label="Закрыть">✕</button></header>
   <div id="garage-cars" role="radiogroup" aria-label="Машина"></div>
   <div class="row" id="garage-colors" role="radiogroup" aria-label="Цвет"></div>
   <details id="garage-plate">
@@ -119,7 +119,7 @@
     </div>
     <div id="d-nav" role="status" aria-label="Навигатор" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path id="nav-arrow" d=""/></svg><div><b id="nav-left"></b><span id="nav-text"></span><small id="nav-eta"></small></div><button id="nav-stop" type="button" aria-label="Убрать маршрут">✕</button></div>
   </div>
-  <div id="d-top"><button id="d-cam" type="button" aria-label="Камера"><svg><use href="#i-cam"/></svg></button><button id="d-map" type="button" aria-label="Карта"><svg><use href="#i-map"/></svg></button><button id="d-radio" type="button" aria-label="Радио" aria-pressed="false"><svg><use href="#i-radio"/></svg></button><button id="d-setup" type="button" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button><button id="d-sound" type="button" aria-label="Звук машины" aria-pressed="true"><svg><use href="#i-sound"/></svg></button><button id="d-exit" type="button" aria-label="Вернуться в город"><svg><use href="#i-exit"/></svg></button></div>
+  <div id="d-top"><button id="d-cam" type="button" aria-label="Камера"><svg><use href="#i-cam"/></svg></button><button id="d-map" type="button" aria-label="Карта"><svg><use href="#i-map"/></svg></button><button id="d-radio" type="button" aria-label="Радио" aria-pressed="false"><svg><use href="#i-radio"/></svg></button><button id="d-setup" type="button" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button><button id="d-sound" type="button" aria-label="Звук машины" aria-pressed="true"><svg><use href="#i-sound"/></svg></button><button id="d-exit" type="button" aria-label="Гараж: сменить машину"><svg><use href="#i-garage"/></svg></button></div>
   <output id="d-score" hidden></output>
   <div id="radio-video" hidden></div>
   <div id="d-steer">
@@ -136,6 +136,7 @@
   </div>
   <div id="d-gauge"><canvas id="dash" role="img" aria-label="Спидометр"></canvas><div id="d-limit" role="img" aria-label="Ограничение скорости" hidden><b></b></div><div id="d-eye" hidden><svg><use href="#i-cam"/></svg><span>Сергек</span><b></b></div></div>
   <div id="d-pedals"><button type="button" data-key="brake" aria-label="Тормоз и задний ход"><img src="img/controls/brake.webp" alt="" draggable="false"></button><button type="button" data-key="gas" aria-label="Газ"><img src="img/controls/gas.webp" alt="" draggable="false"></button></div>
+  <button id="d-enter" type="button" hidden><span>Войти</span><b id="enter-name"></b><small id="enter-info"></small></button>
   <div id="d-flash" aria-hidden="true"></div>
   <div id="d-ticket" role="alert" hidden><canvas id="ticket-photo" width="320" height="180"></canvas><div><b>Сергек</b><span id="ticket-text"></span><strong id="ticket-sum"></strong></div></div>
   <small id="d-credit">© OpenStreetMap, Overture Maps</small>

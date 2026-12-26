@@ -102,3 +102,13 @@ body.tall #radio-video { top: calc(var(--t) + var(--map) + 76px); width: 160px; 
 body.turned #c, body.turned #drive { position: fixed; inset: auto; left: 100vw; top: 0; width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: rotate(90deg); }
 body.turned #drive { --l: max(14px, env(safe-area-inset-top)); --r: max(14px, env(safe-area-inset-bottom)); --t: max(10px, env(safe-area-inset-right)); --d: max(12px, env(safe-area-inset-left)); }
 body.turned :is(#setup, #citymap, #radio) { left: 50%; top: 50%; translate: -50% -50%; rotate: 90deg; width: min(94dvh, 720px); max-height: 94dvw; } body.turned #map-frame { height: 56dvw; }
+/* вход в заведение: появляется, когда машина стоит у здания */
+#drive #d-enter { position: absolute; left: 50%; bottom: 84px; translate: -50% 0; display: grid; justify-items: center; gap: 1px; width: max-content; height: auto; max-width: min(80vw, 320px); padding: 9px 28px 10px; border: 1px solid #ffffff55; border-radius: 18px; background: linear-gradient(#ff5fb0, #c22a7d); color: #fff; font-size: 18px; box-shadow: 0 6px 22px #c22a7d66; z-index: 2; }
+#drive #d-enter[hidden] { display: none; }
+#d-enter span { font-weight: 700; } #d-enter b { font-size: 14px; font-weight: 600; } #d-enter small { font-size: 12px; opacity: .9; }
+body.tall #drive #d-enter { bottom: 42%; }
+#garage-go { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 10px #10151f, 0 20px 0 10px #10151f; }
+#map-places .venue { box-shadow: 0 0 0 2px #ff6ec7 inset; }
+/* первый выбор машины: ещё не на улице */
+body.picking #c, body.picking #hud, body.picking #garage-close { visibility: hidden; }
+body.picking { background: #0c1322 url(../img/start.webp) center / cover; }

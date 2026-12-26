@@ -83,7 +83,7 @@ export function createNavigator({ scene, city, view, places, streets, hour, sett
       const place = target;
       stop();
       speak('Вы приехали');
-      note(`Вы приехали: ${place.title}`);
+      note(place.venue ? `Вы приехали: ${place.title}. Заезжайте на парковку у входа` : `Вы приехали: ${place.title}`);
       return onArrive?.(place);
     }
     // съехали с пути — строим новый
@@ -211,6 +211,7 @@ export function createNavigator({ scene, city, view, places, streets, hour, sett
   $('map-places').replaceChildren(...places.map((place) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', onclick: () => choose(place) });
     b.place = place;
+    b.classList.toggle('venue', !!place.venue);
     b.append(Object.assign(document.createElement('img'), { src: `img/places/${place.id}.webp`, alt: '', loading: 'lazy', width: 320, height: 200 }), Object.assign(document.createElement('b'), { textContent: place.title }), document.createElement('small'));
     return b;
   }));

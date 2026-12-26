@@ -1,4 +1,5 @@
 // Карта: мини-карта, экран в салоне и большая карта с маршрутом, пробками и камерами
+import { spotOf } from './venues.js';
 import { color as heat, jam } from './jams.js';
 
 const ROAD = ['#ffc061', '#eef1f8', '#9aa8c8', '#4d5a7a'];
@@ -34,6 +35,15 @@ export function createMapView(city) {
         for (let i = 0; i < h.pts.length; i += 2) i ? g.lineTo(h.pts[i], h.pts[i + 1]) : g.moveTo(h.pts[i], h.pts[i + 1]);
       }
       g.fill();
+      g.fillStyle = '#8c2f6b'; // наши заведения
+      for (const v of city.venues) {
+        g.beginPath();
+        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          const p = spotOf(v, (a * v.w) / 2, (b * v.d) / 2);
+          g.lineTo(p.x, p.z);
+        }
+        g.fill();
+      }
     }
     g.lineCap = g.lineJoin = 'round';
     for (const n of [3, 2, 1, 0]) {
