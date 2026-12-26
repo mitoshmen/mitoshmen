@@ -23,7 +23,7 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC = join(root, 'public');
 const THREE = join(root, 'node_modules/three');
 const gzipped = new Map();
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json', '.mp4': 'video/mp4' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4' };
 const MAX_PLAYERS = 40;
 
 const http = createServer(async (req, res) => {
@@ -43,12 +43,16 @@ const http = createServer(async (req, res) => {
       res.writeHead(range ? 206 : 200, { 'content-type': TYPES['.mp4'], 'accept-ranges': 'bytes', 'content-length': end - start + 1, ...(range && { 'content-range': `bytes ${start}-${end}/${size}` }) });
       return createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
     }
+    // не изменившийся файл телефон второй раз не качает
+    const { size, mtimeMs } = await stat(file);
+    const etag = `"${size.toString(36)}-${Math.round(mtimeMs).toString(36)}"`;
+    const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', etag, 'cache-control': 'no-cache' };
+    if (req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end();
     let body = await readFile(file);
-    const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' };
     // карта и модели большие: отдаём сжатыми
     if (['.json', '.glb', '.js'].includes(extname(file)) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
       let packed = gzipped.get(file);
-      if (packed?.size !== body.length) gzipped.set(file, (packed = { size: body.length, data: gzipSync(body) }));
+      if (packed?.etag !== etag) gzipped.set(file, (packed = { etag, data: gzipSync(body) }));
       body = packed.data;
       headers['content-encoding'] = 'gzip';
     }
@@ -126,7 +130,7 @@ wss.on('connection', (ws) => {
       if (sockets.size >= MAX_PLAYERS) return ws.close(1013, 'full');
       me = room.join(m.name, m.look);
       sockets.set(me.id, ws);
-      send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi });
+      send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now() });
       return;
     }
     if (m.t === 'rtc') {

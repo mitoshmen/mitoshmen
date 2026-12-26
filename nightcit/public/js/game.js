@@ -30,6 +30,7 @@ renderer.shadowMap.needsUpdate = true;
 let tamada, preview;
 
 const resize = () => {
+  if (document.body.classList.contains('driving')) return; // у езды свой размер экрана
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.fov = camera.aspect < 1 ? 75 : 62;
@@ -212,6 +213,7 @@ const avatarOf = (id) => (id === me?.id ? avatar : others.get(id)?.a);
 const handlers = {
   welcome(m) {
     me = m.me;
+    if (m.now) serverAhead = m.now - Date.now();
     Object.assign(self, { x: me.x, z: me.z, ry: me.ry });
     scene.remove(preview.root, lamp);
     camera.clearViewOffset();
@@ -369,11 +371,13 @@ for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => {
 };
 
 // --- задания дня и лента моментов ---
+let serverAhead = 0; // на сколько часы сервера впереди наших: по ним едут машины-боты
 const daily = createDaily(note);
 const drive = createDrive({
   renderer, send, note,
   onExit: () => (clockShown = 0),
   others: () => [...others.values()].map((o) => o.p),
+  clock: () => Date.now() + serverAhead,
 });
 const drunk = createDrunk(canvas, note);
 let glass = null; // напиток, который принесли

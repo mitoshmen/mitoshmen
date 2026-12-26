@@ -1,3 +1,4 @@
+import { isCar } from '../public/js/drive/physics.js';
 // Состояние города и правила. Сервер доверяет только этому модулю.
 export const BOUND = 60;
 export const EAST = 105; // на востоке большой парк
@@ -51,13 +52,13 @@ export class Room {
   }
 
   // Езда по Алматы: где машина и какая. null — гость снова в городе.
-  drive(id, { x, z, h, car, color, off } = {}) {
+  drive(id, { x, z, h, car, color, l, off } = {}) {
     const p = this.players.get(id);
     if (!p) return;
     if (off) return void (p.drive = null);
-    if (![x, z, h].every(Number.isFinite) || !['bmw', 'toyota'].includes(car)) return;
+    if (![x, z, h].every(Number.isFinite) || !isCar(car)) return;
     const limit = (v) => Math.max(-9000, Math.min(9000, v));
-    p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8 };
+    p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 31 : 0 };
   }
 
   // Голосом можно связаться только с другим гостем, и только находясь в зале

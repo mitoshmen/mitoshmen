@@ -186,29 +186,6 @@ body.at-feed #hud { display: none; }
 .hand .half { grid-template: repeat(3, 11px) / repeat(3, 11px); }
 canvas.asyk { width: min(100%, 300px, 36dvh); height: auto; border-radius: 14px; border: 6px solid #5a3218; touch-action: none; cursor: crosshair; }
 #garage-open { background: linear-gradient(100deg, #e8850c, #d0242c); font-weight: 700; }
-#garage-colors button { width: 46px; height: 40px; border-radius: 10px; }
-#garage, #citymap { z-index: 5; }
-#citymap { width: min(96vw, 620px); }
-#map-big { width: 100%; height: auto; border-radius: 12px; cursor: crosshair; }
-#map-streets { display: flex; flex-wrap: wrap; gap: 6px; }
-#map-streets button { font-size: 13px; }
-body.driving #hud, body.driving #actions { display: none; }
-#drive { position: fixed; inset: 0; z-index: 3; pointer-events: none; user-select: none; -webkit-user-select: none; }
-#drive button { pointer-events: auto; touch-action: none; }
-#d-top { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: max(8px, env(safe-area-inset-top)) 8px 0; }
-#d-top b { padding: 8px 14px; border-radius: 10px; background: #1747a6; border: 2px solid #fff; font-size: 15px; }
-#minimap { position: absolute; right: 8px; top: 62px; width: 140px; height: 140px; border-radius: 50%; border: 3px solid #fff; }
-#dash { position: absolute; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); translate: -50% 0; width: min(36vw, 340px); height: auto; }
-#drive .pad { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; gap: 8px; align-items: flex-end; }
-#drive .pad.left { left: 10px; } #drive .pad.right { right: 10px; }
-#drive .pad button { width: 68px; height: 72px; border-radius: 18px; font-weight: 700; font-size: 18px; background: #14183ad0; }
-#drive [data-key="gas"] { height: 112px; background: #1d8a4fd9; }
-#drive [data-key="brake"] { background: #a3122bd9; font-size: 13px; }
-#drive [data-key="hand"] { width: 52px; height: 52px; }
-#drive small { position: absolute; left: 8px; top: 62px; font-size: 10px; opacity: .7; text-shadow: 0 1px 2px #000; }
-@media (orientation: portrait) { #dash { width: min(88vw, 420px); bottom: 148px; } #drive .pad button { width: 60px; } }
-@media (orientation: portrait) { #minimap { top: 112px; width: 112px; height: 112px; } #drive small { top: auto; bottom: 4px; } }
-
 /* карты */
 #game button.card, #game button.pc { width: 62px; height: 93px; min-width: 0; padding: 0; border: 0; border-radius: 7px; background: none; box-shadow: 0 4px 10px #0007; transition: translate .12s; }
 button.card svg, #game button.pc svg, .stack svg { display: block; width: 100%; height: 100%; }

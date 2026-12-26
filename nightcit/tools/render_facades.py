@@ -1,0 +1,442 @@
+"""Фасады домов Алматы: моделируем кусок стены 12 на 12 метров и рендерим в Cycles.
+Запуск: python tools/render_facades.py [номера слоёв]. Результат — public/img/almaty/facades.jpg (сетка 4 на 3)
+и facades_mask.jpg (где окна, чтобы они светились ночью), а ещё asphalt и snow. Нужен ffmpeg."""
+import math
+import random
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import bpy
+import bmesh
+import numpy as np
+
+OUT = Path(__file__).resolve().parent.parent / 'public' / 'img' / 'almaty'
+TMP = Path(tempfile.gettempdir()) / 'nightcit_facades'
+for folder in (OUT, TMP):
+    folder.mkdir(parents=True, exist_ok=True)
+SIZE = 512
+
+
+def linear(c):
+    return tuple((v / 255 / 12.92 if v / 255 <= 0.04045 else ((v / 255 + 0.055) / 1.055) ** 2.4) for v in c)
+
+
+MATS = {}
+
+
+def mat(color, rough=0.8, noise=0.0, scale=3.0, brick=False, glass=False):
+    key = (color, rough, noise, scale, brick, glass)
+    if key in MATS:
+        return MATS[key]
+    m = bpy.data.materials.new('m')
+    m.use_nodes = True
+    m['glass'] = glass
+    tree = m.node_tree
+    b = tree.nodes['Principled BSDF']
+    b.inputs['Base Color'].default_value = (*linear(color), 1)
+    b.inputs['Roughness'].default_value = rough
+    if brick:
+        coord, br = tree.nodes.new('ShaderNodeTexCoord'), tree.nodes.new('ShaderNodeTexBrick')
+        turn = tree.nodes.new('ShaderNodeMapping')
+        turn.inputs['Rotation'].default_value = (math.radians(-90), 0, 0)
+        tree.links.new(coord.outputs['Object'], turn.inputs['Vector'])
+        tree.links.new(turn.outputs['Vector'], br.inputs['Vector'])
+        br.inputs['Color1'].default_value = (*linear(color), 1)
+        br.inputs['Color2'].default_value = (*linear(tuple(int(v * 0.84) for v in color)), 1)
+        br.inputs['Mortar'].default_value = (*linear((196, 188, 176)), 1)
+        br.inputs['Scale'].default_value = 1
+        br.inputs['Mortar Size'].default_value = 0.012
+        br.inputs['Brick Width'].default_value = 0.25
+        br.inputs['Row Height'].default_value = 0.1
+        tree.links.new(br.outputs['Color'], b.inputs['Base Color'])
+    elif noise:
+        coord, n, ramp = tree.nodes.new('ShaderNodeTexCoord'), tree.nodes.new('ShaderNodeTexNoise'), tree.nodes.new('ShaderNodeValToRGB')
+        n.inputs['Scale'].default_value = scale
+        n.inputs['Detail'].default_value = 8
+        tree.links.new(coord.outputs['Object'], n.inputs['Vector'])
+        tree.links.new(n.outputs['Fac'], ramp.inputs['Fac'])
+        lo, hi = tuple(int(v * (1 - noise)) for v in color), color
+        ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[1].position = 0.3, 0.7
+        ramp.color_ramp.elements[0].color, ramp.color_ramp.elements[1].color = (*linear(lo), 1), (*linear(hi), 1)
+        tree.links.new(ramp.outputs['Color'], b.inputs['Base Color'])
+    MATS[key] = m
+    return m
+
+
+def box(material, x0, x1, z0, z1, y0, y1, bevel=0.0):
+    """y — глубина: 0 стена, минус — к зрителю."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1)
+    bmesh.ops.scale(bm, vec=(x1 - x0, y1 - y0, z1 - z0), verts=bm.verts)
+    bmesh.ops.translate(bm, vec=((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), verts=bm.verts)
+    if bevel:
+        bmesh.ops.bevel(bm, geom=bm.edges, offset=bevel, segments=2, affect='EDGES')
+    me = bpy.data.meshes.new('b')
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(material)
+    o = bpy.data.objects.new('b', me)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+WHITE = (240, 240, 236)
+CURTAINS = [(222, 208, 184), (190, 176, 190), (236, 232, 222), (150, 164, 176), (206, 176, 140)]
+
+
+def glass():
+    return mat(random.choice([(48, 62, 80), (58, 74, 92), (40, 52, 70), (66, 80, 94)]), 0.12, glass=True)
+
+
+def window(x, z, w, h, frame=WHITE, panes=2, deep=0.16, sill=True, curtain=True, vent=False):
+    f, t = mat(frame, 0.5), 0.055
+    box(glass(), x, x + w, z, z + h, deep, deep + 0.03)
+    if curtain and random.random() < 0.6:  # штора — тоже часть светящегося окна
+        c = mat(tuple(int(v * 0.6) for v in random.choice(CURTAINS)), 0.9, glass=True)
+        side = random.random()
+        cw = w * random.uniform(0.2, 0.42)
+        if side < 0.65:
+            box(c, x, x + cw, z, z + h, deep - 0.012, deep - 0.002)
+        if side > 0.35:
+            box(c, x + w - cw, x + w, z, z + h, deep - 0.012, deep - 0.002)
+    for a, b, c, d in ((x, x + w, z, z + t), (x, x + w, z + h - t, z + h), (x, x + t, z, z + h), (x + w - t, x + w, z, z + h)):
+        box(f, a, b, c, d, deep - 0.07, deep + 0.02)
+    for i in range(1, panes):
+        px = x + w * (i / panes if panes != 2 else 0.6)
+        box(f, px - t / 2, px + t / 2, z, z + h, deep - 0.07, deep + 0.02)
+    if vent:
+        box(f, x + w * 0.6, x + w, z + h * 0.68, z + h * 0.68 + t, deep - 0.07, deep + 0.02)
+    if sill:
+        box(mat((176, 180, 186), 0.4), x - 0.05, x + w + 0.05, z - 0.05, z, -0.1, deep)
+        box(mat((246, 250, 255), 0.7), x - 0.03, x + w + 0.03, z, z + 0.035, -0.09, deep - 0.06, 0.012)  # снег
+
+
+def wall(material, holes, x0=0.0, x1=12.0, z0=0.0, z1=12.0):
+    """Стена с прямоугольными проёмами."""
+    xs = sorted({x0, x1, *(v for h in holes for v in (h[0], h[0] + h[2]))})
+    zs = sorted({z0, z1, *(v for h in holes for v in (h[1], h[1] + h[3]))})
+    for a, b in zip(xs, xs[1:]):
+        for c, d in zip(zs, zs[1:]):
+            mx, mz = (a + b) / 2, (c + d) / 2
+            if not any(h[0] < mx < h[0] + h[2] and h[1] < mz < h[1] + h[3] for h in holes):
+                box(material, a, b, c, d, 0, 0.3)
+
+
+def conditioner(x, z):
+    box(mat((226, 228, 226), 0.5), x, x + 0.72, z, z + 0.5, -0.34, 0, 0.03)
+    for i in range(7):
+        box(mat((120, 124, 128), 0.6), x + 0.06, x + 0.48, z + 0.06 + i * 0.055, z + 0.075 + i * 0.055, -0.36, -0.33)
+    box(mat((250, 252, 255), 0.7), x, x + 0.72, z + 0.5, z + 0.56, -0.33, 0, 0.025)
+
+
+def balcony(x, z, w, h, front, glazed=True, rail=False):
+    box(mat((168, 166, 162), 0.9), x - 0.05, x + w + 0.05, z - 0.14, z, -0.95, 0.1)
+    if rail:
+        box(mat((60, 64, 72), 0.4), x, x + w, z + 1.0, z + 1.05, -0.92, -0.87)
+        for i in range(int(w / 0.13)):
+            box(mat((60, 64, 72), 0.4), x + i * 0.13, x + i * 0.13 + 0.025, z, z + 1.0, -0.91, -0.885)
+    else:
+        box(front, x, x + w, z, z + 1.0, -0.92, -0.84, 0.01)
+    if glazed:
+        n = 4
+        for i in range(n):
+            window(x + w * i / n, z + 1.0, w / n, h - 1.15, panes=1, deep=-0.8, sill=False)
+        box(mat((238, 244, 250), 0.7), x - 0.05, x + w + 0.05, z + h - 0.15, z + h - 0.06, -0.98, 0.1, 0.02)
+
+
+def panel_house():
+    p = mat((206, 202, 192), 0.95, 0.16, 1.4)
+    holes, bay = [], 3.0
+    for f in range(4):
+        for b in range(4):
+            holes.append((b * bay + 0.75, f * 3 + 0.85, 1.5, 1.5) if b != 2 else (b * bay + 0.3, f * 3 + 0.12, 2.4, 2.5))
+    wall(p, holes)
+    seam = mat((120, 116, 110), 0.95)
+    for i in range(4):
+        box(seam, 0, 12, i * 3 - 0.02, i * 3 + 0.025, -0.012, 0.01)
+        box(seam, i * 3 - 0.02, i * 3 + 0.02, 0, 12, -0.012, 0.01)
+    fronts = [(196, 120, 86), (120, 150, 176), (206, 198, 180), (150, 168, 140)]
+    for f in range(4):
+        for b in (0, 1, 3):
+            window(b * bay + 0.75, f * 3 + 0.85, 1.5, 1.5, vent=True)
+            if random.random() < 0.35:
+                conditioner(b * bay + 1.1, f * 3 + 0.2)
+        window(2 * bay + 0.3, f * 3 + 0.12, 2.4, 2.5, deep=0.24, sill=False)
+        balcony(2 * bay + 0.2, f * 3 + 0.14, 2.6, 2.75, mat(fronts[f], 0.8, 0.12, 6), glazed=f != 1)
+
+
+def brick_house():
+    b1 = mat((206, 164, 128), 0.95, brick=True)
+    holes = [(b * 3 + 0.8, f * 3 + 0.85, 1.4, 1.55) if b != 1 else (b * 3 + 0.5, f * 3 + 0.12, 2.0, 2.3) for f in range(4) for b in range(4)]
+    wall(b1, holes)
+    for f in range(4):
+        for b in (0, 2, 3):
+            x = b * 3 + 0.8
+            window(x, f * 3 + 0.85, 1.4, 1.55, vent=True)
+            box(mat((222, 216, 204), 0.9), x - 0.12, x + 1.52, f * 3 + 2.4, f * 3 + 2.58, -0.03, 0.05)
+            if random.random() < 0.3:
+                conditioner(x + 0.3, f * 3 + 0.22)
+        window(3.5, f * 3 + 0.12, 2.0, 2.3, deep=0.24, sill=False)
+        balcony(3.3, f * 3 + 0.14, 2.4, 2.75, mat([(214, 206, 190), (138, 90, 70), (120, 144, 160), (214, 206, 190)][f], 0.8, 0.1, 5), glazed=f in (1, 3), rail=f == 2)
+
+
+def stalin_house():
+    p, w = mat((232, 196, 128), 0.95, 0.14, 1.1), mat((246, 240, 226), 0.85, 0.06, 4)
+    wall(p, [(b * 3 + 0.85, f * 4 + 0.95, 1.3, 2.15) for f in range(3) for b in range(4)])
+    for f in range(3):
+        box(w, 0, 12, f * 4 - 0.02, f * 4 + 0.16, -0.12, 0.02)
+        box(w, 0, 12, f * 4 + 0.16, f * 4 + 0.24, -0.2, 0.02)
+        for b in range(4):
+            x, z = b * 3 + 0.85, f * 4 + 0.95
+            window(x, z, 1.3, 2.15, vent=True)
+            for a, c, d, e in ((x - 0.2, x, z - 0.05, z + 2.3), (x + 1.3, x + 1.5, z - 0.05, z + 2.3), (x - 0.2, x + 1.5, z + 2.15, z + 2.35)):
+                box(w, a, c, d, e, -0.07, 0.05, 0.012)
+            box(w, x - 0.32, x + 1.62, z + 2.35, z + 2.47, -0.2, 0.05, 0.02)
+            box(w, x + 0.5, x + 0.8, z + 2.1, z + 2.4, -0.13, 0.05, 0.03)
+            box(p, x, x + 1.3, z - 0.6, z - 0.15, -0.05, 0.02, 0.015)
+        for b in range(5):
+            box(w, max(0, b * 3 - 0.16), min(12, b * 3 + 0.16), f * 4 + 0.24, f * 4 + 4, -0.08, 0.02)
+
+
+def glass_tower():
+    m = mat((160, 170, 182), 0.3)
+    for f in range(4):
+        for b in range(8):
+            g = mat(random.choice([(58, 96, 128), (66, 108, 140), (52, 86, 118), (74, 118, 148)]), 0.08, glass=True)
+            box(g, b * 1.5, b * 1.5 + 1.5, f * 3, f * 3 + 3, 0.05, 0.1)
+            if random.random() < 0.3:
+                box(mat((150, 160, 170), 0.8, glass=True), b * 1.5 + 0.05, b * 1.5 + 1.45, f * 3 + random.uniform(1.4, 2.2), f * 3 + 2.7, 0.035, 0.045)
+        box(mat((38, 56, 76), 0.25), 0, 12, f * 3 - 0.35, f * 3 + 0.35, 0.02, 0.09) if f else (box(mat((38, 56, 76), 0.25), 0, 12, 0, 0.35, 0.02, 0.09), box(mat((38, 56, 76), 0.25), 0, 12, 11.65, 12, 0.02, 0.09))
+    for b in range(9):
+        box(m, max(0, b * 1.5 - 0.035), min(12, b * 1.5 + 0.035), 0, 12, -0.09, 0.05)
+    for f in range(8):
+        box(m, 0, 12, f * 1.5 + 0.32, f * 1.5 + 0.37, -0.03, 0.05)
+
+
+def new_house():
+    light, dark = mat((226, 220, 208), 0.8, 0.05, 2), mat((92, 78, 70), 0.75, 0.12, 3)
+    holes = [(b * 3 + (0.3 if b % 2 else 0.6), f * 3 + (0.1 if b % 2 else 0.45), 2.4 if b % 2 else 1.8, 2.55 if b % 2 else 2.1) for f in range(4) for b in range(4)]
+    for b in range(4):
+        wall(dark if b % 2 else light, [h for h in holes if b * 3 <= h[0] < b * 3 + 3], b * 3, b * 3 + 3)
+    grey = (70, 74, 82)
+    for f in range(4):
+        for b in range(4):
+            if b % 2:
+                window(b * 3 + 0.3, f * 3 + 0.1, 2.4, 2.55, frame=grey, panes=3, deep=0.24, sill=False)
+                box(mat((190, 188, 184), 0.8), b * 3 + 0.15, b * 3 + 2.85, f * 3 - 0.06, f * 3 + 0.1, -0.85, 0.1)
+                box(mat((120, 156, 172), 0.1), b * 3 + 0.2, b * 3 + 2.8, f * 3 + 0.1, f * 3 + 1.1, -0.82, -0.79)
+                box(mat((214, 218, 222), 0.3), b * 3 + 0.18, b * 3 + 2.82, f * 3 + 1.1, f * 3 + 1.15, -0.84, -0.77)
+            else:
+                window(b * 3 + 0.6, f * 3 + 0.45, 1.8, 2.1, frame=grey)
+
+
+def office():
+    p = mat((190, 194, 198), 0.6, 0.06, 2)
+    for f in range(4):
+        wall(p, [(b * 3 + 0.12, f * 3 + 0.9, 2.76, 1.75) for b in range(4)], 0, 12, f * 3, f * 3 + 3)
+        for b in range(4):
+            window(b * 3 + 0.12, f * 3 + 0.9, 2.76, 1.75, frame=(56, 62, 72), panes=3, deep=0.2)
+            box(mat((150, 156, 162), 0.6), b * 3 - 0.012 if b else 0, b * 3 + 0.012, f * 3, f * 3 + 3, -0.01, 0.01)
+        box(mat((206, 84, 48) if f == 2 else (120, 128, 138), 0.5), 0, 12, f * 3 + 2.72, f * 3 + 2.84, -0.14, 0.02)
+
+
+# первые этажи: 12 метров в ширину, 3,4 в высоту
+def shops():
+    box(mat((70, 72, 78), 0.6, 0.1, 3), 0, 12, 0, 0.35, -0.04, 0.3)
+    signs = [(196, 44, 52), (24, 122, 84), (30, 84, 170), (226, 146, 28)]
+    for b in range(4):
+        x = b * 3
+        box(mat((214, 208, 198), 0.7), x, x + 0.22, 0, 3.4, -0.06, 0.3)
+        if b == 1:
+            window(x + 0.7, 0.02, 1.7, 2.35, frame=(60, 64, 72), panes=2, deep=0.22, sill=False, curtain=False)
+            for hx in (1.6, 1.78):
+                box(mat((220, 222, 226), 0.2), x + hx, x + hx + 0.04, 0.9, 1.6, 0.08, 0.13)
+        else:
+            window(x + 0.3, 0.35, 2.6, 2.05, frame=(60, 64, 72), panes=1, deep=0.18, sill=False, curtain=False)
+            for k in range(5):  # товар на витрине
+                h = random.uniform(0.3, 1.0)
+                box(mat(tuple(int(v * 0.55) for v in random.choice(CURTAINS + signs)), 0.8, glass=True), x + 0.45 + k * 0.48, x + 0.78 + k * 0.48, 0.42, 0.42 + h, 0.15, 0.175)
+        box(mat(signs[b], 0.5), x + 0.25, x + 2.97, 2.5, 3.15, -0.16, 0.1, 0.02)
+        for k in range(6):  # буквы вывески
+            box(mat((250, 248, 240), 0.4, glass=True), x + 0.75 + k * 0.3, x + 0.95 + k * 0.3, 2.66, 2.66 + random.choice((0.3, 0.22, 0.3)), -0.19, -0.15)
+    box(mat((214, 208, 198), 0.7), 0, 12, 3.15, 3.4, -0.1, 0.3)
+    box(mat((248, 251, 255), 0.7), 0, 12, 3.36, 3.4, -0.2, 0.3)
+
+
+def entrances():
+    p = mat((188, 182, 172), 0.95, 0.18, 1.6)
+    wall(p, [(0.75, 1.05, 1.5, 1.5), (3.95, 0.05, 1.2, 2.2), (6.75, 1.05, 1.5, 1.5), (9.75, 1.05, 1.5, 1.5)], 0, 12, 0, 3.4)
+    box(mat((120, 116, 112), 0.95, 0.2, 3), 0, 3.9, 0, 0.7, -0.05, 0.01)
+    box(mat((120, 116, 112), 0.95, 0.2, 3), 5.2, 12, 0, 0.7, -0.05, 0.01)
+    for x in (0.75, 6.75, 9.75):
+        window(x, 1.05, 1.5, 1.5, vent=True)
+        for i in range(8):  # решётка
+            box(mat((236, 236, 232), 0.4), x + 0.08 + i * 0.19, x + 0.1 + i * 0.19, 1.05, 2.55, -0.06, -0.035)
+        for z in (1.3, 2.3):
+            box(mat((236, 236, 232), 0.4), x, x + 1.5, z, z + 0.025, -0.06, -0.035)
+    box(mat((92, 60, 44), 0.5), 3.95, 5.15, 0.05, 2.25, 0.1, 0.16)
+    box(mat((60, 40, 32), 0.5), 4.05, 5.05, 0.2, 2.1, 0.07, 0.11, 0.02)
+    box(mat((210, 212, 214), 0.2), 4.95, 5.0, 0.95, 1.25, 0.0, 0.05)
+    box(mat((52, 56, 62), 0.4), 5.22, 5.4, 1.2, 1.6, -0.05, 0)
+    box(mat((150, 146, 140), 0.8), 3.4, 5.7, 2.5, 2.66, -1.3, 0.05)
+    box(mat((248, 251, 255), 0.7), 3.38, 5.72, 2.66, 2.82, -1.32, 0.05, 0.05)
+    box(mat((255, 226, 160), 0.4, glass=True), 4.4, 4.7, 2.38, 2.46, -0.3, -0.1)
+
+
+def lobby():
+    for b in range(8):
+        box(mat(random.choice([(52, 72, 90), (60, 82, 100)]), 0.08, glass=True), b * 1.5, b * 1.5 + 1.5, 0.1, 3.0, 0.1, 0.14)
+        box(mat((52, 56, 64), 0.35), max(0, b * 1.5 - 0.04), b * 1.5 + 0.04, 0, 3.0, -0.02, 0.1)
+    box(mat((90, 92, 98), 0.6), 0, 12, 0, 0.1, -0.05, 0.2)
+    box(mat((198, 200, 204), 0.4), 0, 12, 3.0, 3.4, -0.3, 0.2)
+    box(mat((52, 56, 64), 0.35), 0, 12, 2.2, 2.26, -0.02, 0.1)
+    for x in (4.6, 5.9):
+        box(mat((220, 222, 226), 0.2), x, x + 0.05, 0.8, 1.7, -0.08, -0.03)
+
+
+def cottage():
+    p = mat((224, 208, 184), 0.95, 0.12, 1.5)
+    wall(p, [(b * 3 + 0.95, f * 3 + 0.9, 1.1, 1.35) for f in range(4) for b in range(4)])
+    for f in range(4):
+        for b in range(4):
+            x, z = b * 3 + 0.95, f * 3 + 0.9
+            window(x, z, 1.1, 1.35)
+            for a, c, d, e in ((x - 0.13, x, z - 0.1, z + 1.48), (x + 1.1, x + 1.23, z - 0.1, z + 1.48), (x - 0.2, x + 1.3, z + 1.35, z + 1.5)):
+                box(mat((58, 116, 160), 0.7), a, c, d, e, -0.04, 0.03, 0.01)
+        box(mat((196, 178, 152), 0.9), 0, 12, f * 3 - 0.03, f * 3 + 0.05, -0.03, 0.02)
+
+
+def render(scene, path, w=SIZE, h=SIZE, samples=40):
+    scene.render.resolution_x, scene.render.resolution_y = w, h
+    scene.cycles.samples = samples
+    scene.render.filepath = str(path)
+    bpy.ops.render.render(write_still=True)
+
+
+def setup():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    MATS.clear()
+    scene = bpy.context.scene
+    scene.render.engine = 'CYCLES'
+    scene.cycles.use_denoising = True
+    scene.view_settings.view_transform = 'Standard'
+    world = scene.world = bpy.data.worlds.new('w')
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.78, 0.87, 1, 1)
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.75
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+    sun.data.energy, sun.data.angle = 2.1, 0.12
+    sun.rotation_euler = (math.radians(38), math.radians(-32), 0)
+    camera = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    camera.data.type = 'ORTHO'
+    for o in (sun, camera):
+        scene.collection.objects.link(o)
+    scene.camera = camera
+    return scene, camera
+
+
+LAYERS = [(panel_house, 12), (brick_house, 12), (stalin_house, 12), (glass_tower, 12), (new_house, 12), (office, 12), (cottage, 12),
+          (shops, 3.4), (entrances, 3.4), (lobby, 3.4)]
+
+
+def facade(i):
+    build, height = LAYERS[i]
+    scene, camera = setup()
+    random.seed(40 + i)
+    build()
+    camera.location, camera.rotation_euler = (6, -20, height / 2), (math.radians(90), 0, 0)
+    camera.data.ortho_scale = 12
+    # низкие слои рисуем вытянутыми пикселями: 12 м на 3,4 м в тот же квадрат
+    if height < 12:
+        scene.render.pixel_aspect_x, scene.render.pixel_aspect_y = 12 / height, 1
+        if 12 / height > 1:
+            camera.data.sensor_fit = 'HORIZONTAL'
+    render(scene, TMP / f'color_{i}.png')
+    # второй проход: только стёкла белым
+    for m in bpy.data.materials:
+        tree = m.node_tree
+        e = tree.nodes.new('ShaderNodeEmission')
+        e.inputs['Color'].default_value = (1, 1, 1, 1) if m.get('glass') else (0, 0, 0, 1)
+        tree.links.new(e.outputs['Emission'], tree.nodes['Material Output'].inputs['Surface'])
+    scene.cycles.use_denoising = False
+    render(scene, TMP / f'mask_{i}.png', samples=8)
+
+
+def ground(name):
+    """Бесшовный снег и асфальт: шум по тору, поэтому края сходятся."""
+    rng = np.random.default_rng(5 if name == 'snow' else 9)
+    n = 512
+    fx, fy = np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n)
+    freq = np.hypot(fx, fy)
+    freq[0, 0] = 1
+    field = lambda power: (lambda f: (f - f.mean()) / f.std())(np.real(np.fft.ifft2(np.fft.fft2(rng.normal(size=(n, n))) / freq ** power)))
+    scene, camera = setup()
+    size = 8.0
+    big, small = field(1.7), field(0.6)
+    height = big * (0.05 if name == 'snow' else 0.004) + small * (0.006 if name == 'snow' else 0.0035)
+    bm = bmesh.new()
+    step = 2 if name == 'snow' else 1
+    m = n // step
+    grid = [[bm.verts.new((x / m * size, y / m * size, height[(y * step) % n, (x * step) % n])) for x in range(-8, m + 9)] for y in range(-8, m + 9)]
+    for a, b in zip(grid, grid[1:]):
+        for x in range(len(a) - 1):
+            bm.faces.new((a[x], a[x + 1], b[x + 1], b[x])).smooth = name == 'snow'
+    me = bpy.data.meshes.new('g')
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new('g', me)
+    scene.collection.objects.link(o)
+    if name == 'snow':
+        me.materials.append(mat((246, 249, 255), 0.6))
+    else:
+        layer = me.color_attributes.new('c', 'FLOAT_COLOR', 'POINT')
+        w = m + 17
+        dirt = big[np.ix_(np.arange(-8, m + 9) % n, np.arange(-8, m + 9) % n)].ravel()
+        grit = small[np.ix_(np.arange(-8, m + 9) % n, np.arange(-8, m + 9) % n)].ravel()
+        v = np.clip(0.055 + dirt * 0.012 + grit * 0.012 + np.clip(dirt - 0.7, 0, 1) * 0.03, 0.015, 0.5)
+        layer.data.foreach_set('color', np.column_stack((v, v * 1.02, v * 1.08, np.ones(w * w))).ravel())
+        material = mat((90, 90, 96), 0.85)
+        attr = material.node_tree.nodes.new('ShaderNodeVertexColor')
+        attr.layer_name = 'c'
+        material.node_tree.links.new(attr.outputs['Color'], material.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+        me.materials.append(material)
+    camera.location = (size / 2, size / 2, 10)
+    camera.data.ortho_scale = size
+    bpy.data.objects['sun'].rotation_euler = (math.radians(58 if name == 'snow' else 35), 0, math.radians(35))
+    render(scene, OUT / f'{name}.png', samples=32)
+
+
+def pixels(path):
+    img = bpy.data.images.load(str(path))
+    img.colorspace_settings.name = 'Non-Color'
+    a = np.empty(img.size[0] * img.size[1] * 4, np.float32)
+    img.pixels.foreach_get(a)
+    return a.reshape(img.size[1], img.size[0], 4)
+
+
+def atlas():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    for kind, name in (('color', 'facades'), ('mask', 'facades_mask')):
+        sheet = np.zeros((SIZE * 3, SIZE * 4, 4), np.float32)
+        sheet[..., 3] = 1
+        for i in range(len(LAYERS)):
+            row, col = 2 - i // 4, i % 4  # слой 0 — левый верхний угол
+            sheet[row * SIZE:(row + 1) * SIZE, col * SIZE:(col + 1) * SIZE] = pixels(TMP / f'{kind}_{i}.png')
+        img = bpy.data.images.new(name, SIZE * 4, SIZE * 3)
+        img.colorspace_settings.name = 'Non-Color'
+        img.pixels.foreach_set(sheet.ravel())
+        img.filepath_raw = str(OUT / f'{name}.png')
+        img.file_format = 'PNG'
+        img.save()
+
+
+if __name__ == '__main__':
+    what = sys.argv[1:] or [*map(str, range(len(LAYERS))), 'snow', 'asphalt', 'atlas']
+    for w in what:
+        atlas() if w == 'atlas' else facade(int(w)) if w.isdigit() else ground(w)
+        print('done', w, flush=True)
+    for png in OUT.glob('*.png'):  # фотографические картинки в JPEG впятеро легче
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', png, '-q:v', '4', png.with_suffix('.jpg')], check=True)
+        png.unlink()

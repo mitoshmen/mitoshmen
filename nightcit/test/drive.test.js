@@ -9,8 +9,8 @@ const run = (car, input, seconds, ground) => {
 const kmh = (car) => car.speed * 3.6;
 
 test('газ разгоняет, коробка переключает передачи, обороты в пределах', () => {
-  const car = createCar('bmw');
-  assert.equal(car.rpm, CARS.bmw.idle);
+  const car = createCar('barys');
+  assert.equal(car.rpm, CARS.barys.idle);
   let top = 0;
   for (let i = 0; i < 60 * 12; i++) {
     step(car, { gas: 1 }, 1 / 60);
@@ -18,12 +18,12 @@ test('газ разгоняет, коробка переключает пере�
   }
   assert.ok(kmh(car) > 120, `скорость ${kmh(car)}`);
   assert.ok(car.gear >= 4);
-  assert.ok(top <= CARS.bmw.redline);
+  assert.ok(top <= CARS.barys.redline);
   assert.ok(car.z > 100 && Math.abs(car.x) < 1e-6);
 });
 
 test('тормоз останавливает и не включает задний ход сразу; потом сдаёт назад', () => {
-  const car = run(createCar('toyota'), { gas: 1 }, 4);
+  const car = run(createCar('tulpar'), { gas: 1 }, 4);
   run(car, { brake: 1 }, 6);
   assert.ok(car.speed <= 0);
   run(car, { brake: 1 }, 3);
@@ -32,14 +32,14 @@ test('тормоз останавливает и не включает задн�
 });
 
 test('руль вправо поворачивает вправо, на месте машина не крутится', () => {
-  const still = run(createCar('bmw'), { steer: 1 }, 2);
+  const still = run(createCar('barys'), { steer: 1 }, 2);
   assert.equal(still.heading, 0);
-  const car = run(run(createCar('bmw'), { gas: 0.5 }, 2), { gas: 0.3, steer: 1 }, 1);
+  const car = run(run(createCar('barys'), { gas: 0.5 }, 2), { gas: 0.3, steer: 1 }, 1);
   assert.ok(car.heading < 0); // вперёд +z, правая сторона −x
   assert.ok(car.x < 0);
 });
 
 test('по снегу вне дороги быстро не разогнаться', () => {
-  const car = run(createCar('bmw'), { gas: 1 }, 10, { offroad: true });
+  const car = run(createCar('barys'), { gas: 1 }, 10, { offroad: true });
   assert.ok(kmh(car) < 50);
 });

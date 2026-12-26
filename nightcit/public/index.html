@@ -6,6 +6,7 @@
 <title>NightCit</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="drive.css">
 <script type="importmap">{ "imports": { "three": "/vendor/build/three.module.js", "three/addons/": "/vendor/examples/jsm/" } }</script>
 </head>
 <body>
@@ -81,33 +82,62 @@
   <button id="feed-new" type="button">📸 Снять свой</button>
 </section>
 <div id="veil" aria-hidden="true"></div>
+<svg id="icons" aria-hidden="true">
+  <symbol id="i-gas" viewBox="0 0 48 72"><path d="M15 4h18a7 7 0 0 1 7 7l-3 50a7 7 0 0 1-7 7H18a7 7 0 0 1-7-7L8 11a7 7 0 0 1 7-7Z"/><path d="M16 18h16M16 29h16M17 40h14M17 51h14"/></symbol>
+  <symbol id="i-brake" viewBox="0 0 60 48"><path d="M10 6h40a6 6 0 0 1 6 6v20a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8V12a6 6 0 0 1 6-6Z"/><path d="M15 15v16M25 15v16M35 15v16M45 15v16"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 48 48"><path d="M24 38a14 14 0 1 0 0-28 14 14 0 0 0 0 28ZM24 17v9M24 31.5v.2M8 10a21 21 0 0 0 0 28M40 10a21 21 0 0 1 0 28"/></symbol>
+  <symbol id="i-steer" viewBox="0 0 48 48"><path d="M40 38C40 22 30 15 12 16M21 6 10 16l11 10"/></symbol>
+  <symbol id="i-blink" viewBox="0 0 48 48"><path class="solid" d="M4 24 22 8v9h22v14H22v9Z"/></symbol>
+  <symbol id="i-hazard" viewBox="0 0 48 48"><path d="M24 6 44 40H4ZM24 17l11 18H13Z"/></symbol>
+  <symbol id="i-lights" viewBox="0 0 48 48"><path d="M26 10c12 0 18 6 18 14s-6 14-18 14c3-9 3-19 0-28ZM4 12l14 3M4 21h14M4 30l14-3M4 39l14-5"/></symbol>
+  <symbol id="i-horn" viewBox="0 0 48 48"><path d="M6 19h9l15-10v30L15 29H6ZM36 17c4 4 4 10 0 14M41 11c7 7 7 19 0 26"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 48 48"><path d="M4 15h9l4-6h14l4 6h9v24H4ZM24 34a8 8 0 1 0 0-16 8 8 0 0 0 0 16"/></symbol>
+  <symbol id="i-map" viewBox="0 0 48 48"><path d="m4 11 13-5 14 5 13-5v31l-13 5-14-5-13 5ZM17 6v31M31 11v31"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 48 48"><path d="M8 13h20M36 13h4M32 8v10M8 24h4M20 24h20M16 19v10M8 35h18M34 35h6M30 30v10"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 48 48"><path d="M6 18h9l13-10v32L15 30H6ZM36 16c5 5 5 11 0 16"/></symbol>
+  <symbol id="i-exit" viewBox="0 0 48 48"><path d="M28 6H8v36h20M18 24h26M35 14l10 10-10 10"/></symbol>
+  <symbol id="i-wheel" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle cx="50" cy="50" r="12"/><path d="M38 50H8M62 50h30M50 62v32"/></symbol>
+</svg>
 <section id="garage" class="sheet" aria-label="Гараж" hidden>
-  <header><h2>🚗 Гараж · Алматы</h2><button id="garage-close" type="button" aria-label="Закрыть">✕</button></header>
-  <div class="row" id="garage-cars" role="radiogroup" aria-label="Машина">
-    <button type="button" role="radio" data-car="bmw" aria-checked="true">BMW M5 · седан</button>
-    <button type="button" role="radio" data-car="toyota" aria-checked="false">Toyota Land Cruiser · джип</button>
-  </div>
-  <div class="row" id="garage-colors" role="radiogroup" aria-label="Цвет">
-    <button type="button" role="radio" data-color="#1d4fa8" aria-label="синий" aria-checked="true"></button>
-    <button type="button" role="radio" data-color="#e9ecf2" aria-label="белый" aria-checked="false"></button>
-    <button type="button" role="radio" data-color="#15161c" aria-label="чёрный" aria-checked="false"></button>
-    <button type="button" role="radio" data-color="#b3121f" aria-label="красный" aria-checked="false"></button>
-    <button type="button" role="radio" data-color="#8b929e" aria-label="серый" aria-checked="false"></button>
-  </div>
+  <header><h2>Гараж · Алматы</h2><button id="garage-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="garage-cars" role="radiogroup" aria-label="Машина"></div>
+  <div class="row" id="garage-colors" role="radiogroup" aria-label="Цвет"></div>
   <button id="garage-go" class="main" type="button">Поехали</button>
-  <p>Газ W/↑, тормоз и задний ход S/↓, руль A/D, ручник пробел, камера C, сигнал H, карта M.</p>
+  <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, камера C, сигнал H, карта M.</p>
 </section>
 <section id="drive" aria-label="Езда по Алматы" hidden>
-  <div id="d-top"><b id="d-street">Алматы</b><button id="d-cam" type="button">📷</button><button id="d-map" type="button">🗺 Карта</button><button id="d-horn" type="button" aria-label="Сигнал">📣</button><button id="d-sound" type="button" aria-label="Звук мотора">🔊</button><button id="d-exit" type="button">🏙 В город</button></div>
-  <canvas id="minimap" width="150" height="150"></canvas>
-  <canvas id="dash" width="420" height="180"></canvas>
-  <div class="pad left"><button type="button" data-key="left" aria-label="Влево">◀</button><button type="button" data-key="right" aria-label="Вправо">▶</button></div>
-  <div class="pad right"><button type="button" data-key="hand" aria-label="Ручник">✋</button><button type="button" data-key="brake">Стоп<br>и R</button><button type="button" data-key="gas">Газ</button></div>
-  <small>Карта © участники OpenStreetMap, Overture Maps</small>
+  <div id="d-plate"><b id="d-street">Алматы</b><small id="d-online">онлайн</small></div>
+  <div id="d-top"><button id="d-cam" type="button" aria-label="Камера"><svg><use href="#i-cam"/></svg></button><button id="d-map" type="button" aria-label="Карта"><svg><use href="#i-map"/></svg></button><button id="d-setup" type="button" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button><button id="d-sound" type="button" aria-label="Звук мотора" aria-pressed="true"><svg><use href="#i-sound"/></svg></button><button id="d-exit" type="button" aria-label="Вернуться в город"><svg><use href="#i-exit"/></svg></button></div>
+  <canvas id="minimap" width="220" height="220"></canvas>
+  <div id="d-steer">
+    <div id="d-arrows"><button type="button" data-key="left" aria-label="Влево"><svg><use href="#i-steer"/></svg></button><button type="button" data-key="right" aria-label="Вправо"><svg class="flip"><use href="#i-steer"/></svg></button></div>
+    <div id="d-wheel" role="slider" aria-label="Руль" aria-valuenow="0" hidden><svg><use href="#i-wheel"/></svg></div>
+  </div>
+  <div id="d-mid">
+    <canvas id="dash" width="420" height="180"></canvas>
+    <div id="d-row"><button id="d-left" type="button" aria-label="Левый поворотник"><svg><use href="#i-blink"/></svg></button><button id="d-lights" type="button" aria-label="Фары"><svg><use href="#i-lights"/></svg></button><button id="d-hazard" type="button" aria-label="Аварийка"><svg><use href="#i-hazard"/></svg></button><button id="d-horn" type="button" aria-label="Сигнал"><svg><use href="#i-horn"/></svg></button><button id="d-right" type="button" aria-label="Правый поворотник"><svg class="flip"><use href="#i-blink"/></svg></button></div>
+  </div>
+  <div id="d-pedals"><button type="button" data-key="hand" aria-label="Ручник"><svg><use href="#i-hand"/></svg></button><button type="button" data-key="brake" aria-label="Тормоз и задний ход"><svg><use href="#i-brake"/></svg></button><button type="button" data-key="gas" aria-label="Газ"><svg><use href="#i-gas"/></svg></button></div>
+  <small id="d-credit">© OpenStreetMap, Overture Maps</small>
+</section>
+<section id="setup" class="sheet" aria-label="Настройки езды" hidden>
+  <header><h2>Настройки</h2><button id="setup-close" type="button" aria-label="Закрыть">✕</button></header>
+  <h3>Экран</h3>
+  <div class="row" data-set="screen" role="radiogroup" aria-label="Экран"><button type="button" role="radio" data-value="free">Как держу телефон</button><button type="button" role="radio" data-value="land">Всегда горизонтально</button></div>
+  <h3>Руль</h3>
+  <div class="row" data-set="steer" role="radiogroup" aria-label="Руль"><button type="button" role="radio" data-value="buttons">Стрелки</button><button type="button" role="radio" data-value="wheel">Колесо</button></div>
+  <h3>Графика</h3>
+  <div class="row" data-set="quality" role="radiogroup" aria-label="Графика"><button type="button" role="radio" data-value="auto">Авто</button><button type="button" role="radio" data-value="low">Быстрее</button><button type="button" role="radio" data-value="mid">Средняя</button><button type="button" role="radio" data-value="high">Красивее</button></div>
+  <h3>Машины на дорогах</h3>
+  <div class="row" data-set="bots" role="radiogroup" aria-label="Машины на дорогах"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>
+  <h3>Снегопад</h3>
+  <div class="row" data-set="snow" role="radiogroup" aria-label="Снегопад"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>
+  <h3><label for="set-size">Размер кнопок</label></h3>
+  <input id="set-size" type="range" min="80" max="140" step="5">
 </section>
 <section id="citymap" class="sheet" aria-label="Карта Алматы" hidden>
   <header><h2>Алматы</h2><button id="map-close" type="button" aria-label="Закрыть">✕</button></header>
-  <canvas id="map-big" width="760" height="760"></canvas>
+  <canvas id="map-big" width="900" height="900"></canvas>
   <p>Нажмите на карту или выберите улицу, чтобы перенестись туда.</p>
   <div id="map-streets"></div>
 </section>

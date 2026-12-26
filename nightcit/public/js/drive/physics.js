@@ -1,12 +1,16 @@
 // Ход машины: разгон, коробка-автомат, обороты, руль. Без графики, проверяется в Node.
+// Машины придуманы для NightCit; ходовые качества — как у обычных машин своего класса.
 export const CARS = {
-  bmw: { title: 'BMW M5', model: 'car_bmw', power: 9.5, top: 250, idle: 800, redline: 7200, ratios: [4.7, 3.1, 2.1, 1.67, 1.29, 1], final: 3.9, wheelbase: 2.98, color: 0x1d4fa8 },
-  toyota: { title: 'Toyota Land Cruiser', model: 'car_toyota', power: 6.2, top: 190, idle: 700, redline: 6000, ratios: [4.8, 3.0, 2.0, 1.5, 1.2, 1], final: 4.3, wheelbase: 2.85, color: 0xe9ecf2 },
+  barys: { title: 'Барыс', about: 'спортивный седан', model: 'car_barys', power: 9.5, top: 250, idle: 800, redline: 7200, ratios: [4.7, 3.1, 2.1, 1.67, 1.29, 1], final: 3.9, wheelbase: 2.95, color: 0x1d4fa8 },
+  tulpar: { title: 'Тұлпар', about: 'внедорожник', model: 'car_tulpar', power: 6.4, top: 195, idle: 700, redline: 6000, ratios: [4.8, 3.0, 2.0, 1.5, 1.2, 1], final: 4.3, wheelbase: 2.88, color: 0xe9ecf2, snow: 1.9 },
+  sunqar: { title: 'Сұңқар', about: 'седан девяностых', model: 'car_sunqar', power: 5.4, top: 185, idle: 750, redline: 6200, ratios: [4.0, 2.3, 1.5, 1.1, 0.88], final: 4.1, wheelbase: 2.7, color: 0xb3121f },
+  samal: { title: 'Самал', about: 'городской хэтчбек', model: 'car_samal', power: 4.8, top: 170, idle: 780, redline: 6400, ratios: [3.8, 2.1, 1.4, 1.05, 0.85], final: 4.3, wheelbase: 2.47, color: 0x2a9d8f },
 };
+export const isCar = (kind) => Object.hasOwn(CARS, kind);
 const WHEEL = 0.36;
 
 export function createCar(kind, x = 0, z = 0, heading = 0) {
-  return { kind, x, z, heading, speed: 0, gear: 1, rpm: CARS[kind].idle, steer: 0, stopped: 0 };
+  return { kind, x, z, heading, speed: 0, gear: 1, rpm: CARS[kind].idle, steer: 0, stopped: 0, course: heading, slip: 0 };
 }
 
 export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0 } = {}, dt, { offroad = false } = {}) {
@@ -25,7 +29,7 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0 } = {}, dt, 
     if (car.speed > 0) accel -= brake * 13;
   }
   if (hand && car.speed) accel -= Math.sign(car.speed) * 8;
-  const drag = (offroad ? 3.5 + Math.abs(car.speed) * 0.55 : 0.35 + car.speed * car.speed * 0.00045);
+  const drag = (offroad ? (3.5 + Math.abs(car.speed) * 0.55) / (spec.snow ?? 1) : 0.35 + car.speed * car.speed * 0.00045);
   const before = car.speed;
   car.speed += accel * dt;
   if (car.speed) {
@@ -52,7 +56,14 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0 } = {}, dt, 
 
   const angle = car.steer * (0.6 / (1 + Math.abs(car.speed) * (hand ? 0.02 : 0.085)));
   car.heading -= (car.speed / spec.wheelbase) * Math.tan(angle) * dt;
-  car.x += Math.sin(car.heading) * car.speed * dt;
-  car.z += Math.cos(car.heading) * car.speed * dt;
+  // машину чуть несёт: направление движения догоняет направление носа, на снегу и с ручником — медленнее
+  car.course ??= car.heading;
+  const gap = Math.atan2(Math.sin(car.heading - car.course), Math.cos(car.heading - car.course));
+  const grip = hand ? 1.8 : offroad ? 3.2 : 9;
+  car.slip = Math.max(-0.7, Math.min(0.7, gap * (1 - Math.min(1, dt * grip))));
+  if (Math.abs(car.speed) < 2) car.slip = 0;
+  car.course = car.heading - car.slip;
+  car.x += Math.sin(car.course) * car.speed * dt;
+  car.z += Math.cos(car.course) * car.speed * dt;
   return car;
 }
