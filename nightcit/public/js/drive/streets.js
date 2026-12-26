@@ -1,6 +1,7 @@
 // Улицы Алматы: асфальт, разметка, дома с фасадами из Blender, деревья, фонари, сугробы.
 // Куски по 200 м строятся на ходу вокруг машины.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { prop } from '../props.js';
 import { TILE } from './city.js';
@@ -121,8 +122,39 @@ const dice = (x, z, n = 0) => { // постоянное «случайное» �
   return v - Math.floor(v);
 };
 
-export async function createStreets(scene, city) {
-  const [facade, snowMap, asphaltMap] = await Promise.all([facadeTexture(), tiled('snow'), tiled('asphalt')]);
+// известные здания (tools/build_landmarks.py); ночью часть окон светится
+async function landmarks(scene, city) {
+  const { scene: file } = await new GLTFLoader().loadAsync('models/landmarks.glb');
+  file.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = o.receiveShadow = true;
+    const m = o.material;
+    m.envMapIntensity = 0.8;
+    if (!/^lm_(window|curtain|bronze)$/.test(m.name) || m.userData.lit) return;
+    m.userData.lit = true;
+    m.envMapIntensity = 1.6;
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.night = light.night;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSeed;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSeed = uv.x;');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float night; varying float vSeed;')
+        .replace('#include <emissivemap_fragment>', `diffuseColor.rgb *= 0.75 + 0.5 * fract(vSeed * 7.3);
+totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.38), vec3(0.8, 0.9, 1.0), step(0.75, fract(vSeed * 13.7))) * step(0.52, vSeed) * night * (0.35 + 0.6 * fract(vSeed * 5.1));`);
+    };
+  });
+  return city.data.marks.map(([name, x, z]) => {
+    const holder = new THREE.Group();
+    holder.add(file.getObjectByName(`lm_${name}`).clone());
+    holder.position.set(x, 0, z);
+    scene.add(holder);
+    return holder;
+  });
+}
+
+const LENS = { red: [0.31, 0xff2418], yellow: [0, 0xffb01c], green: [-0.31, 0x16f584] };
+const DARK = { red: 0x3a0c0a, yellow: 0x3a2a08, green: 0x07301e };
+
+export async function createStreets(scene, city, signals) {
+  const [facade, snowMap, asphaltMap, marks] = await Promise.all([facadeTexture(), tiled('snow'), tiled('asphalt'), landmarks(scene, city)]);
   const walls = facadeMaterial(facade);
   const snow = untile(new THREE.MeshLambertMaterial({ map: snowMap }), 0.8);
   const asphalt = untile(new THREE.MeshPhongMaterial({ map: asphaltMap, color: new THREE.Color(1.9, 1.95, 2.1), specular: 0x30343c, shininess: 28 }), 0.3);
@@ -131,11 +163,24 @@ export async function createStreets(scene, city) {
   const pool = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffd6a8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const halo = new THREE.PointsMaterial({ map: pool.map, color: 0xffcf8a, size: 2.3, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const poolGeo = new THREE.PlaneGeometry(34, 34).rotateX(-Math.PI / 2);
-  const models = Object.fromEntries(['tree_winter', 'road_lamp', 'guard_rail', 'snow_drift'].map((n) => [n, parts(n)]));
+  const models = Object.fromEntries(['tree_winter', 'road_lamp', 'guard_rail', 'snow_drift', 'traffic_light', 'bus_stop'].map((n) => [n, parts(n)]));
+
+  const lensGeo = new THREE.CircleGeometry(0.125, 18), lens = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false });
+  const shine = new THREE.PointsMaterial({ map: pool.map, size: 1.9, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  // перекрёстки и остановки по кускам карты
+  const crossings = new Map(), stops = new Map();
+  const put = (map, x, z, v) => {
+    const k = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
+    if (!map.has(k)) map.set(k, []);
+    map.get(k).push(v);
+  };
+  for (const j of signals.junctions) put(crossings, j.x, j.z, j);
+  for (let i = 0; i < city.data.stops.length; i += 2) put(stops, city.data.stops[i], city.data.stops[i + 1], [city.data.stops[i], city.data.stops[i + 1]]);
 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400).rotateX(-Math.PI / 2), snow);
   const guv = ground.geometry.attributes.uv;
   for (let i = 0; i < guv.count; i++) guv.setXY(i, guv.getX(i) * 300, guv.getY(i) * 300);
+  ground.receiveShadow = true;
   scene.add(ground);
 
   const plates = new Map();
@@ -240,6 +285,33 @@ export async function createStreets(scene, city) {
         }
       }
     }
+    // перекрёсток со светофором: стоп-линия, зебра, стойка справа
+    const masts = [], heads3 = [], shelters = [];
+    const patch = (to, a, along, across, long, wide) => {
+      const fx = Math.sin(a.h), fz = Math.cos(a.h);
+      strip(to, { ax: a.x + fx * along, az: a.z + fz * along, ux: fx, uz: fz }, 0, long, across, wide, 0.087);
+    };
+    for (const j of crossings.get(`${t.i},${t.j}`) ?? []) for (const a of j.approaches) {
+      const w = a.width, half = a.road.one ? w : w / 2;
+      patch(strips.white, a, -0.7, a.road.one ? 0 : w / 4, 0.45, half - 0.5);
+      for (let o = -w / 2 + 0.6; o < w / 2 - 0.3; o += 1.05) patch(strips.white, a, 1.4, o, 3, 0.5);
+      const rx = -Math.cos(a.h), rz = Math.sin(a.h);
+      for (const o of [w / 2 + 1.3, w / 2 + 2.4, w / 2 + 4]) {
+        const x = a.x + rx * o - Math.sin(a.h) * 0.9, z = a.z + rz * o - Math.cos(a.h) * 0.9;
+        if (city.roadAt(x, z, a.road).gap < 0.3 || city.blocked(x, z)) continue;
+        const r = a.h + Math.PI, c = Math.cos(r), s = Math.sin(r);
+        masts.push([x, z, r, 1]);
+        for (const [lx, ly] of [[-4.6, 5.75], [0, 3.1]]) heads3.push({ j, group: a.group, r, x: x + lx * c + 0.125 * s - ox, y: ly, z: z - lx * s + 0.125 * c - oz });
+        break;
+      }
+    }
+    for (const [sx, sz] of stops.get(`${t.i},${t.j}`) ?? []) {
+      const s = city.roadAt(sx, sz).segment;
+      if (!s || s.level > 2) continue;
+      const d = Math.max(3, Math.min(s.len - 3, (sx - s.ax) * s.ux + (sz - s.az) * s.uz)), side = (sx - s.ax) * -s.uz + (sz - s.az) * s.ux > 0 ? 1 : -1, o = side * (s.width / 2 + 2.6);
+      const x = s.ax + s.ux * d - s.uz * o, z = s.az + s.uz * d + s.ux * o;
+      if (city.roadAt(x, z).gap > 1.5 && !city.blocked(x, z)) shelters.push([x, z, Math.atan2(side * s.uz, -side * s.ux), 1]);
+    }
     for (const [name, material] of [['slush', slush], ['road', asphalt], ['white', white], ['yellow', yellow]]) {
       const { pos, uv } = strips[name];
       if (!pos.length) continue;
@@ -247,7 +319,7 @@ export async function createStreets(scene, city) {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-      group.add(new THREE.Mesh(geo, material));
+      group.add(Object.assign(new THREE.Mesh(geo, material), { receiveShadow: true }));
     }
     yield;
 
@@ -269,6 +341,7 @@ export async function createStreets(scene, city) {
       R.uv.push((x - ox) / 8, (z - oz) / 8);
     };
     for (const house of t.houses) {
+      if (!house.h) continue; // известное здание: стоит отдельной моделью
       const { pts, area, h } = house, size = Math.abs(area), n = pts.length / 2;
       const ring = Array.from({ length: n }, (_, i) => [pts[i * 2], pts[i * 2 + 1]]);
       if (area < 0) ring.reverse();
@@ -315,7 +388,7 @@ export async function createStreets(scene, city) {
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(W.nor, 3));
       geo.setAttribute('wall', new THREE.Float32BufferAttribute(W.wall, 4));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(W.col, 3));
-      group.add(new THREE.Mesh(geo, walls));
+      group.add(Object.assign(new THREE.Mesh(geo, walls), { castShadow: true, receiveShadow: true }));
       const top = new THREE.BufferGeometry();
       top.setAttribute('position', new THREE.Float32BufferAttribute(R.pos, 3));
       top.setAttribute('normal', new THREE.Float32BufferAttribute(R.nor, 3));
@@ -335,11 +408,29 @@ export async function createStreets(scene, city) {
         mesh.setMatrixAt(i, spot.matrix);
       });
       mesh.computeBoundingSphere();
+      mesh.castShadow = material !== pool;
       group.add(mesh);
       return mesh;
     };
-    for (const [name, list] of [['tree_winter', trees], ['road_lamp', lamps], ['guard_rail', rails], ['snow_drift', drifts]])
+    for (const [name, list] of [['tree_winter', trees], ['road_lamp', lamps], ['guard_rail', rails], ['snow_drift', drifts], ['traffic_light', masts], ['bus_stop', shelters]])
       if (list.length) for (const { geometry, material } of models[name]) many(geometry, material, list);
+    if (heads3.length) {
+      const mesh = new THREE.InstancedMesh(lensGeo, lens, heads3.length * 3);
+      heads3.forEach((h, i) => Object.values(LENS).forEach(([dy], k) => {
+        spot.position.set(h.x, h.y + dy, h.z);
+        spot.rotation.set(0, h.r, 0);
+        spot.scale.setScalar(1);
+        spot.updateMatrix();
+        mesh.setMatrixAt(i * 3 + k, spot.matrix);
+        mesh.setColorAt(i * 3 + k, tint3.setHex(0));
+      }));
+      mesh.computeBoundingSphere();
+      const dots = new THREE.Points(new THREE.BufferGeometry(), shine);
+      for (const name of ['position', 'color']) dots.geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(heads3.length * 6), 3));
+      dots.frustumCulled = false;
+      group.add(mesh, dots);
+      group.userData.lamps = { mesh, dots, heads: heads3 };
+    }
     if (pools.length) {
       many(poolGeo, pool, pools, 0.11).userData.night = true;
       const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(heads, 3)), halo);
@@ -347,6 +438,25 @@ export async function createStreets(scene, city) {
       group.add(dots);
     }
     return group;
+  }
+
+  const tint3 = new THREE.Color();
+  function relight(group, time) {
+    const { mesh, dots, heads } = group.userData.lamps, at = dots.geometry.attributes.position, col = dots.geometry.attributes.color;
+    let n = 0;
+    heads.forEach((h, i) => {
+      const s = signals.state(h.j, h.group, time);
+      Object.entries(LENS).forEach(([name, [dy, hex]], k) => {
+        const on = s === name || (s === 'ready' && name !== 'green');
+        mesh.setColorAt(i * 3 + k, tint3.setHex(on ? hex : DARK[name]));
+        if (!on) return;
+        at.setXYZ(n, h.x + Math.sin(h.r) * 0.2, h.y + dy, h.z + Math.cos(h.r) * 0.2);
+        tint3.multiplyScalar(0.8);
+        col.setXYZ(n++, tint3.r, tint3.g, tint3.b);
+      });
+    });
+    dots.geometry.setDrawRange(0, n);
+    mesh.instanceColor.needsUpdate = at.needsUpdate = col.needsUpdate = true;
   }
 
   const shown = new Map(), stale = new Set();
@@ -388,6 +498,9 @@ export async function createStreets(scene, city) {
         }
       } while (all && (job || order.length));
     },
+    // огни светофоров; time — общее время сервера
+    signals(time) { for (const group of shown.values()) if (group.userData.lamps) relight(group, time); },
+    marks(x, z, far) { for (const m of marks) m.visible = Math.hypot(m.position.x - x, m.position.z - z) < far + 120; },
     rebuild() {
       // старые куски стоят, пока не готова замена: иначе дорога на миг исчезнет
       for (const k of shown.keys()) stale.add(k);

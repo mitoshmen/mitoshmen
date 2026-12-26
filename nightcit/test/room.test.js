@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Room, HALL } from '../lib/room.js';
 
-test('join чистит имя и даёт монеты', () => {
+test('join чистит имя и даёт тенге', () => {
   const r = new Room();
   const p = r.join('  <b>Айгерім</b>   очень-очень длинное имя  ');
   assert.ok(p.name.length <= 16);
@@ -47,7 +47,7 @@ test('тамада называет гостей в холле', () => {
   assert.ok(r.startToi(host.id).some((s) => s.text.includes('Дана')));
 });
 
-test('подарок переводит монеты хозяину тоя', () => {
+test('подарок переводит тенге хозяину тоя', () => {
   const r = new Room();
   const host = r.join('H');
   const guest = r.join('G');

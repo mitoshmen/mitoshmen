@@ -13,6 +13,7 @@ import * as draughts from './lib/games/draughts.js';
 import * as domino from './lib/games/domino.js';
 import * as asyk from './lib/games/asyk.js';
 import { Moments } from './lib/moments.js';
+import { Wallet } from './lib/wallet.js';
 import { order, DRINKS } from './lib/order.js';
 import * as cards from './lib/games/cards.js';
 import * as pool from './lib/games/pool.js';
@@ -69,7 +70,8 @@ let timers = [];
 
 const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
 const broadcast = (msg) => sockets.forEach((ws) => send(ws, msg));
-const coins = (id) => sockets.has(id) && send(sockets.get(id), { t: 'coins', coins: room.players.get(id).coins });
+const wallet = new Wallet();
+const coins = (id) => sockets.has(id) && send(sockets.get(id), { t: 'coins', coins: room.players.get(id).coins, plate: room.players.get(id).plate, wallet: wallet.save(room.players.get(id)) });
 
 const moments = new Moments(); // живут, пока работает сервер
 const GAMES = { pool, cards, togyz, durak, chess, draughts, domino, asyk };
@@ -128,9 +130,10 @@ wss.on('connection', (ws) => {
     if (!me) {
       if (m.t !== 'join') return;
       if (sockets.size >= MAX_PLAYERS) return ws.close(1013, 'full');
-      me = room.join(m.name, m.look);
+      me = room.join(m.name, m.look, wallet.open(m.wallet));
       sockets.set(me.id, ws);
       send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now() });
+      coins(me.id);
       return;
     }
     if (m.t === 'rtc') {
@@ -149,13 +152,13 @@ wss.on('connection', (ws) => {
       if (!author) return;
       author.coins += 2;
       coins(item.by);
-      send(sockets.get(item.by), { t: 'note', text: `❤️ ${me.name} оценил(а) ваш момент: +2 монеты` });
+      send(sockets.get(item.by), { t: 'note', text: `❤️ ${me.name} оценил(а) ваш момент: +2 ₸` });
     } else if (m.t === 'report' && every('report', 1000)) {
       moments.report(m.id, me.id);
     } else if (m.t === 'order') {
       if (!every('order', 4000)) return;
       const done = order(me, m.item, m.adult);
-      if (!done) return send(ws, { t: 'note', text: 'Заказ можно сделать в клубе, если хватает монет' });
+      if (!done) return send(ws, { t: 'note', text: 'Заказ можно сделать в клубе, если хватает тенге' });
       if (done.limit) return send(ws, { t: 'note', text: 'Бармен: на сегодня хватит. Могу налить воды' });
       coins(me.id);
       send(ws, { t: 'note', text: `🍸 Официант пошёл за заказом: ${DRINKS[done.item].name}` });
@@ -164,7 +167,21 @@ wss.on('connection', (ws) => {
       if (m.cmd === 'leave') leaveTables(me.id);
       else playTable(me.id, m);
     } else if (m.t === 'move') room.move(me.id, m);
-    else if (m.t === 'drive') room.drive(me.id, m);
+    else if (m.t === 'drive') {
+      const paid = room.drive(me.id, m);
+      if (!paid) return;
+      coins(me.id);
+      send(ws, { t: 'drift', tenge: paid });
+    } else if (m.t === 'plate' && every('plate', 400)) {
+      const done = room.plate(me.id, m);
+      if (done.error) return send(ws, { t: 'plate', error: done.error });
+      coins(me.id);
+      send(ws, { t: 'plate', plate: me.plate, price: done.price });
+    } else if (m.t === 'redlight' && every('redlight', 5000)) {
+      const sum = room.fine(me.id);
+      coins(me.id);
+      send(ws, { t: 'fine', sum });
+    }
     else if (m.t === 'chat' && every('chat', 700)) {
       const text = room.chat(m.text);
       if (text) broadcast({ t: 'chat', id: me.id, name: me.name, text });
@@ -179,10 +196,10 @@ wss.on('connection', (ws) => {
         if (s.action === 'end') stopToi();
       }, s.at));
     } else if (m.t === 'gift' && every('gift', 500)) {
-      if (!room.gift(me.id)) return send(ws, { t: 'note', text: 'Подарок дарят гости во время тоя, нужно 10 монет' });
+      if (!room.gift(me.id)) return send(ws, { t: 'note', text: 'Подарок дарят гости во время тоя, нужно 10 ₸' });
       coins(me.id);
       coins(room.toi.hostId);
-      broadcast({ t: 'chat', id: 0, name: '🎁', text: `${me.name} дарит ${GIFT} монет` });
+      broadcast({ t: 'chat', id: 0, name: '🎁', text: `${me.name} дарит ${GIFT} ₸` });
     }
   });
   ws.on('close', () => {

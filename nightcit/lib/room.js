@@ -1,10 +1,13 @@
 import { isCar } from '../public/js/drive/physics.js';
+import { createJudge } from '../public/js/drive/drift.js';
+import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/plates.js';
 // Состояние города и правила. Сервер доверяет только этому модулю.
 export const BOUND = 60;
 export const EAST = 105; // на востоке большой парк
 export const HALL = { x: 0, z: -30, w: 26, d: 20 };
 export const START_COINS = 100;
 export const GIFT = 10;
+export const RED_LIGHT = 10; // штраф за красный свет
 
 // Сколько вариантов у каждой настройки; порядок совпадает с public/js/avatar.js
 export const LOOK = { g: 2, outfit: 3, hair: 3, hairColor: 5, skin: 4 };
@@ -29,16 +32,58 @@ export class Room {
   toi = null;
   #nextId = 1;
 
-  join(name, look) {
+  // saved — кошелёк из прошлого раза: { id, n, coins, plate }
+  join(name, look, saved = null) {
+    const twin = saved && [...this.players.values()].some((q) => q.wallet?.id === saved.id); // та же вкладка второй раз
     const p = {
       id: this.#nextId++,
       name: clean(name, 16) || 'Қонақ',
       look: cleanLook(look),
       x: (Math.random() - 0.5) * 4, z: 8, ry: Math.PI,
-      sit: false, coins: START_COINS,
+      sit: false, coins: saved && !twin ? saved.coins : START_COINS, plate: null,
     };
+    if (saved && !twin) {
+      Object.defineProperty(p, 'wallet', { value: { id: saved.id, n: saved.n }, writable: true }); // наружу кошелёк не уходит
+      if (saved.plate && !this.#taken(saved.plate)) p.plate = saved.plate;
+    } else Object.defineProperty(p, 'wallet', { value: undefined, writable: true });
+    p.plate ??= this.#freePlate();
+    Object.defineProperty(p, 'judge', { value: createJudge() });
     this.players.set(p.id, p);
     return p;
+  }
+
+  #taken(plate) {
+    return [...this.players.values()].some((p) => p.plate === plate);
+  }
+
+  #freePlate(region) {
+    for (;;) {
+      const { text } = randomPlate(Math.random, region);
+      if (!this.#taken(text)) return text;
+    }
+  }
+
+  // Новый номер: text — выбранный, без него — случайный подешевле. Возвращает { price } или { error }.
+  plate(id, { text, region } = {}) {
+    const p = this.players.get(id);
+    if (!p) return { error: 'Сначала войдите в город' };
+    const own = text ? parsePlate(text) : parsePlate(`111 AAA ${region}`) ? { text: this.#freePlate(region) } : null;
+    if (!own) return { error: 'Номер выглядит так: 123 ABC 02' };
+    if (own.text === p.plate) return { error: 'Этот номер уже ваш' };
+    if (this.#taken(own.text)) return { error: 'Этот номер уже занят' };
+    const price = text ? platePrice(own) : CHANGE;
+    if (p.coins < price) return { error: `Не хватает тенге: нужно ${price} ₸` };
+    p.coins -= price;
+    p.plate = own.text;
+    return { price };
+  }
+
+  fine(id) {
+    const p = this.players.get(id);
+    if (!p?.drive) return 0;
+    const sum = Math.min(p.coins, RED_LIGHT);
+    p.coins -= sum;
+    return sum;
   }
 
   leave(id) {
@@ -51,14 +96,17 @@ export class Room {
     Object.assign(p, { x: clamp(x, EAST), z: clamp(z), y: Number.isFinite(y) ? Math.max(0, Math.min(6, y)) : 0, ry, sit: sit === true });
   }
 
-  // Езда по Алматы: где машина и какая. null — гость снова в городе.
-  drive(id, { x, z, h, car, color, l, off } = {}) {
+  // Езда по Алматы: где машина и какая. null — гость снова в городе. Возвращает тенге за законченный дрифт.
+  drive(id, { x, z, h, car, color, l, d, off } = {}, now = Date.now()) {
     const p = this.players.get(id);
-    if (!p) return;
-    if (off) return void (p.drive = null);
-    if (![x, z, h].every(Number.isFinite) || !isCar(car)) return;
+    if (!p) return 0;
+    if (off) return (p.drive = null), 0;
+    if (![x, z, h].every(Number.isFinite) || !isCar(car)) return 0;
     const limit = (v) => Math.max(-9000, Math.min(9000, v));
-    p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 31 : 0 };
+    p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 63 : 0 };
+    const paid = p.judge(p.drive, d === 1, now);
+    p.coins += paid;
+    return paid;
   }
 
   // Голосом можно связаться только с другим гостем, и только находясь в зале

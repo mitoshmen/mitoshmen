@@ -47,6 +47,11 @@ void main() {
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x9aa2b4, 1), sun = new THREE.DirectionalLight(0xffffff, 1);
   scene.add(hemi, sun, sun.target);
+  const SPAN = 58; // метров вокруг машины, где тени настоящие
+  Object.assign(sun.shadow.camera, { left: -SPAN, right: SPAN, top: SPAN, bottom: -SPAN, near: 10, far: 420 });
+  sun.shadow.bias = -0.0006;
+  sun.shadow.normalBias = 0.06;
+  let texel = 0.1;
   scene.fog = new THREE.Fog(0xffffff, 100, 400);
 
   // отражения на кузове и стёклах: то же небо и тёмный асфальт снизу
@@ -54,12 +59,33 @@ void main() {
   const copy = new THREE.Mesh(dome.geometry, dome.material);
   const asphalt = new THREE.Mesh(new THREE.CircleGeometry(5000, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
   asphalt.position.y = -160;
-  mirror.add(copy, asphalt);
-  scene.environmentIntensity = 0.75;
+  // дома на горизонте: без них краска отражает пустое небо и выглядит пластмассовой
+  const skyline = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 46);
+  const block = new THREE.Object3D(), tone = new THREE.Color();
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * Math.PI * 2 + Math.sin(i * 7.1) * 0.05, r = 120 + ((i * 53) % 90), h = 16 + ((i * 37) % 11) * 6;
+    block.position.set(Math.cos(a) * r, h / 2 - 8, Math.sin(a) * r);
+    block.scale.set(14 + (i % 4) * 5, h, 14 + (i % 3) * 6);
+    block.rotation.y = -a;
+    block.updateMatrix();
+    skyline.setMatrixAt(i, block.matrix);
+    skyline.setColorAt(i, tone.setScalar(0.45 + ((i * 29) % 13) / 13));
+  }
+  mirror.add(copy, asphalt, skyline);
+  scene.environmentIntensity = 0.85;
   let reflected = -1, env = null;
 
   const top = c(0), low = c(0);
   return {
+    // 0 — без теней, иначе сторона карты теней в точках
+    shadows(size) {
+      sun.castShadow = size > 0;
+      if (!size || sun.shadow.mapSize.x === size) return;
+      sun.shadow.mapSize.set(size, size);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      texel = (SPAN * 2) / size;
+    },
     // day: 0 ночь … 1 день; hour — чтобы солнце шло с востока на запад
     set(day, hour, see) {
       const dusk = Math.max(0, 1 - Math.abs(day - 0.5) * 2);
@@ -82,6 +108,7 @@ void main() {
       if (Math.abs(day - reflected) > 0.04) {
         reflected = day;
         asphalt.material.color.copy(low).multiplyScalar(0.3);
+        skyline.material.color.copy(low).multiplyScalar(0.34).lerp(c(0xffc27a), (1 - day) * 0.3);
         const old = env;
         env = pmrem.fromScene(mirror, 0, 1, 6000);
         scene.environment = env.texture;
@@ -97,8 +124,9 @@ void main() {
     follow(x, z, t) {
       dome.position.set(x, 0, z);
       range.position.set(x, 0, z);
-      sun.target.position.set(x, 0, z);
-      sun.position.copy(uniforms.sun.value).multiplyScalar(100).add(sun.target.position);
+      // шаг в целое число точек карты теней: иначе края теней дрожат на ходу
+      sun.target.position.set(Math.round(x / texel) * texel, 0, Math.round(z / texel) * texel);
+      sun.position.copy(uniforms.sun.value).multiplyScalar(200).add(sun.target.position);
       uniforms.time.value = t;
     },
   };

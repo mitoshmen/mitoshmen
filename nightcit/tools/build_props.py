@@ -8,32 +8,10 @@ import bpy  # должен импортироваться первым: он п�
 import bmesh
 from mathutils import Matrix, Vector
 
+from kit3d import MATS, PARTS, ball, finish, lathe, mat, move, obj_from, rbox, spline, srgb, tube
+
 OUT = Path(__file__).resolve().parent.parent / 'public' / 'models' / 'props.glb'
 random.seed(7)
-bpy.ops.wm.read_factory_settings(use_empty=True)
-
-
-def srgb(c):
-    return tuple(((v / 255) / 12.92 if v / 255 <= 0.04045 else (((v / 255) + 0.055) / 1.055) ** 2.4) for v in c)
-
-
-MATS = {}
-
-
-def mat(name, color, rough=0.7, metal=0.0, glow=0.0, alpha=1.0):
-    m = bpy.data.materials.new(name)
-    m.use_nodes = True
-    b = m.node_tree.nodes['Principled BSDF']
-    b.inputs['Base Color'].default_value = (*srgb(color), 1)
-    b.inputs['Roughness'].default_value = rough
-    b.inputs['Metallic'].default_value = metal
-    if glow:
-        b.inputs['Emission Color'].default_value = (*srgb(color), 1)
-        b.inputs['Emission Strength'].default_value = glow
-    if alpha < 1:
-        b.inputs['Alpha'].default_value = alpha
-        m.blend_method = 'BLEND'
-    MATS[name] = m
 
 
 mat('walnut', (112, 68, 40), 0.45)
@@ -64,114 +42,6 @@ mat('skin', (238, 180, 148), 0.6)
 mat('black', (22, 20, 24), 0.5)
 mat('dough', (190, 118, 50), 0.75)
 mat('icing', (255, 252, 244), 0.45)
-
-
-def obj_from(bm, material, smooth=True):
-    me = bpy.data.meshes.new('m')
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me)
-    bm.free()
-    me.materials.append(MATS[material])
-    if smooth:
-        for p in me.polygons:
-            p.use_smooth = True
-        me.set_sharp_from_angle(angle=math.radians(42))
-    o = bpy.data.objects.new('o', me)
-    bpy.context.collection.objects.link(o)
-    PARTS.append(o)
-    return o
-
-
-def move(o, loc=(0, 0, 0), rot=(0, 0, 0)):
-    o.data.transform(Matrix.Translation(loc) @ Matrix.Rotation(rot[2], 4, 'Z') @ Matrix.Rotation(rot[1], 4, 'Y') @ Matrix.Rotation(rot[0], 4, 'X'))
-    return o
-
-
-def rbox(material, size, loc, r=0.03, seg=1, rot=(0, 0, 0)):
-    """Коробка со скруглёнными краями."""
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1)
-    bmesh.ops.scale(bm, vec=size, verts=bm.verts)
-    bmesh.ops.bevel(bm, geom=bm.edges, offset=min(r, min(size) * 0.45), segments=seg, affect='EDGES', profile=0.6)
-    return move(obj_from(bm, material), loc, rot)
-
-
-def lathe(material, profile, loc=(0, 0, 0), seg=20, wave=0.0, folds=0, rot=(0, 0, 0)):
-    """Тело вращения по профилю [(радиус, высота)]; folds — складки ткани."""
-    bm = bmesh.new()
-    rings = []
-    for r, z in profile:
-        ring = []
-        for i in range(seg):
-            a = i / seg * 2 * math.pi
-            k = 1 + wave * math.sin(a * folds) * (1 - z / profile[-1][1]) if folds else 1
-            ring.append(bm.verts.new((math.cos(a) * r * k, math.sin(a) * r * k, z)))
-        rings.append(ring)
-    for a, b in zip(rings, rings[1:]):
-        for i in range(seg):
-            bm.faces.new((a[i], a[(i + 1) % seg], b[(i + 1) % seg], b[i]))
-    for ring, (r, _z) in ((rings[0], profile[0]), (rings[-1], profile[-1])):
-        if r > 0.002:
-            bm.faces.new(ring)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
-    return move(obj_from(bm, material), loc, rot)
-
-
-def spline(points, n=8):
-    """Плавная кривая Катмулла — Рома через опорные точки."""
-    p = [Vector(points[0]), *map(Vector, points), Vector(points[-1])]
-    out = []
-    for i in range(1, len(p) - 2):
-        a, b, c, d = p[i - 1], p[i], p[i + 1], p[i + 2]
-        for k in range(n):
-            t = k / n
-            out.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
-    out.append(Vector(points[-1]))
-    return out
-
-
-def tube(material, points, radius, seg=6, n=4):
-    """Труба по кривой; radius — число или (начало, конец)."""
-    path = spline(points, n)
-    r0, r1 = radius if isinstance(radius, tuple) else (radius, radius)
-    bm = bmesh.new()
-    rings, side = [], None
-    for i, p in enumerate(path):
-        d = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
-        if side is None:
-            side = d.orthogonal().normalized()
-        side = (side - d * side.dot(d)).normalized()
-        up = d.cross(side)
-        r = r0 + (r1 - r0) * i / (len(path) - 1)
-        rings.append([bm.verts.new(p + (side * math.cos(a) + up * math.sin(a)) * r)
-                      for a in (k / seg * 2 * math.pi for k in range(seg))])
-    for a, b in zip(rings, rings[1:]):
-        for i in range(seg):
-            bm.faces.new((a[i], a[(i + 1) % seg], b[(i + 1) % seg], b[i]))
-    bm.faces.new(rings[0])
-    bm.faces.new(rings[-1])
-    return obj_from(bm, material)
-
-
-def ball(material, r, loc, scale=(1, 1, 1), sub=2, rot=(0, 0, 0)):
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=r)
-    bmesh.ops.scale(bm, vec=scale, verts=bm.verts)
-    return move(obj_from(bm, material), loc, rot)
-
-
-PARTS = []
-
-
-def finish(name):
-    """Склеивает накопленные детали в один предмет."""
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in PARTS:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = PARTS[0]
-    bpy.ops.object.join()
-    PARTS[0].name = name
-    PARTS.clear()
 
 
 # ---------- библиотека ----------
@@ -1327,403 +1197,6 @@ def curve(points, t):
     return points[-1][1]
 
 
-class Car:
-    """top — высота капота и багажника вдоль машины, width — полуширина; колёса на front и rear."""
-
-    def __init__(self, front, rear, wheels, r, top, width, floor=0.24, crown=0.07, waist=0.62):
-        self.front, self.rear, self.wheels, self.r = front, rear, wheels, r
-        self.top, self.width, self.floor, self.crown, self.waist = top, width, floor, crown, waist
-
-    def shoulder(self, y):
-        return curve(self.top, y) - self.crown
-
-    def side(self, y, z):
-        """Полуширина кузова в точке: книзу подворот, по поясу самое широкое место."""
-        w, zs = curve(self.width, y), self.shoulder(y)
-        if z < self.waist:
-            return w - 0.075 * ((self.waist - z) / (self.waist - self.floor)) ** 2.2
-        return w - 0.05 * ((z - self.waist) / max(0.05, zs - self.waist)) ** 1.6
-
-    def low(self, y):
-        z = self.floor
-        for wy in self.wheels:
-            d = abs(y - wy)
-            if d < self.r:
-                z = max(z, 0.35 + math.sqrt(self.r ** 2 - d * d))
-        nose = min(y - self.front, self.rear - y)
-        return z + 0.1 * max(0, 1 - nose / 0.3) ** 2
-
-    def body(self):
-        ys = [self.front + (self.rear - self.front) * i / 44 for i in range(45)]
-        for wy in self.wheels:
-            ys = [y for y in ys if abs(y - wy) > self.r + 0.03]
-            ys += [wy + self.r * math.sin(a) for a in (math.radians(-90 + i * 10) for i in range(19))]
-            ys += [wy - self.r - 0.012, wy + self.r + 0.012]
-        ys = sorted(ys)
-        bm, under = bmesh.new(), bmesh.new()
-        rows, lows = [], []
-        for y in ys:
-            zb, zs, zt = self.low(y), self.shoulder(y), curve(self.top, y)
-            half = []
-            for k in (0, 0.12, 0.3, 0.5, 0.7, 0.88, 1):
-                z = zb + (zs - zb) * k
-                half.append((self.side(y, z), z))
-            w = half[-1][0]
-            half += [(w - 0.035, zs + self.crown * 0.5), (w - 0.13, zs + self.crown * 0.82), (w * 0.5, zt - 0.004), (0, zt)]
-            ring = [(x, z) for x, z in half] + [(-x, z) for x, z in half[-2::-1]]
-            rows.append([bm.verts.new((x, y, z)) for x, z in ring])
-            lows.append([under.verts.new((x, y, half[0][1])) for x in (half[0][0], 0, -half[0][0])])
-        for mesh, lines in ((bm, rows), (under, lows)):
-            for a, b in zip(lines, lines[1:]):
-                for i in range(len(a) - 1):
-                    mesh.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
-        bm.faces.new(rows[0])
-        bm.faces.new(rows[-1])
-        obj_from(bm, 'paint')
-        obj_from(under, 'black')
-        for wy in self.wheels:  # тёмная ниша за колесом
-            rbox('black', (curve(self.width, wy) * 2 - 0.62, self.r * 1.9, 0.5), (0, wy, 0.56), 0.02)
-
-    def line(self, material, points, radius=0.005, push=0.001):
-        """Линия по поверхности борта с обеих сторон: стыки дверей, молдинги."""
-        for s in (-1, 1):
-            tube(material, [(s * (self.side(y, z) + push), y, z) for y, z in points], radius, 5, 3)
-
-    def skin(self, x, z, back=False):
-        """Где поверхность носа (или кормы) на расстоянии x от оси и высоте z."""
-        end, inside = (self.rear, 0.5) if back else (self.front, -0.5)
-        for i in range(161):
-            y = end + (inside - end) * i / 160
-            if self.side(y, z) >= abs(x) and self.shoulder(y) + self.crown * 0.4 >= z:
-                return y
-        return end
-
-    def lamp(self, kind, shape, back=False, out=0.012, both=True):
-        """Фара по форме кузова; shape — углы (x, z): внутренний нижний, внутренний верхний, внешний верхний, внешний нижний."""
-        s = 1 if back else -1
-        for flip in ((1, -1) if both else (1,)):
-            name = {'turn': 'indicator_l' if flip > 0 else 'indicator_r'}.get(kind, kind)
-            bm, nx, nz = bmesh.new(), 14, 6
-            grid = []
-            for i in range(nx + 1):
-                u, row = i / nx, []
-                for k in range(nz + 1):
-                    v = k / nz
-                    x, z = ((shape[0][n] * (1 - v) + shape[1][n] * v) * (1 - u) + (shape[3][n] * (1 - v) + shape[2][n] * v) * u for n in (0, 1))
-                    edge = min(u * nx, (1 - u) * nx, v * nz, (1 - v) * nz)
-                    row.append(bm.verts.new((flip * x, self.skin(x, z, back) + s * (out if edge > 0.5 else -0.03), z)))
-                grid.append(row)
-            for a, b in zip(grid, grid[1:]):
-                for k in range(nz):
-                    bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
-            obj_from(bm, name)
-
-    def bulbs(self, spots, r=0.045):
-        for x, z in spots:
-            for f in (-1, 1):
-                ball('headlight', r, (f * x, self.skin(x, z) + 0.004, z), (1, 0.55, 1), 2)
-
-    def arches(self, material, radius):
-        for wy in self.wheels:
-            pts = []
-            for i in range(13):
-                a = math.radians(180 - i * 15)
-                y, z = wy + math.cos(a) * self.r, max(self.floor + 0.02, 0.35 + math.sin(a) * self.r)
-                pts.append((y, z))
-            self.line(material, pts, radius, 0)
-
-
-def cabin(base, roof, pillars, crown=0.05, posts=0.045, corner=0.1):
-    """Кабина: base и roof — (перед, зад, полуширина, высота); pillars — средние стойки (доля вдоль борта, полуширина)."""
-    paint, pane, rubber = bmesh.new(), bmesh.new(), bmesh.new()
-
-    def ring(k):
-        f, r, w, z = (base[i] + (roof[i] - base[i]) * (k if i != 2 else k ** 1.25) for i in range(4))
-        pts = []
-        n = 10
-        for i in range(n + 1):  # лобовое, справа налево, чуть выгнуто
-            u = 1 - 2 * i / n
-            pts.append((u * (w - corner * 0.4), f - 0.1 * (1 - u * u) + corner * 0.5 * abs(u) ** 6, z, 'f', u))
-        side = sorted({i / 22 for i in range(23)} | {min(1, max(0, c + d)) for c, h in pillars for d in (-h, h)} | {0.0, posts, 1 - posts, 1.0})
-        for t in side:
-            pts.append((-w + 0.02 * (2 * t - 1) ** 4, f + corner * 0.6 + (r - f - corner * 1.2) * t, z, 's', t))
-        for i in range(n + 1):
-            u = -1 + 2 * i / n
-            pts.append((u * (w - corner * 0.4), r + 0.07 * (1 - u * u) - corner * 0.5 * abs(u) ** 6, z, 'r', u))
-        for t in reversed(side):
-            pts.append((w - 0.02 * (2 * t - 1) ** 4, f + corner * 0.6 + (r - f - corner * 1.2) * t, z, 's', t))
-        return pts
-
-    levels = [0, 0.05, 0.25, 0.5, 0.75, 0.9, 1]
-    rings = [ring(k) for k in levels]
-    for (ka, a), (kb, b) in zip(zip(levels, rings), list(zip(levels, rings))[1:]):
-        k = (ka + kb) / 2
-        for i in range(len(a)):
-            j = (i + 1) % len(a)
-            part, t = a[i][3], (a[i][4] + a[j][4]) / 2 if a[i][3] == a[j][3] else 9
-            if k < 0.05:
-                mesh = rubber
-            elif k > 0.9 or t == 9:
-                mesh = paint
-            elif part == 's':
-                post = t < posts or t > 1 - posts or any(abs(t - c) < h for c, h in pillars)
-                mesh = paint if post else pane
-            else:
-                mesh = paint if abs(t) > 0.93 else pane
-            try:
-                mesh.faces.new([mesh.verts.new(p[:3]) for p in (a[i], a[j], b[j], b[i])])
-            except ValueError:
-                pass
-    # крыша: кольца к середине с лёгкой выпуклостью
-    top = rings[-1]
-    cy, zt = (roof[0] + roof[1]) / 2, roof[3]
-    inner = [[(x * s, cy + (y - cy) * s, zt + crown * (1 - s * s)) for x, y, *_ in top] for s in (1, 0.94, 0.8, 0.55, 0.25)]
-    for a, b in zip(inner, inner[1:]):
-        for i in range(len(a)):
-            j = (i + 1) % len(a)
-            paint.faces.new([paint.verts.new(p) for p in (a[i], a[j], b[j], b[i])])
-    paint.faces.new([paint.verts.new(p) for p in inner[-1]])
-    for mesh, name in ((paint, 'paint'), (pane, 'car_glass'), (rubber, 'black')):
-        bmesh.ops.remove_doubles(mesh, verts=mesh.verts, dist=0.0015)
-        obj_from(mesh, name)
-
-
-def seats(rows, z, x=0.38, color='seat'):
-    for i, y in enumerate(rows):
-        drop = 0.1 if i and i == len(rows) - 1 else 0  # задний ряд ниже, чтобы подголовники не упирались в стекло
-        for s in (-1, 1):
-            rbox(color, (0.5, 0.5, 0.16), (s * x, y, z), 0.05, 2)
-            rbox(color, (0.48, 0.14, 0.56), (s * x, y + 0.3, z + 0.32), 0.05, 2, rot=(-0.2, 0, 0))
-            rbox(color, (0.26, 0.09, 0.16 - drop), (s * x, y + 0.4 - drop, z + 0.68 - drop), 0.04, 2, rot=(-0.2, 0, 0))
-
-
-def dash(y, z, w, wheel=True):
-    rbox('interior', (w * 2, 0.42, 0.2), (0, y, z), 0.07, 2)
-    if wheel:
-        tube('black', [(0.38 + math.cos(a) * 0.18, y + 0.34 + math.sin(a) * 0.05, z + 0.08 + math.sin(a) * 0.17) for a in (i / 16 * 2 * math.pi for i in range(17))], 0.016, 6, 1)
-
-
-def mirrors(x, y, z, material='paint'):
-    for s, side in ((-1, 'indicator_r'), (1, 'indicator_l')):
-        rbox(material, (0.2, 0.13, 0.15), (s * x, y, z), 0.05, 2)
-        rbox('chrome', (0.17, 0.012, 0.115), (s * x, y + 0.066, z), 0.004)
-        rbox(side, (0.12, 0.012, 0.022), (s * (x + 0.02), y - 0.066, z), 0.004)
-        tube(material, [(s * (x - 0.17), y + 0.02, z - 0.05), (s * (x - 0.06), y, z - 0.02)], 0.026, 6, 1)
-
-
-def wipers(y, z):
-    for x in (-0.42, 0.18):
-        tube('black', [(x, y, z), (x + 0.42, y + 0.09, z + 0.045)], 0.009, 5, 1)
-
-
-def lamp(kind, size, loc, r=0.03, turn=0.0):
-    for s in (-1, 1):
-        name = {'turn': 'indicator_l' if s > 0 else 'indicator_r'}.get(kind, kind)
-        rbox(name, size, (s * loc[0], loc[1], loc[2]), min(r, min(size) * 0.45), 2, rot=(0, 0, s * turn))
-
-
-def badge(y, z, front=True):
-    """Знак NightCit: полумесяц в кольце."""
-    turn = (math.radians(90), 0, 0)
-    lathe('chrome', [(0.05, -0.006), (0.055, 0.0), (0.05, 0.006), (0.04, 0.004), (0.04, -0.004)], (0, y, z), 20, rot=turn)
-    s = -1 if front else 1
-    tube('gold', [(0.016, y + s * 0.006, z + 0.026), (-0.02, y + s * 0.006, z + 0.012), (-0.02, y + s * 0.006, z - 0.012), (0.016, y + s * 0.006, z - 0.026)], (0.004, 0.004), 5, 3)
-
-
-# «Барыс» — низкий спортивный седан
-c = Car(-2.42, 2.42, (-1.5, 1.45), 0.405,
-        [(-2.42, 0.6), (-2.34, 0.7), (-2.1, 0.79), (-1.5, 0.89), (-0.8, 0.97), (0.4, 1.0), (1.5, 1.05), (2.2, 1.06), (2.36, 1.02), (2.42, 0.9)],
-        [(-2.42, 0.62), (-2.34, 0.76), (-2.15, 0.87), (-1.5, 0.94), (0, 0.93), (1.4, 0.955), (2.05, 0.92), (2.34, 0.8), (2.42, 0.7)], 0.22, 0.07, 0.64)
-c.body()
-cabin((-0.95, 1.75, 0.83, 0.95), (0.02, 0.98, 0.6, 1.4), [(0.47, 0.022), (0.86, 0.012)])
-seats((0.05, 0.66), 0.56)
-dash(-0.42, 0.88, 0.7)
-c.line('black', [(-0.78, 0.3), (-0.8, 0.6), (-0.72, 0.9)])
-c.line('black', [(0.28, 0.28), (0.3, 0.6), (0.3, 0.93)])
-c.line('black', [(1.1, 0.56), (1.14, 0.75), (1.2, 0.95)])
-c.line('paint', [(-1.05, 0.72), (0, 0.76), (1.05, 0.8)], 0.012, -0.004)
-c.line('interior', [(-1.05, 0.25), (0, 0.24), (1.0, 0.25)], 0.05, -0.02)
-c.line('chrome', [(-0.05, 0.82), (0.12, 0.825)], 0.013, 0.012)
-c.line('chrome', [(0.92, 0.85), (1.08, 0.855)], 0.013, 0.012)
-c.arches('paint', 0.016)
-mirrors(1.02, -0.62, 1.04)
-wipers(-1.02, 0.965)
-# нос: узкая сплошная щель с орнаментом, хищный прищур фар
-rbox('black', (1.16, 0.08, 0.1), (0, -2.385, 0.6), 0.03, 2)
-for i in range(15):
-    x = -0.49 + i * 0.07
-    tube('chrome', [(x - 0.025, -2.43, 0.565), (x, -2.435, 0.635), (x + 0.025, -2.43, 0.565)], 0.0045, 4, 1)
-tube('chrome', [(-0.6, -2.405, 0.655), (0, -2.44, 0.668), (0.6, -2.405, 0.655)], 0.009, 6, 4)
-rbox('black', (1.3, 0.1, 0.17), (0, -2.36, 0.38), 0.05, 2)
-for k in range(4):
-    rbox('interior', (1.24, 0.012, 0.012), (0, -2.415, 0.33 + k * 0.035), 0.003)
-rbox('interior', (1.62, 0.2, 0.03), (0, -2.33, 0.255), 0.01)
-c.lamp('black', [(0.4, 0.6), (0.42, 0.685), (0.84, 0.76), (0.86, 0.655)], out=0.006)
-c.bulbs(((0.55, 0.655), (0.69, 0.685)), 0.04)
-c.lamp('headlight', [(0.42, 0.6), (0.42, 0.613), (0.86, 0.668), (0.86, 0.652)], out=0.014)
-c.lamp('turn', [(0.76, 0.675), (0.76, 0.735), (0.85, 0.752), (0.86, 0.68)], out=0.01)
-c.lamp('lens', [(0.4, 0.6), (0.42, 0.685), (0.84, 0.76), (0.86, 0.655)], out=0.028)
-badge(-2.44, 0.75)
-# корма: сплошная полоса, как рассвет над степью
-c.lamp('black', [(-0.07, 0.74), (-0.07, 0.88), (0.86, 0.93), (0.88, 0.76)], True, 0.008)
-c.lamp('taillight', [(-0.07, 0.845), (-0.07, 0.862), (0.5, 0.885), (0.5, 0.862)], True, 0.016)
-c.lamp('taillight', [(0.36, 0.8), (0.4, 0.875), (0.85, 0.918), (0.87, 0.835)], True, 0.018)
-c.lamp('turn', [(0.5, 0.765), (0.5, 0.79), (0.87, 0.822), (0.875, 0.778)], True, 0.016)
-c.lamp('reverse_light', [(0.36, 0.755), (0.36, 0.785), (0.48, 0.79), (0.48, 0.76)], True, 0.016)
-c.lamp('black', [(-0.07, 0.3), (-0.07, 0.46), (0.66, 0.44), (0.72, 0.3)], True, 0.008)
-for s in (-1, 1):
-    for x in (0.46, 0.6):
-        lathe('chrome', [(0.045, 0.0), (0.05, 0.1), (0.04, 0.1), (0.038, 0.02)], (s * x, 2.34, 0.36), 16, rot=(math.radians(-90), 0, 0))
-rbox('paint', (1.36, 0.13, 0.025), (0, 2.32, 1.055), 0.012, 2, rot=(0.12, 0, 0))
-badge(2.425, 0.96, False)
-finish('car_barys')
-
-# «Тұлпар» — большой рамный внедорожник
-c = Car(-2.42, 2.4, (-1.46, 1.42), 0.45,
-        [(-2.42, 0.95), (-2.34, 1.06), (-2.1, 1.13), (-1.2, 1.17), (0.5, 1.18), (2.2, 1.18), (2.34, 1.16), (2.4, 1.08)],
-        [(-2.42, 0.8), (-2.34, 0.9), (-2.1, 0.96), (-1.0, 0.985), (1.5, 0.985), (2.2, 0.965), (2.34, 0.92), (2.4, 0.86)], 0.38, 0.06, 0.8)
-c.body()
-cabin((-1.05, 2.3, 0.89, 1.13), (-0.42, 2.12, 0.74, 1.8), [(0.335, 0.017), (0.66, 0.017)], 0.05, 0.03)
-seats((-0.1, 0.8, 1.55), 0.86, 0.42, 'leather_brown')
-dash(-0.6, 1.1, 0.78)
-for y0, y1 in ((-0.92, -0.94), (0.1, 0.08), (1.12, 1.0)):
-    c.line('black', [(y0, 0.45), (y1, 0.8), (y1 + 0.02, 1.13)])
-for y in (-0.08, 0.92):
-    c.line('chrome', [(y - 0.1, 1.0), (y + 0.08, 1.0)], 0.016, 0.016)
-c.line('interior', [(-0.98, 0.55), (0, 0.55), (0.95, 0.55)], 0.03, -0.012)
-c.arches('interior', 0.034)
-for s in (-1, 1):
-    rbox('interior', (0.2, 1.95, 0.06), (s * 1.0, -0.02, 0.36), 0.025, 2)
-    tube('chrome', [(s * 0.66, -0.2, 1.87), (s * 0.68, 0.8, 1.91), (s * 0.66, 1.95, 1.87)], 0.022, 7, 4)
-    for y in (-0.2, 0.85, 1.95):
-        tube('interior', [(s * 0.665, y, 1.8), (s * 0.67, y, 1.89)], 0.02, 6, 1)
-mirrors(1.1, -0.72, 1.24)
-wipers(-1.12, 1.16)
-# решётка в виде шанырака: рама и крестовина из дуг
-rbox('black', (0.98, 0.1, 0.38), (0, -2.38, 0.84), 0.1, 3)
-tube('chrome', [(-0.46, -2.43, 0.68), (-0.5, -2.43, 0.84), (-0.42, -2.43, 1.0), (0, -2.44, 1.03), (0.42, -2.43, 1.0), (0.5, -2.43, 0.84), (0.46, -2.43, 0.68)], 0.02, 7, 5)
-for k in (-1, 0, 1):
-    tube('chrome', [(k * 0.16 - 0.2, -2.435, 0.67), (k * 0.16, -2.445, 0.85), (k * 0.16 + 0.2, -2.435, 1.01)], 0.009, 5, 4)
-    tube('chrome', [(k * 0.16 + 0.2, -2.435, 0.67), (k * 0.16, -2.445, 0.85), (k * 0.16 - 0.2, -2.435, 1.01)], 0.009, 5, 4)
-badge(-2.46, 0.85)
-rbox('interior', (1.78, 0.2, 0.2), (0, -2.36, 0.52), 0.06, 2)
-rbox('chrome', (0.9, 0.05, 0.07), (0, -2.45, 0.46), 0.02, 2)
-c.lamp('black', [(0.55, 0.78), (0.55, 0.98), (0.93, 1.02), (0.94, 0.82)], out=0.006)
-c.lamp('headlight', [(0.58, 0.87), (0.58, 0.96), (0.7, 0.975), (0.7, 0.885)], out=0.014)
-c.lamp('headlight', [(0.73, 0.89), (0.73, 0.98), (0.84, 0.99), (0.84, 0.9)], out=0.014)
-c.lamp('turn', [(0.57, 0.795), (0.57, 0.835), (0.93, 0.872), (0.935, 0.832)], out=0.014)
-c.lamp('lens', [(0.55, 0.78), (0.55, 0.98), (0.93, 1.02), (0.94, 0.82)], out=0.026)
-for s in (-1, 1):
-    ball('headlight', 0.05, (s * 0.72, -2.455, 0.53), (1, 0.4, 1), 2)
-c.lamp('black', [(0.7, 0.7), (0.7, 1.09), (0.9, 1.09), (0.935, 0.7)], True, 0.008)
-c.lamp('taillight', [(0.72, 0.89), (0.72, 1.075), (0.892, 1.075), (0.915, 0.89)], True, 0.02)
-c.lamp('turn', [(0.72, 0.8), (0.72, 0.875), (0.918, 0.875), (0.928, 0.8)], True, 0.02)
-c.lamp('reverse_light', [(0.72, 0.72), (0.72, 0.785), (0.93, 0.785), (0.934, 0.72)], True, 0.02)
-rbox('interior', (1.76, 0.2, 0.2), (0, 2.36, 0.52), 0.06, 2)
-rbox('chrome', (0.6, 0.03, 0.035), (0, 2.415, 0.98), 0.01)
-rbox('taillight', (0.4, 0.05, 0.025), (0, 2.24, 1.8), 0.01)
-badge(2.415, 1.07, False)
-finish('car_tulpar')
-
-# «Сұңқар» — угловатый седан девяностых
-c = Car(-2.3, 2.3, (-1.38, 1.32), 0.385,
-        [(-2.3, 0.72), (-2.27, 0.79), (-2.15, 0.83), (-1.4, 0.88), (-0.8, 0.92), (0.4, 0.94), (1.3, 0.96), (2.18, 0.955), (2.27, 0.93), (2.3, 0.86)],
-        [(-2.3, 0.77), (-2.26, 0.82), (-2.1, 0.845), (-1.2, 0.86), (1.2, 0.86), (2.1, 0.845), (2.26, 0.82), (2.3, 0.78)], 0.25, 0.035, 0.6)
-c.body()
-cabin((-0.88, 1.5, 0.79, 0.9), (-0.22, 0.98, 0.61, 1.38), [(0.44, 0.022), (0.8, 0.02)], 0.03, 0.05, 0.05)
-seats((0.0, 0.5), 0.56, 0.35)
-dash(-0.5, 0.84, 0.66)
-for y0, y1 in ((-0.74, -0.76), (0.2, 0.2), (0.92, 1.05)):
-    c.line('black', [(y0, 0.3 if y0 < 0.9 else 0.62), (y1, 0.66), (y1, 0.9)])
-c.line('interior', [(-0.95, 0.56), (0, 0.56), (0.9, 0.56)], 0.022, 0.0)
-c.line('interior', [(1.74, 0.56), (2.2, 0.56)], 0.022, 0.0)
-c.line('interior', [(-2.2, 0.56), (-1.8, 0.56)], 0.022, 0.0)
-for y in (0.06, 0.8):
-    c.line('black', [(y - 0.07, 0.78), (y + 0.07, 0.78)], 0.015, 0.008)
-c.arches('paint', 0.012)
-mirrors(0.93, -0.62, 0.98, 'black')
-wipers(-0.92, 0.915)
-rbox('interior', (1.72, 0.14, 0.17), (0, -2.3, 0.47), 0.03, 2)
-rbox('interior', (1.72, 0.14, 0.17), (0, 2.3, 0.47), 0.03, 2)
-rbox('chrome', (1.66, 0.012, 0.018), (0, -2.375, 0.515), 0.004)
-rbox('chrome', (1.66, 0.012, 0.018), (0, 2.375, 0.515), 0.004)
-rbox('black', (1.56, 0.05, 0.16), (0, -2.285, 0.685), 0.015)
-for k in range(5):
-    rbox('interior', (0.7, 0.02, 0.01), (0, -2.315, 0.63 + k * 0.027), 0.002)
-rbox('chrome', (0.76, 0.02, 0.012), (0, -2.318, 0.768), 0.003)
-lamp('headlight', (0.3, 0.04, 0.125), (0.54, -2.3, 0.69), 0.015)
-lamp('lens', (0.3, 0.02, 0.13), (0.54, -2.322, 0.69), 0.008)
-lamp('turn', (0.09, 0.05, 0.125), (0.745, -2.295, 0.69), 0.012, 0.15)
-badge(-2.33, 0.7)
-rbox('black', (1.56, 0.04, 0.19), (0, 2.285, 0.74), 0.012)
-lamp('taillight', (0.25, 0.04, 0.17), (0.46, 2.302, 0.74), 0.012)
-lamp('turn', (0.15, 0.04, 0.17), (0.665, 2.3, 0.74), 0.012)
-lamp('reverse_light', (0.09, 0.042, 0.075), (0.28, 2.302, 0.7), 0.01)
-badge(2.31, 0.87, False)
-tube('chrome', [(0.52, 2.2, 0.3), (0.52, 2.38, 0.29)], 0.025, 10, 1)
-finish('car_sunqar')
-
-# «Самал» — городской хэтчбек
-c = Car(-2.0, 1.98, (-1.25, 1.22), 0.375,
-        [(-2.0, 0.7), (-1.94, 0.8), (-1.75, 0.89), (-1.2, 0.97), (-0.7, 1.02), (0.6, 1.04), (1.6, 1.07), (1.9, 1.05), (1.98, 0.96)],
-        [(-2.0, 0.6), (-1.93, 0.74), (-1.75, 0.83), (-1.2, 0.87), (1.2, 0.88), (1.7, 0.85), (1.92, 0.76), (1.98, 0.68)], 0.24, 0.07, 0.64)
-c.body()
-cabin((-1.02, 1.84, 0.78, 1.0), (-0.18, 1.4, 0.6, 1.5), [(0.43, 0.02), (0.76, 0.016)], 0.05, 0.03)
-seats((0.0, 0.78), 0.68, 0.35)
-dash(-0.52, 0.94, 0.66)
-for y0, y1 in ((-0.76, -0.78), (0.18, 0.2), (0.86, 1.0)):
-    c.line('black', [(y0, 0.32 if y0 < 0.8 else 0.6), (y1, 0.66), (y1, 0.97)])
-for y in (0.04, 0.8):
-    c.line('chrome', [(y - 0.08, 0.86), (y + 0.07, 0.865)], 0.013, 0.011)
-c.line('interior', [(-0.86, 0.27), (0, 0.26), (0.82, 0.27)], 0.04, -0.018)
-c.arches('interior', 0.02)
-mirrors(0.95, -0.7, 1.08)
-wipers(-1.08, 1.01)
-rbox('black', (0.94, 0.08, 0.2), (0, -1.96, 0.46), 0.05, 2)
-for k in range(5):
-    rbox('interior', (0.88, 0.012, 0.012), (0, -2.005, 0.39 + k * 0.035), 0.003)
-tube('chrome', [(-0.42, -1.985, 0.68), (0, -2.02, 0.65), (0.42, -1.985, 0.68)], 0.012, 6, 4)
-c.lamp('black', [(0.46, 0.66), (0.5, 0.79), (0.8, 0.86), (0.82, 0.7)], out=0.006)
-c.bulbs(((0.61, 0.755),), 0.052)
-c.lamp('headlight', [(0.47, 0.665), (0.47, 0.68), (0.82, 0.715), (0.82, 0.7)], out=0.014)
-c.lamp('turn', [(0.71, 0.735), (0.71, 0.82), (0.8, 0.84), (0.81, 0.745)], out=0.014)
-c.lamp('lens', [(0.46, 0.66), (0.5, 0.79), (0.8, 0.86), (0.82, 0.7)], out=0.03)
-badge(-2.015, 0.74)
-c.lamp('taillight', [(0.6, 0.84), (0.62, 0.985), (0.83, 0.985), (0.85, 0.84)], True, 0.018)
-c.lamp('turn', [(0.56, 0.765), (0.59, 0.83), (0.85, 0.83), (0.86, 0.765)], True, 0.018)
-c.lamp('reverse_light', [(0.54, 0.71), (0.56, 0.755), (0.86, 0.755), (0.865, 0.71)], True, 0.018)
-c.lamp('black', [(-0.07, 0.32), (-0.07, 0.5), (0.66, 0.48), (0.72, 0.32)], True, 0.01)
-rbox('taillight', (0.36, 0.04, 0.02), (0, 1.52, 1.475), 0.008)
-badge(1.99, 0.88, False)
-finish('car_samal')
-
-# колесо водителя: шина с ламелями и литой диск; ось вдоль X
-lathe('tyre', [(0.235, -0.11), (0.33, -0.115), (0.35, -0.085), (0.352, 0.085), (0.33, 0.115), (0.235, 0.11)], seg=44, rot=(0, math.radians(90), 0))
-for i in range(36):
-    a = i / 36 * 2 * math.pi
-    for x, t in ((-0.05, 0.25), (0.05, -0.25)):
-        rbox('tyre', (0.085, 0.022, 0.012), (x, math.cos(a) * 0.352, math.sin(a) * 0.352), 0.003, rot=(a + math.pi / 2, 0, 0))
-for s in (-1, 1):
-    lathe('chrome', [(0.243, s * 0.09), (0.236, s * 0.118), (0.222, s * 0.1), (0.21, s * 0.05)], seg=40, rot=(0, math.radians(90), 0))
-    lathe('iron', [(0.0, s * 0.03), (0.215, s * 0.03)], seg=30, rot=(0, math.radians(90), 0))
-    for i in range(5):
-        for d in (-0.13, 0.13):
-            a = i / 5 * 2 * math.pi
-            tube('chrome', [(s * 0.105, math.cos(a + d * 2.2) * 0.045, math.sin(a + d * 2.2) * 0.045), (s * 0.1, math.cos(a + d) * 0.226, math.sin(a + d) * 0.226)], (0.019, 0.013), 6, 1)
-    ball('chrome', 0.05, (s * 0.1, 0, 0), (0.35, 1, 1), 2)
-    for i in range(5):
-        a = (i + 0.5) / 5 * 2 * math.pi
-        ball('iron', 0.009, (s * 0.112, math.cos(a) * 0.045, math.sin(a) * 0.045), (1, 1, 1), 1)
-finish('wheel')
-
-# простое колесо для потока
-lathe('tyre', [(0.0, -0.1), (0.33, -0.105), (0.35, -0.08), (0.35, 0.08), (0.33, 0.105), (0.0, 0.1)], seg=18, rot=(0, math.radians(90), 0))
-for s in (-1, 1):
-    for i in range(5):
-        a = i / 5 * 2 * math.pi
-        rbox('chrome', (0.012, 0.17, 0.05), (s * 0.107, math.cos(a) * 0.12, math.sin(a) * 0.12), 0.003, rot=(a, 0, 0))
-finish('wheel_lo')
-
 # салон от первого лица (начало координат — глаза водителя, руль слева)
 rbox('interior', (1.62, 0.46, 0.2), (-0.36, -0.86, -0.5), 0.08, 3)
 rbox('black', (1.62, 0.3, 0.05), (-0.36, -0.82, -0.39), 0.025, 2)
@@ -1836,19 +1309,6 @@ for z in (130, 215, 360):
     ball('taillight', 1.8, (0, -r, z), (1, 1, 1), 2)
 finish('tv_tower')
 
-# гостиница «Казахстан» с золотой короной
-lathe('facade', [(17, 0), (17, 7), (13, 7.5)], seg=8)
-lathe('facade', [(12.5, 7), (12.5, 86)], seg=24)
-for i in range(24):
-    z = 9 + i * 3.2
-    lathe('dark_glass', [(12.65, z), (12.65, z + 1.7)], seg=24)
-for i in range(24):
-    a = i / 24 * 2 * math.pi
-    tube('porcelain', [(math.cos(a) * 12.9, math.sin(a) * 12.9, 7), (math.cos(a) * 12.9, math.sin(a) * 12.9, 86)], 0.35, 6, 1)
-    tube('gold', [(math.cos(a) * 12, math.sin(a) * 12, 86), (math.cos(a) * 13.5, math.sin(a) * 13.5, 96), (math.cos(a) * 11, math.sin(a) * 11, 103)], (1.2, 0.25), 8, 4)
-lathe('gold', [(10, 86), (9, 92), (0.0, 94)], seg=24)
-finish('hotel_kz')
-
 # зимнее дерево для улиц (мало треугольников: их сотни)
 tube('bark', [(0, 0, 0), (0.05, 0, 1.6), (0, 0.03, 2.8)], (0.17, 0.09), 6, 3)
 for i in range(9):
@@ -1865,6 +1325,57 @@ tube('iron', [(0, 0, 7.4), (0, -0.8, 8.0), (0, -1.7, 8.0)], 0.07, 6, 4)
 rbox('iron', (0.3, 0.6, 0.14), (0, -1.85, 7.98), 0.05)
 rbox('bulb', (0.22, 0.45, 0.04), (0, -1.85, 7.9), 0.01)
 finish('road_lamp')
+
+# светофор: стойка справа от дороги, вылет над полосами; сами огни зажигает игра
+mat('tl_body', (26, 28, 32), 0.55)
+mat('tl_pole', (150, 154, 160), 0.45, 0.6)
+mat('tl_rim', (232, 234, 236), 0.6)
+
+
+def head(x, z):
+    rbox('tl_body', (0.34, 0.2, 1.0), (x, 0, z), 0.05, 2)
+    rbox('tl_rim', (0.52, 0.015, 1.18), (x, 0.07, z), 0.004)
+    rbox('tl_body', (0.46, 0.02, 1.12), (x, 0.055, z), 0.004)
+    for k in (-1, 0, 1):
+        lathe('black', [(0.0, 0.0), (0.118, 0.0), (0.125, 0.012), (0.132, 0.0)], (x, -0.101, z + k * 0.31), 18, rot=(math.radians(90), 0, 0))
+        bm = bmesh.new()  # козырёк над линзой
+        rings = [[bm.verts.new((x + math.cos(a) * 0.138, y, z + k * 0.31 + math.sin(a) * 0.138)) for a in (math.radians(10 + i * 16) for i in range(11))] for y in (-0.1, -0.29)]
+        for i in range(10):
+            ring = (rings[0][i], rings[1][i], rings[1][i + 1], rings[0][i + 1])
+            bm.faces.new(ring)
+            bm.faces.new([bm.verts.new(v.co * 1.0) for v in ring[::-1]])
+        obj_from(bm, 'tl_body')
+    rbox('snow', (0.36, 0.22, 0.05), (x, 0, z + 0.52), 0.02, 2)
+
+
+lathe('tl_pole', [(0.2, 0), (0.2, 0.06), (0.11, 0.1), (0.09, 6.3), (0.0, 6.34)], seg=12)
+tube('tl_pole', [(0, 0, 5.2), (-0.5, 0, 6.05), (-1.6, 0, 6.3), (-4.9, 0, 6.35)], (0.075, 0.05), 8, 4)
+tube('snow', [(-1.6, 0, 6.37), (-4.8, 0, 6.41)], 0.04, 5, 1)
+head(-4.6, 5.75)
+head(0, 3.1)
+tube('tl_pole', [(0, 0.05, 3.1), (0, 0.16, 3.1)], 0.05, 6, 1)
+rbox('tl_body', (0.36, 0.3, 0.9), (0.0, 0.25, 0.75), 0.03, 2)
+finish('traffic_light')
+
+# автобусная остановка: стекло, скамейка, снег на крыше; лицом к дороге
+mat('stop_glass', (150, 190, 210), 0.08, 0.1, 0.0, 0.32)
+mat('stop_blue', (20, 92, 150), 0.45)
+for x in (-1.9, 1.9):
+    for y in (-0.6, 0.62):
+        rbox('tl_body', (0.07, 0.07, 2.4), (x, y, 1.2), 0.01)
+rbox('tl_body', (4.3, 1.7, 0.1), (0, 0, 2.44), 0.03, 2)
+rbox('snow', (4.2, 1.6, 0.14), (0, 0, 2.55), 0.06, 3)
+rbox('stop_glass', (3.7, 0.02, 1.9), (0, 0.62, 1.3), 0.004)
+for x in (-1.9, 1.9):
+    rbox('stop_glass', (0.02, 1.1, 1.9), (x, 0, 1.3), 0.004)
+rbox('walnut', (2.6, 0.4, 0.06), (0, 0.35, 0.47), 0.02, 2)
+for x in (-1.1, 1.1):
+    rbox('iron', (0.06, 0.34, 0.45), (x, 0.35, 0.22), 0.01)
+rbox('stop_blue', (3.6, 0.03, 0.26), (0, -0.86, 2.44), 0.01)
+rbox('stop_blue', (0.5, 0.04, 0.7), (2.5, -0.5, 2.5), 0.02, 2)
+lathe('tl_pole', [(0.04, 0), (0.04, 2.9)], (2.5, -0.5, 0), 8)
+rbox('porcelain', (0.3, 0.05, 0.26), (2.5, -0.5, 2.6), 0.04, 2)
+finish('bus_stop')
 
 mat('glass_clear', (205, 228, 244), 0.05, 0.1, 0.05, 0.35)
 mat('wine_gold', (255, 206, 92), 0.2, 0.1, 0.35, 0.85)

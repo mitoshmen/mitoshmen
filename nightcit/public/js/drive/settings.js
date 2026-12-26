@@ -1,11 +1,11 @@
 // Настройки езды: хранятся в браузере
 const KEY = 'nightcit-drive';
 export const QUALITY = {
-  low: { ratio: 1, see: 1.5, bots: 7, rich: 0.4, flakes: 250 },
-  mid: { ratio: 1.5, see: 2, bots: 14, rich: 0.7, flakes: 700 },
-  high: { ratio: 2, see: 3, bots: 24, rich: 1, flakes: 1400 },
+  low: { ratio: 1, see: 1.5, bots: 7, rich: 0.4, flakes: 250, shadow: 0 },
+  mid: { ratio: 1.5, see: 2, bots: 14, rich: 0.7, flakes: 700, shadow: 0 },
+  high: { ratio: 2, see: 3, bots: 24, rich: 1, flakes: 1400, shadow: 2048 },
 };
-const START = { quality: 'auto', steer: 'buttons', screen: 'free', bots: 'on', snow: 'on', size: 100 };
+const START = { quality: 'auto', steer: 'buttons', screen: 'free', bots: 'on', snow: 'on', drift: 'off', size: 100, radio: 60 };
 
 export function loadSettings() {
   try {

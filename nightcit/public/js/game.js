@@ -224,7 +224,7 @@ const handlers = {
     $('start').hidden = true;
     daily.begin();
     $('hud').hidden = false;
-    $('coins').textContent = `🪙 ${me.coins}`;
+    $('coins').textContent = `${me.coins} ₸`;
     note('Идите в той-холл: он в конце улицы', 6000);
   },
   feed(m) { feed.update(m); },
@@ -254,7 +254,15 @@ const handlers = {
     others.delete(m.id);
   },
   chat(m) { log(m.name, m.text); },
-  coins(m) { $('coins').textContent = `🪙 ${m.coins}`; },
+  coins(m) {
+    Object.assign(me, { coins: m.coins, plate: m.plate });
+    $('coins').textContent = `${m.coins} ₸`;
+    try { localStorage.setItem('nightcit-wallet', m.wallet); } catch {}
+    drive.money(m.coins, m.plate);
+  },
+  drift(m) { drive.paid(m.tenge); },
+  plate(m) { drive.plated(m); },
+  fine(m) { drive.fined(m.sum); },
   note(m) { note(m.text); },
   dance(m) { const a = avatarOf(m.id); if (a) a.danceUntil = now() + 6; },
   shashu(m) { const a = avatarOf(m.id); if (a) shashu(a.root.position.x, a.root.position.z); },
@@ -281,7 +289,9 @@ $('start').onsubmit = (e) => {
   e.preventDefault();
   if ($('enter').disabled || (ws && ws.readyState < 2)) return;
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => send({ t: 'join', name: $('name').value, look });
+  let saved = null;
+  try { saved = localStorage.getItem('nightcit-wallet'); } catch {}
+  ws.onopen = () => send({ t: 'join', name: $('name').value, look, wallet: saved });
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     handlers[m.t]?.(m);

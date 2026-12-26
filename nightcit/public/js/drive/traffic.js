@@ -2,7 +2,7 @@
 import { LANE } from './city.js';
 
 const PACE = [16.5, 13.5, 11], SPACING = [95, 120, 190];
-export const FLEET = ['sunqar', 'samal', 'tulpar', 'barys', 'samal', 'sunqar'];
+export const FLEET = ['sunqar', 'samal', 'tulpar', 'barys', 'samal', 'sunqar', 'tulpar', 'barys', 'samal', 'sunqar', 'qyran'];
 export const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0xb3121f, 0x1d4fa8, 0xd8d2c2, 0x2f5d4a, 0x5b2333];
 
 // Маршруты: дороги склеиваются в длинные пути по ходу движения, каждая полоса используется один раз
@@ -78,7 +78,7 @@ export function pointOn(route, s, lane, out = {}) {
   return out;
 }
 
-export function createTraffic(city, clock) {
+export function createTraffic(city, clock, signals = null) {
   const routes = buildRoutes(city.roads);
   const near = new Map(); // машины рядом с игроком
   let scanned = -1;
@@ -107,7 +107,8 @@ export function createTraffic(city, clock) {
         // новая машина появляется только вдали, а не перед носом
         if (d < 70 && scanned >= 0) continue;
         const mix = route.id * 13 + n * 7;
-        near.set(id, { id, order: route.id * 1000 + n, route, n, lane: mix % route.lanes, kind: FLEET[mix % FLEET.length], color: PAINTS[(mix * 5 + n) % PAINTS.length], v: route.pace, delay: 0, stuck: 0, free: 0, hazard: 0, signal: 0, brake: false, x: null });
+        route.stops ??= signals ? signals.along(route.pts, route.at) : [];
+        near.set(id, { id, s: 0, stops: route.stops, blocked: false, order: route.id * 1000 + n, route, n, lane: mix % route.lanes, kind: FLEET[mix % FLEET.length], color: PAINTS[(mix * 5 + n) % PAINTS.length], v: route.pace, delay: 0, stuck: 0, free: 0, hazard: 0, signal: 0, brake: false, x: null });
       }
       keep.add(id);
     }
@@ -140,13 +141,21 @@ export function createTraffic(city, clock) {
             break;
           }
       }
-      const want = block ? 0 : route.pace * (bot.delay > 1 ? 1.12 : 1);
+      let want = block ? 0 : route.pace * (bot.delay > 1 ? 1.3 : 1);
+      bot.blocked = block;
+      // красный: плавно встать перед стоп-линией; на жёлтый — только если успевает
+      const stop = bot.x === null ? null : bot.stops.find((v) => v.s - 0.8 > bot.s);
+      if (stop) {
+        const left = stop.s - 3.4 - bot.s, light = signals.state(stop.j, stop.group, time);
+        if (left < (bot.v * bot.v) / 7 + 10 && (light === 'red' || light === 'ready' || (light === 'yellow' && left > bot.v * 1.1))) want = left < 0.5 ? 0 : Math.min(want, Math.sqrt(7 * left));
+      }
       bot.brake = want < bot.v - 0.3;
       bot.v += Math.max(-9 * dt, Math.min(3 * dt, want - bot.v));
       bot.delay = Math.max(0, bot.delay + (route.pace - bot.v) * dt);
-      bot.stuck = bot.v < 0.5 ? bot.stuck + dt : 0;
+      bot.stuck = bot.v < 0.5 && block ? bot.stuck + dt : 0;
       if (bot.stuck > 5) [bot.free, bot.stuck] = [time + 3, 0];
       const s = (((along(route, bot.n, time) - bot.delay) % route.len) + route.len) % route.len;
+      bot.s = s;
       pointOn(route, s, bot.lane, spot);
       pointOn(route, Math.min(route.len, s + 22), bot.lane, ahead);
       const bend = Math.atan2(Math.sin(ahead.h - spot.h), Math.cos(ahead.h - spot.h));
