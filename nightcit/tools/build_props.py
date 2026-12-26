@@ -1294,6 +1294,217 @@ for i in range(6):
     tile(-0.35 + i * 0.13, 0.66, False, 0, 0)
 finish('domino_table')
 
+mat('paint', (40, 90, 180), 0.22, 0.75)
+mat('tyre', (20, 20, 24), 0.9)
+mat('headlight', (235, 245, 255), 0.1, 0.2, 2.5)
+mat('taillight', (255, 30, 30), 0.3, 0.1, 1.8)
+mat('interior', (34, 34, 40), 0.75)
+mat('mountain', (108, 126, 170), 0.95)
+mat('mountain_snow', (236, 243, 255), 0.8, 0, 0.1)
+random.seed(21)
+
+
+def loft(material, stations, smooth=True):
+    """Кузов по сечениям: (y, полуширина низа, полуширина верха, z низа, z верха)."""
+    bm = bmesh.new()
+    rings = []
+    for y, low, high, z0, z1 in stations:
+        mid = z0 + (z1 - z0) * 0.55
+        pts = [(-low * 0.86, z0), (-low, z0 + 0.12), (-max(low, high), mid), (-high, z1 - 0.07), (-high * 0.84, z1),
+               (high * 0.84, z1), (high, z1 - 0.07), (max(low, high), mid), (low, z0 + 0.12), (low * 0.86, z0)]
+        rings.append([bm.verts.new((x, y, z)) for x, z in pts])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(len(a)):
+            j = (i + 1) % len(a)
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1][::-1])
+    bmesh.ops.bevel(bm, geom=[e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > 0.5], offset=0.025, segments=2, affect='EDGES', profile=0.5)
+    return obj_from(bm, material, smooth)
+
+
+def arch_trim(x, y, r):
+    for s in (-x, x):
+        tube('interior', [(s, y + math.cos(a) * r, 0.36 + math.sin(a) * r) for a in (i / 10 * math.pi for i in range(11))], 0.055, 8, 2)
+
+
+def mirror(x, y, z):
+    for s in (-1, 1):
+        rbox('paint', (0.24, 0.12, 0.14), (s * x, y, z), 0.05, 2)
+        rbox('dark_glass', (0.2, 0.02, 0.1), (s * x, y + 0.065, z), 0.01)
+        tube('interior', [(s * (x - 0.14), y, z - 0.03), (s * (x - 0.06), y, z)], 0.025, 6, 1)
+
+
+def plate(y, z):
+    rbox('porcelain', (0.52, 0.03, 0.12), (0, y, z), 0.01)
+    rbox('blue', (0.07, 0.035, 0.12), (-0.23, y, z), 0.005)
+
+
+# спортивный седан: длинный капот, две «ноздри», короткий багажник
+loft('paint', [(-2.46, 0.66, 0.6, 0.32, 0.66), (-2.3, 0.88, 0.8, 0.24, 0.76), (-1.6, 0.95, 0.88, 0.22, 0.86), (-0.85, 0.94, 0.9, 0.22, 0.96),
+               (0.4, 0.94, 0.9, 0.22, 0.99), (1.6, 0.95, 0.88, 0.23, 1.02), (2.3, 0.9, 0.82, 0.27, 0.98), (2.46, 0.76, 0.7, 0.36, 0.84)])
+loft('dark_glass', [(-0.95, 0.82, 0.8, 0.93, 0.97), (-0.25, 0.84, 0.66, 0.95, 1.42), (0.75, 0.84, 0.66, 0.97, 1.44), (1.72, 0.8, 0.72, 0.98, 1.03)])
+loft('paint', [(-0.3, 0.6, 0.57, 1.38, 1.44), (0.25, 0.66, 0.62, 1.42, 1.49), (0.85, 0.63, 0.59, 1.39, 1.45)])
+for s in (-1, 1):
+    tube('paint', [(s * 0.7, 0.3, 0.97), (s * 0.66, 0.3, 1.43)], 0.035, 8, 1)
+    tube('chrome', [(s * 0.83, -0.85, 0.985), (s * 0.85, 0.4, 1.01), (s * 0.82, 1.55, 1.04)], 0.014, 6, 4)
+    for y in (-0.15, 0.9):
+        rbox('chrome', (0.03, 0.17, 0.035), (s * 0.945, y, 0.8), 0.008)
+    tube('interior', [(s * 0.952, 0.34, 0.3), (s * 0.95, 0.32, 0.95)], 0.006, 4, 1)
+    rbox('interior', (0.08, 2.3, 0.13), (s * 0.9, 0.0, 0.26), 0.03)
+    # двойные «ноздри» и узкие фары
+    tube('chrome', [(s * 0.04, -2.475, 0.48), (s * 0.04, -2.48, 0.66), (s * 0.3, -2.47, 0.67), (s * 0.34, -2.47, 0.52), (s * 0.24, -2.475, 0.46), (s * 0.04, -2.475, 0.48)], 0.018, 6, 3)
+    for k in range(4):
+        rbox('black', (0.012, 0.02, 0.17), (s * (0.09 + k * 0.06), -2.466, 0.565), 0.002)
+    rbox('black', (0.34, 0.04, 0.12), (s * 0.54, -2.43, 0.66), 0.02, rot=(0, 0, s * 0.18))
+    for k in (0.47, 0.62):
+        ball('headlight', 0.043, (s * k, -2.445 + (k - 0.47) * 0.17, 0.66), (1, 0.6, 1), 2)
+    rbox('taillight', (0.44, 0.05, 0.11), (s * 0.5, 2.465, 0.79), 0.02)
+    for k in (0.52, 0.68):
+        lathe('chrome', [(0.055, 0.0), (0.06, 0.1)], (s * k, 2.4, 0.36), 16, rot=(math.radians(-90), 0, 0))
+rbox('black', (1.0, 0.06, 0.17), (0, -2.44, 0.37), 0.03)
+rbox('paint', (1.3, 0.12, 0.04), (0, 2.34, 1.0), 0.015)
+for y in (-1.52, 1.46):
+    arch_trim(0.945, y, 0.43)
+mirror(1.07, -0.72, 1.06)
+plate(-2.485, 0.36)
+plate(2.485, 0.6)
+finish('car_bmw')
+
+# большой внедорожник
+loft('paint', [(-2.42, 0.82, 0.78, 0.45, 0.98), (-2.28, 0.97, 0.9, 0.36, 1.12), (-1.0, 0.99, 0.95, 0.36, 1.22), (0.5, 0.99, 0.95, 0.36, 1.22),
+               (2.25, 0.99, 0.95, 0.38, 1.22), (2.42, 0.93, 0.9, 0.46, 1.16)])
+loft('dark_glass', [(-1.05, 0.9, 0.88, 1.18, 1.22), (-0.5, 0.92, 0.79, 1.2, 1.86), (1.9, 0.92, 0.79, 1.2, 1.86), (2.36, 0.9, 0.82, 1.18, 1.6)])
+loft('paint', [(-0.55, 0.78, 0.74, 1.8, 1.9), (0.4, 0.82, 0.77, 1.84, 1.96), (2.0, 0.8, 0.75, 1.8, 1.91)])
+for s in (-1, 1):
+    for y0, y1 in ((-0.5, -0.5), (0.55, 0.55), (1.6, 1.6)):
+        tube('paint', [(s * 0.91, y0, 1.21), (s * 0.79, y1, 1.86)], 0.045, 8, 1)
+    tube('chrome', [(s * 0.62, -0.3, 2.02), (s * 0.66, 1.7, 2.02)], 0.028, 8, 1)
+    for y in (-0.3, 0.7, 1.7):
+        tube('interior', [(s * 0.64, y, 1.93), (s * 0.64, y, 2.02)], 0.022, 6, 1)
+    for y in (0.05, 1.1):
+        rbox('chrome', (0.03, 0.18, 0.045), (s * 0.995, y, 1.02), 0.01)
+    rbox('interior', (0.24, 2.0, 0.09), (s * 1.0, 0.0, 0.4), 0.035, 2)
+    rbox('black', (0.46, 0.05, 0.17), (s * 0.6, -2.42, 0.93), 0.03, rot=(0, 0, s * 0.12))
+    ball('headlight', 0.065, (s * 0.66, -2.43, 0.94), (1.5, 0.5, 0.8), 2)
+    rbox('headlight', (0.3, 0.03, 0.022), (s * 0.6, -2.45, 1.005), 0.008)
+    rbox('taillight', (0.17, 0.05, 0.42), (s * 0.83, 2.43, 0.94), 0.03)
+    tube('interior', [(s * 1.002, 0.55, 0.45), (s * 0.99, 0.55, 1.18)], 0.006, 4, 1)
+rbox('black', (0.86, 0.08, 0.46), (0, -2.42, 0.82), 0.09, 2)
+for k in range(5):
+    rbox('chrome', (0.82 - abs(k - 2) * 0.04, 0.02, 0.028), (0, -2.475, 0.66 + k * 0.08), 0.006)
+tube('chrome', [(-0.45, -2.47, 1.06), (0.45, -2.47, 1.06)], 0.022, 8, 1)
+rbox('interior', (1.7, 0.2, 0.2), (0, -2.36, 0.46), 0.06, 2)
+rbox('interior', (1.7, 0.2, 0.2), (0, 2.36, 0.48), 0.06, 2)
+for y in (-1.45, 1.45):
+    arch_trim(0.99, y, 0.47)
+mirror(1.13, -0.85, 1.36)
+plate(-2.49, 0.55)
+plate(2.47, 0.7)
+finish('car_toyota')
+
+# колесо: шина с протектором и литой диск; ось вдоль X
+lathe('tyre', [(0.25, -0.13), (0.34, -0.13), (0.365, -0.09), (0.365, 0.09), (0.34, 0.13), (0.25, 0.13)], seg=40, rot=(0, math.radians(90), 0))
+for i in range(28):
+    a = i / 28 * 2 * math.pi
+    rbox('tyre', (0.18, 0.03, 0.014), (0, math.cos(a) * 0.366, math.sin(a) * 0.366), 0.004, rot=(a + math.pi / 2, 0, 0))
+lathe('chrome', [(0.255, -0.1), (0.24, -0.135), (0.22, -0.1), (0.04, -0.12)], seg=32, rot=(0, math.radians(90), 0))
+lathe('chrome', [(0.255, 0.1), (0.24, 0.135), (0.22, 0.1), (0.04, 0.12)], seg=32, rot=(0, math.radians(90), 0))
+for x in (-0.12, 0.12):
+    for i in range(10):
+        a = i / 10 * 2 * math.pi
+        tube('chrome', [(x, math.cos(a) * 0.05, math.sin(a) * 0.05), (x, math.cos(a + 0.12) * 0.23, math.sin(a + 0.12) * 0.23)], 0.02, 6, 1)
+    ball('chrome', 0.05, (x, 0, 0), (0.6, 1, 1), 2)
+finish('wheel')
+
+# салон от первого лица: панель, щиток приборов, стойки, зеркало (начало координат — глаза водителя)
+rbox('interior', (1.7, 0.34, 0.2), (-0.34, -0.72, -0.46), 0.08, 3)
+rbox('black', (1.72, 0.2, 0.06), (-0.34, -0.66, -0.355), 0.025, 2)
+rbox('interior', (0.46, 0.14, 0.09), (0, -0.62, -0.31), 0.04, 3)
+rbox('dark_glass', (0.34, 0.03, 0.2), (-0.4, -0.55, -0.42), 0.01)
+for x in (-0.62, -0.18, 0.32):
+    rbox('chrome', (0.14, 0.02, 0.045), (x, -0.545, -0.45), 0.008)
+for x in (-1.16, 0.5):
+    tube('interior', [(x, -0.78, -0.4), (x * 0.9 - 0.03, -0.25, 0.33)], 0.045, 8, 1)
+tube('interior', [(-1.08, -0.26, 0.33), (0.42, -0.26, 0.33)], 0.05, 8, 1)
+rbox('interior', (0.26, 0.04, 0.09), (-0.34, -0.34, 0.24), 0.02, 2)
+rbox('paint', (1.8, 0.9, 0.04), (-0.34, -1.36, -0.5), 0.02)
+rbox('interior', (0.16, 1.0, 0.16), (-0.36, -0.1, -0.7), 0.05, 2)
+lathe('chrome', [(0.025, 0.0), (0.02, 0.1), (0.045, 0.13), (0.0, 0.16)], (-0.36, -0.2, -0.64), 14)
+finish('cockpit')
+
+# руль: крутится вокруг своей оси (Y в Blender)
+tube('black', [(math.cos(a) * 0.19, 0, math.sin(a) * 0.19) for a in (i / 32 * 2 * math.pi for i in range(33))], 0.024, 10, 2)
+for a in (0, math.pi, -math.pi / 2):
+    tube('interior', [(0, 0, 0), (math.cos(a) * 0.18, 0, math.sin(a) * 0.18)], 0.022, 8, 1)
+ball('interior', 0.06, (0, 0, 0), (1.3, 0.5, 1), 3)
+tube('chrome', [(-0.05, 0.03, 0), (0.05, 0.03, 0)], 0.008, 6, 1)
+finish('steering')
+
+# хребет Заилийского Алатау: кусок 400 м, вершины в снегу
+for i in range(9):
+    x = -180 + i * 45 + random.uniform(-10, 10)
+    h = random.uniform(70, 150)
+    r = random.uniform(55, 80)
+    for material, z0, z1 in (('mountain', 0, 0.68), ('mountain_snow', 0.68, 1.0)):
+        bm = bmesh.new()
+        rings = []
+        for t in (z0, (z0 + z1) / 2, z1):
+            ring = []
+            for k in range(14):
+                a = k / 14 * 2 * math.pi
+                jag = 1 + 0.25 * math.sin(k * 5.3 + i) + 0.12 * math.sin(k * 11.7)
+                rr = max(0.5, r * (1 - t) * jag)
+                ring.append(bm.verts.new((x + math.cos(a) * rr, math.sin(a) * rr * 0.5, h * t + 4 * math.sin(k * 3.1 + i) * (t == 0.68))))
+            rings.append(ring)
+        for a, b in zip(rings, rings[1:]):
+            for k in range(14):
+                bm.faces.new((a[k], a[(k + 1) % 14], b[(k + 1) % 14], b[k]))
+        obj_from(bm, material, False)
+finish('mountain')
+
+# телебашня на Кок-Тобе (≈ 370 м вместе с холмом)
+lathe('mountain', [(90, 0), (55, 22), (20, 40), (8, 46)], seg=18)
+lathe('porcelain', [(9, 46), (5, 110), (3.2, 200), (2.6, 250)], seg=16)
+for z, r in ((118, 11), (204, 9)):
+    lathe('porcelain', [(4, z - 8), (r, z - 3), (r, z + 3), (3.5, z + 8)], seg=20)
+    lathe('dark_glass', [(r + 0.2, z - 2), (r + 0.2, z + 2)], seg=20)
+for i in range(6):
+    lathe('red' if i % 2 == 0 else 'porcelain', [(1.6 - i * 0.2, 250 + i * 18), (1.4 - i * 0.2, 268 + i * 18)], seg=10)
+for z in (130, 215, 360):
+    ball('taillight', 1.8, (0, -r, z), (1, 1, 1), 2)
+finish('tv_tower')
+
+# гостиница «Казахстан» с золотой короной
+lathe('facade', [(17, 0), (17, 7), (13, 7.5)], seg=8)
+lathe('facade', [(12.5, 7), (12.5, 86)], seg=24)
+for i in range(24):
+    z = 9 + i * 3.2
+    lathe('dark_glass', [(12.65, z), (12.65, z + 1.7)], seg=24)
+for i in range(24):
+    a = i / 24 * 2 * math.pi
+    tube('porcelain', [(math.cos(a) * 12.9, math.sin(a) * 12.9, 7), (math.cos(a) * 12.9, math.sin(a) * 12.9, 86)], 0.35, 6, 1)
+    tube('gold', [(math.cos(a) * 12, math.sin(a) * 12, 86), (math.cos(a) * 13.5, math.sin(a) * 13.5, 96), (math.cos(a) * 11, math.sin(a) * 11, 103)], (1.2, 0.25), 8, 4)
+lathe('gold', [(10, 86), (9, 92), (0.0, 94)], seg=24)
+finish('hotel_kz')
+
+# зимнее дерево для улиц (мало треугольников: их сотни)
+tube('bark', [(0, 0, 0), (0.05, 0, 1.6), (0, 0.03, 2.8)], (0.17, 0.09), 6, 3)
+for i in range(9):
+    a = i * 2.4
+    z = 1.5 + i * 0.17
+    r = 1.5 - i * 0.09
+    end = (math.cos(a) * r, math.sin(a) * r, z + 0.9)
+    tube('bark', [(0, 0, z), (end[0] * 0.5, end[1] * 0.5, z + 0.55), end], (0.065, 0.016), 4, 2)
+    tube('snow', [(end[0] * 0.2, end[1] * 0.2, z + 0.36), (end[0] * 0.55, end[1] * 0.55, z + 0.66), (end[0] * 0.9, end[1] * 0.9, z + 0.9)], 0.04, 4, 2)
+finish('tree_winter')
+
+lathe('iron', [(0.22, 0), (0.1, 0.5), (0.09, 7.6)], seg=8)
+tube('iron', [(0, 0, 7.4), (0, -0.8, 8.0), (0, -1.7, 8.0)], 0.07, 6, 4)
+rbox('iron', (0.3, 0.6, 0.14), (0, -1.85, 7.98), 0.05)
+rbox('bulb', (0.22, 0.45, 0.04), (0, -1.85, 7.9), 0.01)
+finish('road_lamp')
+
 bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True, export_apply=True,
                           export_texcoords=False, export_materials='EXPORT', export_animations=False)
 for o in bpy.context.collection.objects:

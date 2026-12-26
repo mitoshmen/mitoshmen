@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,7 @@ import { SPOTS, tableNear } from './public/js/games/spots.js';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC = join(root, 'public');
 const THREE = join(root, 'node_modules/three');
+const gzipped = new Map();
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json', '.mp4': 'video/mp4' };
 const MAX_PLAYERS = 40;
 
@@ -41,8 +43,16 @@ const http = createServer(async (req, res) => {
       res.writeHead(range ? 206 : 200, { 'content-type': TYPES['.mp4'], 'accept-ranges': 'bytes', 'content-length': end - start + 1, ...(range && { 'content-range': `bytes ${start}-${end}/${size}` }) });
       return createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
     }
-    const body = await readFile(file);
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+    let body = await readFile(file);
+    const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' };
+    // карта и модели большие: отдаём сжатыми
+    if (['.json', '.glb', '.js'].includes(extname(file)) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
+      let packed = gzipped.get(file);
+      if (packed?.size !== body.length) gzipped.set(file, (packed = { size: body.length, data: gzipSync(body) }));
+      body = packed.data;
+      headers['content-encoding'] = 'gzip';
+    }
+    res.writeHead(200, headers);
     res.end(body);
   } catch {
     res.writeHead(404).end('not found');
@@ -149,6 +159,7 @@ wss.on('connection', (ws) => {
       if (m.cmd === 'leave') leaveTables(me.id);
       else playTable(me.id, m);
     } else if (m.t === 'move') room.move(me.id, m);
+    else if (m.t === 'drive') room.drive(me.id, m);
     else if (m.t === 'chat' && every('chat', 700)) {
       const text = room.chat(m.text);
       if (text) broadcast({ t: 'chat', id: me.id, name: me.name, text });

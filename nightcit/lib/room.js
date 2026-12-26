@@ -50,6 +50,16 @@ export class Room {
     Object.assign(p, { x: clamp(x, EAST), z: clamp(z), y: Number.isFinite(y) ? Math.max(0, Math.min(6, y)) : 0, ry, sit: sit === true });
   }
 
+  // Езда по Алматы: где машина и какая. null — гость снова в городе.
+  drive(id, { x, z, h, car, color, off } = {}) {
+    const p = this.players.get(id);
+    if (!p) return;
+    if (off) return void (p.drive = null);
+    if (![x, z, h].every(Number.isFinite) || !['bmw', 'toyota'].includes(car)) return;
+    const limit = (v) => Math.max(-9000, Math.min(9000, v));
+    p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8 };
+  }
+
   // Голосом можно связаться только с другим гостем, и только находясь в зале
   canTalk(from, to) {
     const a = this.players.get(from), b = this.players.get(to);

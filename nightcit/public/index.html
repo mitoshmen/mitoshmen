@@ -32,6 +32,7 @@
     <button id="toi" type="button" hidden>Той бастау</button>
     <button id="gift" type="button" hidden>🎁 10</button>
     <button id="order" type="button" hidden>🤖 Официант</button>
+    <button id="garage-open" type="button">🚗 Алматы</button>
     <button id="feed-open" type="button">▶ Лента</button>
     <button id="snap" type="button">📸 Момент</button>
     <button id="dance" type="button">💃 Танец</button>
@@ -69,6 +70,36 @@
     <p id="feed-author"></p><p id="feed-caption"></p>
   </div>
   <button id="feed-new" type="button">📸 Снять свой</button>
+</section>
+<section id="garage" class="sheet" aria-label="Гараж" hidden>
+  <header><h2>🚗 Гараж · Алматы</h2><button id="garage-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div class="row" id="garage-cars" role="radiogroup" aria-label="Машина">
+    <button type="button" role="radio" data-car="bmw" aria-checked="true">BMW M5 · седан</button>
+    <button type="button" role="radio" data-car="toyota" aria-checked="false">Toyota Land Cruiser · джип</button>
+  </div>
+  <div class="row" id="garage-colors" role="radiogroup" aria-label="Цвет">
+    <button type="button" role="radio" data-color="#1d4fa8" aria-label="синий" aria-checked="true"></button>
+    <button type="button" role="radio" data-color="#e9ecf2" aria-label="белый" aria-checked="false"></button>
+    <button type="button" role="radio" data-color="#15161c" aria-label="чёрный" aria-checked="false"></button>
+    <button type="button" role="radio" data-color="#b3121f" aria-label="красный" aria-checked="false"></button>
+    <button type="button" role="radio" data-color="#8b929e" aria-label="серый" aria-checked="false"></button>
+  </div>
+  <button id="garage-go" class="main" type="button">Поехали</button>
+  <p>Газ W/↑, тормоз и задний ход S/↓, руль A/D, ручник пробел, камера C, сигнал H, карта M.</p>
+</section>
+<section id="drive" aria-label="Езда по Алматы" hidden>
+  <div id="d-top"><b id="d-street">Алматы</b><button id="d-cam" type="button">📷</button><button id="d-map" type="button">🗺 Карта</button><button id="d-horn" type="button" aria-label="Сигнал">📣</button><button id="d-sound" type="button" aria-label="Звук мотора">🔊</button><button id="d-exit" type="button">🏙 В город</button></div>
+  <canvas id="minimap" width="150" height="150"></canvas>
+  <canvas id="dash" width="420" height="180"></canvas>
+  <div class="pad left"><button type="button" data-key="left" aria-label="Влево">◀</button><button type="button" data-key="right" aria-label="Вправо">▶</button></div>
+  <div class="pad right"><button type="button" data-key="hand" aria-label="Ручник">✋</button><button type="button" data-key="brake">Стоп<br>и R</button><button type="button" data-key="gas">Газ</button></div>
+  <small>Карта © участники OpenStreetMap, Overture Maps</small>
+</section>
+<section id="citymap" class="sheet" aria-label="Карта Алматы" hidden>
+  <header><h2>Алматы</h2><button id="map-close" type="button" aria-label="Закрыть">✕</button></header>
+  <canvas id="map-big" width="760" height="760"></canvas>
+  <p>Нажмите на карту или выберите улицу, чтобы перенестись туда.</p>
+  <div id="map-streets"></div>
 </section>
 <section id="game" role="dialog" aria-label="Игра" hidden>
   <header><h2 id="game-title">Игра</h2><button id="game-close" type="button" aria-label="Встать из-за стола">✕</button></header>

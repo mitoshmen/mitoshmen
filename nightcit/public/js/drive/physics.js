@@ -1,0 +1,58 @@
+// Ход машины: разгон, коробка-автомат, обороты, руль. Без графики, проверяется в Node.
+export const CARS = {
+  bmw: { title: 'BMW M5', model: 'car_bmw', power: 9.5, top: 250, idle: 800, redline: 7200, ratios: [4.7, 3.1, 2.1, 1.67, 1.29, 1], final: 3.9, wheelbase: 2.98, color: 0x1d4fa8 },
+  toyota: { title: 'Toyota Land Cruiser', model: 'car_toyota', power: 6.2, top: 190, idle: 700, redline: 6000, ratios: [4.8, 3.0, 2.0, 1.5, 1.2, 1], final: 4.3, wheelbase: 2.85, color: 0xe9ecf2 },
+};
+const WHEEL = 0.36;
+
+export function createCar(kind, x = 0, z = 0, heading = 0) {
+  return { kind, x, z, heading, speed: 0, gear: 1, rpm: CARS[kind].idle, steer: 0, stopped: 0 };
+}
+
+export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0 } = {}, dt, { offroad = false } = {}) {
+  const spec = CARS[car.kind];
+  const top = spec.top / 3.6;
+  // руль поворачивается не мгновенно, на скорости — меньше
+  car.steer += (steer - car.steer) * Math.min(1, dt * 7);
+
+  const reversing = car.gear === -1;
+  let accel = 0;
+  if (reversing) {
+    if (brake && car.speed > -9) accel -= 4 * brake; // назад — той же педалью
+    if (gas) accel += 12 * gas;
+  } else {
+    accel += gas * spec.power * Math.max(0, 1 - (Math.max(0, car.speed) / top) ** 2);
+    if (car.speed > 0) accel -= brake * 13;
+  }
+  if (hand && car.speed) accel -= Math.sign(car.speed) * 8;
+  const drag = (offroad ? 3.5 + Math.abs(car.speed) * 0.55 : 0.35 + car.speed * car.speed * 0.00045);
+  const before = car.speed;
+  car.speed += accel * dt;
+  if (car.speed) {
+    const slowed = car.speed - Math.sign(car.speed) * drag * dt;
+    car.speed = Math.sign(slowed) === Math.sign(car.speed) ? slowed : 0;
+  }
+  // тормоз останавливает, а не толкает в другую сторону
+  if (!reversing && brake && before > 0 && car.speed < 0) car.speed = 0;
+  if (reversing && gas && before < 0 && car.speed > 0) car.speed = 0;
+
+  // задний ход включается, если постоять на тормозе
+  car.stopped = Math.abs(car.speed) < 0.2 && brake && !gas ? car.stopped + dt : 0;
+  if (!reversing && car.stopped > 0.4) car.gear = -1;
+  if (reversing && gas && Math.abs(car.speed) < 0.2) car.gear = 1;
+
+  const wheelRpm = (Math.abs(car.speed) / (2 * Math.PI * WHEEL)) * 60;
+  const rpmIn = (gear) => wheelRpm * (gear < 0 ? 4.5 : spec.ratios[gear - 1]) * spec.final;
+  if (car.gear > 0) {
+    while (car.gear < spec.ratios.length && rpmIn(car.gear) > spec.redline * 0.86) car.gear++;
+    while (car.gear > 1 && rpmIn(car.gear) < spec.redline * 0.36) car.gear--;
+  }
+  const target = Math.min(spec.redline, Math.max(spec.idle + gas * 1100 * (Math.abs(car.speed) < 3 ? 1 : 0), rpmIn(car.gear)));
+  car.rpm += (target - car.rpm) * Math.min(1, dt * 12);
+
+  const angle = car.steer * (0.6 / (1 + Math.abs(car.speed) * (hand ? 0.02 : 0.085)));
+  car.heading -= (car.speed / spec.wheelbase) * Math.tan(angle) * dt;
+  car.x += Math.sin(car.heading) * car.speed * dt;
+  car.z += Math.cos(car.heading) * car.speed * dt;
+  return car;
+}

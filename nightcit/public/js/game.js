@@ -5,6 +5,7 @@ import { SPOTS as TABLES, tableNear } from './games/spots.js';
 import { createVoice } from './voice.js';
 import { createDaily } from './daily.js';
 import { createFeed } from './feed.js';
+import { createDrive } from './drive/index.js';
 import { loadProps } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { openMedia, closeMedia, watching } from './media.js';
@@ -234,6 +235,7 @@ const handlers = {
       if (p.id === me?.id) continue;
       if (!others.has(p.id)) addOther(p);
       others.get(p.id).p = p;
+      others.get(p.id).a.root.visible = !p.drive;
     }
     $('online').textContent = `👥 ${m.players.length}`;
   },
@@ -361,6 +363,15 @@ for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => {
 
 // --- задания дня и лента моментов ---
 const daily = createDaily(note);
+const drive = createDrive({
+  renderer, send, note,
+  onExit: () => (clockShown = 0),
+  others: () => [...others.values()].map((o) => o.p),
+});
+$('garage-open').onclick = () => {
+  keys.clear();
+  drive.open();
+};
 let actor = null, moment = null; // кто «играет» в открытом моменте
 function hideMoment(closing) {
   if (actor) scene.remove(actor.root);
@@ -432,7 +443,7 @@ const typing = () => document.activeElement?.tagName === 'INPUT';
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape') { closeReader(); closeMedia(); games.close(); feed.close(); $('composer').hidden = $('daily-panel').hidden = true; }
   if (feed.isOpen()) return feed.key(e.code);
-  if (!me || typing() || reading() || watching() || games.playing()) return;
+  if (!me || drive.active || typing() || reading() || watching() || games.playing()) return;
   keys.add(e.code);
   if (e.code === 'KeyV') toggleView();
   if (e.code === 'KeyE') toggleSit();
@@ -509,6 +520,11 @@ const speed = { x: 0, z: 0 }; // скольжение на льду
 let sent = 0;
 function frame() {
   const t = now(), dt = Math.min(t - prev / 1000, 0.1);
+  if (drive.active) {
+    drive.frame(dt, t);
+    prev = t * 1000;
+    return requestAnimationFrame(frame);
+  }
   tuneQuality(t);
   if (avatar) {
     const near = camera.position.distanceTo(avatar.root.position) < 4;
