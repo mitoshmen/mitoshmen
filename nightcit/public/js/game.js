@@ -523,7 +523,7 @@ function frame() {
   if (drive.active) {
     drive.frame(dt, t);
     prev = t * 1000;
-    return requestAnimationFrame(frame);
+    return;
   }
   tuneQuality(t);
   if (avatar) {
