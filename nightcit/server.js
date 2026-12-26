@@ -224,4 +224,7 @@ wss.on('connection', (ws) => {
 setInterval(() => sockets.size && broadcast({ t: 'state', players: [...room.players.values()] }), 100);
 
 const port = Number(process.env.PORT) || 3000;
-http.listen(port, () => console.log(`NightCit: http://localhost:${port}`));
+http.listen(port, () => {
+  console.log(`NightCit: http://localhost:${port}`);
+  stations().catch(() => {}); // список радио готов до первого слушателя
+});
