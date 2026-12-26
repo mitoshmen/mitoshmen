@@ -1,5 +1,5 @@
 // Город Алматы без графики: дороги, дома, где асфальт, куда можно ехать. Работает и в Node.
-import { VENUES, localOf, paved, spotOf } from './venues.js';
+import { VENUES, localOf, parkedAt, paved, spotOf } from './venues.js';
 
 export const TILE = 200;
 export const WIDTH = [21, 15.5, 11, 7], ONEWAY = [11.5, 10.5, 7.5, 5.5]; // полная ширина: в обе стороны и односторонняя
@@ -82,9 +82,12 @@ export function createCity(data, venues = VENUES) {
   }
 
   for (const v of venues) {
-    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => spotOf(v, (a * v.w) / 2, (b * v.d) / 2));
-    const xs = c.map((p) => p.x), zs = c.map((p) => p.z);
-    tile(v.x, v.z).houses.push({ h: 0, venue: true, pts: c.flatMap((p) => [p.x, p.z]), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], area: v.w * v.d, x: v.x, z: v.z });
+    // само здание и машины на парковке: сквозь них не проехать
+    for (const [x, z, w, d] of [[0, 0, v.w, v.d], ...parkedAt(v).map(([a, b]) => [a, b, 1.7, 4.2])]) {
+      const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => spotOf(v, x + (a * w) / 2, z + (b * d) / 2));
+      const xs = c.map((p) => p.x), zs = c.map((p) => p.z), mid = spotOf(v, x, z);
+      tile(mid.x, mid.z).houses.push({ h: 0, venue: true, pts: c.flatMap((p) => [p.x, p.z]), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], area: w * d, x: mid.x, z: mid.z });
+    }
   }
 
   function* around(x, z, r = 1) {

@@ -18,6 +18,15 @@ export function localOf(v, x, z) {
   return [dx * Math.cos(v.h) - dz * Math.sin(v.h), dx * Math.sin(v.h) + dz * Math.cos(v.h)];
 }
 export const lot = (v) => ({ from: v.edge - 20, to: v.edge - 8, half: v.w / 2 }); // парковка вдоль фасада
+// чужие машины на парковке: [боком, вперёд, поворот, модель, цвет] — одинаковы у всех игроков
+export function parkedAt(v) {
+  const { from, half } = lot(v), n = Math.floor((half - 7) / 2.9), out = [];
+  for (const s of [-1, 1]) for (let k = 0; k < n; k++) {
+    const roll = Math.abs(Math.sin(v.x + k * 7.7 + s * 3.1) * 997) % 1;
+    if (roll <= 0.62) out.push([s * (8.45 + k * 2.9), from + 2.7, roll < 0.3 ? 0 : Math.PI, Math.floor(roll * 31) % 3, Math.floor(roll * 97) % 6]);
+  }
+  return out;
+}
 const drives = (v) => [-1, 1].map((s) => s * (v.w / 2 - 6)); // два въезда
 export const ENTRY = 7.5;
 

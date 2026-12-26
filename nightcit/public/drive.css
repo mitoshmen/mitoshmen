@@ -107,6 +107,7 @@ body.turned :is(#setup, #citymap, #radio) { left: 50%; top: 50%; translate: -50%
 #drive #d-enter[hidden] { display: none; }
 #d-enter span { font-weight: 700; } #d-enter b { font-size: 14px; font-weight: 600; } #d-enter small { font-size: 12px; opacity: .9; }
 body.tall #drive #d-enter { bottom: 42%; }
+#drive:has(#d-gauge.inside) #d-enter { bottom: 60%; } /* в салоне не закрываем приборы */
 #garage-go { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 10px #10151f, 0 20px 0 10px #10151f; }
 #map-places .venue { box-shadow: 0 0 0 2px #ff6ec7 inset; }
 /* первый выбор машины: ещё не на улице */

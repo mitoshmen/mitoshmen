@@ -13,8 +13,8 @@ test('у каждого заведения есть парковка, вход �
     assert.equal(venueNear(VENUES, stop.x, stop.z), v);
     assert.ok(city.paved(stop.x, stop.z) && !city.blocked(stop.x, stop.z), `${v.id}: парковка свободна`);
     assert.ok(city.blocked(v.x, v.z), `${v.id}: сквозь здание не проехать`);
-    // оба въезда выводят с дороги на парковку без препятствий
-    for (const s of [-1, 1]) for (let b = from + 1; b < v.edge + 2; b += 1) {
+    // оба въезда выводят с дороги на проезд за рядом машин
+    for (const s of [-1, 1]) for (let b = from + 6; b < v.edge + 2; b += 1) {
       const p = spotOf(v, s * (v.w / 2 - 6), b);
       assert.ok(!city.blocked(p.x, p.z) && (city.paved(p.x, p.z) || city.roadAt(p.x, p.z).gap < 1.5), `${v.id}: въезд ${s} на ${b}`);
     }
