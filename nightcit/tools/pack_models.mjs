@@ -23,5 +23,5 @@ for (const mesh of doc.getRoot().listMeshes()) for (const p of mesh.listPrimitiv
   const name = p.getMaterial()?.getName() ?? '';
   if (!/^(plate_|lm_window|lm_curtain|lm_bronze|screen_|map_)/.test(name)) p.setAttribute('TEXCOORD_0', null);
 }
-await doc.transform(dedup(), weld(), quantize({ quantizePosition: 16, quantizeNormal: 12, quantizeTexcoord: 12, quantizeColor: 8 }), prune({ keepAttributes: true }), unpartition());
+await doc.transform(dedup(), weld(), quantize({ quantizePosition: 16, quantizeNormal: 12, quantizeTexcoord: 14, quantizeColor: 8 }), prune({ keepAttributes: true }), unpartition());
 await io.write(target, doc);

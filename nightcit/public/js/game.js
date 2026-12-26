@@ -398,6 +398,7 @@ const drive = createDrive({
     self.ry = venue.yaw + Math.PI;
     pitch = 0.1;
     $('hud').hidden = false;
+    send({ t: 'move', ...self }); // друзья сразу видят, что гость внутри
     note(`${venue.title}: ${venue.about}`, 4000);
   },
   others: () => [...others.values()].map((o) => o.p),

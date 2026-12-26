@@ -10,7 +10,7 @@ export async function createLots(scene, city, asphaltMap) {
   const { scene: file } = await new GLTFLoader().loadAsync('models/venues.glb');
   const map = asphaltMap.clone();
   map.repeat.set(1, 1);
-  const asphalt = new THREE.MeshLambertMaterial({ map, color: new THREE.Color(1.9, 1.95, 2.1) }), white = new THREE.MeshLambertMaterial({ color: 0xdfe3ea });
+  const asphalt = new THREE.MeshLambertMaterial({ map, color: new THREE.Color(2, 1.98, 2) }), white = new THREE.MeshLambertMaterial({ color: 0xdfe3ea });
   const plaza = new THREE.MeshLambertMaterial({ color: 0xa9adb6 });
   for (const v of city.venues) {
     const g = new THREE.Group(), { from, to, half } = lot(v);
@@ -39,12 +39,82 @@ export async function createLots(scene, city, asphaltMap) {
       }
       items.push(['park_lamp', s * 5.4, from - 1.2], ['park_lamp', s * (half - 0.8), from - 1.2], ['bench', s * (half - 6), from - 1.6, 0], ['bin', s * (half - 7.6), from - 1.6]);
       for (let k = 0; k < 3; k++) items.push(['tree_spruce', s * (half + 3.4 + (k % 2) * 1.4), v.d / 2 + 4 - k * 11, k * 2, 0.75 + (k % 2) * 0.3]);
-      items.push([v.id === 'park' ? 'tree_birch' : 'tree_ash', s * 5, to + 3.6, s, 0.7]);
+      items.push(['bush', s * 5, to + 3.6, s, 1.2]);
     }
     if (v.id === 'park') for (let k = 0; k < 14; k++) items.push([k % 3 ? 'tree_spruce' : 'tree_birch', -38 + k * 5.9, -28 - (k % 2) * 4, k, 0.9 + (k % 3) * 0.15], ...(k % 2 ? [['tree_elm', (k < 7 ? -1 : 1) * (42 + (k % 4)), -24 + (k % 7) * 7, k, 0.8]] : []));
     const things = new THREE.Mesh(bake(items), stockMaterial);
     things.castShadow = true;
     g.add(things);
     scene.add(g);
+  }
+}
+
+// Площади вокруг известных зданий: плитка, фонари, скамейки, ели и кусты
+function tiles() {
+  const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), g = c.getContext('2d');
+  g.fillStyle = '#8f939c';
+  g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) {
+    const tone = 176 + ((i * 7 + k * 11) % 5) * 9;
+    g.fillStyle = `rgb(${tone},${tone + 2},${tone + 7})`;
+    g.fillRect(i * 32 + 1, k * 32 + 1, 30, 30);
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+function hull(points) {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = (list) => {
+    const out = [];
+    for (const q of list) {
+      while (out.length > 1 && cross(out.at(-2), out.at(-1), q) <= 0) out.pop();
+      out.push(q);
+    }
+    out.pop();
+    return out;
+  };
+  return [...half(p), ...half(p.reverse())];
+}
+// отступить от выпуклого контура наружу на d метров, углы срезаны
+const spread = (ring, d) => ring.flatMap((a, i) => {
+  const b = ring[(i + 1) % ring.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = ((b[1] - a[1]) / len) * d, nz = (-(b[0] - a[0]) / len) * d;
+  return [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz]];
+});
+
+export function createSquares(scene, city) {
+  const paving = new THREE.MeshLambertMaterial({ map: tiles() });
+  for (const [name, x, z] of city.data.marks) {
+    let ring = null;
+    for (const [, t] of city.around(x, z, 1)) for (const h of t.houses) {
+      if (h.h || h.venue || Math.hypot(h.x - x, h.z - z) > 70) continue;
+      ring = [...(ring ?? []), ...Array.from({ length: h.pts.length / 2 }, (_, i) => [h.pts[i * 2] - x, h.pts[i * 2 + 1] - z])];
+    }
+    ring = hull(ring ?? [[-7, -7], [7, -7], [7, 7], [-7, 7]]);
+    const edge = spread(ring, 11), shape = new THREE.Shape(edge.map(([a, b]) => new THREE.Vector2(a, -b)));
+    const geo = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), { position, uv } = geo.attributes;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / 4, position.getZ(i) / 4);
+    const floor = new THREE.Mesh(geo, paving);
+    floor.position.set(x, 0.025, z);
+    floor.receiveShadow = true;
+    const items = [], line = spread(ring, 9.4);
+    let run = 0;
+    line.forEach((a, i) => {
+      const b = line[(i + 1) % line.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+      for (let d = 3; d < len - 2; d += 6.5) {
+        const px = a[0] + ux * d, pz = a[1] + uz * d;
+        if (city.roadAt(x + px, z + pz).gap < 2.5 || city.blocked(x + px, z + pz)) continue;
+        const face = Math.atan2(uz, -ux), kind = ['park_lamp', 'bush', 'bench', 'tree_spruce', 'park_lamp', 'bush', 'bench', 'tree_birch'][run++ % 8];
+        items.push([kind, px, pz, kind === 'bench' ? face + Math.PI : run, kind.startsWith('tree') ? 0.62 : 1]);
+      }
+    });
+    scene.add(floor);
+    if (!items.length) continue;
+    const things = new THREE.Mesh(bake(items), stockMaterial);
+    things.position.set(x, 0, z);
+    things.castShadow = true;
+    scene.add(things);
   }
 }

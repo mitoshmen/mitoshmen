@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prop } from '../props.js';
 import { TILE, sidewalk } from './city.js';
-import { createLots } from './lots.js';
+import { createLots, createSquares } from './lots.js';
 import { addShape, fuse, loadStock, pulse, shape, stockMaterial } from './stock.js';
 
 export const light = { night: { value: 0 }, sky: { value: new THREE.Color(0x9fc4ee) } }; // общие для всех материалов
@@ -106,7 +106,43 @@ const dice = (x, z, n = 0) => { // постоянное «случайное» �
   return v - Math.floor(v);
 };
 
-// известные здания (tools/build_landmarks.py); ночью часть окон светится
+// стекло известных зданий: ночью часть окон светится, днём отражается небо с облаками
+const GLASS = `float vSeed = roll(vec2(floor(vPane.x * 64.0), 3.0));
+#ifndef FRAMED
+float inner = 1.0;
+#endif
+diffuseColor.rgb *= mix(1.0, 0.75 + 0.5 * fract(vSeed * 7.3), inner);
+vec3 ray = normalize(cameraPosition - vSpot);
+float slant = pow(1.0 - max(0.0, dot(ray, normalize(vOut))), 3.0);
+vec3 back = reflect(-ray, normalize(vOut));
+float sky = smoothstep(0.35, 0.75, cloud(back.xz / max(0.15, abs(back.y) + 0.25) * 3.0 + vSeed * 0.6));
+totalEmissiveRadiance += inner * skyTone * (0.05 + 0.14 * sky + 0.4 * slant) * (1.0 - night * 0.88);
+totalEmissiveRadiance += inner * mix(vec3(1.0, 0.72, 0.38), vec3(0.8, 0.9, 1.0), step(0.75, fract(vSeed * 13.7))) * step(0.52, vSeed) * night * (0.35 + 0.6 * fract(vSeed * 5.1));`;
+// рама с переплётом, шторы, тень от откоса сверху и сбоку
+const FRAME = `#define FRAMED
+vec2 cell = vec2(fract(vPane.x * 64.0), 1.0 - vPane.y);
+float bars = min(min(cell.x - 0.02, 0.98 - cell.x), abs(cell.x - 0.5) + 0.028);
+float rows = min(min(cell.y, 1.0 - cell.y), abs(cell.y - 0.7) + 0.022);
+float inner = smoothstep(0.045, 0.06, bars) * smoothstep(0.035, 0.047, rows);
+float drape = step(0.35, roll(vec2(floor(vPane.x * 64.0), 9.0))) * step(0.27, abs(cell.x - 0.5));
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.4, 0.38) * (0.75 + 0.25 * sin(cell.x * 90.0)), drape * 0.55 * inner);
+diffuseColor.rgb = mix(vec3(0.6, 0.61, 0.62), diffuseColor.rgb, inner);
+diffuseColor.rgb *= 1.0 - 0.6 * smoothstep(0.86, 1.0, cell.y) - 0.3 * smoothstep(0.9, 1.0, cell.x);
+`;
+// камень: швы плит, пятна, потёки сверху вниз и грязь у земли
+const STONE = `vec3 face = abs(normalize(vOut));
+if (face.y < 0.6) {
+  float u = face.x > face.z ? vSpot.z : vSpot.x, near = 1.0 - smoothstep(60.0, 190.0, distance(cameraPosition, vSpot));
+  vec2 slab = vec2(u / 2.4, vSpot.y / 1.2);
+  slab.x += 0.5 * mod(floor(slab.y), 2.0);
+  vec2 edge = min(fract(slab), 1.0 - fract(slab)) * vec2(2.4, 1.2);
+  float joint = 1.0 - smoothstep(0.0, 0.035, min(edge.x, edge.y));
+  float stain = cloud(vec2(u * 0.9, vSpot.y * 0.09)) * 0.6 + cloud(vec2(u, vSpot.y) * 0.16) * 0.4;
+  diffuseColor.rgb *= 0.9 * (1.0 - 0.2 * joint * near) * (1.0 + (roll(floor(slab)) - 0.5) * 0.09 * near) * (0.84 + 0.24 * stain);
+  diffuseColor.rgb *= mix(vec3(0.7, 0.68, 0.66), vec3(1.0), smoothstep(-0.4, 2.6, vSpot.y + stain));
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.4) * night * 0.55 * exp(-max(0.0, vSpot.y) / 13.0) * (0.55 + 0.45 * cos(u * 0.9)); // вечерняя подсветка снизу
+} else diffuseColor.rgb *= 0.92 + 0.12 * cloud(vSpot.xz * 0.5);`;
+// известные здания (tools/build_landmarks.py)
 async function landmarks(scene, city) {
   const { scene: file } = await new GLTFLoader().loadAsync('models/landmarks.glb');
   file.traverse((o) => {
@@ -114,15 +150,27 @@ async function landmarks(scene, city) {
     o.castShadow = o.receiveShadow = true;
     const m = o.material;
     m.envMapIntensity = 0.8;
-    if (!/^lm_(window|curtain|bronze)$/.test(m.name) || m.userData.lit) return;
+    const pane = /^lm_(window|curtain|bronze)$/.test(m.name), stone = /^lm_(white|concrete|beige|yellow|sand|granite|grey)$/.test(m.name);
+    if ((!pane && !stone) || m.userData.lit) return;
     m.userData.lit = true;
-    m.envMapIntensity = 1.6;
+    if (pane) m.envMapIntensity = 1.6;
+    const kind = !pane ? 'stone' : m.name === 'lm_curtain' ? 'glass' : 'window';
+    m.customProgramCacheKey = () => `lm-${kind}`; // иначе все три вида получат один шейдер
     m.onBeforeCompile = (shader) => {
-      shader.uniforms.night = light.night;
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSeed;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSeed = uv.x;');
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float night; varying float vSeed;')
-        .replace('#include <emissivemap_fragment>', `diffuseColor.rgb *= 0.75 + 0.5 * fract(vSeed * 7.3);
-totalEmissiveRadiance += mix(vec3(1.0, 0.72, 0.38), vec3(0.8, 0.9, 1.0), step(0.75, fract(vSeed * 13.7))) * step(0.52, vSeed) * night * (0.35 + 0.6 * fract(vSeed * 5.1));`);
+      Object.assign(shader.uniforms, { night: light.night, skyTone: light.sky });
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPane; varying vec3 vSpot, vOut;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+${pane ? 'vPane = uv;' : 'vPane = vec2(0.0);'}
+vSpot = (modelMatrix * vec4(position, 1.0)).xyz; vOut = mat3(modelMatrix) * normal;`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+uniform float night; uniform vec3 skyTone; varying vec2 vPane; varying vec3 vSpot, vOut;
+float roll(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float cloud(vec2 p) {
+  vec2 i = floor(p), f = p - i;
+  f *= f * (3.0 - 2.0 * f);
+  return mix(mix(roll(i), roll(i + vec2(1, 0)), f.x), mix(roll(i + vec2(0, 1)), roll(i + 1.0), f.x), f.y);
+}`)
+        .replace('#include <emissivemap_fragment>', { stone: STONE, glass: GLASS, window: FRAME + GLASS }[kind]);
     };
   });
   return city.data.marks.map(([name, x, z]) => {
@@ -140,9 +188,10 @@ const DARK = { red: 0x3a0c0a, yellow: 0x3a2a08, green: 0x07301e };
 export async function createStreets(scene, city, signals) {
   const [facade, snowMap, asphaltMap, marks] = await Promise.all([facadeTexture(), tiled('snow'), tiled('asphalt'), landmarks(scene, city), loadStock()]);
   await createLots(scene, city, asphaltMap);
+  createSquares(scene, city);
   const walls = facadeMaterial(facade);
   const snow = untile(new THREE.MeshLambertMaterial({ map: snowMap }), 0.8);
-  const asphalt = untile(new THREE.MeshPhongMaterial({ map: asphaltMap, color: new THREE.Color(1.9, 1.95, 2.1), specular: 0x30343c, shininess: 28 }), 0.3);
+  const asphalt = untile(new THREE.MeshPhongMaterial({ map: asphaltMap, color: new THREE.Color(2, 1.98, 2), specular: 0x30343c, shininess: 28 }), 0.3);
   const slush = untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0xaeb4c0 }), 0.8);
   const white = new THREE.MeshLambertMaterial({ color: 0xe6e9ee }), yellow = new THREE.MeshLambertMaterial({ color: 0xf0b429 });
   const pool = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffd6a8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });

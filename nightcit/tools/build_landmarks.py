@@ -50,8 +50,9 @@ def flush():
         uv = bm.loops.layers.uv.new('UVMap')
         for corners, seed in items:
             f = bm.faces.new([bm.verts.new(p) for p in corners])
-            for loop in f.loops:
-                loop[uv].uv = (seed, 0.5)
+            # u — номер окна (64 вида) и место внутри него, v — высота внутри окна
+            for loop, (lx, ly) in zip(f.loops, ((0.02, 0), (0.98, 0), (0.98, 1), (0.02, 1))):
+                loop[uv].uv = ((int(seed * 63) + lx) / 64, ly)
         me = bpy.data.meshes.new('m')
         bm.to_mesh(me)
         bm.free()
