@@ -1,5 +1,5 @@
 // Радио в машине. Станции сочиняются прямо в браузере, чужих записей здесь нет.
-// Плюс своя ссылка: YouTube или прямой адрес потока.
+// Плюс настоящие станции и своя ссылка: YouTube или прямой адрес потока.
 import { embedUrl, parseYouTube } from '../youtube.js';
 
 export const STATIONS = [
@@ -194,6 +194,14 @@ export function createRadio(sound, holder) {
     get on() { return on; },
     get station() { return link ? null : STATIONS[station]; },
     get link() { return link; },
+    get playing() { return link ? link.id : STATIONS[station].id; },
+    get title() { return link ? link.title ?? 'своя ссылка' : `${STATIONS[station].fm} ${STATIONS[station].title}`; },
+    // настоящая станция: { id, title, url }
+    live(st) {
+      link = st;
+      on = true;
+      play();
+    },
     toggle(v = !on) {
       on = v;
       play();

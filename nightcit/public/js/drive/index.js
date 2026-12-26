@@ -6,8 +6,10 @@ import { label } from '../kit.js';
 import { CARS, createCar, step } from './physics.js';
 import { createCity } from './city.js';
 import { createStreets } from './streets.js';
+import { createPeople } from './people.js';
+import { pulse, shape, stockMaterial } from './stock.js';
 import { createTraffic } from './traffic.js';
-import { makeCar, loadCars, drawPlate, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
+import { makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
 import { createSignals, CYCLE } from './signals.js';
 import { createDrift } from './drift.js';
 import { createSound } from './sound.js';
@@ -16,13 +18,16 @@ import { CHANGE, REGIONS, parsePlate, platePrice, randomPlate } from './plates.j
 import { createSky } from './sky.js';
 import { createFx } from './fx.js';
 import { createDash } from './dash.js';
-import { loadSettings, saveSettings, QUALITY } from './settings.js';
+import { loadSettings, saveSettings, guess, LEVELS, QUALITY } from './settings.js';
+import { createMapView } from './mapview.js';
+import { busy } from './jams.js';
+import { createNavigator } from './navigator.js';
+import { createSergek, limitOf } from './sergek.js';
 
 const $ = (id) => document.getElementById(id);
 const STREETS = ['Әл-Фараби даңғылы', 'Төле би көшесі', 'Рысқұлов даңғылы', 'Розыбакиев көшесі', 'Абай даңғылы', 'Достық даңғылы', 'Саин көшесі', 'Райымбек даңғылы', 'Назарбаев даңғылы', 'Сейфуллин даңғылы', 'Жандосов көшесі', 'Тимирязев көшесі'];
-const COLORS = ['#1d4fa8', '#e9ecf2', '#15161c', '#b3121f', '#8b929e', '#2a9d8f', '#e08a1e'];
+const COLORS = ['#1d4fa8', '#e9ecf2', '#0a0a0c', '#b3121f', '#9a9da3', '#2a9d8f', '#e08a1e'];
 const VIEWS = ['сзади', 'из салона', 'с капота', 'сверху'];
-const SPAN = 15600; // метров на большой карте
 const geo = (lat, lon, city) => [(lon - city.data.lon) * 111320 * Math.cos((city.data.lat * Math.PI) / 180), (city.data.lat - lat) * 111132];
 // известные здания на карте; имена — как в map.json
 const PLACES = {
@@ -42,16 +47,28 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
   const camera = new THREE.PerspectiveCamera(62, 1, 0.12, 9000);
   const settings = loadSettings();
   const touch = matchMedia('(pointer: coarse)').matches;
-  let level = touch ? 'mid' : 'high';
+  let level = guess(touch, navigator);
 
-  let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, gauges, headlights;
+  let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, headlights, view2d, guide, sergek, people, pressed = 0;
   let loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
-  let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, ticking = false, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0;
+  let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, ticking = false, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
-  const choice = { kind: 'barys', color: CARS.barys.color };
+  const choice = { kind: 'sultan', color: CARS.sultan.color };
   const sound = createSound(), radio = createRadio(sound, $('radio-video')), drift = createDrift();
   const seconds = () => clock() / 1000 - 1.75e9; // общее время: по нему едут боты и горят светофоры
+  // время суток в Алматы в часах; ?hour= в адресе сдвигает его вместе с солнцем
+  const realHours = (time) => (time + 1.75e9) / 3600 + 5;
+  const shift = (() => {
+    const [h, m] = astanaClock(now()).split(':').map(Number);
+    return Math.round((h + m / 60 - (realHours(seconds()) % 24)) * 10) / 10 || 0;
+  })();
+  const hours = (time) => realHours(time) + shift;
+  const hour = () => hours(seconds()) % 24;
   const dashCanvas = $('dash'), dash = createDash(dashCanvas);
+  const mapCanvas = Object.assign(document.createElement('canvas'), { width: 512, height: 228 });
+  const live = (canvas) => Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace, flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, anisotropy: 4 });
+  const dialsTexture = live(dash.inside), mapTexture = live(mapCanvas);
+  let dialsWide = 0;
   const quality = () => QUALITY[settings.quality === 'auto' ? level : settings.quality] ?? QUALITY.mid;
 
   const press = (id, on) => ($(id).ariaPressed = String(!!on));
@@ -71,7 +88,7 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     $('drive').style.setProperty('--k', settings.size / 100);
-    fx?.setFlakes(settings.snow === 'on' ? q.flakes : 0);
+    fx?.setFlakes(settings.snow === 'on' ? q.flakes : 0, q.puffs);
     renderer.shadowMap.enabled = renderer.shadowMap.autoUpdate = q.shadow > 0;
     sky?.shadows(q.shadow);
     clockAt = -100;
@@ -86,10 +103,11 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     if (++frames < 90) return;
     const mean = spent / frames;
     frames = spent = 0;
-    if (mean < 0.036 || level === 'low') return;
-    level = level === 'high' ? 'mid' : 'low';
+    if (mean < 0.036 || level === LEVELS[0]) return;
+    level = LEVELS[LEVELS.indexOf(level) - 1];
     streets.rebuild();
     fit();
+    if (rig.full && quality().lite) setCar();
   }
 
   function scenery() {
@@ -98,47 +116,54 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     tower.traverse((o) => o.isMesh && (o.material = Object.assign(o.material.clone(), { fog: false })));
   }
 
-  function setCar() {
-    if (rig) scene.remove(rig.root);
-    rig = makeCar(choice.kind, choice.color, { full: true, plate, rich: quality() !== QUALITY.low });
-    scene.add(rig.root);
-    // салон для вида от водителя: приборы на щитке настоящие
-    cockpit = new THREE.Group();
-    prop(cockpit, 'cockpit', 0, 0, 0);
-    wheelView = prop(cockpit, 'steering', 0, -0.47, 0.5);
-    wheelView.rotation.x = 0.35;
-    wheelView.rotation.order = 'XYZ';
-    gauges ??= new THREE.CanvasTexture(dash.inside);
-    gauges.colorSpace = THREE.SRGBColorSpace;
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.315, 0.135), new THREE.MeshBasicMaterial({ map: gauges, transparent: true }));
-    cockpit.add(panel);
-    panel.position.set(0, -0.3, 0.6);
-    panel.lookAt(0, 0, 0);
-    cockpit.position.set(...FIT[choice.kind].eye);
-    rig.root.add(cockpit);
-    headlights = new THREE.SpotLight(0xfff0d0, 0, 80, 0.5, 0.7, 1);
-    headlights.position.set(0, 0.8, 2);
-    headlights.target.position.set(0, -0.6, 16);
-    rig.root.add(headlights, headlights.target);
-    view(cam);
+  // своя машина: сразу простая, как только скачалась подробная — она
+  async function setCar() {
+    const mine = ++pressed, { kind, color } = choice, simple = quality().lite;
+    const put = (full) => {
+      if (rig) scene.remove(rig.root);
+      rig = makeCar(kind, color, { full, plate, rich: full && quality() !== QUALITY.low });
+      headlights = new THREE.SpotLight(0xfff0d0, 0, 80, 0.5, 0.7, 1);
+      headlights.position.set(0, 0.8, 2);
+      headlights.target.position.set(0, -0.6, 16);
+      rig.root.add(headlights, headlights.target);
+      if (cockpit) rig.root.add(cockpit);
+      scene.add(rig.root);
+      view(cam);
+    };
+    cockpit = wheelView = null;
+    put(!simple && hasCar(kind));
+    sound.motor(CARS[kind]);
+    try {
+      const [, made] = await Promise.all([simple || rig.full ? null : loadCar(kind), makeCockpit(kind, dialsTexture, mapTexture)]);
+      if (mine !== pressed) return;
+      cockpit = made.root;
+      wheelView = made.wheel;
+      cockpit.position.set(...FIT[kind].eye);
+      put(!simple);
+    } catch (e) {
+      console.error(e); // нет сети: едем на простой модели
+    }
   }
 
   function view(n) {
     cam = n % VIEWS.length;
-    cockpit.visible = cam === 1;
-    rig.body.visible = cam !== 1 && cam !== 2;
-    for (const w of rig.wheels) w.hub.visible = rig.body.visible;
+    if (cockpit) cockpit.visible = cam === 1;
+    rig.inner(cam === 1 || cam === 2);
     $('d-cam').ariaLabel = `Камера: ${VIEWS[cam]}`;
-    dashCanvas.classList.toggle('inside', cam === 1);
+    $('d-gauge').classList.toggle('inside', cam === 1); // в салоне смотрим на настоящий щиток
   }
 
   function teleport(x, z, name) {
-    const spot = city.place(name, x, z);
+    // не ставим машину на чужую
+    let spot = city.place(name, x, z);
+    const taken = (p) => others().some((o) => o.drive && Math.hypot(o.drive.x - p.x, o.drive.z - p.z) < 9);
+    for (let i = 0; spot && i < 12 && taken(spot); i++) spot = city.place(name, x + (Math.random() - 0.5) * 60 * i, z + (Math.random() - 0.5) * 60 * i, 0.15 + Math.random() * 0.7);
     if (spot) settle(spot);
   }
   function settle(spot) {
     Object.assign(me, spot, { speed: 0, gear: 1, steer: 0, course: spot.heading, slip: 0 });
     fx.break();
+    people.reset();
     drift.drop();
     chase = null;
     orbit = pitch = 0;
@@ -158,7 +183,6 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     if (!best) return teleport(x, z);
     const { s, cx, cz } = best, forth = s.road.one || (x - cx) * s.ux + (z - cz) * s.uz > 0 ? 1 : -1, side = s.road.one ? 0 : s.width / 4;
     settle({ x: cx - s.uz * forth * side, z: cz + s.ux * forth * side, heading: Math.atan2(s.ux * forth, s.uz * forth) });
-    note(PLACES[name]);
     orbit = wrap(Math.atan2(x - me.x, z - me.z) - me.heading) * 0.8; // камера сразу повёрнута к зданию
     pitch = -0.12;
     orbitTill = performance.now() + 6000;
@@ -177,11 +201,21 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
         signals = createSignals(loaded);
         [streets] = await Promise.all([createStreets(scene, loaded, signals), loadCars()]);
         city = loaded;
-        traffic = createTraffic(city, seconds, signals);
+        traffic = createTraffic(city, seconds, signals, hours);
+        sergek = createSergek(city, signals);
+        view2d = createMapView(city);
+        people = createPeople(scene, city);
         sky = createSky(scene, renderer);
         fx = createFx(scene);
         scenery();
+        poles();
+        guide = createNavigator({
+          scene, city, view: view2d, places: places(), streets: STREETS, hour, settings, note,
+          position: () => me, drivers: () => [...drivers.values()].map(({ p }) => p.drive), cams: sergek.list,
+          teleport: (x, z, id) => (PLACES[id] ? visit(id) : teleport(x, z)), onOpen: (open) => toggle('citymap', open),
+        });
       }
+      if (!quality().lite) await loadCar(choice.kind);
     } catch (e) {
       console.error(e);
       note('Не получилось загрузить карту, проверьте интернет');
@@ -204,6 +238,8 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     else streets.update(me.x, me.z, Math.round(quality().see), quality().rich, true);
     fit();
     sound.on();
+    sound.motor(CARS[choice.kind]);
+    sound.ignite();
     radio.resume();
     money(tenge, plate);
     if (settings.drift === 'on') note('Дрифт включён: входите в поворот под газом');
@@ -212,6 +248,7 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
   function exit() {
     active = false;
     held.clear();
+    guide.stop();
     radio.stop();
     sound.off();
     honking = false;
@@ -248,8 +285,9 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     scored = performance.now() + 1800;
     sound.coins();
   };
-  const fined = (sum) => {
-    if (sum) note(`📸 Проезд на красный: штраф ${sum} ₸`);
+  const fined = (sum, why) => {
+    if (why === 'speed') $('ticket-sum').textContent = sum ? `Штраф ${sum} ₸` : 'Предупреждение';
+    else if (sum) note(`📸 Проезд на красный: штраф ${sum} ₸`);
   };
   const wanted = () => parsePlate(`${$('plate-digits').value} ${$('plate-letters').value} ${$('plate-region').value}`);
   function price() {
@@ -283,19 +321,34 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
   function showRadio() {
     press('d-radio', radio.on);
     $('radio-power').textContent = radio.on ? 'Выключить' : 'Включить';
-    for (const b of $('radio-list').children) b.ariaChecked = String(radio.on && radio.station?.id === b.dataset.id);
-    $('d-tune').textContent = !radio.on ? '' : radio.station ? `♪ ${radio.station.fm} ${radio.station.title}` : '♪ своя ссылка';
+    for (const b of document.querySelectorAll('#radio-real button, #radio-list button')) b.ariaChecked = String(radio.on && radio.playing === b.dataset.id);
+    $('d-tune').textContent = radio.on ? `♪ ${radio.title}` : '';
   }
-  $('radio-list').replaceChildren(...STATIONS.map((st) => {
+  const station = ({ id, fm = '', title, about }, tune) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', role: 'radio' });
-    b.dataset.id = st.id;
-    b.append(Object.assign(document.createElement('i'), { textContent: st.fm }), Object.assign(document.createElement('b'), { textContent: st.title }), Object.assign(document.createElement('small'), { textContent: st.about }));
+    b.dataset.id = id;
+    b.append(Object.assign(document.createElement('i'), { textContent: fm }), Object.assign(document.createElement('b'), { textContent: title }), Object.assign(document.createElement('small'), { textContent: about }));
     b.onclick = () => {
-      radio.tune(st.id);
+      $('radio-note').textContent = '';
+      tune();
       showRadio();
     };
     return b;
-  }));
+  };
+  $('radio-list').replaceChildren(...STATIONS.map((st) => station(st, () => radio.tune(st.id))));
+  // настоящие станции: список даёт наш сервер
+  let known = false;
+  async function realStations() {
+    if (known) return;
+    known = true;
+    $('radio-wait').textContent = 'Ищем станции…';
+    let list = [];
+    try { list = await (await fetch('radio.json')).json(); } catch { /* ниже скажем, что не вышло */ }
+    known = list.length > 0;
+    $('radio-wait').textContent = known ? '' : 'Каталог станций сейчас не отвечает. Откройте радио ещё раз чуть позже.';
+    $('radio-real').replaceChildren(...list.map((st) => station(st, () => radio.live(st))));
+    showRadio();
+  }
   $('radio-power').onclick = () => {
     radio.toggle();
     showRadio();
@@ -314,113 +367,61 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     if (ok) $('radio-url').blur();
     showRadio();
   };
-  $('radio-video').addEventListener('fail', () => ($('radio-note').textContent = 'Этот поток не открылся.'));
+  $('radio-video').addEventListener('fail', () => ($('radio-note').textContent = 'Станция сейчас не отвечает, выберите другую.'));
 
   // ---------- карта ----------
-  function drawMap(cv, cx, cz, span, turn) {
-    const g = cv.getContext('2d'), side = cv.width, k = side / span, wide = span > 2000;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = '#131a2b';
-    g.fillRect(0, 0, side, side);
-    g.translate(side / 2, side / 2);
-    g.rotate(turn);
-    g.scale(k, k);
-    g.translate(-cx, -cz);
-    for (const [list, color] of [[city.parks, '#1f3d35'], [city.water, '#1d4066']]) {
-      if (!wide) break;
-      g.fillStyle = color;
-      for (const p of list) {
-        g.beginPath();
-        for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
-        g.fill();
-      }
-    }
-    const near = wide ? null : [...city.around(cx, cz, 2)].flatMap(([, t]) => t.roads);
-    g.lineCap = g.lineJoin = 'round';
-    for (const n of [3, 2, 1, 0]) {
-      if (wide && n === 3) continue;
-      g.strokeStyle = ['#ffc061', '#e9edf7', '#93a2c4', '#4b5878'][n];
-      g.lineWidth = wide ? [2.6, 1.8, 1][n] / k : [13, 11, 9, 6][n];
-      g.beginPath();
-      if (wide) {
-        for (const { pts, level: l } of city.roads) if (l === n) {
-          g.moveTo(pts[0], pts[1]);
-          for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
-        }
-      } else for (const s of near) if (s.level === n) {
-        g.moveTo(s.ax, s.az);
-        g.lineTo(s.bx, s.bz);
-      }
-      g.stroke();
-    }
-    // машины: живые игроки ярко, боты бледно
-    const dot = (x, z, color, r) => {
-      g.fillStyle = color;
-      g.beginPath();
-      g.arc(x, z, r / k, 0, 7);
-      g.fill();
-    };
-    if (!wide) for (const { bot } of cars.values()) dot(bot.x, bot.z, '#8ea0c8', 2.6);
-    for (const { p } of drivers.values()) dot(p.drive.x, p.drive.z, '#46e08a', wide ? 7 : 5);
-    g.setTransform(1, 0, 0, 1, 0, 0);
-  }
-
-  function bigMap() {
-    const cv = $('map-big');
-    drawMap(cv, 0, 0, SPAN, 0);
-    const g = cv.getContext('2d'), k = cv.width / SPAN;
-    const px = (x, z) => [cv.width / 2 + x * k, cv.height / 2 + z * k];
-    g.font = 'bold 16px system-ui, sans-serif';
-    g.textAlign = 'center';
-    STREETS.forEach((name, i) => {
-      const spot = city.place(name, ((i % 3) - 1) * 2500, ((i % 4) - 1.5) * 1500);
-      if (!spot) return;
-      const [x, y] = px(spot.x, spot.z), short = name.replace(/ (даңғылы|көшесі)$/, '');
-      g.lineWidth = 5;
-      g.strokeStyle = '#0b1020';
-      g.strokeText(short, x, y);
-      g.fillStyle = '#fff';
-      g.fillText(short, x, y);
-    });
-    for (const [id, mx, mz] of city.data.marks) {
-      if (!PLACES[id]) continue;
-      const [x, y] = px(mx, mz);
-      g.fillStyle = '#ffb347';
-      g.fillRect(x - 4, y - 4, 8, 8);
-    }
-    const [x, y] = px(me.x, me.z);
-    g.fillStyle = '#ff2f7a';
-    g.strokeStyle = '#fff';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.arc(x, y, 9, 0, 7);
-    g.fill();
-    g.stroke();
-  }
   const toggle = (id, open) => {
     const panel = $(id), show = open ?? panel.hidden;
     for (const other of ['citymap', 'setup', 'radio']) $(other).hidden = other !== id || !show;
     return show;
   };
-  $('d-map').onclick = $('minimap').onclick = () => toggle('citymap') && bigMap();
+  const places = () => Object.entries(PLACES).map(([id, title]) => {
+    const [, x, z] = city.data.marks.find((m) => m[0] === id);
+    return { id, title, x, z };
+  });
+  $('d-map').onclick = $('minimap').onclick = () => toggle('citymap') && guide.open();
   $('map-close').onclick = () => toggle('citymap', false);
-  $('map-big').onclick = (e) => {
-    // offsetX считается внутри холста, поэтому верен и на повёрнутом экране
-    teleport((e.offsetX / e.target.clientWidth - 0.5) * SPAN, (e.offsetY / e.target.clientHeight - 0.5) * SPAN);
-    toggle('citymap', false);
+
+  // ---------- «Сергек»: столбы с камерами рядом с машиной и карточка нарушения ----------
+  const masts = [];
+  function poles() {
+    for (let i = 0; i < 8; i++) {
+      const mast = new THREE.Mesh(shape('camera_pole'), stockMaterial);
+      scene.add(mast);
+      mast.visible = false;
+      masts.push(mast);
+    }
+  }
+  function placePoles() {
+    const list = sergek.near(me.x, me.z, 420).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z));
+    masts.forEach((mast, i) => {
+      const c = list[i];
+      mast.visible = !!c;
+      if (!c) return;
+      const side = c.road.width / 2 + 1.1; // справа по ходу, стрела над дорогой
+      mast.position.set(c.x - Math.cos(c.h) * side, 0, c.z + Math.sin(c.h) * side);
+      mast.rotation.y = c.h;
+    });
+  }
+  let ticket = null, ticketTill = 0; // кого снимать в конце кадра
+  function showTicket({ cam: at, kmh }) {
+    const g = $('ticket-photo').getContext('2d'), w = canvas.width, h = canvas.height, k = Math.min(w / 320, h / 180);
+    g.drawImage(canvas, (w - 320 * k) / 2, (h - 180 * k) / 2, 320 * k, 180 * k, 0, 0, 320, 180);
+    g.fillStyle = '#000a';
+    g.fillRect(0, 158, 320, 22);
+    g.fillStyle = '#fff';
+    g.font = '600 12px ui-monospace, monospace';
+    g.fillText(`${plate}  ${kmh} км/ч  ${astanaClock(now())}`, 8, 173);
+    $('ticket-text').textContent = `${kmh} км/ч, можно ${at.limit}`;
+    $('ticket-sum').textContent = '';
+    $('d-ticket').hidden = false;
+    ticketTill = performance.now() + 5200;
+  }
+  const flash = () => {
+    sound.shutter();
+    $('d-flash').getAnimations().forEach((a) => a.cancel());
+    $('d-flash').animate([{ opacity: 0.85 }, { opacity: 0 }], 420);
   };
-  $('map-places').replaceChildren(...Object.entries(PLACES).map(([id, title]) => Object.assign(document.createElement('button'), {
-    type: 'button', textContent: title, onclick: () => {
-      visit(id);
-      toggle('citymap', false);
-    },
-  })));
-  $('map-streets').replaceChildren(...STREETS.map((name) => Object.assign(document.createElement('button'), {
-    type: 'button', textContent: name, onclick: () => {
-      teleport(me.x, me.z, name);
-      toggle('citymap', false);
-    },
-  })));
 
   // ---------- гараж ----------
   const pick = (box, button) => { for (const x of box.children) x.ariaChecked = String(x === button); };
@@ -462,8 +463,9 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     saveSettings(settings);
     showSettings();
     if (key === 'quality') {
-      if (settings.quality === 'auto') level = touch ? 'mid' : 'high';
+      if (settings.quality === 'auto') level = guess(touch, navigator);
       streets.rebuild();
+      setCar();
     }
     if (key === 'screen' && settings.screen === 'land') {
       // где телефон разрешает, поворачиваем сам экран, иначе — картинку
@@ -480,9 +482,15 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
   };
   $('d-setup').onclick = () => toggle('setup');
   $('setup-close').onclick = () => toggle('setup', false);
-  $('d-radio').onclick = () => toggle('radio');
+  $('d-radio').onclick = () => {
+    $('radio').hidden = !toggle('radio');
+    if (!$('radio').hidden) realStations();
+  };
   $('radio-close').onclick = () => toggle('radio', false);
   showSettings();
+  // сенсорные руль и педали — только там, где есть палец
+  document.body.classList.toggle('touch', touch);
+  addEventListener('pointerdown', (e) => e.pointerType === 'touch' && document.body.classList.add('touch'), true);
 
   // ---------- управление ----------
   const turnSignal = (bit) => {
@@ -696,6 +704,7 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     night = 1 - day;
     sky.set(day, h + m / 60, Math.round(quality().see));
     streets.setNight(night);
+    fx.light(day, renderer.domElement.height);
     headlights.intensity = 0;
     streets.marks(me.x, me.z, quality().see * 200);
     lights();
@@ -769,10 +778,14 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     // камера на перекрёстке
     const time = seconds();
     if (me.speed > 1.5 && signals.ran(before, me, me.course, time)) {
-      sound.shutter();
-      $('d-flash').getAnimations().forEach((a) => a.cancel());
-      $('d-flash').animate([{ opacity: 0.85 }, { opacity: 0 }], 420);
+      flash();
       send({ t: 'redlight' });
+    }
+    const shot = sergek.pass(before, me, me.course, me.speed);
+    if (shot?.over) {
+      flash();
+      ticket = shot;
+      send({ t: 'speeding', over: shot.over });
     }
     if (settings.drift === 'on') {
       drift.add(me.slip, Math.abs(me.speed), dt);
@@ -799,8 +812,10 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     rig.roll(me.speed * dt, me.steer);
     rig.lights(mask, blink, night);
     headlights.intensity = lit ? 30 + night * 60 : 0;
-    wheelView.rotation.z = me.steer * 2.2;
+    if (wheelView) wheelView.rotation.z = me.steer * 2.2;
     streets.update(me.x, me.z, Math.round(q.see), q.rich);
+    pulse.time.value = t;
+    people.update(dt, me.x, me.z, Math.round(q.people * (0.25 + 0.75 * busy(hour()))));
     showOthers(dt, blink);
 
     camera.fov = (camera.aspect < 1 ? 78 : 58) + Math.min(12, Math.abs(me.speed) * 0.22);
@@ -815,52 +830,77 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
       camera.position.set(me.x - Math.sin(angle) * back, lift, me.z - Math.cos(angle) * back);
       camera.lookAt(target.set(me.x + sin * lead, (camera.aspect < 1 ? 0 : -0.4) + Math.min(1, Math.abs(orbit)) * 0.5 - Math.min(0, pitch) * 26, me.z + cos * lead));
     } else {
-      const [ex, ey, ez] = cam === 1 ? fitted.eye : [0, 1.15, fitted.nose - 1.1];
-      camera.position.set(me.x + ex * cos + ez * sin, ey, me.z - ex * sin + ez * cos);
-      camera.lookAt(target.set(me.x + ex * cos + sin * 30, ey - (cam === 1 ? 4.2 : 1.8), me.z - ex * sin + cos * 30));
+      const [ex, ey, ez] = cam === 1 ? fitted.eye : [0, fitted.lampY + 0.62, fitted.nose - 1.35];
+      if (!grabbed && performance.now() > orbitTill) {
+        orbit -= orbit * Math.min(1, dt * 4);
+        pitch -= pitch * Math.min(1, dt * 4);
+      }
+      const turn = me.heading + orbit, shake = Math.sin(t * 37) * Math.min(1, Math.abs(me.speed) / 30) * (offroad ? 0.012 : 0.0015);
+      camera.position.set(me.x + ex * cos + ez * sin, ey + shake, me.z - ex * sin + ez * cos);
+      camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, ey - (cam === 1 ? 4.6 : 1.8) - pitch * 26, camera.position.z + Math.cos(turn) * 30));
       if (cam === 1) camera.fov = camera.aspect < 1 ? 86 : 66;
     }
     camera.updateProjectionMatrix();
     sky.follow(me.x, me.z, t);
-    const rear = [-1, 1].map((s) => ({ x: me.x + cos * s * fitted.x + sin * fitted.rear, z: me.z - sin * s * fitted.x + cos * fitted.rear }));
-    fx.update(dt, camera.position, rear, { speed: me.speed, heading: me.heading, offroad, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
+    const spot = (x, z) => ({ x: me.x + cos * x + sin * z, z: me.z - sin * x + cos * z }); // x — влево от машины
+    const four = [[1, fitted.front], [-1, fitted.front], [1, fitted.rear], [-1, fitted.rear]].map(([s, l]) => spot(s * fitted.x, l));
+    fx.update(dt, camera.position, four, { speed: me.speed, heading: me.heading, steer: me.steer, slip: me.slip, gas: input.gas, offroad, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
+    const pipes = [-1, 1].map((s) => spot(s * (fitted.pipe ?? 0.55), fitted.tail - 0.05));
+    for (const p of pipes) fx.exhaust(p.x, p.z, me.heading, me.speed, input.gas ? 0.9 : Math.max(0.12, 0.45 - Math.abs(me.speed) / 40), dt);
+    let smoking = 0;
+    for (const { bot } of cars.values()) if (bot.v < 4 && smoking < 5 && Math.hypot(bot.x - me.x, bot.z - me.z) < 34) { // в пробке дымят и соседи
+      smoking++;
+      const b = FIT[bot.kind];
+      fx.exhaust(bot.x + Math.sin(bot.h) * b.tail - Math.cos(bot.h) * 0.5, bot.z + Math.cos(bot.h) * b.tail + Math.sin(bot.h) * 0.5, bot.h, bot.v, 0.22, dt);
+    }
 
-    sound.drive({ rpm: me.rpm, redline: CARS[me.kind].redline, gas: input.gas, speed: me.speed, slip: me.slip, offroad, inside: cam === 1 });
+    if (sound.drive({ rpm: me.rpm, redline: CARS[me.kind].redline, gas: input.gas, gear: me.gear, speed: me.speed, slip: me.slip, steer: me.steer, offroad, inside: cam === 1 }))
+      for (const p of pipes) fx.puff(p.x, p.z, me.heading);
     if (t - lampAt > 0.25) {
       lampAt = t;
       streets.signals(time);
       streets.marks(me.x, me.z, q.see * 200);
       showLight(time);
+      placePoles();
     }
     if (t - checked > 0.2) {
       checked = t;
       const name = road.name || 'Двор';
       if (name !== street) $('d-street').textContent = street = name;
       $('d-online').textContent = drivers.size ? `${drivers.size + 1} онлайн` : 'онлайн';
-      drawMap($('minimap'), me.x, me.z, 420, me.heading - Math.PI);
-      const g = $('minimap').getContext('2d'), c = $('minimap').width / 2;
-      g.fillStyle = '#ff2f7a';
-      g.strokeStyle = '#fff';
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(c, c - 12);
-      g.lineTo(c + 8, c + 9);
-      g.lineTo(c, c + 4);
-      g.lineTo(c - 8, c + 9);
-      g.closePath();
-      g.fill();
-      g.stroke();
+      guide.update(t);
+      const eye = sergek.ahead(me.x, me.z, me.course);
+      limit = eye ? eye.cam.limit : road.gap < 1 ? limitOf(road.segment.road) : 0;
+      $('d-limit').hidden = !limit;
+      $('d-limit').firstElementChild.textContent = limit;
+      $('d-eye').hidden = !eye;
+      if (eye) $('d-eye').lastElementChild.textContent = `${Math.round(eye.left / 10) * 10} м`;
+      const near = { x: me.x, z: me.z, turn: me.heading - Math.PI, hour: hour(), route: guide.route, from: guide.from, me, cams: sergek.near(me.x, me.z, 420), bots: [...cars.values()].map((c) => c.bot), drivers: [...drivers.values()].map(({ p }) => p.drive) };
+      if (cam === 1) {
+        view2d.draw(mapCanvas, { ...near, span: 420, low: 0.68, size: 15 });
+        mapTexture.needsUpdate = true;
+      }
+      if (!$('minimap').hidden) view2d.draw($('minimap'), { ...near, span: 380, low: 0.62, size: 15 });
     }
-    const shown = { mask, blink, hand: input.hand, drift: settings.drift === 'on' };
+    const shown = { mask, blink, hand: input.hand, drift: settings.drift === 'on', limit, scale: q.dials, clock: astanaClock(now()) };
     if (cam === 1) {
       dash.panel(me, CARS[me.kind], shown);
-      gauges.needsUpdate = true;
+      if (dialsWide !== dash.inside.width) {
+        dialsWide = dash.inside.width;
+        dialsTexture.dispose(); // размер холста сменился — видеокарте нужна новая картинка
+      }
+      dialsTexture.needsUpdate = true;
     } else dash.hud(me, CARS[me.kind], shown);
     if (t - sent > 0.1) {
       sent = t;
       send({ t: 'drive', x: me.x, z: me.z, h: me.heading, car: me.kind, color: choice.color, l: mask, d: settings.drift === 'on' ? 1 : 0 });
     }
     renderer.render(scene, camera);
+    if (ticket) {
+      showTicket(ticket);
+      ticket = null;
+    }
+    if (!$('d-ticket').hidden && performance.now() > ticketTill) $('d-ticket').hidden = true;
   }
 
   return {
@@ -873,5 +913,7 @@ export function createDrive({ renderer, send, note, onExit, others, clock }) {
     money, paid, plated, fined,
     get signals() { return signals; },
     get radio() { return radio; },
+    get guide() { return guide; },
+    get sergek() { return sergek; },
   };
 }

@@ -7,6 +7,9 @@ import { glowTexture } from './streets.js';
 
 export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32; // огни одним числом: так они уходят по сети
 export const FIT = {
+  sultan: { x: 0.83, front: 1.7, rear: -1.47, wheel: 1.05, tyre: 'wheel_blade', eye: [0.38, 1.17, -0.3], nose: 2.6, tail: -2.6, lampY: 0.7, lampX: 0.72, backY: 0.9, backX: 0.75, pipe: 0.62 },
+  altai: { x: 0.89, front: 1.72, rear: -1.35, wheel: 1.225, tyre: 'wheel_mono', eye: [0.41, 1.62, 0], nose: 2.69, tail: -2.69, lampY: 1.04, lampX: 0.82, backY: 1.05, backX: 0.9, pipe: 0.66 },
+  dauyl: { x: 0.845, front: 1.41, rear: -1.37, wheel: 1.02, tyre: 'wheel_six', eye: [0.38, 1.07, -0.34], nose: 2.345, tail: -2.345, lampY: 0.64, lampX: 0.72, backY: 0.8, backX: 0.75, pipe: 0.5 },
   barys: { x: 0.8, front: 1.5, rear: -1.45, wheel: 1, tyre: 'wheel_sport', eye: [0.38, 1.1, 0.12], nose: 2.42, tail: -2.42, lampY: 0.63, lampX: 0.66, backY: 0.84, backX: 0.72 },
   tulpar: { x: 0.84, front: 1.46, rear: -1.42, wheel: 1.12, tyre: 'wheel_suv', eye: [0.4, 1.5, 0.1], nose: 2.42, tail: -2.42, lampY: 0.92, lampX: 0.79, backY: 1.03, backX: 0.84 },
   sunqar: { x: 0.725, front: 1.38, rear: -1.32, wheel: 0.935, tyre: 'wheel_classic', eye: [0.35, 1.08, 0.08], nose: 2.3, tail: -2.3, lampY: 0.645, lampX: 0.66, backY: 0.77, backX: 0.66 },
@@ -88,18 +91,53 @@ function plateMaterial(text) {
 }
 
 // ---------- модели (tools/build_cars.py) ----------
-const kits = new Map();
-export async function loadCars() {
-  if (kits.size) return;
-  const { scene } = await new GLTFLoader().loadAsync('models/cars.glb');
-  scene.updateMatrixWorld(true);
-  for (const node of [...scene.children]) kits.set(node.name, /_lo$/.test(node.name) ? melt(node) : node);
-  scene.traverse((o) => {
-    const m = o.isMesh && o.material;
-    if (!m) return;
-    m.envMapIntensity = { car_glass: 1.5, chrome: 1.3, gloss: 1.2, lens: 1.6 }[m.name] ?? 1;
-    if (m.transparent) m.depthWrite = false;
+const kits = new Map(), asked = new Map();
+const GLASS = new THREE.MeshStandardMaterial({ name: 'car_glass', color: 0x0b0f14, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false, envMapIntensity: 1.6 });
+// каждый файл скачивается один раз и только тогда, когда понадобился
+function load(file, melted = false) {
+  if (!asked.has(file)) {
+    const job = new GLTFLoader().loadAsync(`models/cars/${file}.glb`).then(({ scene }) => {
+      scene.updateMatrixWorld(true);
+      for (const node of [...scene.children]) if (!kits.has(node.name)) kits.set(node.name, melted && node.name.startsWith('car_') ? melt(node) : node);
+      scene.traverse((o) => {
+        const m = o.isMesh && o.material;
+        if (!m) return;
+        m.envMapIntensity = { car_glass: 1.5, chrome: 1.3, gloss: 1.2, lens: 1.6, lining: 0.4, seat: 0.5, leather: 0.6, dash_soft: 0.5, dash_low: 0.4, piano: 0.8 }[m.name] ?? 1;
+        if (m.transparent) m.depthWrite = false;
+      });
+    });
+    job.catch(() => asked.delete(file)); // сеть пропала — в следующий раз спросим снова
+    asked.set(file, job);
+  }
+  return asked.get(file);
+}
+export const loadCars = () => load('flow', true); // простые модели для потока, все сразу
+export const loadCar = (kind) => load(kind); // подробная модель своей машины
+export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind].tyre);
+
+// салон: приборы и карта — живые холсты, цвет кожи — как у машины
+const HIDES = { sultan: 0xa8733f, dauyl: 0x7d1015, altai: 0x17171a, qyran: 0x1b1b1f, barys: 0x1c1c20, tulpar: 0x4a4038, sunqar: 0x3b3b40, samal: 0x2b3038 };
+export async function makeCockpit(kind, dials, map) {
+  await load('cockpit');
+  const root = new THREE.Group(), wheel = new THREE.Group(), tilt = new THREE.Group();
+  root.add(kits.get('cockpit').clone());
+  wheel.add(kits.get('steering').clone());
+  tilt.position.set(0, -0.425, 0.52);
+  tilt.rotation.x = -0.36;
+  root.add(tilt.add(wheel));
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const { name } = o.material;
+    if (name === 'seat') o.material = Object.assign(o.material.clone(), { color: new THREE.Color(HIDES[kind] ?? 0x222226) });
+    if (o.material.emissive && o.material.color.g < 0.4 && !/^screen_/.test(name)) { // мягкая подсветка: ночью салон не должен пропадать
+      o.material = o.material.clone();
+      o.material.emissive.copy(o.material.color);
+      o.material.emissiveIntensity = 0.8;
+    }
+    if (name === 'screen_dash') o.material = new THREE.MeshBasicMaterial({ map: dials, toneMapped: false });
+    if (name === 'screen_map') o.material = new THREE.MeshBasicMaterial({ map, toneMapped: false });
   });
+  return { root, wheel };
 }
 // для потока: всё, что не краска, огни и номер, сливается в два куска — матовый и глянцевый
 function melt(node) {
@@ -156,12 +194,18 @@ function common() {
 export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich = full } = {}) {
   const root = new THREE.Group(), body = new THREE.Group(), fit = FIT[kind], use = common();
   body.add(kits.get(full ? CARS[kind].model : `${CARS[kind].model}_lo`).clone());
-  const lamps = [], signs = [];
+  const lamps = [], signs = [], skin = [], rest = [], glowing = new THREE.Group();
+  body.add(glowing);
   body.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true;
     const { name } = o.material;
+    (name === 'paint' ? skin : rest).push(o);
     if (name === 'paint') o.material = paintMaterial(color, rich);
+    else if (name === 'car_glass' && full && kind !== 'qyran') {
+      o.material = GLASS; // за стеклом виден салон
+      o.castShadow = false;
+    }
     else if (GLOW[name]) lamps.push({ mesh: o, source: o.material, power: -1 });
     else if (o.name === 'plate' || /^plate/.test(name)) signs.push(o);
   });
@@ -193,7 +237,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     s.position.set(x, y, z);
     s.scale.setScalar(size);
     s.visible = false;
-    body.add(s);
+    glowing.add(s);
     return s;
   };
   const both = (material, y, z, size, x = fit.lampX) => [-1, 1].map((s) => halo(material, s * x, y, z, size));
@@ -201,7 +245,13 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
   const turns = [LEFT, RIGHT].map((bit, i) => [bit, [halo(use.turn, (i ? -1 : 1) * (fit.lampX + 0.12), fit.lampY, fit.nose, 0.5), halo(use.turn, (i ? -1 : 1) * (fit.backX + 0.1), fit.backY - 0.06, fit.tail - 0.14, 0.5)]]);
 
   return {
-    root, body, wheels, kind, plate: sign,
+    root, body, wheels, kind, plate: sign, full,
+    // из салона и с капота видна только краска: капот перед стеклом
+    inner(on) {
+      for (const o of rest) o.visible = !on;
+      glowing.visible = !on;
+      for (const w of wheels) w.hub.visible = !on;
+    },
     // mask — что включено; blink — сейчас ли фаза, когда поворотники горят
     lights(mask, blink, night) {
       for (const l of lamps) {

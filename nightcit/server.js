@@ -14,6 +14,7 @@ import * as domino from './lib/games/domino.js';
 import * as asyk from './lib/games/asyk.js';
 import { Moments } from './lib/moments.js';
 import { Wallet } from './lib/wallet.js';
+import { createStations } from './lib/stations.js';
 import { order, DRINKS } from './lib/order.js';
 import * as cards from './lib/games/cards.js';
 import * as pool from './lib/games/pool.js';
@@ -24,12 +25,14 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC = join(root, 'public');
 const THREE = join(root, 'node_modules/three');
 const gzipped = new Map();
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json', '.jpg': 'image/jpeg', '.png': 'image/png', '.mp4': 'video/mp4' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png', '.mp4': 'video/mp4' };
 const MAX_PLAYERS = 40;
+const stations = createStations();
 
 const http = createServer(async (req, res) => {
   try {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (path === '/radio.json') return res.writeHead(200, { 'content-type': TYPES['.json'], 'cache-control': 'no-cache' }).end(JSON.stringify(await stations()));
     const vendor = path.startsWith('/vendor/');
     const base = vendor ? THREE : PUBLIC;
     const file = normalize(join(base, vendor ? path.slice(8) : path === '/' ? 'index.html' : path));
@@ -181,6 +184,10 @@ wss.on('connection', (ws) => {
       const sum = room.fine(me.id);
       coins(me.id);
       send(ws, { t: 'fine', sum });
+    } else if (m.t === 'speeding' && every('speeding', 4000)) {
+      const sum = room.speeding(me.id, m.over);
+      coins(me.id);
+      send(ws, { t: 'fine', sum, why: 'speed' });
     }
     else if (m.t === 'chat' && every('chat', 700)) {
       const text = room.chat(m.text);

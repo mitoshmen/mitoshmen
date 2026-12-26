@@ -1,7 +1,7 @@
-// Приборы. Полукруглый спидометр на экране и пара круглых приборов на щитке в салоне.
+// Приборы. На экране — круглый спортивный прибор, в салоне — щиток с четырьмя циферблатами.
 const FONT = 'system-ui, sans-serif';
 const LEFT = 1, RIGHT = 2, HEAD = 4;
-const steps = (top) => (top > 280 ? [340, 40] : top > 200 ? [260, 40] : [220, 20]);
+const steps = (top) => (top > 280 ? [320, 40] : top > 200 ? [260, 20] : [220, 20]);
 const gearName = (car) => (car.gear < 0 ? 'R' : Math.abs(car.speed) < 0.1 && !car.stopped ? 'P' : `D${car.gear}`);
 
 // поворотник, фара, ручник — маленькие рисунки, как на настоящем щитке
@@ -39,183 +39,238 @@ function parking(g, x, y, r) {
   g.fillText('!', x, y + r * 0.06);
 }
 
+const TAU = Math.PI * 2;
+// щиток 0,416×0,156 м: 3000 точек на метр, кольца из Blender стоят на тех же местах
+const WIDE = 1248, HIGH = 468, BIG = 198, SMALL = 93, MID = HIGH / 2;
+
 export function createDash(canvas) {
   const g = canvas.getContext('2d');
-  const inside = Object.assign(document.createElement('canvas'), { width: 560, height: 240 }), p = inside.getContext('2d');
-  let shown = 0;
+  const inside = Object.assign(document.createElement('canvas'), { width: WIDE, height: HIGH }), p = inside.getContext('2d');
+  const face = document.createElement('canvas'), f = face.getContext('2d'); // то, что на циферблатах не меняется
+  let shown = 0, drawn = '', fuel = 0.78, heat = 0.1;
 
-  // экранный прибор: снаружи скорость, внутри обороты
-  function hud(car, spec, { mask = 0, blink = false, hand = 0, drift = false } = {}) {
-    const box = canvas.clientWidth, dpr = Math.min(3, devicePixelRatio || 1), W = Math.round(box * dpr), H = Math.round(box * 0.62 * dpr);
+  // экранный прибор: кольцо оборотов, крупная скорость и передача
+  function hud(car, spec, { mask = 0, blink = false, hand = 0, drift = false, limit = 0 } = {}) {
+    const box = canvas.clientWidth, dpr = Math.min(3, devicePixelRatio || 1), W = Math.round(box * dpr);
     if (!W) return;
-    if (canvas.width !== W || canvas.height !== H) Object.assign(canvas, { width: W, height: H });
-    const kmh = Math.abs(car.speed) * 3.6, [max, mark] = steps(spec.top);
+    if (canvas.width !== W || canvas.height !== W) Object.assign(canvas, { width: W, height: W });
+    const kmh = Math.abs(car.speed) * 3.6;
     shown += (kmh - shown) * 0.35;
-    g.setTransform(W / 200, 0, 0, W / 200, 0, 0); // рисуем в условных 200×124
-    g.clearRect(0, 0, 200, 124);
-    const cx = 100, cy = 98, R = 92, A = Math.PI * 0.94, B = Math.PI * 2.06;
-    const at = (v, top = max) => A + (Math.min(v, top) / top) * (B - A);
-    g.lineCap = 'butt';
+    g.setTransform(W / 200, 0, 0, W / 200, 0, 0); // рисуем в условных 200×200
+    g.clearRect(0, 0, 200, 200);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    // стекло прибора
-    g.beginPath();
-    g.arc(cx, cy, R + 5, A - 0.05, B + 0.05);
-    g.lineTo(cx + 62, cy + 25);
-    g.lineTo(cx - 62, cy + 25);
-    g.closePath();
-    const glass = g.createRadialGradient(cx, cy, 20, cx, cy, R + 6);
-    glass.addColorStop(0, '#0a0e18e0');
-    glass.addColorStop(0.82, '#0d121ee0');
-    glass.addColorStop(1, '#1b2436d0');
+    const c = 100, A = Math.PI * 0.76, B = Math.PI * 2.24, R = 86, top = Math.ceil(spec.redline / 1000), red = spec.redline / 1000 - 0.8, rpm = Math.min(top, car.rpm / 1000);
+    const at = (v) => A + (v / top) * (B - A);
+    const glass = g.createRadialGradient(c, c, 30, c, c, 98);
+    glass.addColorStop(0, '#0a0d14d8');
+    glass.addColorStop(0.86, '#0c1018d0');
+    glass.addColorStop(1, '#222b3cc8');
     g.fillStyle = glass;
+    g.beginPath();
+    g.arc(c, c, 98, 0, TAU);
     g.fill();
-    // пройденная дуга
-    g.lineWidth = 5;
-    g.strokeStyle = '#ffffff1f';
-    g.beginPath();
-    g.arc(cx, cy, R, A, B);
+    g.lineWidth = 1.4;
+    g.strokeStyle = '#ffffff3a';
     g.stroke();
-    if (shown > 0.6) {
-      g.strokeStyle = '#ffb347';
+    // кольцо оборотов
+    const ring = (from, to, color, width) => {
+      if (to <= from) return;
+      g.strokeStyle = color;
+      g.lineWidth = width;
       g.beginPath();
-      g.arc(cx, cy, R, A, at(shown));
+      g.arc(c, c, R, at(from), at(to));
       g.stroke();
-    }
-    // деления и цифры
-    for (let v = 0; v <= max; v += mark / 2) {
-      const a = at(v), big = v % mark === 0;
-      g.strokeStyle = big ? '#ffffff' : '#ffffff70';
-      g.lineWidth = big ? 1.7 : 1;
-      g.beginPath();
-      g.moveTo(cx + Math.cos(a) * (R - 5), cy + Math.sin(a) * (R - 5));
-      g.lineTo(cx + Math.cos(a) * (R - (big ? 12 : 9)), cy + Math.sin(a) * (R - (big ? 12 : 9)));
-      g.stroke();
-      if (big) {
-        g.fillStyle = v <= shown + 1 ? '#fff' : '#b9c3d6';
-        g.font = `600 9px ${FONT}`;
-        g.fillText(v, cx + Math.cos(a) * (R - 20), cy + Math.sin(a) * (R - 20));
-      }
-    }
-    // обороты: тонкая дуга, конец красный
-    const top = Math.ceil(spec.redline / 1000) + 0.5, T = 56, red = spec.redline / 1000 - 0.7, rpm = car.rpm / 1000;
-    g.lineWidth = 4;
-    g.strokeStyle = '#ffffff1c';
-    g.beginPath();
-    g.arc(cx, cy, T, A, at(red, top));
-    g.stroke();
-    g.strokeStyle = '#ff465a66';
-    g.beginPath();
-    g.arc(cx, cy, T, at(red, top) + 0.02, B);
-    g.stroke();
-    g.strokeStyle = rpm > red ? '#ff465a' : '#74d6ff';
-    g.beginPath();
-    g.arc(cx, cy, T, A, at(rpm, top));
-    g.stroke();
-    // стрелка скорости
-    const a = at(shown);
-    g.fillStyle = '#ff5a36';
-    g.beginPath();
-    g.moveTo(cx + Math.cos(a) * (R + 1), cy + Math.sin(a) * (R + 1));
-    g.lineTo(cx + Math.cos(a + 0.045) * 62, cy + Math.sin(a + 0.045) * 62);
-    g.lineTo(cx + Math.cos(a - 0.045) * 62, cy + Math.sin(a - 0.045) * 62);
-    g.closePath();
-    g.fill();
-    // цифры
-    g.fillStyle = '#fff';
-    g.font = `700 35px ${FONT}`;
-    g.fillText(Math.round(kmh), cx, cy - 17);
-    g.fillStyle = '#b9c3d6';
-    g.font = `600 8.5px ${FONT}`;
-    g.fillText('км/ч', cx, cy + 4);
-    g.fillStyle = '#74d6ff';
-    g.font = `700 13px ${FONT}`;
-    g.fillText(gearName(car), cx, cy + 17);
-    // контрольные лампы
-    const tell = (on, color, draw, x) => {
-      g.fillStyle = g.strokeStyle = on ? color : '#ffffff26';
-      draw(g, x, cy + 16, 7);
     };
-    tell(mask & LEFT && blink, '#3df07f', (c, x, y, r) => arrow(c, x, y, r, -1), cx - 50);
-    tell(mask & HEAD, '#58c4ff', lamp, cx - 27);
-    tell(hand, '#ff465a', parking, cx + 27);
-    tell(mask & RIGHT && blink, '#3df07f', (c, x, y, r) => arrow(c, x, y, r, 1), cx + 50);
-    if (drift) {
-      g.fillStyle = '#ff8ad0';
-      g.font = `700 7px ${FONT}`;
-      g.fillText('ДРИФТ', cx, cy - 42);
+    ring(0, red, '#ffffff24', 11);
+    ring(red, top, '#ff3b4d55', 11);
+    ring(0, Math.min(rpm, red), '#f3f6ff', 11);
+    ring(red, rpm, '#ff3b4d', 11);
+    for (let v = 0; v <= top; v += 0.5) {
+      const a = at(v), cos = Math.cos(a), sin = Math.sin(a), whole = v % 1 === 0;
+      g.strokeStyle = '#0a0d14';
+      g.lineWidth = whole ? 2.2 : 1.1;
+      g.beginPath();
+      g.moveTo(c + cos * 79, c + sin * 79);
+      g.lineTo(c + cos * 93, c + sin * 93);
+      g.stroke();
+      if (!whole) continue;
+      g.fillStyle = v >= red ? '#ff6d7b' : v <= rpm + 0.2 ? '#fff' : '#94a0b8';
+      g.font = `600 12px ${FONT}`;
+      g.fillText(v, c + cos * 67, c + sin * 67);
     }
+    // скорость; выше разрешённой — красным
+    const over = limit && kmh > limit + 2;
+    g.fillStyle = over ? '#ff5a62' : '#fff';
+    g.font = `700 54px ${FONT}`;
+    g.fillText(Math.round(shown), c, 94);
+    g.fillStyle = '#aab6cc';
+    g.font = `600 11px ${FONT}`;
+    g.fillText(drift ? 'км/ч · дрифт' : 'км/ч', c, 126);
+    // передача в разрыве кольца
+    g.fillStyle = rpm > red ? '#ff3b4d' : '#ffb347';
+    g.beginPath();
+    g.roundRect(c - 21, 154, 42, 29, 8);
+    g.fill();
+    g.fillStyle = '#14100a';
+    g.font = `800 21px ${FONT}`;
+    g.fillText(gearName(car), c, 169.5);
+    const tell = (on, color, draw, x, y) => {
+      if (!on) return;
+      g.fillStyle = g.strokeStyle = color;
+      draw(g, x, y, 8);
+    };
+    tell(mask & LEFT && blink, '#3df07f', (q, x, y, r) => arrow(q, x, y, r, -1), 62, 46);
+    tell(mask & RIGHT && blink, '#3df07f', (q, x, y, r) => arrow(q, x, y, r, 1), 138, 46);
+    tell(mask & HEAD, '#58c4ff', lamp, 62, 146);
+    tell(hand, '#ff465a', parking, 138, 146);
   }
 
-  // щиток в салоне: два прибора и цифры между ними
-  function panel(car, spec, { mask = 0, blink = false, hand = 0 } = {}) {
-    const dial = (cx, value, max, mark, label, red) => {
-      const cy = 118, r = 100, from = Math.PI * 0.75, sweep = Math.PI * 1.5, at = (v) => from + (Math.min(v, max) / max) * sweep;
-      p.fillStyle = '#080b14';
+  // ---------- щиток в салоне ----------
+  const numeral = (q, text, x, y, size, color = '#f2f0e8') => {
+    q.fillStyle = color;
+    q.font = `500 ${size}px "Helvetica Neue", Arial, sans-serif`;
+    q.fillText(text, x, y);
+  };
+  function dial(cx, r, from, to, max, major, minor, name, red) {
+    const at = (v) => from + (v / max) * (to - from), big = r > 120;
+    const well = f.createRadialGradient(cx, MID - r * 0.25, r * 0.1, cx, MID, r);
+    well.addColorStop(0, '#1b1d22');
+    well.addColorStop(0.7, '#0b0c0f');
+    well.addColorStop(1, '#030304');
+    f.fillStyle = well;
+    f.beginPath();
+    f.arc(cx, MID, r, 0, TAU);
+    f.fill();
+    // точёные круги на циферблате
+    f.strokeStyle = '#ffffff0b';
+    f.lineWidth = 1;
+    for (let k = r * 0.2; k < r * 0.62; k += 3) {
+      f.beginPath();
+      f.arc(cx, MID, k, 0, TAU);
+      f.stroke();
+    }
+    f.strokeStyle = '#e9e6da';
+    f.lineWidth = big ? 2.5 : 2;
+    f.beginPath();
+    f.arc(cx, MID, r * 0.95, from, to);
+    f.stroke();
+    if (red !== undefined) {
+      f.strokeStyle = '#e01f2c';
+      f.lineWidth = big ? 9 : 5;
+      f.beginPath();
+      f.arc(cx, MID, r * 0.925, at(Math.min(red, max)), at(red > max / 2 ? max : 0), red <= max / 2);
+      f.stroke();
+    }
+    const count = Math.round(max / minor);
+    for (let i = 0; i <= count; i++) {
+      const v = i * minor, a = at(v), main = Math.abs(v / major - Math.round(v / major)) < 1e-6, cos = Math.cos(a), sin = Math.sin(a);
+      f.strokeStyle = red !== undefined && red > max / 2 && v >= red - 1e-6 ? '#ff4a55' : '#f2f0e8';
+      f.lineWidth = main ? (big ? 5 : 3.5) : big ? 2 : 1.6;
+      f.beginPath();
+      f.moveTo(cx + cos * r * 0.95, MID + sin * r * 0.95);
+      f.lineTo(cx + cos * r * (main ? 0.83 : 0.89), MID + sin * r * (main ? 0.83 : 0.89));
+      f.stroke();
+      if (main && big) numeral(f, v, cx + cos * r * 0.68, MID + sin * r * 0.68, max > 100 ? (max / major > 14 ? 21 : 25) : 32);
+    }
+    if (big) numeral(f, name, cx, MID + r * 0.36, 17, '#a9a79c');
+  }
+  const FROM = Math.PI * 0.78, TO = Math.PI * 2.22, SF = Math.PI * 0.9, ST = Math.PI * 2.1;
+  function faces(spec) {
+    Object.assign(face, { width: WIDE, height: HIGH });
+    f.textAlign = 'center';
+    f.textBaseline = 'middle';
+    f.fillStyle = '#050506';
+    f.fillRect(0, 0, WIDE, HIGH);
+    const [max, mark] = steps(spec.top), top = Math.ceil(spec.redline / 1000);
+    dial(378, BIG, FROM, TO, max, max > 240 ? 40 : 20, 10, 'km/h', undefined);
+    dial(870, BIG, FROM, TO, top, 1, 0.2, '1/min × 1000', spec.redline / 1000 - 0.6);
+    dial(96, SMALL, SF, ST, 1, 0.5, 0.25, '', 0.13);
+    dial(1152, SMALL, SF, ST, 1, 0.5, 0.25, '', 0.86);
+    // бак и градусник
+    f.strokeStyle = f.fillStyle = '#c9c7bb';
+    f.lineWidth = 3;
+    f.strokeRect(84, 270, 16, 22);
+    f.fillRect(88, 274, 8, 7);
+    f.beginPath();
+    f.moveTo(100, 276);
+    f.lineTo(107, 281);
+    f.lineTo(107, 291);
+    f.stroke();
+    f.fillRect(1149.5, 266, 5, 18);
+    f.beginPath();
+    f.arc(1152, 287, 6, 0, TAU);
+    f.fill();
+    numeral(f, 'E', 42, 262, 17);
+    numeral(f, 'F', 150, 262, 17);
+    numeral(f, 'C', 1098, 262, 17);
+    numeral(f, 'H', 1206, 262, 17);
+  }
+  function needle(cx, r, a, wide) {
+    const cos = Math.cos(a), sin = Math.sin(a);
+    const line = (off, color, w0, w1) => {
+      p.fillStyle = color;
       p.beginPath();
-      p.arc(cx, cy, r + 10, 0, 7);
+      p.moveTo(cx - cos * r * 0.16 - sin * w0, MID - sin * r * 0.16 + cos * w0 + off);
+      p.lineTo(cx + cos * r * 0.9 - sin * w1, MID + sin * r * 0.9 + cos * w1 + off);
+      p.lineTo(cx + cos * r * 0.9 + sin * w1, MID + sin * r * 0.9 - cos * w1 + off);
+      p.lineTo(cx - cos * r * 0.16 + sin * w0, MID - sin * r * 0.16 - cos * w0 + off);
       p.fill();
-      p.strokeStyle = '#8fa2c8';
-      p.lineWidth = 3;
-      p.stroke();
-      if (red) {
-        p.strokeStyle = '#ff465a';
-        p.lineWidth = 8;
-        p.beginPath();
-        p.arc(cx, cy, r - 5, at(red), at(max));
-        p.stroke();
-      }
-      p.font = `600 16px ${FONT}`;
-      for (let v = 0; v <= max; v += mark / 2) {
-        const a = at(v), big = v % mark === 0, len = big ? 15 : 8;
-        p.strokeStyle = '#fff';
-        p.lineWidth = big ? 3 : 1.4;
-        p.beginPath();
-        p.moveTo(cx + Math.cos(a) * (r - len), cy + Math.sin(a) * (r - len));
-        p.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-        p.stroke();
-        p.fillStyle = '#fff';
-        if (big) p.fillText(v, cx + Math.cos(a) * (r - 32), cy + Math.sin(a) * (r - 32));
-      }
-      const a = at(value);
-      p.strokeStyle = '#ff5a36';
-      p.lineWidth = 5;
-      p.lineCap = 'round';
-      p.beginPath();
-      p.moveTo(cx - Math.cos(a) * 16, cy - Math.sin(a) * 16);
-      p.lineTo(cx + Math.cos(a) * (r - 10), cy + Math.sin(a) * (r - 10));
-      p.stroke();
-      p.fillStyle = '#22263c';
-      p.beginPath();
-      p.arc(cx, cy, 12, 0, 7);
-      p.fill();
-      p.fillStyle = '#9fb0d8';
-      p.font = `14px ${FONT}`;
-      p.fillText(label, cx, cy + 78);
     };
+    line(6, '#00000080', wide, wide * 0.5); // тень
+    line(0, '#ff2a1e', wide, wide * 0.45);
+    line(0, '#ff9a86', wide * 0.3, wide * 0.12);
+    const cap = p.createRadialGradient(cx - r * 0.04, MID - r * 0.05, 1, cx, MID, r * 0.15);
+    cap.addColorStop(0, '#5a5d64');
+    cap.addColorStop(1, '#101114');
+    p.fillStyle = cap;
+    p.beginPath();
+    p.arc(cx, MID, r * 0.145, 0, TAU);
+    p.fill();
+  }
+  function panel(car, spec, { mask = 0, blink = false, hand = 0, limit = 0, clock = '', scale = 1 } = {}) {
+    const W = Math.round(WIDE * scale), kmh = Math.abs(car.speed) * 3.6, [max] = steps(spec.top), top = Math.ceil(spec.redline / 1000);
+    if (inside.width !== W) Object.assign(inside, { width: W, height: Math.round(HIGH * scale) });
+    if (drawn !== spec.model) {
+      drawn = spec.model;
+      faces(spec);
+    }
+    shown += (kmh - shown) * 0.35;
+    fuel = Math.max(0.2, fuel - kmh * 2e-8);
+    heat = Math.min(0.5, heat + 0.0004);
+    p.setTransform(scale, 0, 0, scale, 0, 0);
     p.textAlign = 'center';
     p.textBaseline = 'middle';
-    p.clearRect(0, 0, 560, 240);
-    const kmh = Math.abs(car.speed) * 3.6, [max, mark] = steps(spec.top);
-    dial(114, kmh, max, 40, 'км/ч', 0);
-    dial(446, car.rpm / 1000, Math.ceil(spec.redline / 1000), 1, 'x1000 об/мин', spec.redline / 1000 - 0.7);
-    p.fillStyle = '#080b14';
-    p.beginPath();
-    p.roundRect(229, 40, 102, 160, 14);
-    p.fill();
-    p.fillStyle = '#74d6ff';
-    p.font = `700 38px ${FONT}`;
-    p.fillText(gearName(car), 280, 78);
-    p.fillStyle = '#fff';
-    p.fillText(Math.round(kmh), 280, 128);
-    const tell = (on, color, draw, x) => {
-      p.fillStyle = p.strokeStyle = on ? color : '#ffffff26';
-      draw(p, x, 174, 11);
+    p.drawImage(face, 0, 0);
+    // экран между приборами
+    const cx = 624;
+    numeral(p, gearName(car), cx, 176, 54);
+    numeral(p, Math.round(kmh), cx, 232, 40, limit && kmh > limit + 2 ? '#ff5a62' : '#f2f0e8');
+    numeral(p, 'km/h', cx, 262, 15, '#a9a79c');
+    if (limit) {
+      p.fillStyle = '#fff';
+      p.strokeStyle = '#d5202c';
+      p.lineWidth = 6;
+      p.beginPath();
+      p.arc(cx, 312, 23, 0, TAU);
+      p.fill();
+      p.stroke();
+      numeral(p, limit, cx, 314, 24, '#111');
+    }
+    numeral(p, clock, cx, 366, 22, '#c9c7bb');
+    const tell = (on, color, draw, x, y, r = 15) => {
+      p.fillStyle = p.strokeStyle = on ? color : '#ffffff12';
+      draw(p, x, y, r);
     };
-    tell(mask & LEFT && blink, '#3df07f', (c, x, y, r) => arrow(c, x, y, r, -1), 246);
-    if (hand) tell(true, '#ff465a', parking, 280);
-    else tell(mask & HEAD, '#58c4ff', lamp, 280);
-    tell(mask & RIGHT && blink, '#3df07f', (c, x, y, r) => arrow(c, x, y, r, 1), 314);
+    tell(mask & LEFT && blink, '#3df07f', (q, x, y, r) => arrow(q, x, y, r, -1), 598, 112, 18);
+    tell(mask & RIGHT && blink, '#3df07f', (q, x, y, r) => arrow(q, x, y, r, 1), 650, 112, 18);
+    tell(mask & HEAD, '#58c4ff', lamp, 378, MID + 116);
+    tell(hand, '#ff465a', parking, 870, MID + 116);
+    const at = (v, from, to) => from + Math.max(0, Math.min(1, v)) * (to - from);
+    needle(378, BIG, at(shown / max, FROM, TO), 6);
+    needle(870, BIG, at(car.rpm / 1000 / top, FROM, TO), 6);
+    needle(96, SMALL, at(fuel, SF, ST), 4);
+    needle(1152, SMALL, at(heat, SF, ST), 4);
   }
   return { hud, panel, inside };
 }

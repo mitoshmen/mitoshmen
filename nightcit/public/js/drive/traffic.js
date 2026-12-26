@@ -1,8 +1,10 @@
 // Машины-боты. Место каждой считается из общего времени сервера, поэтому все игроки видят один и тот же поток.
 import { LANE } from './city.js';
+import { busy, piled, share } from './jams.js';
 
-const PACE = [16.5, 13.5, 11], SPACING = [95, 120, 190];
-export const FLEET = ['sunqar', 'samal', 'tulpar', 'barys', 'samal', 'sunqar', 'tulpar', 'barys', 'samal', 'sunqar', 'qyran'];
+const PACE = [16.5, 13.5, 11], SPACING = [95, 120, 190], DENSE = [13, 17, 60];
+const CRAWL = 0.62; // на сколько падает скорость, когда улица забита полностью
+export const FLEET = ['sunqar', 'samal', 'tulpar', 'barys', 'sultan', 'sunqar', 'altai', 'barys', 'samal', 'sunqar', 'tulpar', 'dauyl', 'samal', 'altai', 'sultan', 'qyran'];
 export const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0xb3121f, 0x1d4fa8, 0xd8d2c2, 0x2f5d4a, 0x5b2333];
 
 // Маршруты: дороги склеиваются в длинные пути по ходу движения, каждая полоса используется один раз
@@ -56,7 +58,9 @@ export function buildRoutes(roads) {
       box[3] = Math.max(box[3], pts[i + 1]);
     }
     const { level, one, width } = start.road;
-    routes.push({ id: routes.length, pts, half, at, box, len: at.at(-1), pace: PACE[level] * (0.92 + ((routes.length * 7) % 10) / 60), lanes: Math.max(1, Math.floor((one ? width : width / 2) / LANE)), count: Math.floor(len / SPACING[level]) });
+    routes.push({ id: routes.length, pts, half, at, box, len: at.at(-1), pace: PACE[level] * (0.92 + ((routes.length * 7) % 10) / 60), lanes: Math.max(1, Math.floor((one ? width : width / 2) / LANE)), share: share(start.road), count: Math.floor(len / (SPACING[level] + (DENSE[level] - SPACING[level]) * share(start.road))), calm: 0 });
+    const route = routes.at(-1);
+    route.calm = Math.min(1, len / SPACING[level] / Math.max(1, route.count)); // какая доля машин едет ночью
   }
   return routes;
 }
@@ -78,12 +82,16 @@ export function pointOn(route, s, lane, out = {}) {
   return out;
 }
 
-export function createTraffic(city, clock, signals = null) {
+// hours(секунды) — время суток в часах без сброса в полночь
+export function createTraffic(city, clock, signals = null, hours = (time) => time / 3600) {
   const routes = buildRoutes(city.roads);
   const near = new Map(); // машины рядом с игроком
   let scanned = -1;
   const spot = {}, ahead = {};
-  const along = (route, n, time) => ((n + ((n * 37) % 11) / 24) * (route.len / route.count) + time * route.pace) % route.len;
+  // в час пик едут медленнее; путь — точный интеграл скорости, поэтому никто не прыгает
+  const along = (route, n, time) => ((((n + ((n * 37) % 11) / 24) * (route.len / route.count) + route.pace * (time - CRAWL * route.share * 3600 * piled(hours(time)))) % route.len) + route.len) % route.len;
+  const paceOf = (route, time) => route.pace * (1 - CRAWL * route.share * busy(hours(time)));
+  const out = (route, n, time) => (n * 0.618034) % 1 < route.calm + (1 - route.calm) * busy(hours(time)); // выехала ли эта машина в такой час
 
   // все машины в радиусе; ближайшие first
   function scan(x, z, radius, limit) {
@@ -92,6 +100,7 @@ export function createTraffic(city, clock, signals = null) {
       const b = route.box;
       if (!route.count || x < b[0] - radius || x > b[2] + radius || z < b[1] - radius || z > b[3] + radius) continue;
       for (let n = 0; n < route.count; n++) {
+        if (!out(route, n, time)) continue;
         const s = along(route, n, time);
         pointOn(route, s, 0, spot);
         const d = Math.hypot(spot.x - x, spot.z - z);
@@ -141,7 +150,8 @@ export function createTraffic(city, clock, signals = null) {
             break;
           }
       }
-      let want = block ? 0 : route.pace * (bot.delay > 1 ? 1.3 : 1);
+      const pace = paceOf(route, time);
+      let want = block ? 0 : pace * (bot.delay > 1 ? 1.3 : 1);
       bot.blocked = block;
       // красный: плавно встать перед стоп-линией; на жёлтый — только если успевает
       const stop = bot.x === null ? null : bot.stops.find((v) => v.s - 0.8 > bot.s);
@@ -151,7 +161,7 @@ export function createTraffic(city, clock, signals = null) {
       }
       bot.brake = want < bot.v - 0.3;
       bot.v += Math.max(-9 * dt, Math.min(3 * dt, want - bot.v));
-      bot.delay = Math.max(0, bot.delay + (route.pace - bot.v) * dt);
+      bot.delay = Math.max(0, bot.delay + (pace - bot.v) * dt);
       bot.stuck = bot.v < 0.5 && block ? bot.stuck + dt : 0;
       if (bot.stuck > 5) [bot.free, bot.stuck] = [time + 3, 0];
       const s = (((along(route, bot.n, time) - bot.delay) % route.len) + route.len) % route.len;

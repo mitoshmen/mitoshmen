@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BANDS, RATE, engineLoop, mix } from '../public/js/drive/engine.js';
+import { CARS } from '../public/js/drive/physics.js';
+import { FLEET } from '../public/js/drive/traffic.js';
+import { LEVELS, QUALITY, guess } from '../public/js/drive/settings.js';
+
+test('запись мотора: не пустая, без щелчка на стыке, основной тон — частота вспышек', () => {
+  for (const { engine } of Object.values(CARS)) for (const rpm of BANDS) {
+    const d = engineLoop(rpm, engine);
+    assert.ok(d.every(Number.isFinite));
+    let jump = 0;
+    for (let i = 1; i < d.length; i++) jump = Math.max(jump, Math.abs(d[i] - d[i - 1]));
+    assert.ok(Math.abs(d[0] - d.at(-1)) <= jump, 'стык');
+    const power = (f) => {
+      let a = 0, b = 0;
+      for (let i = 0; i < d.length; i++) [a, b] = [a + d[i] * Math.cos((2 * Math.PI * f * i) / RATE), b + d[i] * Math.sin((2 * Math.PI * f * i) / RATE)];
+      return Math.hypot(a, b) / d.length;
+    };
+    const fire = (rpm / 120) * engine.cyl;
+    assert.ok(power(fire) > 3 * power(fire * 1.27), `${rpm}: ${power(fire)} ${power(fire * 1.27)}`);
+  }
+});
+
+test('соседние записи сменяются без провала громкости', () => {
+  for (let rpm = 500; rpm < 9000; rpm += 150) assert.ok(Math.abs(mix(rpm).reduce((n, v) => n + v * v, 0) - 1) < 1e-9);
+});
+
+test('в потоке только существующие машины, у каждой указан мотор', () => {
+  for (const kind of FLEET) assert.ok(CARS[kind]);
+  for (const c of Object.values(CARS)) assert.ok([4, 6, 8].includes(c.engine.cyl));
+});
+
+test('слабый телефон начинает с самой простой картинки', () => {
+  assert.equal(guess(true, { deviceMemory: 2, hardwareConcurrency: 8 }), 'tiny');
+  assert.equal(guess(true, { hardwareConcurrency: 8 }), 'mid');
+  assert.equal(guess(false, { deviceMemory: 8, hardwareConcurrency: 8 }), 'high');
+  for (const l of LEVELS) assert.ok(QUALITY[l]);
+});

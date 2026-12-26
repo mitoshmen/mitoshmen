@@ -1,6 +1,8 @@
-// Звуки машины: мотор, шины, ветер, сигнал, реле поворотника, удар. Всё синтезируется, файлов нет.
+// Звуки машины: мотор, выхлоп, турбина, шины, ветер, сигнал, реле поворотника, удар. Всё синтезируется, файлов нет.
+import { BANDS, RATE, engineLoop, mix } from './engine.js';
+
 export function createSound() {
-  let ctx = null, out, engine, skid, wind, honk, air, muted = false;
+  let ctx = null, out, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0;
 
   function noise(seconds = 2) {
     const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate), d = buffer.getChannelData(0);
@@ -23,31 +25,44 @@ export function createSound() {
     out = ctx.createDynamicsCompressor();
     out.connect(ctx.destination);
     air = noise();
-    // мотор: вспышки в цилиндрах — основной тон, половинный даёт бас, шум — впуск
-    const shape = ctx.createWaveShaper(), low = ctx.createBiquadFilter(), gain = ctx.createGain();
-    shape.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 2.6));
+    const low = ctx.createBiquadFilter(), bass = ctx.createBiquadFilter(), gain = ctx.createGain();
     low.type = 'lowpass';
-    low.Q.value = 1.4;
+    low.Q.value = 0.8;
+    bass.type = 'lowshelf';
+    bass.frequency.value = 170;
+    bass.gain.value = 5;
     gain.gain.value = 0;
-    const tones = [['sawtooth', 1, 0.34], ['sawtooth', 0.5, 0.42], ['triangle', 0.252, 0.5], ['sine', 1.503, 0.18]].map(([type, mul, level]) => {
-      const osc = ctx.createOscillator(), g = ctx.createGain();
-      osc.type = type;
-      g.gain.value = level;
-      osc.connect(g).connect(shape);
-      osc.start();
-      return { osc, mul };
-    });
-    const intake = Object.assign(ctx.createBufferSource(), { buffer: air, loop: true }), breath = ctx.createGain();
-    breath.gain.value = 0.12;
-    intake.connect(breath).connect(shape);
-    intake.start();
-    const floor = Object.assign(ctx.createBiquadFilter(), { type: 'highpass' });
-    floor.frequency.value = 38; // ниже динамики телефона всё равно не играют
-    shape.connect(low).connect(floor).connect(gain).connect(out);
-    engine = { tones, low, gain, breath };
+    low.connect(bass).connect(gain).connect(out);
+    engine = { low, gain, loops: [] };
+    if (spec) motor(spec);
     skid = loop(air, 'bandpass', 900, 3.5);
     wind = loop(air, 'lowpass', 500, 0.4);
+    crunch = loop(air, 'highpass', 2600, 0.3); // снег под колёсами
+    turbo = loop(air, 'bandpass', 4000, 14);
     honk = {};
+  }
+
+  // у каждой машины свой мотор: записи на пяти оборотах, между ними плавно переходим
+  function motor(car) {
+    spec = car;
+    if (!ctx || engine.kind === car.model) return;
+    for (const { src } of engine.loops) src.stop();
+    engine.kind = car.model;
+    engine.loops = BANDS.map((rpm) => {
+      const data = engineLoop(rpm, car.engine), buffer = ctx.createBuffer(1, data.length, RATE);
+      buffer.copyToChannel(data, 0);
+      const src = Object.assign(ctx.createBufferSource(), { buffer, loop: true }), level = ctx.createGain();
+      level.gain.value = 0;
+      src.connect(level).connect(engine.low);
+      src.start();
+      return { src, level, rpm };
+    });
+  }
+  // хлопок в трубе после сброса газа
+  function pop(force) {
+    click(170 + Math.random() * 160, 0.5 * force, 0.09, 0.8);
+    click(1100 + Math.random() * 900, 0.22 * force, 0.03, 1);
+    tone(70 + Math.random() * 25, 0.35 * force, 0.07, 'sine', 0.6);
   }
 
   // двухголосый гудок: ля и до-диез, как у легковых машин
@@ -145,19 +160,49 @@ export function createSound() {
       click(3200, 0.5, 0.03, 2);
       setTimeout(() => click(1900, 0.4, 0.04, 2), 60);
     },
-    drive({ rpm, redline, gas, speed, slip, offroad, inside }) {
-      if (!ctx) return;
-      const at = ctx.currentTime, v = Math.abs(speed), loud = muted ? 0 : 1, k = rpm / redline;
-      for (const { osc, mul } of engine.tones) osc.frequency.setTargetAtTime((rpm / 30) * mul, at, 0.04);
-      engine.low.frequency.setTargetAtTime((inside ? 170 : 260) + k * (gas ? 1500 : 700), at, 0.06);
-      engine.gain.gain.setTargetAtTime(loud * (0.028 + k * 0.03 + gas * 0.035), at, 0.05);
-      engine.breath.gain.setTargetAtTime(0.05 + gas * 0.25, at, 0.08);
+    motor,
+    // стартер крутит, потом мотор схватывает
+    ignite() {
+      if (!ctx || muted) return;
+      for (let i = 0; i < 6; i++) setTimeout(() => (click(620, 0.2, 0.07, 2), tone(95, 0.16, 0.08, 'sawtooth', 0.8)), i * 85);
+      setTimeout(() => pop(0.5), 540);
+    },
+    // смотрит, сбросили ли газ: true — из трубы хлопнуло, пора пустить дымок
+    drive({ rpm, redline, gas, gear, speed, slip, steer = 0, offroad, inside }) {
+      if (!ctx) return false;
+      const at = ctx.currentTime, v = Math.abs(speed), on = muted ? 0 : 1, k = rpm / redline, { turbo: blower = 0, loud = 1 } = spec?.engine ?? {};
+      const parts = mix(rpm);
+      engine.loops.forEach(({ src, level, rpm: own }, i) => {
+        src.playbackRate.setTargetAtTime(rpm / own, at, 0.03);
+        level.gain.setTargetAtTime(parts[i], at, 0.04);
+      });
+      const shift = gear !== before.gear && gear > 1 && v > 4;
+      engine.low.frequency.setTargetAtTime((inside ? 420 : 900) + k * (gas ? (inside ? 1900 : 5200) : inside ? 500 : 1300), at, 0.05);
+      if (shift) engine.gain.gain.setValueAtTime(0.03, at); // коробка переключилась: тяга на миг пропадает
+      engine.gain.gain.setTargetAtTime(on * loud * (inside ? 0.7 : 1) * (0.1 + k * 0.1 + gas * (0.09 + k * 0.08)), at, shift ? 0.11 : 0.05);
+      // турбина раскручивается под газом, при сбросе — «пшш»
+      boost += ((gas && k > 0.3 ? k : 0) - boost) * (gas ? 0.03 : 0.12);
+      turbo.filter.frequency.setTargetAtTime(2200 + boost * 5200, at, 0.05);
+      turbo.gain.gain.setTargetAtTime(on * blower * boost * 0.22, at, 0.06);
+      const lifted = before.gas && !gas && before.k > 0.5;
+      if (lifted && blower > 0.4) click(3400, 0.22 * blower * before.k, 0.28, 0.7);
+      if (lifted && loud > 0.9) popAt = at + 0.12;
+      let popped = false;
+      if (popAt && at > popAt) {
+        pop(on * loud * (0.35 + Math.random() * 0.5));
+        popped = true;
+        popAt = !gas && k > 0.4 && Math.random() < 0.72 ? at + 0.06 + Math.random() * 0.16 : 0;
+      }
+      if (gas) popAt = 0;
+      before = { gas, gear, k };
       // на снегу шины не визжат, а шуршат
       const slide = v > 4 ? Math.max(0, Math.min(1, (Math.abs(slip) - 0.1) * 3)) : 0;
       skid.filter.frequency.setTargetAtTime(offroad ? 420 : 780 + v * 9, at, 0.1);
-      skid.gain.gain.setTargetAtTime(loud * slide * 0.42, at, 0.06);
+      skid.gain.gain.setTargetAtTime(on * slide * 0.42, at, 0.06);
+      crunch.gain.gain.setTargetAtTime(on * Math.min(0.1, v * (offroad ? 0.012 : 0.0016) + slide * 0.07 + Math.abs(steer) * Math.min(v, 14) * 0.003) * (inside ? 0.5 : 1), at, 0.1);
       wind.filter.frequency.setTargetAtTime(220 + v * 16, at, 0.2);
-      wind.gain.gain.setTargetAtTime(loud * Math.min(0.16, v * 0.0032 + (offroad ? v * 0.006 : 0)), at, 0.2);
+      wind.gain.gain.setTargetAtTime(on * Math.min(0.16, v * 0.0032 + (offroad ? v * 0.006 : 0)), at, 0.2);
+      return popped;
     },
   };
 }

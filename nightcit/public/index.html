@@ -83,9 +83,6 @@
 </section>
 <div id="veil" aria-hidden="true"></div>
 <svg id="icons" aria-hidden="true">
-  <symbol id="i-gas" viewBox="0 0 48 72"><path d="M15 4h18a7 7 0 0 1 7 7l-3 50a7 7 0 0 1-7 7H18a7 7 0 0 1-7-7L8 11a7 7 0 0 1 7-7Z"/><path d="M16 18h16M16 29h16M17 40h14M17 51h14"/></symbol>
-  <symbol id="i-brake" viewBox="0 0 60 48"><path d="M10 6h40a6 6 0 0 1 6 6v20a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8V12a6 6 0 0 1 6-6Z"/><path d="M15 15v16M25 15v16M35 15v16M45 15v16"/></symbol>
-  <symbol id="i-hand" viewBox="0 0 48 48"><path d="M24 38a14 14 0 1 0 0-28 14 14 0 0 0 0 28ZM24 17v9M24 31.5v.2M8 10a21 21 0 0 0 0 28M40 10a21 21 0 0 1 0 28"/></symbol>
   <symbol id="i-steer" viewBox="0 0 48 48"><path d="M40 38C40 22 30 15 12 16M21 6 10 16l11 10"/></symbol>
   <symbol id="i-blink" viewBox="0 0 48 48"><path class="solid" d="M4 24 22 8v9h22v14H22v9Z"/></symbol>
   <symbol id="i-hazard" viewBox="0 0 48 48"><path d="M24 6 44 40H4ZM24 17l11 18H13Z"/></symbol>
@@ -98,7 +95,6 @@
   <symbol id="i-exit" viewBox="0 0 48 48"><path d="M28 6H8v36h20M18 24h26M35 14l10 10-10 10"/></symbol>
   <symbol id="i-radio" viewBox="0 0 48 48"><path d="M6 17h36v23H6ZM12 17 34 6M16 35a6 6 0 1 0 0-12 6 6 0 0 0 0 12M28 25h8M28 32h8"/></symbol>
   <symbol id="i-drift" viewBox="0 0 48 48"><path d="M17 5h14l4 9v13H13V14ZM13 19h22M15 32c-1 5 5 6 1 12M29 32c-1 5 5 6 1 12"/></symbol>
-  <symbol id="i-wheel" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle cx="50" cy="50" r="12"/><path d="M38 50H8M62 50h30M50 62v32"/></symbol>
 </svg>
 <section id="garage" class="sheet" aria-label="Гараж" hidden>
   <header><h2>Гараж · Алматы</h2><button id="garage-close" type="button" aria-label="Закрыть">✕</button></header>
@@ -115,26 +111,33 @@
   <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, дрифт F, радио R, камера C, сигнал H, карта M.</p>
 </section>
 <section id="drive" aria-label="Езда по Алматы" hidden>
-  <div id="d-plate"><b id="d-street">Алматы</b><small id="d-online">онлайн</small></div>
-  <div id="d-info"><b id="d-money">0 ₸</b><div id="d-light" hidden><i></i><i></i><i></i><b></b></div><span id="d-tune"></span></div>
+  <div id="d-head">
+    <canvas id="minimap" width="220" height="220" role="button" aria-label="Открыть карту"></canvas>
+    <div id="d-where">
+      <div id="d-plate"><b id="d-street">Алматы</b><small id="d-online">онлайн</small></div>
+      <div id="d-info"><b id="d-money">0 ₸</b><div id="d-light" hidden><i></i><i></i><i></i><b></b></div><span id="d-tune"></span></div>
+    </div>
+    <div id="d-nav" role="status" aria-label="Навигатор" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path id="nav-arrow" d=""/></svg><div><b id="nav-left"></b><span id="nav-text"></span><small id="nav-eta"></small></div><button id="nav-stop" type="button" aria-label="Убрать маршрут">✕</button></div>
+  </div>
+  <div id="d-top"><button id="d-cam" type="button" aria-label="Камера"><svg><use href="#i-cam"/></svg></button><button id="d-map" type="button" aria-label="Карта"><svg><use href="#i-map"/></svg></button><button id="d-radio" type="button" aria-label="Радио" aria-pressed="false"><svg><use href="#i-radio"/></svg></button><button id="d-setup" type="button" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button><button id="d-sound" type="button" aria-label="Звук машины" aria-pressed="true"><svg><use href="#i-sound"/></svg></button><button id="d-exit" type="button" aria-label="Вернуться в город"><svg><use href="#i-exit"/></svg></button></div>
   <output id="d-score" hidden></output>
   <div id="radio-video" hidden></div>
-  <div id="d-top"><button id="d-cam" type="button" aria-label="Камера"><svg><use href="#i-cam"/></svg></button><button id="d-map" type="button" aria-label="Карта"><svg><use href="#i-map"/></svg></button><button id="d-radio" type="button" aria-label="Радио" aria-pressed="false"><svg><use href="#i-radio"/></svg></button><button id="d-setup" type="button" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button><button id="d-sound" type="button" aria-label="Звук машины" aria-pressed="true"><svg><use href="#i-sound"/></svg></button><button id="d-exit" type="button" aria-label="Вернуться в город"><svg><use href="#i-exit"/></svg></button></div>
-  <canvas id="minimap" width="220" height="220"></canvas>
   <div id="d-steer">
-    <button id="d-drift" type="button" aria-label="Дрифт" aria-pressed="false"><svg><use href="#i-drift"/></svg><span>Дрифт</span></button>
+    <div id="d-wheel" role="slider" aria-label="Руль" aria-valuenow="0" hidden><img src="img/controls/wheel.webp" alt="" draggable="false"></div>
     <div id="d-arrows"><button type="button" data-key="left" aria-label="Влево"><svg><use href="#i-steer"/></svg></button><button type="button" data-key="right" aria-label="Вправо"><svg class="flip"><use href="#i-steer"/></svg></button></div>
-    <div id="d-wheel" role="slider" aria-label="Руль" aria-valuenow="0" hidden><svg><use href="#i-wheel"/></svg></div>
+    <div id="d-side"><button id="d-horn" type="button" aria-label="Сигнал"><svg><use href="#i-horn"/></svg></button><button type="button" data-key="hand" aria-label="Ручник"><img src="img/controls/hand.webp" alt="" draggable="false"></button></div>
   </div>
-  <div id="d-mid">
+  <div id="d-strip">
     <button id="d-left" type="button" aria-label="Левый поворотник"><svg><use href="#i-blink"/></svg></button>
-    <canvas id="dash" role="img" aria-label="Спидометр"></canvas>
-    <button id="d-right" type="button" aria-label="Правый поворотник"><svg class="flip"><use href="#i-blink"/></svg></button>
     <button id="d-lights" type="button" aria-label="Фары"><svg><use href="#i-lights"/></svg></button>
     <button id="d-hazard" type="button" aria-label="Аварийка"><svg><use href="#i-hazard"/></svg></button>
+    <button id="d-right" type="button" aria-label="Правый поворотник"><svg class="flip"><use href="#i-blink"/></svg></button>
+    <button id="d-drift" type="button" aria-label="Дрифт" aria-pressed="false"><svg><use href="#i-drift"/></svg></button>
   </div>
-  <div id="d-pedals"><div id="d-side"><button id="d-horn" type="button" aria-label="Сигнал"><svg><use href="#i-horn"/></svg></button><button type="button" data-key="hand" aria-label="Ручник"><svg><use href="#i-hand"/></svg></button></div><button type="button" data-key="brake" aria-label="Тормоз и задний ход"><svg><use href="#i-brake"/></svg></button><button type="button" data-key="gas" aria-label="Газ"><svg><use href="#i-gas"/></svg></button></div>
+  <div id="d-gauge"><canvas id="dash" role="img" aria-label="Спидометр"></canvas><div id="d-limit" role="img" aria-label="Ограничение скорости" hidden><b></b></div><div id="d-eye" hidden><svg><use href="#i-cam"/></svg><span>Сергек</span><b></b></div></div>
+  <div id="d-pedals"><button type="button" data-key="brake" aria-label="Тормоз и задний ход"><img src="img/controls/brake.webp" alt="" draggable="false"></button><button type="button" data-key="gas" aria-label="Газ"><img src="img/controls/gas.webp" alt="" draggable="false"></button></div>
   <div id="d-flash" aria-hidden="true"></div>
+  <div id="d-ticket" role="alert" hidden><canvas id="ticket-photo" width="320" height="180"></canvas><div><b>Сергек</b><span id="ticket-text"></span><strong id="ticket-sum"></strong></div></div>
   <small id="d-credit">© OpenStreetMap, Overture Maps</small>
 </section>
 <section id="setup" class="sheet" aria-label="Настройки езды" hidden>
@@ -146,27 +149,33 @@
   <h3>Дрифт</h3>
   <div class="row" data-set="drift" role="radiogroup" aria-label="Дрифт"><button type="button" role="radio" data-value="off">Выключен</button><button type="button" role="radio" data-value="on">Включён, за занос платят</button></div>
   <h3>Графика</h3>
-  <div class="row" data-set="quality" role="radiogroup" aria-label="Графика"><button type="button" role="radio" data-value="auto">Авто</button><button type="button" role="radio" data-value="low">Быстрее</button><button type="button" role="radio" data-value="mid">Средняя</button><button type="button" role="radio" data-value="high">Красивее</button></div>
+  <div class="row" data-set="quality" role="radiogroup" aria-label="Графика"><button type="button" role="radio" data-value="auto">Авто</button><button type="button" role="radio" data-value="tiny">Для слабых телефонов</button><button type="button" role="radio" data-value="low">Быстрее</button><button type="button" role="radio" data-value="mid">Средняя</button><button type="button" role="radio" data-value="high">Красивее</button></div>
+  <h3>Голос навигатора</h3>
+  <div class="row" data-set="voice" role="radiogroup" aria-label="Голос навигатора"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>
   <h3>Машины на дорогах</h3>
   <div class="row" data-set="bots" role="radiogroup" aria-label="Машины на дорогах"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>
   <h3>Снегопад</h3>
   <div class="row" data-set="snow" role="radiogroup" aria-label="Снегопад"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>
   <h3><label for="set-size">Размер кнопок</label></h3>
   <input id="set-size" type="range" min="80" max="140" step="5">
-  <p>Карта: © OpenStreetMap, Overture Maps. «Қыран» сделан на основе модели Car Concept, © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, с изменениями.</p>
+  <p>Карта: © OpenStreetMap, Overture Maps. «Қыран» сделан на основе модели Car Concept, © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, с изменениями. Радиостанции: каталог <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a>.</p>
 </section>
 <section id="radio" class="sheet" aria-label="Радио" hidden>
   <header><h2>Радио</h2><button id="radio-close" type="button" aria-label="Закрыть">✕</button></header>
-  <div id="radio-list" role="radiogroup" aria-label="Станция"></div>
+  <h3>Радио Казахстана</h3>
+  <p id="radio-wait" role="status"></p>
+  <div id="radio-real" role="radiogroup" aria-label="Радио Казахстана"></div>
+  <h3>Музыка игры</h3>
+  <div id="radio-list" role="radiogroup" aria-label="Музыка игры"></div>
   <div class="row"><button id="radio-power" type="button">Включить</button><input id="radio-volume" type="range" min="0" max="100" aria-label="Громкость"></div>
   <form id="radio-link" class="row"><input id="radio-url" inputmode="url" placeholder="Своя ссылка: YouTube или поток" autocomplete="off"><button type="submit" aria-label="Включить ссылку">▶</button></form>
   <p id="radio-note" role="status"></p>
 </section>
 <section id="citymap" class="sheet" aria-label="Карта Алматы" hidden>
-  <header><h2>Алматы</h2><button id="map-close" type="button" aria-label="Закрыть">✕</button></header>
-  <canvas id="map-big" width="900" height="900"></canvas>
-  <p>Нажмите на карту или выберите место или улицу, чтобы перенестись туда.</p>
-  <h3>Здания</h3>
+  <header><h2>Куда едем?</h2><b id="map-jams"></b><button id="map-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="map-frame"><canvas id="map-big"></canvas><div><button id="map-in" type="button" aria-label="Ближе">+</button><button id="map-out" type="button" aria-label="Дальше">−</button></div></div>
+  <div id="map-choice" hidden><img id="map-photo" alt="" width="320" height="200"><div><b id="map-title"></b><span id="map-about"></span><div class="row"><button id="map-go" class="main" type="button">Поехали</button><button id="map-jump" type="button">Перенестись</button></div></div></div>
+  <h3>Места</h3>
   <div id="map-places"></div>
   <h3>Улицы</h3>
   <div id="map-streets"></div>

@@ -12,75 +12,93 @@ body.driving #hud, body.driving #actions { display: none; }
 #garage .main, #setup [aria-checked="true"], #radio [aria-checked="true"] { background: var(--amber); color: #1c1204; }
 @media (pointer: coarse) { #garage .keys { display: none; } }
 #setup h3 { font-size: 14px; margin: 4px 0 0; } #setup input, #radio-volume { width: 100%; accent-color: var(--amber); }
-#citymap { width: min(96vw, 620px); }
-#map-big { width: 100%; height: auto; border-radius: 12px; cursor: crosshair; }
-#map-streets, #map-places { display: flex; flex-wrap: wrap; gap: 6px; } :is(#map-streets, #map-places) button { font-size: 13px; }
+#citymap { width: min(96vw, 720px); top: max(10px, env(safe-area-inset-top)); max-height: calc(100dvh - 20px); }
+#citymap h3, #radio h3 { font-size: 14px; margin: 4px 0 0; }
+#map-frame { position: relative; height: clamp(180px, 46dvh, 460px); flex: none; }
+#map-big { width: 100%; height: 100%; border-radius: 14px; cursor: grab; touch-action: none; display: block; }
+#map-frame div { position: absolute; right: 8px; top: 8px; display: grid; gap: 6px; } #map-frame button { width: 42px; height: 42px; padding: 0; font-size: 22px; background: #10151fd0; }
+#map-jams { padding: 4px 10px; border-radius: 9px; font-size: 13px; background: #1c9c5a; } #map-jams[data-level="mid"] { background: #e0a014; color: #1c1204; } #map-jams[data-level="high"] { background: #d5342b; }
+#map-choice { display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: 14px; background: #ffffff12; } #map-choice[hidden] { display: none; }
+#map-choice img { width: 34%; max-width: 220px; height: auto; border-radius: 10px; } #map-choice img[hidden] { display: none; }
+#map-choice > div { flex: 1; min-width: 0; display: grid; gap: 4px; } #map-title { font-size: 17px; } #map-about { opacity: .8; } #map-choice button { flex: 1 1 auto; padding: 0 6px; font-size: 14px; }
+#citymap .main { background: var(--amber); color: #1c1204; } #citymap button:disabled { opacity: .4; }
+#map-places { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+#map-places button { display: grid; gap: 1px; padding: 0 0 8px; text-align: left; overflow: hidden; background: #ffffff12; } #map-places img { width: 100%; height: auto; } #map-places :is(b, small) { padding: 0 9px; font-size: 13px; line-height: 1.25; } #map-places small { opacity: .7; font-size: 12px; }
+#map-streets { display: flex; flex-wrap: wrap; gap: 6px; } #map-streets button { font-size: 13px; }
 
-#drive { --k: 1; --b: calc(46px * var(--k)); --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(10px, env(safe-area-inset-top)); --d: max(12px, env(safe-area-inset-bottom));
+#drive { --k: 1; --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(10px, env(safe-area-inset-top)); --d: max(14px, env(safe-area-inset-bottom)); --map: 96px; --dial: calc(116px * var(--k)); --tops: 284px;
   position: fixed; inset: 0; z-index: 3; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #drive button { pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0; background: var(--glass); border: 1px solid #ffffff30; -webkit-tap-highlight-color: transparent; }
+#drive [hidden] { display: none; }
 #drive svg, #garage svg { fill: none; stroke: currentColor; stroke-width: 3.4; stroke-linecap: round; stroke-linejoin: round; width: 54%; height: 54%; overflow: visible; }
 #drive .solid { fill: currentColor; stroke-width: 1; } #drive .flip { scale: -1 1; }
 #drive button.down { background: #ffb347e6; color: #1c1204; }
-#d-plate { position: absolute; left: var(--l); top: var(--t); display: grid; gap: 1px; padding: 6px 14px 7px; border-radius: 9px; background: #14508f; box-shadow: inset 0 0 0 2px #14508f, inset 0 0 0 3.5px #fff; max-width: 46%; }
-#d-plate b { font-size: 16px; line-height: 1.2; } #d-plate small { font-size: 11px; opacity: .85; }
-#d-top { position: absolute; right: var(--r); top: var(--t); display: flex; gap: 6px; }
-#d-top button { width: 42px; height: 42px; border-radius: 13px; } #d-sound[aria-pressed="false"] { opacity: .45; }
-#minimap { position: absolute; right: var(--r); top: calc(var(--t) + 50px); width: 122px; height: 122px; border-radius: 18px; border: 2px solid #ffffff70; pointer-events: auto; cursor: pointer; }
-#d-steer { position: absolute; left: var(--l); bottom: var(--d); }
-#d-arrows { display: flex; gap: 10px; } #d-arrows[hidden] { display: none; }
-#d-arrows button { width: calc(78px * var(--k)); height: calc(84px * var(--k)); border-radius: 24px; }
-#d-wheel { width: calc(150px * var(--k)); height: calc(150px * var(--k)); pointer-events: auto; touch-action: none; border-radius: 50%; background: var(--glass); }
-#drive #d-wheel svg { width: 100%; height: 100%; stroke-width: 4.5; pointer-events: none; }
-#d-pedals { position: absolute; right: var(--r); bottom: var(--d); display: flex; gap: 10px; align-items: flex-end; }
-#d-pedals button { border-radius: 22px; }
-#drive [data-key="gas"] { width: calc(74px * var(--k)); height: calc(112px * var(--k)); border-color: var(--amber); color: var(--amber); }
-#drive [data-key="gas"].down { color: #1c1204; }
-#drive [data-key="gas"] svg { height: 72%; } #drive [data-key="brake"] svg { width: 66%; }
-#drive [data-key="brake"] { width: calc(84px * var(--k)); height: calc(78px * var(--k)); }
-#d-mid { position: absolute; left: 50%; bottom: calc(var(--d) - 4px); translate: -50% 0; display: grid; grid-template: "left dash right" auto "lights dash hazard" auto / auto auto auto; gap: 8px 6px; align-items: end; }
-#d-mid button { width: calc(42px * var(--k)); height: calc(42px * var(--k)); border-radius: 50%; }
-#d-left { grid-area: left; } #d-right { grid-area: right; } #d-lights { grid-area: lights; } #d-hazard { grid-area: hazard; }
-#dash { grid-area: dash; width: min(236px, 25vw); aspect-ratio: 1 / .62; filter: drop-shadow(0 4px 10px #0008); } #dash.inside { visibility: hidden; }
-#d-side { display: flex; flex-direction: column; gap: 8px; } #d-side button { width: var(--b); height: var(--b); border-radius: 50%; }
-#d-drift { width: auto; height: calc(40px * var(--k)); padding: 0 14px 0 8px !important; gap: 4px; margin-bottom: 10px; border-radius: 20px; font-size: 14px; font-weight: 600; }
-#drive #d-drift svg { width: 26px; height: 26px; } #drive #d-drift[aria-pressed="true"] { background: #ff4fa3; border-color: #ff4fa3; color: #fff; }
-#d-info { position: absolute; left: var(--l); top: calc(var(--t) + 56px); display: flex; align-items: center; gap: 8px; text-shadow: 0 1px 3px #000a; }
-#d-money { padding: 3px 10px; border-radius: 9px; background: var(--glass); color: #ffd98a; font-size: 15px; font-variant-numeric: tabular-nums; }
+/* слева сверху: карта, табличка улицы и навигатор */
+#d-head { position: absolute; left: var(--l); top: var(--t); right: calc(var(--r) + var(--tops)); display: flex; align-items: flex-start; gap: 8px; }
+#minimap { flex: none; width: var(--map); height: var(--map); border-radius: 50%; border: 2px solid #ffffff80; pointer-events: auto; cursor: pointer; }
+#d-where { flex: 0 1 auto; min-width: 0; display: grid; gap: 6px; justify-items: start; }
+#d-plate { display: grid; gap: 1px; padding: 6px 14px 7px; border-radius: 9px; background: #14508f; box-shadow: inset 0 0 0 2px #14508f, inset 0 0 0 3.5px #fff; max-width: 100%; }
+#d-plate b { font-size: 15px; line-height: 1.2; } #d-plate small { font-size: 11px; opacity: .85; }
+#d-info { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; text-shadow: 0 1px 3px #000a; }
+#d-money { padding: 3px 10px; border-radius: 9px; background: var(--glass); color: #ffd98a; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #d-tune { font-size: 12px; }
-#d-light { display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 9px; background: #0b0e16e0; } #d-light[hidden] { display: none; }
+#d-light { display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 9px; background: #0b0e16e0; }
 #d-light i { width: 13px; height: 13px; border-radius: 50%; background: #ffffff1c; } #d-light b { min-width: 20px; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
 #d-light:is([data-state="red"], [data-state="ready"]) i:nth-child(1) { background: #ff3b2f; } #d-light:is([data-state="yellow"], [data-state="ready"]) i:nth-child(2) { background: #ffb01c; } #d-light[data-state="green"] i:nth-child(3) { background: #1fe07e; }
-#d-score { position: absolute; left: 50%; top: 24%; translate: -50% 0; white-space: nowrap; font-size: 24px; font-weight: 700; color: #ff9fd0; text-shadow: 0 2px 8px #000b; } #d-score[hidden] { display: none; } #d-score.paid { color: #ffd98a; font-size: 30px; }
-#d-flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
-#radio-video { position: absolute; left: var(--l); top: calc(var(--t) + 92px); width: 200px; height: 200px; pointer-events: auto; } #radio-video[hidden] { display: none; } #radio-video iframe { width: 100%; height: 100%; border: 0; border-radius: 12px; }
+#d-nav { flex: 0 1 260px; min-width: 168px; display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 10px; border-radius: 16px; background: #0f7a4ff2; }
+#drive #d-nav svg { flex: none; width: 42px; height: 42px; stroke-width: 5; } #d-nav div { flex: 1; min-width: 0; display: grid; } #nav-left { font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; } #nav-text { font-size: 13px; line-height: 1.2; } #nav-eta { font-size: 11px; opacity: .85; }
+#drive #nav-stop { flex: none; width: 34px; height: 34px; border: 0; background: #0003; border-radius: 10px; }
+#d-top { position: absolute; right: var(--r); top: var(--t); display: flex; gap: 6px; }
+#d-top button { width: 42px; height: 42px; border-radius: 13px; } #d-sound[aria-pressed="false"] { opacity: .45; }
 #drive #d-radio[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); }
-#radio { width: min(94vw, 440px); } #radio-list { display: grid; gap: 6px; }
-#radio-list button { display: grid; align-content: center; grid-template-columns: 62px 1fr auto; align-items: baseline; text-align: left; } #radio-list i { font-style: normal; font-size: 20px; font-weight: 700; } #radio-list small { opacity: .8; }
+/* управление: руль с педалями сделаны в Blender */
+#d-steer { position: absolute; left: var(--l); bottom: var(--d); display: flex; align-items: flex-end; gap: 10px; }
+#d-wheel { width: calc(156px * var(--k)); height: calc(156px * var(--k)); pointer-events: auto; touch-action: none; border-radius: 50%; filter: drop-shadow(0 6px 10px #0009); }
+#d-wheel img { width: 100%; height: 100%; display: block; pointer-events: none; }
+#d-arrows { display: flex; gap: 10px; } #d-arrows button { width: calc(78px * var(--k)); height: calc(84px * var(--k)); border-radius: 24px; }
+#d-side { display: grid; gap: 8px; } #d-side button { width: calc(50px * var(--k)); height: calc(50px * var(--k)); border-radius: 50%; overflow: hidden; } #d-side img { width: 78%; height: 78%; object-fit: contain; pointer-events: none; }
+#d-pedals { position: absolute; right: var(--r); bottom: var(--d); display: flex; gap: 10px; align-items: flex-end; }
+#drive #d-pedals button { background: none; border: 0; border-radius: 18px; transform-origin: 50% 100%; transition: transform .08s; } #d-pedals img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; pointer-events: none; filter: drop-shadow(0 5px 8px #0009); }
+#drive #d-pedals button.down { transform: perspective(300px) rotateX(24deg) scale(.96); } #d-pedals .down img { filter: brightness(1.35) drop-shadow(0 0 8px #ffb347); }
+#drive [data-key="gas"] { width: calc(66px * var(--k)); height: calc(124px * var(--k)); } #drive [data-key="brake"] { width: calc(84px * var(--k)); height: calc(96px * var(--k)); }
+#d-strip { position: absolute; left: 50%; bottom: var(--d); translate: -50% 0; display: flex; gap: 7px; }
+#d-strip button { width: calc(42px * var(--k)); height: calc(42px * var(--k)); border-radius: 50%; }
+#drive #d-lights[aria-pressed="true"] { color: #9fd0ff; border-color: #9fd0ff; } #drive #d-drift[aria-pressed="true"] { background: #ff4fa3; border-color: #ff4fa3; color: #fff; }
+:is(#d-left, #d-right, #d-hazard)[aria-pressed="true"] { animation: d-blink .8s steps(1) infinite; }
+@keyframes d-blink { 0%, 100% { color: var(--amber); border-color: var(--amber); background: #ffb34740; } 52% { color: #fff; border-color: #ffffff30; background: var(--glass); } }
+/* прибор снаружи, знак ограничения и камера впереди */
+#d-gauge { position: absolute; right: var(--r); bottom: calc(var(--d) + 132px * var(--k)); width: var(--dial); height: var(--dial); }
+#dash { width: 100%; height: 100%; filter: drop-shadow(0 4px 10px #0008); } #d-gauge.inside #dash { visibility: hidden; } #d-gauge.inside :is(#d-limit, #d-eye) { right: 0; }
+#d-limit { position: absolute; right: calc(100% + 6px); bottom: 0; width: 42px; height: 42px; border-radius: 50%; background: #fff; border: 5px solid #d8232a; color: #111; display: grid; place-items: center; font-size: 16px; }
+#d-eye { position: absolute; right: calc(100% + 6px); bottom: 50px; display: flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 9px; background: #14508ff0; font-size: 12px; white-space: nowrap; } #drive #d-eye svg { width: 18px; height: 18px; } 
+#d-ticket { position: absolute; left: 50%; top: 22%; translate: -50% 0; display: flex; gap: 12px; align-items: center; padding: 8px 16px 8px 8px; border-radius: 14px; background: #10151ff5; border: 1px solid #ffffff30; animation: d-ticket .25s ease-out; }
+#ticket-photo { width: 150px; height: auto; border-radius: 8px; } #d-ticket div { display: grid; gap: 2px; font-size: 14px; } #d-ticket strong { color: #ff8a7a; font-size: 17px; min-height: 1.2em; }
+@keyframes d-ticket { from { opacity: 0; transform: translateY(-12px); } }
+#d-score { position: absolute; left: 50%; top: 36%; translate: -50% 0; white-space: nowrap; font-size: 24px; font-weight: 700; color: #ff9fd0; text-shadow: 0 2px 8px #000b; } #d-score.paid { color: #ffd98a; font-size: 30px; }
+#d-flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+#radio-video { position: absolute; left: var(--l); top: calc(var(--t) + var(--map) + 10px); width: 200px; height: 200px; pointer-events: auto; } #radio-video iframe { width: 100%; height: 100%; border: 0; border-radius: 12px; }
+#radio { width: min(94vw, 440px); } :is(#radio-list, #radio-real) { display: grid; gap: 6px; } #radio-real { max-height: 38dvh; overflow: auto; } #radio-wait:empty { display: none; }
+:is(#radio-list, #radio-real) button { display: grid; align-content: center; grid-template-columns: 62px 1fr auto; align-items: baseline; text-align: left; } :is(#radio-list, #radio-real) i { font-style: normal; font-size: 20px; font-weight: 700; } :is(#radio-list, #radio-real) small { opacity: .8; }
 #radio-url { flex: 1; min-width: 0; } #radio-volume { flex: 1; }
 #garage-plate summary { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 40px; } #garage-plate[open] { display: grid; gap: 8px; }
 #garage-money { margin-left: auto; color: #ffd98a; } #plate-now { width: 148px; height: auto; border-radius: 4px; } #plate-new { width: min(100%, 300px); height: auto; border-radius: 7px; margin: 6px 0; }
 #garage-plate input { width: 76px; text-align: center; } #garage-plate select { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid #ffffff30; background: #1a2130; color: inherit; font: inherit; padding: 0 8px; } #garage-plate p { font-size: 13px; margin: 4px 0 0; }
-#d-left[aria-pressed="true"], #d-right[aria-pressed="true"], #d-hazard[aria-pressed="true"] { animation: d-blink .8s steps(1) infinite; }
-#drive #d-lights[aria-pressed="true"] { color: #9fd0ff; border-color: #9fd0ff; }
-@keyframes d-blink { 0%, 100% { color: var(--amber); border-color: var(--amber); background: #ffb34740; } 52% { color: #fff; border-color: #ffffff30; background: var(--glass); } }
 #d-credit { position: absolute; left: var(--l); bottom: 1px; font-size: 9px; opacity: .6; text-shadow: 0 1px 2px #000; }
-/* телефон стоя: приборы поднимаются над педалями */
-body.tall #d-mid { bottom: calc(var(--d) + 164px * var(--k)); }
-body.tall #dash { width: min(52vw, 280px); }
-body.tall #d-top { top: calc(var(--t) + 122px); flex-direction: column; } body.tall #d-top button { width: 44px; height: 44px; }
-body.tall #minimap { top: var(--t); width: 112px; height: 112px; }
-body.tall #d-plate { max-width: calc(100% - 150px); }
-body.tall #d-info { max-width: calc(100% - 150px); flex-wrap: wrap; }
-body.tall #d-side { position: absolute; right: 0; bottom: calc(122px * var(--k)); }
-body.tall #d-mid { left: calc(50% - 26px); }
-@media (max-width: 380px) { body.tall #d-arrows button { width: calc(64px * var(--k)); } body.tall #drive [data-key="brake"] { width: calc(70px * var(--k)); } }
+/* компьютер: руль и педали на клавиатуре, прибор крупный */
+body:not(.touch) :is(#d-wheel, #d-arrows, #d-side, #d-pedals) { display: none; }
+body:not(.touch) #drive { --map: clamp(120px, 26vh, 190px); --dial: clamp(150px, 34vh, 240px); } body:not(.touch) #d-gauge { bottom: var(--d); }
+body:not(.touch) #d-limit { width: 58px; height: 58px; border-width: 7px; font-size: 22px; right: calc(100% - 14px); bottom: calc(100% - 50px); } body:not(.touch) #d-eye { right: 0; bottom: calc(100% + 14px); font-size: 14px; } body:not(.touch) #d-gauge.inside #d-limit { bottom: 60px; } body:not(.touch) #d-gauge.inside #d-eye { bottom: 124px; }
+/* телефон стоя */
+body.tall #drive { --map: 104px; --tops: 54px; --dial: calc(136px * var(--k)); } body.tall:not(.touch) #drive { --dial: 180px; }
+body.tall #d-head { flex-wrap: wrap; } body.tall #d-where { max-width: calc(100% - var(--map) - 8px); } body.tall #d-nav { flex: 1 1 100%; }
+body.tall #d-top { flex-direction: column; }
+body.tall.touch #d-strip { left: var(--l); translate: none; bottom: calc(var(--d) + 172px * var(--k)); display: grid; grid-template-columns: repeat(3, auto); } body.tall.touch #d-hazard { order: -1; } body.tall.touch #d-left { order: -2; } body.tall.touch #d-right { order: -1; }
+body.tall #d-ticket { top: 34%; } body.tall #d-score { top: 46%; }
+body.tall #radio-video { top: calc(var(--t) + var(--map) + 76px); width: 160px; height: 160px; }
+@media (max-width: 389px) { body.tall #d-wheel { width: calc(132px * var(--k)); height: calc(132px * var(--k)); } body.tall #drive [data-key="brake"] { width: calc(68px * var(--k)); } body.tall #drive [data-key="gas"] { width: calc(56px * var(--k)); } body.tall #d-side button { width: calc(44px * var(--k)); height: calc(44px * var(--k)); } }
 /* низкий экран: телефон лёжа */
-@media (max-height: 420px) { body.driving:not(.tall):not(.turned) #minimap { width: 100px; height: 100px; } body.driving:not(.tall):not(.turned) #dash { width: 178px; }
-  #garage { gap: 6px; top: 8px; max-height: calc(100dvh - 16px); } #garage-cars { grid-template-columns: repeat(5, 1fr); } #garage-cars small { display: none; } #garage-cars button { padding: 4px 8px; } #garage-cars img { height: 74px; object-fit: contain; } #garage-colors button { width: 36px; height: 36px; min-height: 0; } }
-body.turned #minimap { width: 100px; height: 100px; }
-body.turned #dash { width: 178px; }
+@media (max-height: 420px) { #garage { gap: 6px; top: 8px; max-height: calc(100dvh - 16px); } #garage-cars { grid-template-columns: repeat(4, 1fr); } #garage-cars small { display: none; } #garage-cars button { padding: 4px 8px; } #garage-cars img { height: 64px; object-fit: contain; } #garage-colors button { width: 36px; height: 36px; min-height: 0; } #map-frame { height: 62dvh; } }
 /* телефон держат лёжа, но поворот экрана запрещён: поворачиваем картинку сами */
 body.turned #c, body.turned #drive { position: fixed; inset: auto; left: 100vw; top: 0; width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: rotate(90deg); }
 body.turned #drive { --l: max(14px, env(safe-area-inset-top)); --r: max(14px, env(safe-area-inset-bottom)); --t: max(10px, env(safe-area-inset-right)); --d: max(12px, env(safe-area-inset-left)); }
-body.turned :is(#setup, #citymap, #radio) { left: 50%; top: 50%; translate: -50% -50%; rotate: 90deg; width: min(94dvh, 620px); max-height: 94dvw; }
+body.turned :is(#setup, #citymap, #radio) { left: 50%; top: 50%; translate: -50% -50%; rotate: 90deg; width: min(94dvh, 720px); max-height: 94dvw; } body.turned #map-frame { height: 56dvw; }

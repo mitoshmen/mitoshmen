@@ -2,6 +2,7 @@
 export const TILE = 200;
 export const WIDTH = [21, 15.5, 11, 7], ONEWAY = [11.5, 10.5, 7.5, 5.5]; // полная ширина: в обе стороны и односторонняя
 export const LANE = 3.5;
+export const sidewalk = (width) => width / 2 + 6.4; // середина тротуара от оси улицы: асфальт, арык, деревья, тротуар
 const key = (i, j) => `${i},${j}`;
 const cell = (v) => Math.floor(v / TILE);
 
@@ -111,7 +112,7 @@ export function createCity(data) {
   }
 
   // где поставить машину на улице с таким названием, ближе всего к точке
-  function place(name, x = 0, z = 0) {
+  function place(name, x = 0, z = 0, along = 0.5) {
     let best = null, dist = Infinity;
     for (const s of segments) {
       if (s.level > 2 || s.len < 12 || (name && names[s.name] !== name)) continue;
@@ -120,7 +121,8 @@ export function createCity(data) {
     }
     if (!best) return null;
     const off = best.road.one ? (best.width > 9 ? LANE : 0) : best.width / 2 - LANE * 0.65; // правостороннее движение
-    return { x: (best.ax + best.bx) / 2 - best.uz * off, z: (best.az + best.bz) / 2 + best.ux * off, heading: Math.atan2(best.ux, best.uz) };
+    const d = best.len * along;
+    return { x: best.ax + best.ux * d - best.uz * off, z: best.az + best.uz * d + best.ux * off, heading: Math.atan2(best.ux, best.uz) };
   }
 
   return { data, names, roads, segments, around, roadAt, blocked, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };

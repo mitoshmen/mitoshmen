@@ -78,12 +78,17 @@ export class Room {
     return { price };
   }
 
-  fine(id) {
+  fine(id, price = RED_LIGHT) {
     const p = this.players.get(id);
     if (!p?.drive) return 0;
-    const sum = Math.min(p.coins, RED_LIGHT);
+    const sum = Math.min(p.coins, price);
     p.coins -= sum;
     return sum;
+  }
+
+  // камера «Сергек»: чем быстрее ехали, тем дороже
+  speeding(id, over) {
+    return Number.isFinite(over) && over > 0 ? this.fine(id, over > 40 ? 25 : over > 20 ? 15 : 5) : 0;
   }
 
   leave(id) {

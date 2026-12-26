@@ -37,7 +37,18 @@ def mat(color, rough=0.8, noise=0.0, scale=3.0, brick=False, glass=False):
     b = tree.nodes['Principled BSDF']
     b.inputs['Base Color'].default_value = (*linear(color), 1)
     b.inputs['Roughness'].default_value = rough
-    if brick:
+    if glass:  # в стекле отражаются небо и дома напротив: светлые и тёмные пятна
+        coord, place, n, ramp = (tree.nodes.new('ShaderNode' + t) for t in ('TexCoord', 'Mapping', 'TexNoise', 'ValToRGB'))
+        place.inputs['Scale'].default_value = (0.34, 1, 0.2)
+        place.inputs['Rotation'].default_value = (0, 0.35, 0)
+        n.inputs['Scale'].default_value, n.inputs['Detail'].default_value = 1.3, 3
+        tree.links.new(coord.outputs['Object'], place.inputs['Vector'])
+        tree.links.new(place.outputs['Vector'], n.inputs['Vector'])
+        tree.links.new(n.outputs['Fac'], ramp.inputs['Fac'])
+        for e, at, k in zip(ramp.color_ramp.elements, (0.44, 0.6), (0.62, 1.75)):
+            e.position, e.color = at, (*(min(1, v * k + (0.03 if k > 1 else 0)) for v in linear(color)), 1)
+        tree.links.new(ramp.outputs['Color'], b.inputs['Base Color'])
+    elif brick:
         coord, br = tree.nodes.new('ShaderNodeTexCoord'), tree.nodes.new('ShaderNodeTexBrick')
         turn = tree.nodes.new('ShaderNodeMapping')
         turn.inputs['Rotation'].default_value = (math.radians(-90), 0, 0)
@@ -60,7 +71,21 @@ def mat(color, rough=0.8, noise=0.0, scale=3.0, brick=False, glass=False):
         lo, hi = tuple(int(v * (1 - noise)) for v in color), color
         ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[1].position = 0.3, 0.7
         ramp.color_ramp.elements[0].color, ramp.color_ramp.elements[1].color = (*linear(lo), 1), (*linear(hi), 1)
-        tree.links.new(ramp.outputs['Color'], b.inputs['Base Color'])
+        # потёки: шум, вытянутый сверху вниз
+        run, long, dark, mix = (tree.nodes.new('ShaderNode' + t) for t in ('Mapping', 'TexNoise', 'ValToRGB', 'Mix'))
+        run.inputs['Scale'].default_value = (2.6, 1, 0.16)
+        long.inputs['Scale'].default_value, long.inputs['Detail'].default_value = 1.6, 6
+        tree.links.new(coord.outputs['Object'], run.inputs['Vector'])
+        tree.links.new(run.outputs['Vector'], long.inputs['Vector'])
+        tree.links.new(long.outputs['Fac'], dark.inputs['Fac'])
+        dark.color_ramp.elements[0].position, dark.color_ramp.elements[1].position = 0.36, 0.56
+        dark.color_ramp.elements[0].color = (*(1 - noise * v for v in (1.7, 1.75, 1.8)), 1)
+        mix.data_type, mix.blend_type = 'RGBA', 'MULTIPLY'
+        mix.inputs['Factor'].default_value = 1
+        a, c = [i for i in mix.inputs if i.type == 'RGBA'][:2]
+        tree.links.new(ramp.outputs['Color'], a)
+        tree.links.new(dark.outputs['Color'], c)
+        tree.links.new([o for o in mix.outputs if o.type == 'RGBA'][0], b.inputs['Base Color'])
     MATS[key] = m
     return m
 
@@ -242,27 +267,72 @@ def office():
         box(mat((206, 84, 48) if f == 2 else (120, 128, 138), 0.5), 0, 12, f * 3 + 2.72, f * 3 + 2.84, -0.14, 0.02)
 
 
+# семидесятые: бетонная солнцезащита ромбами, как в старом центре
+def sunscreen():
+    p, c = mat((226, 214, 190), 0.9, 0.12, 1.6), mat((238, 234, 224), 0.85, 0.06, 3)
+    wall(p, [(b * 3 + 0.35, f * 3 + 0.5, 2.3, 2.0) for f in range(4) for b in range(4)])
+    for f in range(4):
+        box(c, 0, 12, f * 3 - 0.02 if f else 0, f * 3 + 0.2, -0.7, 0.05, 0.02)
+        for b in range(4):
+            window(b * 3 + 0.35, f * 3 + 0.5, 2.3, 2.0, frame=(116, 84, 60), panes=3, deep=0.2)
+            if b % 2:
+                for k in range(-3, 9):  # решётка из наклонных рёбер
+                    for sign in (-1, 1):
+                        bar = box(c, -0.03, 0.03, -2.2, 2.2, -0.62, -0.5)
+                        bar.data.transform(__import__('mathutils').Matrix.Rotation(sign * 0.66, 4, 'Y'))
+                        cx = b * 3 + 0.1 + k * 0.56
+                        bm = bmesh.new()
+                        bar.location = (cx, 0, f * 3 + 1.6)
+                        bpy.context.view_layer.update()
+                        bm.from_mesh(bar.data)
+                        bm.transform(bar.matrix_world)
+                        for co, no in (((b * 3 + 0.08, 0, 0), (-1, 0, 0)), ((b * 3 + 2.92, 0, 0), (1, 0, 0)), ((0, 0, f * 3 + 0.2), (0, 0, -1)), ((0, 0, f * 3 + 3), (0, 0, 1))):
+                            bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=co, plane_no=no, clear_outer=True)
+                        bm.to_mesh(bar.data)
+                        bm.free()
+                        bar.location = (0, 0, 0)
+        for b in range(5):
+            box(c, max(0, b * 3 - 0.08), min(12, b * 3 + 0.08), f * 3, f * 3 + 3, -0.7, 0.05, 0.01)
+
+
+def text(material, words, x, z, size, y=-0.17, fit=None):
+    curve = bpy.data.curves.new('t', 'FONT')
+    curve.body, curve.size, curve.extrude = words, size, 0.02
+    curve.align_x, curve.align_y = 'CENTER', 'CENTER'
+    o = bpy.data.objects.new('t', curve)
+    o.data.materials.append(material)
+    bpy.context.collection.objects.link(o)
+    o.rotation_euler, o.location = (math.radians(90), 0, 0), (x, y, z)
+    bpy.context.view_layer.update()
+    if fit and o.dimensions.x > fit:
+        o.scale.x = fit / o.dimensions.x
+
+
 # первые этажи: 12 метров в ширину, 3,4 в высоту
-def shops():
+def shops(signs=(('ДӘРІХАНА', (24, 122, 84)), ('КОФЕ', (72, 48, 36)), ('НАН-ТОҚАШ', (196, 92, 28)), ('ГҮЛДЕР', (164, 40, 92)))):
     box(mat((70, 72, 78), 0.6, 0.1, 3), 0, 12, 0, 0.35, -0.04, 0.3)
-    signs = [(196, 44, 52), (24, 122, 84), (30, 84, 170), (226, 146, 28)]
-    for b in range(4):
+    goods = [(196, 44, 52), (24, 122, 84), (30, 84, 170), (226, 146, 28)]
+    for b, (words, tint) in enumerate(signs):
         x = b * 3
-        box(mat((214, 208, 198), 0.7), x, x + 0.22, 0, 3.4, -0.06, 0.3)
-        if b == 1:
+        box(mat((214, 208, 198), 0.7, 0.05, 3), x, x + 0.22, 0, 3.4, -0.06, 0.3)
+        if b % 3 == 1:
             window(x + 0.7, 0.02, 1.7, 2.35, frame=(60, 64, 72), panes=2, deep=0.22, sill=False, curtain=False)
             for hx in (1.6, 1.78):
                 box(mat((220, 222, 226), 0.2), x + hx, x + hx + 0.04, 0.9, 1.6, 0.08, 0.13)
         else:
-            window(x + 0.3, 0.35, 2.6, 2.05, frame=(60, 64, 72), panes=1, deep=0.18, sill=False, curtain=False)
-            for k in range(5):  # товар на витрине
-                h = random.uniform(0.3, 1.0)
-                box(mat(tuple(int(v * 0.55) for v in random.choice(CURTAINS + signs)), 0.8, glass=True), x + 0.45 + k * 0.48, x + 0.78 + k * 0.48, 0.42, 0.42 + h, 0.15, 0.175)
-        box(mat(signs[b], 0.5), x + 0.25, x + 2.97, 2.5, 3.15, -0.16, 0.1, 0.02)
-        for k in range(6):  # буквы вывески
-            box(mat((250, 248, 240), 0.4, glass=True), x + 0.75 + k * 0.3, x + 0.95 + k * 0.3, 2.66, 2.66 + random.choice((0.3, 0.22, 0.3)), -0.19, -0.15)
+            window(x + 0.3, 0.35, 2.6, 2.05, frame=(60, 64, 72), panes=1, deep=0.3, sill=False, curtain=False)
+            box(mat((122, 100, 74), 0.9, glass=True), x + 0.35, x + 2.85, 0.4, 0.62, 0.2, 0.29)
+            for k in range(8):  # товар на витрине
+                h = random.uniform(0.18, 0.62)
+                box(mat(tuple(int(v * 0.55) for v in random.choice(CURTAINS + goods)), 0.8, glass=True), x + 0.42 + k * 0.3, x + 0.62 + k * 0.3, 0.62, 0.62 + h, 0.2, 0.26, 0.015)
+        box(mat(tint, 0.5), x + 0.25, x + 2.97, 2.5, 3.15, -0.16, 0.1, 0.02)
+        text(mat((250, 248, 240), 0.4, glass=True), words, x + 1.61, 2.83, 0.44, fit=2.4)
     box(mat((214, 208, 198), 0.7), 0, 12, 3.15, 3.4, -0.1, 0.3)
     box(mat((248, 251, 255), 0.7), 0, 12, 3.36, 3.4, -0.2, 0.3)
+
+
+def shops_more():
+    shops((('КІТАП', (30, 84, 150)), ('АЗЫҚ-ТҮЛІК', (186, 36, 40)), ('ОПТИКА', (36, 120, 140)), ('ДӘМХАНА', (118, 74, 30))))
 
 
 def entrances():
@@ -338,7 +408,7 @@ def setup():
 
 
 LAYERS = [(panel_house, 12), (brick_house, 12), (stalin_house, 12), (glass_tower, 12), (new_house, 12), (office, 12), (cottage, 12),
-          (shops, 3.4), (entrances, 3.4), (lobby, 3.4)]
+          (shops, 3.4), (entrances, 3.4), (lobby, 3.4), (sunscreen, 12), (shops_more, 3.4)]
 
 
 def facade(i):

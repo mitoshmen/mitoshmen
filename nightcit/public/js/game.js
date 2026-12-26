@@ -262,7 +262,7 @@ const handlers = {
   },
   drift(m) { drive.paid(m.tenge); },
   plate(m) { drive.plated(m); },
-  fine(m) { drive.fined(m.sum); },
+  fine(m) { drive.fined(m.sum, m.why); },
   note(m) { note(m.text); },
   dance(m) { const a = avatarOf(m.id); if (a) a.danceUntil = now() + 6; },
   shashu(m) { const a = avatarOf(m.id); if (a) shashu(a.root.position.x, a.root.position.z); },

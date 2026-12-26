@@ -1,6 +1,7 @@
-"""Картинки машин для гаража: рендер моделей из public/models/cars.glb в Cycles.
-Запуск после build_cars.py: python tools/render_cars.py"""
+"""Картинки машин для гаража: рендер моделей из public/models/cars в Cycles.
+Запуск после build_cars.py и pack_models.mjs: python tools/render_cars.py [имя…]"""
 import math
+import sys
 from pathlib import Path
 
 import bpy
@@ -10,12 +11,13 @@ ROOT = Path(__file__).resolve().parent.parent / 'public'
 OUT = ROOT / 'img' / 'cars'
 OUT.mkdir(parents=True, exist_ok=True)
 # колёса: сдвиг вбок, перед, зад, размер, диск (как в public/js/drive/carmodel.js); цвет кузова
-CARS = {'barys': (0.8, 1.5, -1.45, 1, 'wheel_sport', 0x1d4fa8), 'tulpar': (0.84, 1.46, -1.42, 1.12, 'wheel_suv', 0xe9ecf2),
-        'sunqar': (0.725, 1.38, -1.32, 0.935, 'wheel_classic', 0xb3121f), 'samal': (0.75, 1.25, -1.22, 0.935, 'wheel_sport', 0x2a9d8f),
-        'qyran': (0.975, 1.486, -1.314, 1.09, 'wheel_qyran', 0xb51018)}
+CARS = {'sultan': (0.83, 1.7, -1.47, 1.05, 'wheel_blade', 0x0a0a0c), 'altai': (0.89, 1.72, -1.35, 1.225, 'wheel_mono', 0x0a0a0c),
+        'dauyl': (0.845, 1.41, -1.37, 1.02, 'wheel_six', 0x9a9da3), 'barys': (0.8, 1.5, -1.45, 1, 'wheel_sport', 0x1d4fa8),
+        'tulpar': (0.84, 1.46, -1.42, 1.12, 'wheel_suv', 0xe9ecf2), 'sunqar': (0.725, 1.38, -1.32, 0.935, 'wheel_classic', 0xb3121f),
+        'samal': (0.75, 1.25, -1.22, 0.935, 'wheel_sport', 0x2a9d8f), 'qyran': (0.975, 1.486, -1.314, 1.09, 'wheel_qyran', 0xb51018)}
+CARS = {k: v for k, v in CARS.items() if k in (sys.argv[1:] or CARS)}
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=str(ROOT / 'models' / 'cars.glb'))
 scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
 scene.cycles.samples = 32
@@ -44,7 +46,6 @@ for x, y, h in ((-25, -18, 14), (-28, 12, 20), (26, -15, 16), (30, 16, 12), (0, 
     bpy.ops.mesh.primitive_cube_add(size=1, location=(x, y, h / 2))
     bpy.context.object.scale = (10, 18, h)
     bpy.context.object.visible_camera = False
-tops = {o.name: o for o in scene.objects if o.parent is None}
 
 
 def tree(o):
@@ -65,14 +66,16 @@ def put(name, matrix):
     return made
 
 
-bpy.context.view_layer.update()
 home = {}
-for name, o in tops.items():
-    if name.startswith(('car_', 'wheel')):
-        for part in tree(o):
-            home[part.name] = part.matrix_world.copy()
-            part.hide_render = True
 for name, (x, front, rear, size, wheel, color) in CARS.items():
+    old = set(scene.objects)
+    bpy.ops.import_scene.gltf(filepath=str(ROOT / 'models' / 'cars' / f'{name}.glb'))
+    bpy.context.view_layer.update()
+    came = [o for o in scene.objects if o not in old]
+    tops = {o.name.split('.')[0]: o for o in came if o.parent is None}
+    for o in came:
+        home[o.name] = o.matrix_world.copy()
+        o.hide_render = True
     shown = put(f'car_{name}', turn)
     for slot in (slot for o in shown for slot in o.material_slots):
         if slot.material.name.split('.')[0] == 'paint':
@@ -82,10 +85,15 @@ for name, (x, front, rear, size, wheel, color) in CARS.items():
             node.inputs['Base Color'].default_value = (*(((color >> s & 255) / 255) ** 2.2 for s in (16, 8, 0)), 1)
             node.inputs['Metallic'].default_value, node.inputs['Roughness'].default_value = 0.4, 0.35
             node.inputs['Coat Weight'].default_value, node.inputs['Coat Roughness'].default_value = 1, 0.03
+        if slot.material.name.split('.')[0] == 'car_glass' and name != 'qyran':
+            node = slot.material.node_tree.nodes['Principled BSDF']
+            node.inputs['Alpha'].default_value = 0.5
     for side in (-1, 1):
         for y in (front, rear):
             shown += put(wheel, turn @ Matrix.Translation((side * x, -y, 0.352 * size)) @ Matrix.Rotation(0 if side > 0 else math.pi, 4, 'Z') @ Matrix.Scale(size, 4))
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.3 if color < 0x202020 else 0.8  # чёрная краска не должна светлеть от неба
+    sun.data.energy = 2.2 if color < 0x202020 else 3.2
     scene.render.filepath = str(OUT / f'{name}.png')
     bpy.ops.render.render(write_still=True)
-    for o in shown:
+    for o in [*shown, *came]:
         bpy.data.objects.remove(o)

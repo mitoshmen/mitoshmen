@@ -1,0 +1,75 @@
+// Уличные вещи из Blender (tools/build_street.py). Каждая склеена в один кусок с цветом в вершинах и одним материалом на всех:
+// так сотни деревьев, лавок и балконов рисуются за один вызов.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export const pulse = { night: { value: 0 }, time: { value: 0 } };
+const shapes = new Map();
+
+const patch = (material) => {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, pulse);
+    // extra: x — светится ночью, y — перекрашивается у каждой копии, z — чем качает прохожий (нога +, рука −), w — высота сустава
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 extra; varying float vShine; uniform float time;')
+      .replace('#include <color_vertex>', `vColor = vec4(1.0);
+#ifdef USE_COLOR
+  vColor.rgb *= color;
+#endif
+#ifdef USE_INSTANCING_COLOR
+  vColor.rgb *= mix(vec3(1.0), instanceColor, extra.y);
+#endif
+vShine = extra.x;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+if (extra.z != 0.0) {
+  float a = sin(time * 6.5 + instanceMatrix[3].x * 3.0 + instanceMatrix[3].z) * extra.z, c = cos(a), s = sin(a), y = transformed.y - extra.w;
+  transformed.y = extra.w + y * c - transformed.z * s;
+  transformed.z = y * s + transformed.z * c;
+}
+#endif`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vShine; uniform float night;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vColor.rgb * vShine * (0.15 + night * 1.5);');
+  };
+  return material;
+};
+export const stockMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true }));
+
+// узел модели → одна геометрия
+export function fuse(node, seasonal = false) {
+  node.updateMatrixWorld(true);
+  const list = [];
+  node.traverse((o) => {
+    if (!o.isMesh) return;
+    const { name, color } = o.material, from = o.geometry.attributes, n = from.position.count, geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), extra = new Float32Array(n * 4);
+    const dull = seasonal && !/snow/.test(name) ? new THREE.Color(0x4d4640) : null, tone = dull ? color.clone().lerp(dull, 0.75) : color;
+    for (let i = 0; i < n; i++) {
+      pos.set([from.position.getX(i), from.position.getY(i), from.position.getZ(i)], i * 3);
+      nor.set([from.normal.getX(i), from.normal.getY(i), from.normal.getZ(i)], i * 3);
+      const own = from.color && !seasonal ? [from.color.getX(i), from.color.getY(i), from.color.getZ(i)] : [1, 1, 1];
+      col.set([tone.r * own[0], tone.g * own[1], tone.b * own[2]], i * 3);
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)).setAttribute('normal', new THREE.BufferAttribute(nor, 3)).setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(o.geometry.index ? [...o.geometry.index.array] : [...Array(n).keys()]);
+    geo.applyMatrix4(o.matrixWorld);
+    for (let i = 0; i < n; i++) {
+      const side = Math.sign(geo.attributes.position.getX(i));
+      const swing = /^limb_/.test(name) ? [side * 0.5, 0.9] : /^(tint_arm|arm_)/.test(name) ? [-side * 0.45, 1.42] : [0, 0];
+      extra.set([/^glow_/.test(name) ? 1 : 0, /^tint_/.test(name) ? 1 : 0, ...swing], i * 4);
+    }
+    geo.setAttribute('extra', new THREE.BufferAttribute(extra, 4));
+    list.push(geo);
+  });
+  return mergeGeometries(list);
+}
+
+export async function loadStock() {
+  if (shapes.size) return;
+  const { scene } = await new GLTFLoader().loadAsync('models/street.glb');
+  for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
+}
+export const addShape = (name, geometry) => shapes.set(name, geometry);
+export const shape = (name) => shapes.get(name);

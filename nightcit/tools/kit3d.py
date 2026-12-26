@@ -62,8 +62,8 @@ def rbox(material, size, loc, r=0.03, seg=1, rot=(0, 0, 0)):
     return move(obj_from(bm, material), loc, rot)
 
 
-def lathe(material, profile, loc=(0, 0, 0), seg=20, wave=0.0, folds=0, rot=(0, 0, 0)):
-    """Тело вращения по профилю [(радиус, высота)]; folds — складки ткани."""
+def lathe(material, profile, loc=(0, 0, 0), seg=20, wave=0.0, folds=0, rot=(0, 0, 0), caps=True):
+    """Тело вращения по профилю [(радиус, высота)]; folds — складки ткани, caps — закрывать ли торцы."""
     bm = bmesh.new()
     rings = []
     for r, z in profile:
@@ -77,7 +77,7 @@ def lathe(material, profile, loc=(0, 0, 0), seg=20, wave=0.0, folds=0, rot=(0, 0
         for i in range(seg):
             bm.faces.new((a[i], a[(i + 1) % seg], b[(i + 1) % seg], b[i]))
     for ring, (r, _z) in ((rings[0], profile[0]), (rings[-1], profile[-1])):
-        if r > 0.002:
+        if caps and r > 0.002:
             bm.faces.new(ring)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
     return move(obj_from(bm, material), loc, rot)
