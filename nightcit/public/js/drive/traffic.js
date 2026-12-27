@@ -7,6 +7,7 @@ const CRAWL = 0.62; // на сколько падает скорость, ког
 export const FLEET = ['arlan', 'sunqar', 'samal', 'arlan', 'tulpar', 'barys', 'sultan', 'arlan', 'sunqar', 'altai', 'barys', 'samal', 'sunqar', 'tulpar', 'dauyl', 'samal', 'altai', 'sultan', 'qyran', 'jorga', 'tarlan', 'jorga', 'naizagai', 'qaisar', 'jorga', 'tarlan', 'naizagai', 'jorga'];
 export const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0xb3121f, 0x1d4fa8, 0xd8d2c2, 0x2f5d4a, 0x5b2333];
 
+const PATROL = 0xf4f6fa; // патруль всегда белый
 const BUSES = [0x2f9e5b, 0x2f9e5b, 0xe9ecf2], DWELL = 7; // сколько секунд автобус стоит на остановке
 
 // подъём на эстакаду кончается посреди участка: точки пути ставим чаще
@@ -119,7 +120,7 @@ export function pointOn(route, s, lane, out = {}) {
 // hours(секунды) — время суток в часах без сброса в полночь
 export function createTraffic(city, clock, signals = null, hours = (time) => time / 3600) {
   const routes = buildRoutes(city.roads, city.joints.allowed, city.decks.along);
-  const near = new Map(); // машины рядом с игроком
+  const near = new Map(), away = new Map(); // машины рядом с игроком; патрули, которые сейчас в погоне
   let scanned = -1, places = null;
   const placed = () => (places ??= city.data.stops.map(([hx, hz]) => ({ x: hx / 2, z: hz / 2, road: city.roadAt(hx / 2, hz / 2).segment?.road })));
   const spot = {}, ahead = {};
@@ -135,7 +136,7 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
       const b = route.box;
       if (!route.count || x < b[0] - radius || x > b[2] + radius || z < b[1] - radius || z > b[3] + radius) continue;
       for (let n = 0; n < route.count; n++) {
-        if (!out(route, n, time)) continue;
+        if (!out(route, n, time) || away.get(`${route.id}:${n}`) > time) continue;
         const s = along(route, n, time);
         pointOn(route, s, 0, spot);
         const d = Math.hypot(spot.x - x, spot.z - z);
@@ -152,8 +153,8 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
         if (d < 70 && scanned >= 0) continue;
         const mix = route.id * 13 + n * 7;
         route.stops ??= signals ? signals.along(route.pts, route.at) : [];
-        const bus = route.level < 2 && mix % 9 === 4 && (route.halts ??= halts(route, placed())).length > 0;
-        near.set(id, { id, s: 0, stops: route.stops, blocked: false, order: route.id * 1000 + n, route, n, lane: bus ? null : mix % route.lanes, bus, served: -1, dwell: 0, kind: bus ? 'bus' : FLEET[mix % FLEET.length], color: bus ? BUSES[mix % BUSES.length] : PAINTS[(mix * 5 + n) % PAINTS.length], v: route.pace, delay: 0, stuck: 0, free: 0, hazard: 0, signal: 0, brake: false, x: null });
+        const bus = route.level < 2 && mix % 9 === 4 && (route.halts ??= halts(route, placed())).length > 0, patrol = !bus && route.level < 3 && mix % 19 === 6;
+        near.set(id, { id, s: 0, stops: route.stops, blocked: false, order: route.id * 1000 + n, route, n, lane: bus ? null : mix % route.lanes, bus, served: -1, dwell: 0, kind: bus ? 'bus' : patrol ? 'kuzet' : FLEET[mix % FLEET.length], color: bus ? BUSES[mix % BUSES.length] : patrol ? PATROL : PAINTS[(mix * 5 + n) % PAINTS.length], v: route.pace, delay: 0, stuck: 0, free: 0, hazard: 0, signal: 0, brake: false, x: null });
       }
       keep.add(id);
     }
@@ -162,7 +163,7 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
   }
 
   // others — машины живых игроков: {x, z}
-  function update(dt, x, z, radius, limit, others) {
+  function update(dt, x, z, radius, limit, others, sirens = []) {
     const time = clock();
     if (scanned < 0 || time - scanned > 0.7 || time < scanned) scan(x, z, radius, limit);
     const list = [...near.values()];
@@ -186,7 +187,13 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
             break;
           }
       }
-      const pace = paceOf(route, time);
+      // сзади сирена — прижаться вправо и пропустить
+      const urgent = bot.x !== null && !bot.bus && sirens.some((p) => {
+        const dx = p.x - bot.x, dz = p.z - bot.z, f = dx * Math.sin(bot.h) + dz * Math.cos(bot.h);
+        return f < 4 && f > -48 && Math.abs(dx * Math.cos(bot.h) - dz * Math.sin(bot.h)) < 9 && Math.cos(p.heading - bot.h) > 0.4;
+      });
+      bot.aside = (bot.aside ?? 0) + ((urgent ? 0.5 : 0) - (bot.aside ?? 0)) * Math.min(1, dt * 1.6);
+      const pace = paceOf(route, time) * (urgent ? 0.55 : 1);
       let want = block ? 0 : pace * (bot.delay > 1 ? 1.3 : 1);
       bot.blocked = block;
       // красный: плавно встать перед стоп-линией; на жёлтый — только если успевает
@@ -216,8 +223,9 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
       if (bot.stuck > 5) [bot.free, bot.stuck] = [time + 3, 0];
       const s = (((along(route, bot.n, time) - bot.delay) % route.len) + route.len) % route.len;
       bot.s = s;
-      pointOn(route, s, bot.lane, spot);
-      pointOn(route, Math.min(route.len, s + 22), bot.lane, ahead);
+      const lane = bot.lane === null ? null : bot.lane + (bot.aside > 0.01 ? bot.aside : 0);
+      pointOn(route, s, lane, spot);
+      pointOn(route, Math.min(route.len, s + 22), lane, ahead);
       const bend = Math.atan2(Math.sin(ahead.h - spot.h), Math.cos(ahead.h - spot.h));
       bot.signal = bend > 0.5 ? 1 : bend < -0.5 || bot.dwell > 1 ? 2 : 0; // курс растёт влево
       if (bot.x === null || Math.hypot(spot.x - bot.x, spot.z - bot.z) > 25) Object.assign(bot, { y: spot.y, climb: spot.climb, x: spot.x, z: spot.z, h: spot.h });
@@ -233,5 +241,10 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
     return list;
   }
 
-  return { routes, update, get size() { return routes.reduce((n, r) => n + r.count, 0); } };
+  // патруль сорвался в погоню: из потока он пропадает на несколько минут
+  const take = (id) => {
+    near.delete(id);
+    away.set(id, clock() + 240);
+  };
+  return { routes, update, take, get size() { return routes.reduce((n, r) => n + r.count, 0); } };
 }

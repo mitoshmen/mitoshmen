@@ -1,8 +1,8 @@
 /* Езда по Алматы. Цвета: ночной асфальт, янтарь дорожных фонарей */
 #icons { position: absolute; width: 0; height: 0; }
 body.driving #hud, body.driving #actions { display: none; }
-#drive, #garage, #setup, #citymap, #radio, #friends, #apple { --glass: #10151fb8; --amber: #ffb347; }
-#garage, #citymap, #setup, #radio, #friends, #apple { z-index: 5; background: #10151ff2; }
+#drive, #garage, #setup, #citymap, #radio, #friends, #apple, #arrest { --glass: #10151fb8; --amber: #ffb347; }
+#garage, #citymap, #setup, #radio, #friends, #apple, #arrest { z-index: 5; background: #10151ff2; }
 #garage { width: min(94vw, 720px); }
 #garage-cars { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 6px; }
 #garage-cars button { display: grid; justify-items: center; gap: 0; min-width: 0; padding: 5px 5px 7px; background: linear-gradient(#36425a, #1a2130); }
@@ -84,6 +84,17 @@ body.driving #hud, body.driving #actions { display: none; }
 #drive #d-lights[aria-pressed="true"] { color: #9fd0ff; border-color: #9fd0ff; } #drive #d-drift[aria-pressed="true"] { background: #ff4fa3; border-color: #ff4fa3; color: #fff; }
 :is(#d-left, #d-right, #d-hazard)[aria-pressed="true"] { animation: d-blink .72s steps(1) infinite; }
 @keyframes d-blink { 0%, 100% { color: var(--amber); border-color: var(--amber); background: #ffb34740; } 50% { color: #fff; border-color: #ffffff30; background: var(--glass); } }
+/* плавный руль: палец ложится куда угодно на дорожку, поворот — по сдвигу */
+#d-stick { position: relative; width: calc(214px * var(--k)); height: calc(104px * var(--k)); border-radius: calc(52px * var(--k)); background: var(--glass); border: 1px solid #ffffff30; pointer-events: auto; touch-action: none; }
+#d-stick > * { pointer-events: none; } #drive #d-stick svg { position: absolute; top: 50%; left: 13px; translate: 0 -50%; width: 26px; height: 26px; opacity: .55; } #drive #d-stick svg.flip { left: auto; right: 13px; }
+#d-stick i { position: absolute; left: 50%; top: 50%; width: calc(82px * var(--k)); height: calc(82px * var(--k)); margin: calc(-41px * var(--k)); border-radius: 50%; background: radial-gradient(circle at 50% 32%, #fff, #b9c4d8 70%, #8c98b0); box-shadow: 0 4px 12px #0009; will-change: translate; }
+#d-stick.down i { background: radial-gradient(circle at 50% 32%, #fff3da, #ffb347 75%, #d9861c); }
+/* погоня: звёзды розыска, красно-синий отсвет по краям, протокол */
+#d-chase { display: flex; align-items: center; gap: 7px; padding: 4px 9px; border-radius: 9px; background: #7a0f17e8; font-size: 13px; } #d-chase[data-mode="search"] { background: #14306be8; }
+#chase-stars { font-size: 17px; letter-spacing: 1px; color: #ffd23c; } #d-chase[data-mode="search"] #chase-stars { animation: d-blink-star 1s steps(1) infinite; } @keyframes d-blink-star { 50% { opacity: .25; } }
+#d-siren { position: absolute; inset: 0; animation: d-siren .72s steps(1) infinite; } @keyframes d-siren { 0% { box-shadow: inset 0 0 60px #ff1c1c70; } 50% { box-shadow: inset 0 0 60px #2350ff80; } }
+@media (prefers-reduced-motion: reduce) { #d-siren { animation: none; box-shadow: inset 0 0 60px #2350ff50; } }
+#arrest { width: min(94vw, 420px); } #arrest p { margin: 0; } #arrest-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } #arrest-list li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 11px; background: #ffffff12; } #arrest-sum { font-size: 18px; font-weight: 700; color: #ffd98a; } #arrest .main { background: var(--amber); color: #1c1204; }
 /* прибор снаружи, знак ограничения и камера впереди */
 #d-gauge { position: absolute; right: var(--r); bottom: calc(var(--d) + 132px * var(--k)); width: var(--dial); height: var(--dial); }
 #dash { width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 4px 10px #0008; } #d-gauge.inside #dash { visibility: hidden; } #d-gauge.inside :is(#d-limit, #d-eye) { right: 0; }
@@ -103,17 +114,18 @@ body.driving #hud, body.driving #actions { display: none; }
 #garage-plate input { width: 76px; text-align: center; } #garage-plate select { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid #ffffff30; background: #1a2130; color: inherit; font: inherit; padding: 0 8px; } #garage-plate p { font-size: 13px; margin: 4px 0 0; }
 #d-credit { position: absolute; left: var(--l); bottom: 1px; font-size: 9px; opacity: .6; text-shadow: 0 1px 2px #000; }
 /* компьютер: руль и педали на клавиатуре, прибор крупный */
-body:not(.touch) :is(#d-wheel, #d-arrows, #d-hand, #d-pedals) { display: none; }
+body:not(.touch) :is(#d-wheel, #d-stick, #d-arrows, #d-hand, #d-pedals) { display: none; }
 body:not(.touch) #drive { --map: clamp(120px, 26vh, 190px); --dial: clamp(150px, 34vh, 240px); } body:not(.touch) #d-gauge { bottom: var(--d); }
 body:not(.touch) #d-limit { width: 58px; height: 58px; border-width: 7px; font-size: 22px; right: calc(100% - 14px); bottom: calc(100% - 50px); } body:not(.touch) #d-eye { right: 0; bottom: calc(100% + 14px); font-size: 14px; } body:not(.touch) #d-gauge.inside #d-limit { bottom: 60px; } body:not(.touch) #d-gauge.inside #d-eye { bottom: 124px; }
 /* телефон стоя */
 body.tall #drive { --map: 104px; --tops: 54px; --dial: calc(136px * var(--k)); } body.tall:not(.touch) #drive { --dial: 180px; }
 body.tall #d-head { flex-wrap: wrap; } body.tall #d-where { max-width: calc(100% - var(--map) - 8px); } body.tall #d-nav { flex: 1 1 100%; }
 body.tall #d-top { flex-direction: column; }
+body.tall #d-stick { width: min(calc(214px * var(--k)), calc(100vw - var(--l) - var(--r) - 178px * var(--k))); } /* рядом с педалями */
 body.tall.touch #d-strip { left: var(--l); translate: none; bottom: calc(var(--d) + 172px * var(--k)); display: grid; grid-template-columns: repeat(3, auto); } body.tall.touch #d-hazard { order: -1; } body.tall.touch #d-left { order: -2; } body.tall.touch #d-right { order: -1; }
 body.tall #d-ticket { top: 34%; } body.tall #d-score { top: 46%; }
 body.tall #radio-video { top: calc(var(--t) + var(--map) + 76px); width: 160px; height: 160px; }
-@media (max-width: 389px) { body.tall #d-wheel { width: calc(132px * var(--k)); height: calc(132px * var(--k)); } body.tall #drive [data-key="brake"] { width: calc(68px * var(--k)); } body.tall #drive [data-key="gas"] { width: calc(56px * var(--k)); } }
+@media (max-width: 389px) { body.tall #d-stick { width: min(calc(214px * var(--k)), calc(100vw - var(--l) - var(--r) - 134px * var(--k))); } body.tall #d-wheel { width: calc(132px * var(--k)); height: calc(132px * var(--k)); } body.tall #drive [data-key="brake"] { width: calc(68px * var(--k)); } body.tall #drive [data-key="gas"] { width: calc(56px * var(--k)); } }
 body.touch:not(.tall) #nav-foot { gap: 5px; } body.touch:not(.tall) #drive #nav-foot button { min-width: 32px; padding: 0 4px; } body.touch:not(.tall) #nav-eta { font-size: 11px; }
 @media (max-width: 660px) { body.touch:not(.tall):not(.turned) #d-strip { bottom: calc(var(--d) + 108px * var(--k)); } }
 /* низкий экран: телефон лёжа */
@@ -121,7 +133,7 @@ body.touch:not(.tall) #nav-foot { gap: 5px; } body.touch:not(.tall) #drive #nav-
 /* телефон держат лёжа, но поворот экрана запрещён: поворачиваем картинку сами */
 body.turned #c, body.turned #drive { position: fixed; inset: auto; left: 100vw; top: 0; width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: rotate(90deg); }
 body.turned #drive { --l: max(14px, env(safe-area-inset-top)); --r: max(14px, env(safe-area-inset-bottom)); --t: max(10px, env(safe-area-inset-right)); --d: max(12px, env(safe-area-inset-left)); }
-body.turned :is(#setup, #citymap, #radio, #friends, #apple) { left: 50%; top: 50%; translate: -50% -50%; rotate: 90deg; width: min(94dvh, 720px); max-height: 94dvw; } body.turned #map-frame { height: 62dvw; }
+body.turned :is(#setup, #citymap, #radio, #friends, #apple, #arrest) { left: 50%; top: 50%; translate: -50% -50%; rotate: 90deg; width: min(94dvh, 720px); max-height: 94dvw; } body.turned #map-frame { height: 62dvw; }
 /* вход в заведение: появляется, когда машина стоит у здания */
 #drive #d-enter { position: absolute; left: 50%; bottom: 84px; translate: -50% 0; display: grid; justify-items: center; gap: 1px; width: max-content; height: auto; max-width: min(80vw, 320px); padding: 9px 28px 10px; border: 1px solid #ffffff55; border-radius: 18px; background: linear-gradient(#ff5fb0, #c22a7d); color: #fff; font-size: 18px; box-shadow: 0 6px 22px #c22a7d66; z-index: 2; }
 #drive #d-enter[hidden] { display: none; }

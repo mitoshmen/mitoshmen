@@ -39,6 +39,10 @@ mat('cabin', (26, 27, 30), 0.85)
 mat('leather', (34, 34, 38), 0.55)
 mat('leather_tan', (176, 122, 74), 0.5)
 mat('leather_red', (120, 18, 24), 0.5)
+mat('livery', (18, 58, 150), 0.22, 0.1)
+mat('livery_white', (244, 246, 250), 0.35)
+mat('beacon_r', (170, 10, 16), 0.1, 0.0, 0.1)
+mat('beacon_b', (14, 48, 190), 0.1, 0.0, 0.1)
 mat('red_line', (196, 14, 22), 0.35)
 mat('plate_f', (240, 240, 236), 0.5)
 mat('plate_r', (240, 240, 236), 0.51)
@@ -1623,13 +1627,70 @@ def arlan():
     return c
 
 
-CABINS = {'qaisar': dict(front=-0.06, rear=0.86, z=0.8, roof=1.9), 'jorga': dict(front=0.1, rear=0.98, z=0.6, roof=1.63),
+def letters(text, material, pick, middle, long, off=0.0035, flip=1):
+    """Надпись, лежащая на кузове. pick(a, b) — точка поверхности, middle — середина, long — длина надписи, flip — куда читается."""
+    line = bpy.data.curves.new('t', 'FONT')
+    line.body, line.align_x, line.align_y, line.resolution_u = text, 'CENTER', 'CENTER', 2
+    line.space_character = 1.06
+    line.offset = 0.022  # буквы пожирнее
+    o = bpy.data.objects.new('t', line)
+    bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.update()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(o)
+    k = long / (max(v.co.x for v in me.vertices) - min(v.co.x for v in me.vertices))
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    for v in bm.verts:
+        found = pick(middle[0] + v.co.x * k * flip, middle[1] + v.co.y * k)
+        v.co = found[0] + found[1] * off if found else Vector((0, 0, 0.5))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in bm.faces:  # лицом наружу
+        p, n = f.calc_center_median(), f.normal
+        if n.dot(Vector((p.x, p.y * 0.2, p.z - 0.6))) < 0:
+            f.normal_flip()
+    obj_from(bm, material)
+
+
+def kuzet():
+    """«Күзет» — патрульная машина: кузов «Арлана», своя раскраска, маячки и громкоговоритель. Гербов и настоящих знаков нет."""
+    c = arlan()
+    # синий пояс по дверям, косой спереди, и тонкая полоса во весь борт
+    c.quad('livery', [(-0.98, 0.47), (-0.86, 0.735), (0.93, 0.735), (0.93, 0.47)], 'side', 0.0032, n=(34, 6))
+    c.quad('livery', [(-2.12, 0.752), (-2.1, 0.785), (2.2, 0.875), (2.2, 0.835)], 'side', 0.0032, n=(64, 2))
+    c.seam([(-0.99, 0.455), (0, 0.45), (0.9, 0.455)], 'side', 0.008, 'gold', 0.004, n=14)
+    for s in (1, -1):
+        door = lambda y, z, s=s: (lambda h: h and (Vector((h[0].x * s, h[0].y, h[0].z)), Vector((h[1].x * s, h[1].y, h[1].z))))(c.side(y, z))
+        letters('ПОЛИЦИЯ', 'livery_white', door, (0.02, 0.603), 1.32, 0.0068, s)
+    letters('ПОЛИЦИЯ', 'livery', c.above, (0, -1.62), 0.86, 0.01, 1)
+    letters('ПОЛИЦИЯ', 'livery', lambda x, y: c.above(-x, 4.16 - y), (0, 2.08), 0.7, 0.008, 1)  # читается сзади
+    # маячки: чёрное основание, красный и синий колпаки, посередине громкоговоритель
+    y, z = 0.3, c.above(0, 0.3)[0].z
+    for x in (-0.42, 0.42):
+        rbox('plastic', (0.05, 0.2, 0.05), (x, y, z + 0.005), 0.012, 2)
+    rbox('gloss', (1.16, 0.29, 0.045), (0, y, z + 0.05), 0.02, 3)
+    for x, w, m in ((0.4, 0.33, 'beacon_r'), (-0.4, 0.33, 'beacon_b')):
+        rbox(m, (w, 0.25, 0.075), (x, y, z + 0.105), 0.03, 4)
+    rbox('plastic', (0.4, 0.22, 0.06), (0, y, z + 0.1), 0.02, 3)
+    for k in range(5):
+        rbox('satin', (0.3, 0.012, 0.006), (0, y - 0.113, z + 0.081 + k * 0.01), 0.002, 1)
+    rbox('gloss', (1.12, 0.26, 0.012), (0, y, z + 0.145), 0.005, 2)
+    # вспышки в решётке, антенна на крышке багажника
+    c.quad('beacon_r', [(0.36, 0.44), (0.36, 0.468), (0.52, 0.468), (0.52, 0.44)], False, 0.022, both=False, n=(4, 1))
+    c.quad('beacon_b', [(-0.52, 0.44), (-0.52, 0.468), (-0.36, 0.468), (-0.36, 0.44)], False, 0.022, both=False, n=(4, 1))
+    p = c.above(0.42, 1.92)[0]
+    tube('plastic', [(p.x, p.y, p.z), (p.x, p.y + 0.05, p.z + 0.3), (p.x, p.y + 0.12, p.z + 0.62)], 0.004, 6)
+    return c
+
+
+CABINS = {'kuzet': dict(front=0.14, rear=1.02, z=0.4, roof=1.4), 'qaisar': dict(front=-0.06, rear=0.86, z=0.8, roof=1.9), 'jorga': dict(front=0.1, rear=0.98, z=0.6, roof=1.63),
           'naizagai': dict(front=0.1, rear=1.0, z=0.38, roof=1.4, leather='leather_tan'), 'tarlan': dict(front=0.1, rear=0.8, z=0.4, roof=1.4, leather='leather_tan'),
           'arlan': dict(front=0.14, rear=1.02, z=0.4, roof=1.4, leather='leather_tan'),
           'barys': dict(front=0.2, rear=1.08, z=0.38, roof=1.36), 'sunqar': dict(front=0.12, rear=0.92, z=0.38, roof=1.34),
           'samal': dict(front=0.12, rear=0.9, z=0.44, roof=1.44, leather='leather_tan'), 'tulpar': dict(front=0.06, rear=1.0, z=0.72, roof=1.76, leather='leather_tan')}
-MAKES = (qaisar, jorga, naizagai, tarlan, arlan, barys, sunqar, samal, tulpar, sultan, altai, dauyl)
-WHEELS = {'qaisar': 'wheel_block', 'jorga': 'wheel_fork', 'naizagai': 'wheel_aero', 'tarlan': 'wheel_steel', 'arlan': 'wheel_wing', 'barys': 'wheel_sport', 'sunqar': 'wheel_classic', 'samal': 'wheel_sport', 'tulpar': 'wheel_suv', 'sultan': 'wheel_blade', 'altai': 'wheel_mono', 'dauyl': 'wheel_six', 'qyran': 'wheel_qyran'}
+MAKES = (kuzet, qaisar, jorga, naizagai, tarlan, arlan, barys, sunqar, samal, tulpar, sultan, altai, dauyl)
+WHEELS = {'kuzet': 'wheel_steel', 'qaisar': 'wheel_block', 'jorga': 'wheel_fork', 'naizagai': 'wheel_aero', 'tarlan': 'wheel_steel', 'arlan': 'wheel_wing', 'barys': 'wheel_sport', 'sunqar': 'wheel_classic', 'samal': 'wheel_sport', 'tulpar': 'wheel_suv', 'sultan': 'wheel_blade', 'altai': 'wheel_mono', 'dauyl': 'wheel_six', 'qyran': 'wheel_qyran'}
 
 
 def qyran(path):
@@ -1835,7 +1896,7 @@ if __name__ == '__main__':
             continue
         got = make()
         c, room = got if isinstance(got, tuple) else (got, CABINS[name])
-        lighter(join_copy(), f'car_{name}', 5200, not draft)
+        lighter(join_copy(), f'car_{name}', 9500 if name == 'kuzet' else 5200, not draft)
         c.cabin(**room)
         finish(f'car_{name}', not draft)
         made.append(name)

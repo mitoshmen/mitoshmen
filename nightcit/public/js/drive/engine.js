@@ -1,4 +1,4 @@
-// Звук мотора: вспышки в цилиндрах, выхлопная труба и шум впуска. Считается в числа, без звуковых файлов.
+// Звук мотора: вспышки в цилиндрах, волны в выхлопных трубах, глушитель, впуск и клапаны. Считается в числа, без звуковых файлов.
 export const RATE = 22050;
 export const BANDS = [750, 1500, 2600, 4200, 6400]; // обороты, для которых готовится своя запись
 
@@ -17,43 +17,111 @@ function whine(rpm, cyl) {
   return out;
 }
 
+// Волны в трубах: хлопок из цилиндра бежит по своему отводу до «паука», дальше по трубе в глушитель, часть отражается назад.
+// Поэтому у каждой машины свой голос, а не просто гудение. pull — под газом, без него мотор только прокручивается.
+function pipe(length, back, front) { // труба: две волны навстречу; back и front — отражение на концах
+  const n = Math.max(2, Math.round((length / 343) * RATE)), to = new Float32Array(n), from = new Float32Array(n);
+  let i = 0;
+  return {
+    get out() { return to[i]; }, // дошло до дальнего конца
+    get home() { return from[i]; }, // вернулось к началу
+    push(near, far) {
+      const a = to[i], b = from[i];
+      to[i] = near + b * back;
+      from[i] = far + a * front;
+      i = i + 1 === n ? 0 : i + 1;
+    },
+  };
+}
+const TOP = 1 - Math.exp((-2 * Math.PI * 3600) / RATE), LOW = 1 - Math.exp((-2 * Math.PI * 330) / RATE);
+// угол вспышек: у восьмёрки цилиндры выхлопывают вразнобой по двум трубам — отсюда бурчание
+const FIRE = { 4: [0, 0.25, 0.5, 0.75], 6: [0, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6], 8: [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875] };
+const BANK = { 4: [0, 0, 0, 0], 6: [0, 1, 0, 1, 0, 1], 8: [0, 1, 0, 0, 1, 0, 1, 1] }, NEAR = [1, 0.62]; // к слушателю одна труба ближе другой
+
 // одна зацикленная запись: целое число рабочих циклов, поэтому стык не слышно
-export function engineLoop(rpm, { cyl = 6, loud = 1, electric = false } = {}, seed = 7) {
+export function engineLoop(rpm, { cyl = 6, loud = 1, electric = false } = {}, seed = 7, pull = true) {
   if (electric) return whine(rpm, cyl);
-  const next = random(seed + rpm), cycle = (120 / rpm) * RATE, cycles = Math.max(6, Math.round((RATE * 1.1) / cycle)), n = Math.round(cycle * cycles);
-  const push = new Float32Array(n), k = rpm / 6400;
-  // цилиндры чуть разные: от этого мотор живой, а восьмёрка бурчит
-  const own = Array.from({ length: cyl }, (_, i) => 1 + (cyl === 8 ? [0.28, -0.2, 0.12, -0.25, 0.22, -0.1, 0.05, -0.24][i] : (next() - 0.5) * 0.24));
-  const width = Math.max(14, (cycle / cyl) * 0.34), tail = width * 2.6;
-  for (let c = 0; c < cycles; c++) for (let i = 0; i < cyl; i++) {
-    const uneven = cyl === 8 ? (i % 2 ? 0.05 : -0.05) : 0;
-    const at = (c + (i + uneven) / cyl) * cycle + (next() - 0.5) * cycle * 0.004, power = own[i] * (1 + (next() - 0.5) * (0.22 - k * 0.12));
-    for (let j = 0; j < width + tail; j++) {
-      const v = j < width ? Math.sin((j / width) * Math.PI) ** 1.5 : -0.42 * Math.sin(((j - width) / tail) * Math.PI) * Math.exp((-(j - width) / tail) * 2);
-      push[(Math.floor(at) + j + n) % n] += power * (v + (next() - 0.5) * 0.3 * Math.abs(v));
+  const next = random(seed + rpm + cyl * 31), k = rpm / 6400, cycle = (120 / rpm) * RATE, cycles = Math.max(8, Math.round((RATE * 1.2) / cycle)), n = Math.round(cycle * cycles), step = cycles / n;
+  const warm = Math.round(cycle * 3), noise = () => next() * 2 - 1, share = FIRE[cyl];
+  const own = Array.from({ length: cyl }, () => 1 + (next() - 0.5) * (cyl === 6 ? 0.3 : 0.42)); // цилиндры чуть разные
+  const power = share.map(() => 1), lastAt = share.map(() => 1);
+  const heads = share.map((_, i) => pipe(0.32 + 0.085 * ((i * 3) % 4) + (cyl === 8 ? 0.12 : 0), 0.62, 0));
+  const side = BANK[cyl], banks = cyl === 4 ? 1 : 2, down = Array.from({ length: banks }, (_, i) => pipe(1.25 + i * 0.33 + cyl * 0.05, 0.42, 0));
+  const boxes = [0.17, 0.26, 0.37, 0.52].map((l) => pipe(l, -0.35, -0.3)), tail = pipe(0.75 + (loud < 0.8 ? 0.35 : 0), 0.28, -0.62), inlet = pipe(0.42, -0.5, 0.55);
+  // глушитель съедает верх: у тихих машин сильнее
+  const hush = 1 - Math.exp((-2 * Math.PI * (1100 + 1900 * loud ** 2 + 2200 * k)) / RATE), open = pull ? 1 : 0.34;
+  let soft = 0, softer = 0, last = 0, block = 0, slow = 0, tick = 0, rough = 0, breath = 0, hissing = 0, top1 = 0, top2 = 0, deep = 0;
+  const run = (i) => {
+    const x = i * step;
+    let knock = 0, suck = 0;
+    hissing += (noise() - hissing) * 0.22;
+    const join = [0, 0];
+    for (let c = 0; c < cyl; c++) {
+      let p = (x + share[c]) % 1;
+      if (p < 0) p += 1;
+      if (p < lastAt[c]) power[c] = own[c] * (1 + noise() * (pull ? 0.05 + 0.05 * (1 - k) : 0.22)); // новый цикл — чуть другая вспышка
+      lastAt[c] = p;
+      let flow = 0;
+      if (p >= 0.5 && p < 0.56) knock += Math.sin(((p - 0.5) / 0.06) * Math.PI) * power[c] * open;
+      if (p >= 0.71) {
+        const q = p - 0.71; // клапан открылся: резкий хлопок, следом поршень выталкивает остаток
+        const burst = Math.min(1, q / (0.004 + 0.008 * k)) * Math.exp(-q / (0.014 + 0.03 * k));
+        flow = burst * power[c] * open * 1.5 + Math.sin(Math.min(1, q / 0.29) * Math.PI) * 0.1;
+        flow *= 1 + hissing * (0.16 + 0.3 * open * k); // струя шипит
+      } else if (p < 0.26) suck += Math.sin((p / 0.26) * Math.PI) * (pull ? 1 : 0.25);
+      const b = side[c], head = heads[c];
+      join[b] += head.out;
+      head.push(flow, 0);
     }
-  }
-  // труба и глушитель: несколько резонансов
-  const pipes = [[72, 0.9, 1.1], [138, 0.82, 0.9], [265, 0.7, 0.62], [540, 0.55, 0.34 + 0.2 * loud], [1150, 0.4, 0.12 + 0.24 * loud * k], [2300, 0.3, 0.05 + 0.16 * loud * k]].map(([f, q, level]) => {
-    const w = (2 * Math.PI * f) / RATE, r = 1 - w * (1 - q) * 0.9 - 0.004;
-    return { a: 2 * r * Math.cos(w), b: -r * r, level: level * (1 - r) * 2.4, x: 0, y: 0 };
-  });
-  const out = new Float32Array(n), hiss = Float32Array.from({ length: n }, () => next() - 0.5);
-  let peak = 0, slow = 0;
-  for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) { // первый круг — разгон фильтров
-    const input = push[i] + hiss[i] * (0.05 + k * 0.1);
-    let v = push[i] * 0.16;
-    for (const p of pipes) {
-      const y = input + p.a * p.x + p.b * p.y;
-      p.y = p.x;
-      p.x = y;
-      v += y * p.level;
+    let into = 0;
+    for (let b = 0; b < banks; b++) {
+      const mean = (2 * (join[b] + down[b].home)) / (cyl / banks + 1.6);
+      into += down[b].out * NEAR[b];
+      down[b].push(mean - down[b].home * 0.4, -0.38 * down[b].out);
     }
-    slow += (v - slow) * 0.004; // постоянную составляющую убираем
-    out[i] = Math.tanh((v - slow) * (0.9 + loud * 0.5));
-    if (pass) peak = Math.max(peak, Math.abs(out[i]));
+    // глушитель: четыре камеры разной длины, волны в них гасят друг друга
+    let mid = into * (0.2 + 0.4 * loud);
+    for (const box of boxes) {
+      mid += box.out * 0.24;
+      box.push(into * 0.5, 0);
+    }
+    soft += (mid - soft) * hush;
+    softer += (soft - softer) * Math.min(1, hush * 1.9);
+    const out = tail.out;
+    tail.push(softer, 0);
+    const jet = out - last * 0.93; // наружу выходят в основном перепады давления
+    last = out;
+    // впуск: мотор дышит под газом
+    rough += (noise() - rough) * 0.35;
+    const air = suck * (0.8 + 0.5 * rough) * (0.35 + k);
+    const gulp = inlet.out;
+    inlet.push(air, 0);
+    breath += (gulp - breath) * 0.3;
+    // блок и клапаны
+    block += (knock - block) * 0.05;
+    tick = tick * 0.6 + (((x * cyl * 2) % 1) < step * cyl * 2 ? noise() : 0);
+    const v = jet * 3 + out * 0.16 + breath * (pull ? 0.2 : 0.05) * (0.6 + 0.5 * loud) + block * 0.4 + tick * 0.012;
+    slow += (v - slow) * 0.006; // постоянную составляющую убираем
+    // низ слышно только в хороших колонках, поэтому середину поднимаем, а шипение сверху убираем
+    top1 += (v - slow - top1) * TOP;
+    top2 += (top1 - top2) * TOP;
+    deep += (top2 - deep) * LOW;
+    return top2 * 0.5 + (top2 - deep) * (1.9 - 0.7 * k);
+  };
+  const before = new Float32Array(warm), out = new Float32Array(n);
+  for (let i = 0; i < warm; i++) before[i] = run(i - warm + n);
+  for (let i = 0; i < n; i++) out[i] = run(i);
+  // последний цикл плавно переходит в тот, что был перед началом: дальше снова идёт начало записи
+  const blend = Math.round(cycle);
+  for (let j = 0; j < blend; j++) {
+    const t = (j + 1) / blend;
+    out[n - blend + j] = out[n - blend + j] * (1 - t) + before[warm - blend + j] * t;
   }
-  for (let i = 0; i < n; i++) out[i] *= 0.9 / peak;
+  let sum = 0, peak = 0;
+  for (const v of out) sum += v * v;
+  const gain = 0.24 / Math.sqrt(sum / n);
+  for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs((out[i] = Math.tanh(out[i] * gain * 1.1))));
+  for (let i = 0; i < n; i++) out[i] *= Math.min(1.25, 0.95 / peak);
   return out;
 }
 

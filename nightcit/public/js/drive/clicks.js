@@ -63,4 +63,22 @@ export function hornLoop(notes) {
 }
 
 // два тона на каждую машину: у внедорожника и автобуса ниже, у старого седана один рожок
-export const HORNS = { qaisar: [340, 430], jorga: [415, 520], naizagai: [430, 545], tarlan: [392, 466], arlan: [410, 510], sultan: [400, 500], altai: [350, 440], barys: [420, 525], dauyl: [440, 554], qyran: [466, 587], tulpar: [370, 466], sunqar: [415], samal: [480, 600], bus: [294, 370] };
+export const HORNS = { kuzet: [400, 505], qaisar: [340, 430], jorga: [415, 520], naizagai: [430, 545], tarlan: [392, 466], arlan: [410, 510], sultan: [400, 500], altai: [350, 440], barys: [420, 525], dauyl: [440, 554], qyran: [466, 587], tulpar: [370, 466], sunqar: [415], samal: [480, 600], bus: [294, 370] };
+
+// сирена: два протяжных завывания и частая трель, запись на 22 кГц без стыка
+export function sirenLoop(rate = 22050) {
+  const long = 7, n = rate * long, out = new Float32Array(n);
+  const pitch = (t) => (t < 5 ? 620 + 820 * (0.5 - 0.5 * Math.cos((t / 2.5) * 2 * Math.PI)) ** 0.8 : 620 + 820 * Math.abs(Math.sin((t - 5) * Math.PI * 2)) ** 0.7);
+  let turns = 0;
+  for (let i = 0; i < n; i++) turns += pitch(i / rate) / rate;
+  const fit = Math.round(turns) / turns; // целое число колебаний: конец сходится с началом
+  let phase = 0, low = 0, base = 0;
+  for (let i = 0; i < n; i++) {
+    phase += (pitch(i / rate) * fit * 2 * Math.PI) / rate;
+    const v = Math.tanh(2.6 * (Math.sin(phase) + 0.28 * Math.sin(phase * 2 + 0.6))); // рупор слегка хрипит
+    low += (v - low) * 0.55;
+    base += (low - base) * 0.09;
+    out[i] = (low - base) * 0.6;
+  }
+  return out;
+}

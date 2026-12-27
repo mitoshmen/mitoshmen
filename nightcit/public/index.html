@@ -140,7 +140,7 @@
     <canvas id="minimap" width="220" height="220" role="button" aria-label="Открыть карту"></canvas>
     <div id="d-where">
       <div id="d-plate" role="button" aria-label="Улица. Кто онлайн"><b id="d-street">Алматы</b><small id="d-online">онлайн</small></div>
-      <div id="d-info"><b id="d-money">0 ₸</b><div id="d-light" hidden><i></i><i></i><i></i><b></b></div><span id="d-tune"></span></div>
+      <div id="d-info"><b id="d-money">0 ₸</b><div id="d-light" hidden><i></i><i></i><i></i><b></b></div><div id="d-chase" role="status" hidden><span id="chase-stars" aria-hidden="true"></span><b id="chase-text"></b></div><span id="d-tune"></span></div>
     </div>
     <div id="d-nav" role="group" aria-label="Навигатор" hidden>
       <div id="nav-main"><svg viewBox="0 0 48 48" aria-hidden="true"><path id="nav-arrow" d=""/></svg><div><b id="nav-left"></b><span id="nav-text"></span></div><div id="nav-lanes" aria-hidden="true" hidden></div><div id="nav-then" hidden></div></div>
@@ -152,6 +152,7 @@
   <output id="d-score" hidden></output>
   <div id="radio-video" hidden></div>
   <div id="d-steer">
+    <div id="d-stick" role="slider" aria-label="Руль: ведите пальцем влево и вправо" aria-valuenow="0"><svg><use href="#i-steer"/></svg><svg class="flip"><use href="#i-steer"/></svg><i></i></div>
     <div id="d-wheel" role="slider" aria-label="Руль" aria-valuenow="0" hidden><img src="img/controls/wheel.webp" alt="" draggable="false"></div>
     <div id="d-arrows"><button type="button" data-key="left" aria-label="Влево"><svg><use href="#i-steer"/></svg></button><button type="button" data-key="right" aria-label="Вправо"><svg class="flip"><use href="#i-steer"/></svg></button></div>
   </div>
@@ -168,6 +169,7 @@
   <div id="d-pedals"><button type="button" data-key="brake" aria-label="Тормоз и задний ход"><img src="img/controls/brake.webp" alt="" draggable="false"></button><button type="button" data-key="gas" aria-label="Газ"><img src="img/controls/gas.webp" alt="" draggable="false"></button></div>
   <button id="d-enter" type="button" hidden><span>Войти</span><b id="enter-name"></b><small id="enter-info"></small></button>
   <div id="d-flash" aria-hidden="true"></div>
+  <div id="d-siren" aria-hidden="true" hidden></div>
   <div id="d-ticket" role="alert" hidden><canvas id="ticket-photo" width="320" height="180"></canvas><div><b>Сергек</b><span id="ticket-text"></span><strong id="ticket-sum"></strong></div></div>
   <small id="d-credit">© OpenStreetMap, Overture Maps</small>
 </section>
@@ -176,9 +178,11 @@
   <h3>Экран</h3>
   <div class="row" data-set="screen" role="radiogroup" aria-label="Экран"><button type="button" role="radio" data-value="free">Как держу телефон</button><button type="button" role="radio" data-value="land">Всегда горизонтально</button></div>
   <h3>Руль</h3>
-  <div class="row" data-set="steer" role="radiogroup" aria-label="Руль"><button type="button" role="radio" data-value="buttons">Стрелки</button><button type="button" role="radio" data-value="wheel">Колесо</button></div>
+  <div class="row" data-set="steer" role="radiogroup" aria-label="Руль"><button type="button" role="radio" data-value="stick">Плавно под палец</button><button type="button" role="radio" data-value="tilt">Наклон телефона</button><button type="button" role="radio" data-value="buttons">Стрелки</button><button type="button" role="radio" data-value="wheel">Колесо</button></div>
   <h3>Дрифт</h3>
   <div class="row" data-set="drift" role="radiogroup" aria-label="Дрифт"><button type="button" role="radio" data-value="off">Выключен</button><button type="button" role="radio" data-value="on">Включён, за занос платят</button></div>
+  <h3>Полиция</h3>
+  <div class="row" data-set="police" role="radiogroup" aria-label="Полиция"><button type="button" role="radio" data-value="on">Следит и догоняет</button><button type="button" role="radio" data-value="off">Нет</button></div>
   <h3>Графика</h3>
   <div class="row" data-set="quality" role="radiogroup" aria-label="Графика"><button type="button" role="radio" data-value="auto">Авто</button><button type="button" role="radio" data-value="tiny">Для слабых телефонов</button><button type="button" role="radio" data-value="low">Быстрее</button><button type="button" role="radio" data-value="mid">Средняя</button><button type="button" role="radio" data-value="high">Красивее</button></div>
   <h3>Голос навигатора</h3>
@@ -189,7 +193,7 @@
   <div class="row" data-set="snow" role="radiogroup" aria-label="Снегопад"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>
   <h3><label for="set-size">Размер кнопок</label></h3>
   <input id="set-size" type="range" min="80" max="140" step="5">
-  <p>Казахский голос навигатора: KazakhTTS, ISSAI, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Карта: © OpenStreetMap, Overture Maps. «Қыран» сделан на основе модели Car Concept, © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, с изменениями. Радиостанции: каталог <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a>.</p>
+  <p>Русский голос навигатора и патруля: синтез речи Supertonic 3, Supertone Inc. Казахский: KazakhTTS, ISSAI, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Карта: © OpenStreetMap, Overture Maps. «Қыран» сделан на основе модели Car Concept, © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, с изменениями. Радиостанции: каталог <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a>.</p>
 </section>
 <section id="friends" class="sheet" aria-label="Игроки онлайн" hidden>
   <header><h2>Игроки онлайн</h2><button id="friends-close" type="button" aria-label="Закрыть">✕</button></header>
@@ -199,6 +203,13 @@
   <h3>Написать всем</h3>
   <div id="friends-quick" class="row"><button type="button">Салем! 👋</button><button type="button">Поехали со мной</button><button type="button">Кто дрифтить?</button><button type="button">Рахмет!</button></div>
   <form id="friends-chat" class="row"><input id="friends-msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button type="submit" aria-label="Отправить">➤</button></form>
+</section>
+<section id="arrest" class="sheet" role="alertdialog" aria-label="Протокол" hidden>
+  <header><h2>Патрульная полиция</h2></header>
+  <p id="arrest-say"></p>
+  <ul id="arrest-list"></ul>
+  <p id="arrest-sum"></p>
+  <button id="arrest-go" class="main" type="button">Понятно, еду дальше</button>
 </section>
 <section id="apple" class="sheet" aria-label="Полный экран на iPhone" hidden>
   <header><h2>Полный экран на iPhone</h2><button id="apple-close" type="button" aria-label="Закрыть">✕</button></header>

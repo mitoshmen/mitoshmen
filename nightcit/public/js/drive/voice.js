@@ -84,8 +84,34 @@ export function createVoice({ sound, radio, settings, streets }) {
     }
   }
 
+  // громкоговоритель патруля: рупор с хрипотцой, дальше — тише. Навигатору не мешает: говорит только в паузах
+  let horn = null, shouted = 0;
+  async function shout(key, near = 1) {
+    const lang = settings.voice === 'kk' ? 'kk' : 'ru', { ctx } = sound;
+    if (!ctx || sound.muted || settings.voice === 'off' || performance.now() < Math.max(busy, shouted) || near < 0.05) return;
+    shouted = performance.now() + 4000;
+    const buffer = await clip(key, lang).catch(() => null);
+    if (!buffer || sound.muted) return;
+    shouted = performance.now() + buffer.duration * 1000 + 600;
+    if (!horn) {
+      const cut = Object.assign(ctx.createBiquadFilter(), { type: 'highpass' }), mid = Object.assign(ctx.createBiquadFilter(), { type: 'peaking' }), top = Object.assign(ctx.createBiquadFilter(), { type: 'lowpass' }), rasp = ctx.createWaveShaper();
+      cut.frequency.value = 480;
+      mid.frequency.value = 1500;
+      mid.gain.value = 9;
+      top.frequency.value = 3400;
+      rasp.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 3.2));
+      cut.connect(rasp).connect(mid).connect(top).connect(sound.output);
+      horn = cut;
+    }
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = buffer;
+    gain.gain.value = 0.36 * near;
+    src.connect(gain).connect(horn);
+    src.start();
+  }
+
   return {
-    say, hush, words,
+    say, hush, words, shout,
     get last() { return last; },
     get talking() { return performance.now() < busy; },
     // заранее загрузить то, что скоро понадобится

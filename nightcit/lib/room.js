@@ -10,6 +10,11 @@ export const HALL = { x: 0, z: -30, w: 26, d: 20 };
 export const START_COINS = 100;
 export const GIFT = 10;
 export const RED_LIGHT = 10; // штраф за красный свет
+// штраф за скорость растёт не ровно, а всё круче: +20 — 10 ₸, +40 — 45 ₸, +60 — 100 ₸, +100 — 280 ₸
+export const speedPrice = (over) => Math.min(300, Math.max(5, Math.round((over * over) / 180) * 5));
+const AGAIN = 10 * 60000; // нарушил снова за десять минут — дороже в полтора раза, в третий раз и дальше — вдвое
+// протокол патруля: тенге за каждое нарушение
+const POLICE = { drift: 40, red: 20, crash: 30, ram: 80, wanted: 30, flee: 60 };
 
 // Сколько вариантов у каждой настройки; порядок совпадает с public/js/avatar.js
 export const LOOK = { g: 2, outfit: 3, hair: 3, hairColor: 5, skin: 4 };
@@ -55,6 +60,7 @@ export class Room {
     } else Object.defineProperty(p, 'wallet', { value: undefined, writable: true });
     p.plate ??= this.#freePlate();
     Object.defineProperty(p, 'judge', { value: createJudge() });
+    Object.defineProperty(p, 'shots', { value: [], writable: true });
     this.players.set(p.id, p);
     return p;
   }
@@ -93,9 +99,28 @@ export class Room {
     return sum;
   }
 
-  // камера «Сергек»: чем быстрее ехали, тем дороже
-  speeding(id, over) {
-    return Number.isFinite(over) && over > 0 ? this.fine(id, over > 40 ? 25 : over > 20 ? 15 : 5) : 0;
+  // камера «Сергек»: чем быстрее ехали, тем дороже. sum — штраф, paid — сколько нашлось в кошельке, again — который раз подряд
+  speeding(id, over, now = Date.now()) {
+    const p = this.players.get(id);
+    if (!p?.drive || !Number.isFinite(over) || over <= 0) return { sum: 0, paid: 0, again: 0 };
+    p.shots = (p.shots ?? []).filter((t) => now - t < AGAIN).slice(-9);
+    p.shots.push(now);
+    const again = p.shots.length, sum = Math.round((speedPrice(over) * (again > 2 ? 2 : again > 1 ? 1.5 : 1)) / 5) * 5;
+    return { sum, paid: this.fine(id, sum), again };
+  }
+
+  // протокол патруля: deeds — [{ why, over, n }], early — остановился сразу, тогда половина
+  police(id, { deeds, early } = {}) {
+    const p = this.players.get(id), list = [];
+    if (!p?.drive || !Array.isArray(deeds)) return null;
+    for (const d of deeds.slice(0, 8)) {
+      if (list.some((v) => v.why === d?.why)) continue;
+      const one = d?.why === 'speed' && Number.isFinite(d.over) && d.over > 0 ? speedPrice(d.over) : Object.hasOwn(POLICE, d?.why) ? POLICE[d.why] : 0;
+      if (one) list.push({ why: d.why, sum: one * clamp(Math.floor(d.n) || 1, 1, 3) });
+    }
+    if (!list.length) return null;
+    const full = list.reduce((n, v) => n + v.sum, 0), sum = early === true ? Math.ceil(full / 2) : full;
+    return { list, full, sum, early: early === true, paid: this.fine(id, sum) };
   }
 
   leave(id) {
@@ -109,13 +134,15 @@ export class Room {
   }
 
   // Езда по Алматы: где машина и какая. null — гость снова в городе. Возвращает тенге за законченный дрифт.
-  drive(id, { x, z, h, car, color, l, d, off } = {}, now = Date.now()) {
+  drive(id, { x, z, h, car, color, l, d, off, cops } = {}, now = Date.now()) {
     const p = this.players.get(id);
     if (!p) return 0;
     if (off) return (p.drive = null), 0;
     if (![x, z, h].every(Number.isFinite) || !isCar(car)) return 0;
     const limit = (v) => Math.max(-9000, Math.min(9000, v));
     p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 63 : 0 };
+    // кто за ним гонится: другие игроки тоже видят погоню
+    if (Array.isArray(cops) && cops.length) p.drive.cops = cops.slice(0, 3).filter((c) => Array.isArray(c) && [0, 1, 2].every((i) => Number.isFinite(c[i])) && Math.hypot(c[0] - x, c[1] - z) < 400).map((c) => [limit(c[0]), limit(c[1]), c[2]]);
     const paid = p.judge(p.drive, d === 1, now);
     p.coins += paid;
     return paid;

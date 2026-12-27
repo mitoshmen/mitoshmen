@@ -139,6 +139,11 @@ export function createMapView(city) {
       dot(c.x, c.z, '#d5202c', far ? 2 : 5);
     }
     for (const c of o.bots ?? []) dot(c.x, c.z, '#8ea0c8', 2.6);
+    // патруль: обычный — синяя точка, в погоне мигает красным и синим
+    for (const c of o.cops ?? []) {
+      dot(c.x, c.z, '#fff', c.hot ? 8 : 5);
+      dot(c.x, c.z, c.hot && performance.now() % 500 < 250 ? '#ff2a1c' : '#1f4dff', c.hot ? 6 : 3.6);
+    }
     for (const c of o.drivers ?? []) dot(c.x, c.z, '#46e08a', far ? 7 : 5);
     g.setTransform(1, 0, 0, 1, 0, 0);
     // значки и подписи не крутятся вместе с картой

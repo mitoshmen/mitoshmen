@@ -8,6 +8,7 @@ import { glowTexture } from './streets.js';
 
 export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32; // огни одним числом: так они уходят по сети
 export const FIT = {
+  kuzet: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_steel', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, lampX: 0.7, backY: 0.9, backX: 0.72, pipe: 0.6 },
   arlan: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_wing', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, lampX: 0.7, backY: 0.9, backX: 0.72, pipe: 0.6 },
   sultan: { cowl: 0.98, x: 0.83, front: 1.7, rear: -1.47, wheel: 1.05, tyre: 'wheel_blade', eye: [0.38, 1.17, -0.3], nose: 2.6, tail: -2.6, lampY: 0.7, lampX: 0.72, backY: 0.9, backX: 0.75, pipe: 0.62 },
   altai: { cowl: 1.38, x: 0.89, front: 1.72, rear: -1.35, wheel: 1.225, tyre: 'wheel_mono', eye: [0.41, 1.62, 0], nose: 2.69, tail: -2.69, lampY: 1.04, lampX: 0.82, backY: 1.05, backX: 0.9, pipe: 0.66 },
@@ -24,6 +25,7 @@ export const FIT = {
 };
 
 const GLOW = { headlight: [HEAD, 0xf4f8ff, 2.4], taillight: [BRAKE, 0xff0a04, 1.9], indicator_l: [LEFT, 0xff8a14, 3], indicator_r: [RIGHT, 0xff8a14, 3], reverse_light: [BACK, 0xffffff, 2] };
+const BEACON = { beacon_r: 0xff1408, beacon_b: 0x1238ff }; // маячки патруля
 const cache = new Map();
 // погашенная, горящая и (для красных фонарей) вполнакала — по одному материалу на всех
 function lampMaterial(source, power) {
@@ -35,6 +37,11 @@ function lampMaterial(source, power) {
     m.emissiveIntensity = power * bright;
     cache.set(k, m);
   }
+  return cache.get(k);
+}
+function beaconMaterial(source, on) {
+  const k = `${source.name}:${on}`;
+  if (!cache.has(k)) cache.set(k, Object.assign(source.clone(), { emissive: new THREE.Color(BEACON[source.name]), emissiveIntensity: on ? 7 : 0.12 }));
   return cache.get(k);
 }
 function wink(source, kind, mine) {
@@ -122,7 +129,7 @@ function load(file, melted = false) {
   }
   return asked.get(file);
 }
-export const loadCars = () => load('flow', true); // простые модели для потока, все сразу
+export const loadCars = () => Promise.all([load('flow', true), load('patrol', true)]); // простые модели для потока, все сразу
 export const loadCar = (kind) => load(kind); // подробная модель своей машины
 export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind].tyre);
 
@@ -223,7 +230,7 @@ function melt(node) {
   const parts = new Map();
   node.traverse((o) => {
     if (!o.isMesh || o.material.name === 'lens') return;
-    const { name, color, roughness } = o.material, own = name === 'paint' || GLOW[name];
+    const { name, color, roughness } = o.material, own = name === 'paint' || GLOW[name] || BEACON[name];
     const kind = own ? name : /^plate/.test(name) ? 'plate' : roughness < 0.3 ? 'gloss' : 'matte';
     const from = o.geometry.attributes, n = from.position.count, geo = new THREE.BufferGeometry();
     const copy = (src, size, tint) => {
@@ -307,7 +314,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
   const kit = full ? CARS[kind].model : `${CARS[kind].model}_lo`, lit = plan(kit, kits.get(kit));
   body.add(kits.get(kit).clone());
   const front = {};
-  const lamps = [], signs = [], skin = [], rest = [], glowing = new THREE.Group();
+  const lamps = [], signs = [], beacons = [], skin = [], rest = [], glowing = new THREE.Group();
   body.add(glowing);
   body.traverse((o) => {
     if (!o.isMesh) return;
@@ -320,6 +327,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       o.castShadow = false;
     }
     else if (GLOW[name]) lamps.push({ mesh: o, source: o.material, power: -1 });
+    else if (BEACON[name]) beacons.push([o, o.material, name === 'beacon_r']);
     else if (o.name === 'plate' || /^plate/.test(name)) signs.push(o);
   });
   const sign = (text) => { for (const o of signs) o.material = plateMaterial(text); };
@@ -395,6 +403,12 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       show('right', mask & RIGHT);
       for (const [bit, o] of pools) o.visible = blink && !!(mask & bit) && night > 0.3;
       beam.visible = lit && night > 0.3;
+    },
+    // маячки: красный и синий вспыхивают по очереди двойными вспышками; null — выключены. Возвращает, какой горит
+    beacon(t) {
+      const p = t === null ? -1 : (t % 0.72) / 0.72, red = p >= 0 && p < 0.5, flash = p >= 0 && (p % 0.5) % 0.17 < 0.1 && p % 0.5 < 0.34;
+      for (const [o, source, isRed] of beacons) o.material = beaconMaterial(source, flash && isRed === red);
+      return flash ? (red ? 'red' : 'blue') : null;
     },
     roll(distance, steer) {
       for (const w of wheels) {

@@ -194,9 +194,14 @@ wss.on('connection', (ws, req) => {
       coins(me.id);
       send(ws, { t: 'fine', sum });
     } else if (m.t === 'speeding' && every('speeding', 4000)) {
-      const sum = room.speeding(me.id, m.over);
+      const bill = room.speeding(me.id, m.over);
       coins(me.id);
-      send(ws, { t: 'fine', sum, why: 'speed' });
+      send(ws, { t: 'fine', ...bill, why: 'speed' });
+    } else if (m.t === 'police' && every('police', 4000)) {
+      const bill = room.police(me.id, m);
+      if (!bill) return;
+      coins(me.id);
+      send(ws, { t: 'fine', ...bill, why: 'police' });
     }
     else if (m.t === 'chat' && every('chat', 700)) {
       const text = room.chat(m.text);

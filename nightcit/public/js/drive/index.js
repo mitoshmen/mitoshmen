@@ -34,6 +34,8 @@ import { createMapView } from './mapview.js';
 import { busy } from './jams.js';
 import { createNavigator } from './navigator.js';
 import { createSergek, limitOf } from './sergek.js';
+import { DEEDS, STARS, createPolice } from './police.js';
+import { createPatrols } from './patrol.js';
 import { FAR, PLACES, groupOf } from './places.js';
 import { VENUES, inRoom, lot, spotOf, venueNear } from './venues.js';
 import { HILL } from '../koktobe/plan.js';
@@ -58,6 +60,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   let level = recall() ?? guess(touch, navigator);
 
   let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, headlights, view2d, guide, sergek, people, pressed = 0;
+  let police = null, patrols = null, voice = null, lean = 0, walls = 0, above = 0, clockNow = 0;
+  const chasers = [], feet = { gas: 0, brake: 0 };
   let eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
   let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
@@ -291,12 +295,15 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         sergek = createSergek(city, signals);
         view2d = createMapView(city);
         people = createPeople(scene, city);
+        police = createPolice(city);
+        patrols = createPatrols(scene, city);
+        voice = createVoice({ sound, radio, settings, streets: city.names });
         sky = createSky(scene, renderer);
         fx = createFx(scene);
         scenery();
         poles();
         guide = createNavigator({
-          scene, city, view: view2d, places: places(), streets: STREETS, hour, day: () => night < 0.5, settings, note, voice: createVoice({ sound, radio, settings, streets: city.names }),
+          scene, city, view: view2d, places: places(), streets: STREETS, hour, day: () => night < 0.5, settings, note, voice,
           position: () => me, drivers: () => [...drivers.values()].map(({ p }) => p.drive), cams: sergek.list,
           teleport: (x, z, id) => {
             const v = VENUES.find((o) => o.id === id);
@@ -376,6 +383,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (t - asked < 0.25) return;
     asked = t;
     near = Math.abs(me.speed) < 4 ? venueNear(VENUES, me.x, me.z) ?? cableStation() : null;
+    if (police.stars) near = null; // пока за нами погоня, в заведении не спрячешься
     $('d-enter').hidden = !near;
     if (!near) return;
     onNear(near);
@@ -388,6 +396,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     active = false;
     held.clear();
     guide.stop();
+    police.reset();
+    $('d-chase').hidden = $('d-siren').hidden = $('arrest').hidden = true;
     radio.stop();
     sound.off();
     honking = false;
@@ -424,9 +434,17 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     scored = performance.now() + 1800;
     sound.coins();
   };
-  const fined = (sum, why) => {
-    if (why === 'speed') $('ticket-sum').textContent = sum ? `Штраф ${sum} ₸` : 'Предупреждение';
-    else if (sum) note(`📸 Проезд на красный: штраф ${sum} ₸`);
+  const fined = ({ sum, paid: taken = sum, why, again = 1, list = [], full, early }) => {
+    const short = taken < sum ? `, списали ${taken} ₸: больше нет` : '';
+    if (why === 'speed') $('ticket-sum').textContent = sum ? `Штраф ${sum} ₸${again > 1 ? ` (нарушение ${again}-е, дороже)` : ''}${short}` : 'Предупреждение';
+    else if (why === 'police') {
+      $('arrest-list').replaceChildren(...list.map((d) => {
+        const li = document.createElement('li');
+        li.append(Object.assign(document.createElement('span'), { textContent: DEEDS[d.why] }), Object.assign(document.createElement('b'), { textContent: `${d.sum} ₸` }));
+        return li;
+      }));
+      $('arrest-sum').textContent = early ? `Остановились сразу — половина: ${sum} ₸ вместо ${full} ₸${short}` : `Всего: ${sum} ₸${short}`;
+    } else if (sum) note(`📸 Проезд на красный: штраф ${sum} ₸`);
   };
   const wanted = () => parsePlate(`${$('plate-digits').value} ${$('plate-letters').value} ${$('plate-region').value}`);
   function price() {
@@ -452,7 +470,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   $('plate-random').onclick = () => send({ t: 'plate', region: $('plate-region').value });
   const plated = (m) => {
     $('plate-note').textContent = m.error ?? `Готово: ${m.plate}, списано ${m.price} ₸`;
-    if (!m.error) sound.coins();
+    if (m.error) return;
+    sound.coins();
+    if (police?.wanted) note('Новый номер: патруль вас больше не ищет');
+    police?.forget();
   };
   money(0, plate);
 
@@ -623,7 +644,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     for (const box of $('setup').querySelectorAll('[data-set]')) for (const b of box.children) b.ariaChecked = String(b.dataset.value === settings[box.dataset.set]);
     $('set-size').value = settings.size;
     $('d-wheel').hidden = settings.steer !== 'wheel';
-    $('d-arrows').hidden = settings.steer === 'wheel';
+    $('d-stick').hidden = settings.steer !== 'stick';
+    $('d-arrows').hidden = settings.steer !== 'buttons';
     $('d-drift').ariaPressed = String(settings.drift === 'on');
   };
   for (const box of $('setup').querySelectorAll('[data-set]')) for (const b of box.children) b.onclick = () => {
@@ -787,6 +809,69 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     wheel.firstElementChild.style.rotate = '';
   });
 
+  // плавный руль: где палец лёг, там и середина; ушёл дальше края — середина едет за ним, поэтому обратно поворачивает сразу
+  const rail = $('d-stick'), knob = rail.lastElementChild;
+  let thumb = null;
+  const slideTo = (x) => {
+    const reach = rail.clientWidth * 0.3;
+    thumb.mid = Math.max(x - reach, Math.min(x + reach, thumb.mid));
+    const v = (x - thumb.mid) / reach, soft = Math.max(0, Math.abs(v) - 0.05) / 0.95;
+    wheelTurn = Math.sign(v) * soft ** 1.35;
+    knob.style.translate = `${v * reach}px 0`;
+  };
+  rail.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (thumb) return;
+    rail.setPointerCapture(e.pointerId);
+    rail.classList.add('down');
+    const off = e.offsetX - rail.clientWidth / 2;
+    thumb = { id: e.pointerId, mid: Math.abs(off) > rail.clientWidth * 0.22 ? rail.clientWidth / 2 : e.offsetX }; // ткнул в край — сразу повернул
+    slideTo(e.offsetX);
+    navigator.vibrate?.(8);
+  });
+  rail.addEventListener('pointermove', (e) => thumb?.id === e.pointerId && slideTo(e.offsetX));
+  const drop = (e) => {
+    if (!thumb || (e && thumb.id !== e.pointerId)) return;
+    thumb = wheelTurn = null;
+    rail.classList.remove('down');
+    knob.style.translate = '';
+  };
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) rail.addEventListener(type, drop);
+
+  // наклон телефона как руль: ноль — как держали в первую секунду
+  let level0 = null;
+  const tilt = (e) => {
+    if (settings.steer !== 'tilt' || e.beta === null) return;
+    const turned = document.body.classList.contains('turned') ? 90 : screen.orientation?.angle ?? window.orientation ?? 0;
+    const roll = turned === 90 ? e.beta : turned === 270 || turned === -90 ? -e.beta : e.gamma;
+    level0 ??= Math.abs(roll) < 25 ? roll : 0;
+    const v = roll - level0;
+    lean = Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - 2) / 24) ** 1.15;
+  };
+  async function tilting(ask) {
+    lean = 0;
+    level0 = null;
+    removeEventListener('deviceorientation', tilt);
+    if (settings.steer !== 'tilt') return;
+    const need = window.DeviceOrientationEvent?.requestPermission; // iPhone спрашивает разрешение, и только по нажатию
+    if (need && ask && (await need.call(DeviceOrientationEvent).catch(() => 'denied')) !== 'granted') {
+      settings.steer = 'stick';
+      saveSettings(settings);
+      showSettings();
+      return note('Телефон не разрешил следить за наклоном. Включили руль под палец');
+    }
+    addEventListener('deviceorientation', tilt);
+  }
+  tilting(false);
+  addEventListener('pointerup', () => settings.steer === 'tilt' && level0 === null && tilting(true), true);
+  $('setup').querySelector('[data-set="steer"]').addEventListener('click', () => tilting(true));
+  $('arrest-go').onclick = () => {
+    $('arrest').hidden = true;
+    held.clear();
+    police.release(clockNow);
+    voice.shout('police-bye', 0.8);
+  };
+
   const KEYS = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand', KeyB: 'behind' };
   const TAPS = { KeyC: 'd-cam', KeyF: 'd-drift', KeyR: 'd-radio', KeyM: 'd-map', KeyQ: 'd-left', KeyE: 'd-right', KeyX: 'd-hazard', KeyL: 'd-lights', Enter: 'd-enter' };
   addEventListener('keydown', (e) => {
@@ -803,14 +888,15 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     for (const id of [...fingers.keys()]) hold(id, null);
     held.clear();
     honk(false);
+    drop();
   });
 
   // ---------- другие машины ----------
   const list = [];
   function showOthers(dt, blink) {
     list.length = 0;
-    list.push(me);
-    const seen = new Set();
+    list.push(me, ...police.units);
+    const seen = new Set(), foreign = [];
     for (const p of others()) {
       const d = p.drive;
       if (!d || !CARS[d.car]) continue;
@@ -843,6 +929,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       t.car.lights(d.l ?? 0, night, blink);
       const away = Math.hypot(d.x - me.x, d.z - me.z);
       root.visible = away < 700;
+      (d.cops ?? []).forEach(([x, z, h], i) => foreign.push({ id: `${p.id}:${i}`, x, z, h, smooth: true }));
       sound.horn(p.id, !!(d.l & HORN) && away < 160, 1 / (1 + (away / 22) ** 2), d.car); // чужой сигнал слышно рядом
     }
     for (const [id, t] of drivers) if (!seen.has(id)) {
@@ -851,7 +938,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       drivers.delete(id);
     }
 
-    const q = quality(), bots = settings.bots === 'on' ? traffic.update(dt, me.x, me.z, Math.min(420, q.see * 170), q.bots, list) : [];
+    const q = quality(), bots = settings.bots === 'on' ? traffic.update(dt, me.x, me.z, Math.min(420, q.see * 170), q.bots, list, police.units) : [];
     const alive = new Set();
     for (const bot of bots) {
       alive.add(bot.id);
@@ -882,19 +969,47 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     tyres.begin();
     for (const { car } of drivers.values()) tyres.add(car);
     for (const { car, bot } of cars.values()) if (!bot.bus) tyres.add(car);
+    chasers.length = 0;
+    for (const u of police.units) chasers.push({ id: u.id, x: u.x, z: u.z, y: u.y, h: u.heading, climb: u.climb, steer: u.steer, brake: u.speed < 0.5, v: u.speed, course: u.course });
+    chasers.push(...foreign.filter((u) => Math.hypot(u.x - me.x, u.z - me.z) < 420));
+    patrols.show(chasers, dt, performance.now() / 1000, night, blink);
+    for (const car of patrols.cars()) tyres.add(car);
+    hear();
     tyres.end();
+  }
+
+  // что слышно вокруг: сирены и три ближайшие машины, с какой стороны и насколько близко
+  const wailing = new Set();
+  function hear() {
+    const sin = Math.sin(me.heading), cos = Math.cos(me.heading), vx = Math.sin(me.course) * me.speed, vz = Math.cos(me.course) * me.speed;
+    const ear = (o, h, v) => {
+      const dx = o.x - me.x, dz = o.z - me.z, far = Math.hypot(dx, dz) || 0.1, closing = ((vx - Math.sin(h) * v) * dx + (vz - Math.cos(h) * v) * dz) / far;
+      return { far, side: Math.max(-1, Math.min(1, ((dz * sin - dx * cos) / far) * Math.min(1, far / 6))), shift: 343 / (343 - Math.max(-80, Math.min(80, closing))), v };
+    };
+    const now = new Set();
+    if (police.mode !== 'stopped') for (const [i, u] of chasers.map((u) => ({ id: u.id, ...ear(u, u.h, u.v ?? 12) })).sort((a, b) => a.far - b.far).slice(0, 2).entries()) {
+      if (u.far > 260 || (police.mode === 'leave' && !u.id.includes(':'))) continue;
+      now.add(u.id);
+      sound.siren(u.id, (i ? 0.5 : 1) / (1 + (u.far / 32) ** 1.6), u.side * 0.8, u.shift);
+    }
+    for (const id of wailing) if (!now.has(id)) sound.siren(id, 0);
+    wailing.clear();
+    for (const id of now) wailing.add(id);
+    const near = [...cars.values()].map(({ bot }) => ({ id: bot.id, electric: CARS[bot.kind]?.engine.electric, ...ear(bot, bot.h, bot.v) }));
+    for (const [id, { p }] of drivers) near.push({ id, ...ear(p.drive, p.drive.h, 10) });
+    sound.around(near.filter((c) => c.far < 45 && !c.electric).sort((a, b) => a.far - b.far).slice(0, 3));
   }
 
   // удар о машину: каждая — два круга, спереди и сзади
   function bump(t) {
-    const near = [...[...cars.values()].map((c) => ({ x: c.bot.x, z: c.bot.z, h: c.bot.h, y: c.bot.y, bot: c.bot })), ...[...drivers.values()].map((d) => ({ x: d.car.root.position.x, z: d.car.root.position.z, h: d.car.root.rotation.y, y: d.car.root.position.y }))];
+    const near = [...[...cars.values()].map((c) => ({ x: c.bot.x, z: c.bot.z, h: c.bot.h, y: c.bot.y, bot: c.bot })), ...[...drivers.values()].map((d) => ({ x: d.car.root.position.x, z: d.car.root.position.z, h: d.car.root.rotation.y, y: d.car.root.position.y })), ...police.units.map((u) => ({ x: u.x, z: u.z, h: u.heading, y: u.y, unit: u }))];
     for (const o of near) {
       if (Math.hypot(o.x - me.x, o.z - me.z) > (o.bot?.bus ? 9 : 6) || Math.abs(o.y - me.y) > 2) continue;
       for (const a of [-1.3, 1.3]) for (const b of o.bot?.bus ? [-4.8, -2.4, 0, 2.4, 4.8] : [-1.3, 1.3]) {
         const dx = me.x + Math.sin(me.heading) * a - o.x - Math.sin(o.h) * b, dz = me.z + Math.cos(me.heading) * a - o.z - Math.cos(o.h) * b;
         const d = Math.hypot(dx, dz);
         if (d >= 1.85 || d === 0) continue;
-        const nx = me.x + (dx / d) * (1.85 - d), nz = me.z + (dz / d) * (1.85 - d);
+        const before = me.speed, nx = me.x + (dx / d) * (1.85 - d), nz = me.z + (dz / d) * (1.85 - d);
         if (!city.blocked(nx, nz)) [me.x, me.z] = [nx, nz];
         if (t - crashed > 0.6) {
           sound.crash(Math.min(1, 0.3 + Math.abs(me.speed) / 18));
@@ -906,6 +1021,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
           crashed = t;
         }
         if (o.bot) o.bot.hazard = 6;
+        const fault = Math.abs(before) > 4 && (o.unit ? before > o.unit.speed + 4 || o.unit.block : o.bot);
+        if (fault) police.deed(o.unit ? 'ram' : 'crash', t, me, { patrols: squad });
       }
     }
   }
@@ -939,6 +1056,57 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     $('d-light').lastElementChild.textContent = Math.ceil(left);
   }
 
+  // ---------- полиция ----------
+  const squad = []; // патрули в потоке рядом
+  let nagAt = 0;
+  function chased(dt, t) {
+    squad.length = 0;
+    for (const { bot } of cars.values()) if (bot.kind === 'kuzet') squad.push(bot);
+    const most = { tiny: 1, low: 2 }[settings.quality === 'auto' ? level : settings.quality] ?? 3;
+    const events = police.update(dt, t, me, { limit, patrols: squad, bots: [...cars.values()].map((c) => c.bot), most, on: settings.police === 'on' });
+    for (const e of events) {
+      if (e.type === 'start') {
+        if (e.bot !== null) traffic.take(e.bot);
+        note(`🚓 ${DEEDS[e.why]}! Остановитесь сразу — штраф вдвое меньше`, 5000);
+        voice.shout(e.why === 'wanted' ? 'police-found' : `police-${e.why}`);
+        nagAt = t + 7;
+      } else if (e.type === 'join') voice.shout('police-help', 0.7);
+      else if (e.type === 'block') note('🚧 Впереди перекрыли улицу. Объезжайте', 4000);
+      else if (e.type === 'lost') {
+        note('Патруль потерял вас. Не попадайтесь на глаза', 4000);
+        voice.shout('police-lost', 0.6);
+      } else if (e.type === 'found') voice.shout('police-found');
+      else if (e.type === 'escaped') note('Оторвались! Но номер запомнили: ещё 2,5 минуты сторонитесь патрулей и камер или смените номер в гараже', 8000);
+      else if (e.type === 'caught') {
+        held.clear();
+        drift.drop();
+        $('arrest-say').textContent = e.early ? 'Спасибо, что остановились. Вот протокол.' : 'Приехали. Документы, пожалуйста. Вот протокол.';
+        $('arrest-list').replaceChildren();
+        $('arrest-sum').textContent = 'Считаем…';
+        for (const id of ['citymap', 'setup', 'radio', 'friends', 'garage']) $(id).hidden = true;
+        $('arrest').hidden = false;
+        voice.shout('police-hello', 0.9);
+        send({ t: 'police', deeds: e.deeds, early: e.early });
+      }
+    }
+    const { mode, stars, units } = police, near = Math.min(...units.map((u) => u.far), 999);
+    if (mode === 'chase' && t > nagAt && near < 60) {
+      nagAt = t + 9 + Math.random() * 5;
+      voice.shout(`police-stop-${1 + Math.floor(Math.random() * 3)}`, 1 / (1 + near / 45));
+    }
+    const hot = mode === 'chase' || mode === 'search';
+    if ($('d-chase').hidden !== !hot) $('d-chase').hidden = !hot;
+    if (hot) {
+      const text = mode === 'search' ? `Ищут ещё ${police.left(t)} с` : near < 12 ? 'Рядом!' : near < 900 ? `Погоня · ${Math.round(near / 10) * 10} м` : 'Погоня';
+      if ($('chase-text').textContent !== text) $('chase-text').textContent = text;
+      const row = '★'.repeat(stars) + '☆'.repeat(STARS - stars);
+      if ($('chase-stars').textContent !== row) $('chase-stars').textContent = row;
+      $('d-chase').dataset.mode = mode;
+    }
+    const glare = mode === 'chase' && near < 45;
+    if ($('d-siren').hidden === glare) $('d-siren').hidden = !glare;
+  }
+
   let chase = null;
   // осмотр: тянем пальцем или мышью по экрану, на ходу камера сама возвращается
   let orbit = 0, pitch = 0, orbitTill = 0, grabbed = null;
@@ -969,12 +1137,16 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   let under = false, dialAt = 0, tow = 0, jolt = 0, reel = 6.3, climb = 0;
   function frame(dt, t) {
     if (warming) return;
+    clockNow = t;
     tune(dt);
     weather(t);
     const q = quality();
-    const stick = gamepad(), on = (key) => (held.has(key) ? 1 : 0);
-    const steer = wheelTurn ?? (on('right') - on('left') || stick?.steer || 0);
-    const input = { gas: on('gas') || stick?.gas || 0, brake: on('brake') || stick?.brake || 0, steer, hand: on('hand') || stick?.hand || 0, drift: settings.drift === 'on' };
+    const stopped = police.mode === 'stopped', stick = gamepad(), on = (key) => (held.has(key) && !stopped ? 1 : 0), keys = on('right') - on('left');
+    const free = !keys && (wheelTurn ?? (settings.steer === 'tilt' && lean || stick?.steer || null)), steer = stopped ? 0 : keys || free || 0;
+    // педаль уходит в пол не мгновенно: коротким нажатием можно чуть подкатить
+    feet.gas = on('gas') ? Math.min(1, Math.max(0.45, feet.gas) + dt * 2.4) : 0;
+    feet.brake = on('brake') ? Math.min(1, Math.max(0.4, feet.brake) + dt * 3.2) : 0;
+    const input = { gas: feet.gas || (!stopped && stick?.gas) || 0, brake: stopped ? +(me.speed > 0.2) : feet.brake || stick?.brake || 0, steer, hand: on('hand') || (!stopped && stick?.hand) || 0, drift: settings.drift === 'on', fine: free !== false && free !== null };
     const before = { x: me.x, z: me.z, speed: me.speed, heading: me.heading };
     const road = city.roadAt(me.x, me.z, null, me.y ?? 0), lotHere = city.paved(me.x, me.z), offroad = road.gap > 0.3 && !lotHere;
     // мелкие шаги: на слабом телефоне машина едет так же, как на быстром
@@ -1031,13 +1203,17 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (me.speed > 1.5 && Math.abs(me.y) < 2.5 && signals.ran(before, me, me.course, time)) {
       flash();
       send({ t: 'redlight' });
+      police.deed('red', t, me, { patrols: squad });
     }
     const shot = Math.abs(me.y) < 2.5 && sergek.pass(before, me, me.course, me.speed);
     if (shot?.over) {
       flash();
       ticket = shot;
       send({ t: 'speeding', over: shot.over });
+      if (shot.over >= 55 && settings.police === 'on' && police.report(shot.over, t)) note('📸 Слишком быстро: камера передала номер патрулю', 4500);
     }
+    if (shot && settings.police === 'on') police.pass(t, me);
+    chased(dt, t);
     if (settings.drift === 'on') {
       drift.add(me.slip, Math.abs(me.speed), dt);
       if (drift.points > 30) {
@@ -1058,7 +1234,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const accel = (me.speed - before.speed) / Math.max(dt, 0.001);
     lastAccel += (Math.max(-13, Math.min(9, accel)) - lastAccel) * Math.min(1, dt * 6);
     rig.body.rotation.x = -lastAccel * 0.0045;
-    rig.body.rotation.z = -me.steer * Math.min(1, Math.abs(me.speed) / 14) * 0.05;
+    rig.body.rotation.z += (-me.steer * Math.min(1, Math.abs(me.speed) / 14) * 0.062 - rig.body.rotation.z) * Math.min(1, dt * 7);
     rig.roll(me.speed * dt, me.steer);
     rig.lights(mask, night, blink);
     headlights.intensity = lit ? 30 + night * 60 : 0;
@@ -1081,13 +1257,19 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       tow += (lastAccel * 0.11 - tow) * Math.min(1, dt * 3);
       const back = (cam === 3 ? 13 : camera.aspect < 1 ? 7.4 : 6.3) + tow + rush * 0.9, up = cam === 3 ? 9 : 2.35;
       eyes += ((guide.route && cam === 0 && camera.aspect > 1.7 && document.body.classList.contains('touch') ? 0.62 : 0) - eyes) * Math.min(1, dt * 2); // телефон лёжа: подсказка сверху, опускаем горизонт
-      const course = me.speed > 2 ? wrap(me.heading - me.slip * 0.8) : me.heading;
+      const course = me.speed > 2 ? wrap(me.heading - me.slip * 0.8 - me.steer * 0.13 * Math.min(1, me.speed / 12)) : me.heading; // камера заглядывает в поворот
       chase = chase === null ? course : chase + wrap(course - chase) * Math.min(1, dt * (3 + rush * 3.5));
       if (!grabbed && performance.now() > orbitTill && Math.abs(me.speed) > 2) {
         orbit -= orbit * Math.min(1, dt * 3);
         pitch -= pitch * Math.min(1, dt * 3);
       }
-      const around = behind ? Math.PI : orbit, angle = chase + around, lift = Math.max(0.5, up + pitch * back), lead = 4 * Math.max(0, Math.cos(around)) - 1.2 * Math.min(1, Math.abs(around));
+      // патруль вплотную сзади закрыл бы всё собой: камера приподнимается над ним
+      const over = chasers.some((u) => {
+        const dx = u.x - me.x, dz = u.z - me.z, sin = Math.sin(chase + orbit), cos = Math.cos(chase + orbit), f = -dx * sin - dz * cos;
+        return f > 2 && f < back + 4 && Math.abs(dx * cos - dz * sin) < 2.4;
+      });
+      above += ((over && cam === 0 ? 2.5 : 0) - above) * Math.min(1, dt * 2.5);
+      const around = behind ? Math.PI : orbit, angle = chase + around, lift = Math.max(0.5, up + above + pitch * back), lead = 4 * Math.max(0, Math.cos(around)) - 1.2 * Math.min(1, Math.abs(around));
       // дом за спиной не закрывает машину: камера подъезжает ближе
       let reach = back;
       if (lift < 8 && me.y > -2) while (reach > 2.6 && city.blocked(me.x - Math.sin(angle) * reach, me.z - Math.cos(angle) * reach)) reach -= 0.4;
@@ -1132,7 +1314,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       fx.exhaust(bot.x + Math.sin(bot.h) * b.tail - Math.cos(bot.h) * 0.5, bot.z + Math.cos(bot.h) * b.tail + Math.sin(bot.h) * 0.5, bot.h, bot.v, 0.22, dt);
     }
 
-    if (sound.drive({ rpm: me.rpm, redline: CARS[me.kind].redline, gas: input.gas, gear: me.gear, speed: me.speed, slip: me.slip, steer: me.steer, offroad, inside: cam === 1 }))
+    if (sound.drive({ rpm: me.rpm, redline: CARS[me.kind].redline, gas: input.gas, gear: me.gear, speed: me.speed, slip: me.slip, steer: me.steer, offroad, inside: cam === 1, tunnel: under, near: walls }))
       for (const p of pipes) fx.puff(p.x, p.z, me.heading);
     if (t - lampAt > 0.25) {
       lampAt = t;
@@ -1150,14 +1332,17 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       $('d-count').textContent = online > 1 ? online : '';
       if (!$('friends').hidden) friends.show();
       friends.arrive(t);
+      walls = [-15, -9, 9, 15].filter((o) => city.blocked(me.x + cos * o, me.z - sin * o)).length / 4;
       const eye = sergek.ahead(me.x, me.z, me.course);
-      limit = eye ? eye.cam.limit : road.gap < 1 ? limitOf(road.segment.road) : 0;
+      // на перекрёстке ближайшей бывает поперечная улица: её знак не для нас
+      const across = road.segment && limit && Math.abs(me.speed) > 5 && Math.abs(Math.sin(me.course) * road.segment.ux + Math.cos(me.course) * road.segment.uz) < 0.75;
+      if (!across || eye) limit = eye ? eye.cam.limit : road.gap < 1 ? limitOf(road.segment.road) : 0;
       guide.update(t, { eye, limit });
       $('d-limit').hidden = !limit;
       $('d-limit').firstElementChild.textContent = limit;
       $('d-eye').hidden = !eye;
       if (eye) $('d-eye').lastElementChild.textContent = `${Math.round(eye.left / 10) * 10} м`;
-      const near = { x: me.x, z: me.z, turn: me.heading - Math.PI, hour: hour(), day: night < 0.5, route: guide.route, from: guide.from, me, cams: sergek.near(me.x, me.z, 420), bots: [...cars.values()].map((c) => c.bot), drivers: [...drivers.values()].map(({ p }) => p.drive) };
+      const near = { x: me.x, z: me.z, turn: me.heading - Math.PI, hour: hour(), day: night < 0.5, route: guide.route, from: guide.from, me, cams: sergek.near(me.x, me.z, 420), bots: [...cars.values()].map((c) => c.bot).filter((b) => b.kind !== 'kuzet'), drivers: [...drivers.values()].map(({ p }) => p.drive), cops: [...squad, ...police.units.map((u) => ({ x: u.x, z: u.z, hot: true }))] };
       if (cam === 1) {
         view2d.draw(mapCanvas, { ...near, span: 420, low: 0.68, size: 15 });
         mapTexture.needsUpdate = true;
@@ -1178,7 +1363,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     } else dash.hud(me, CARS[me.kind], shown);
     if (t - sent > 0.1) {
       sent = t;
-      send({ t: 'drive', x: me.x, z: me.z, h: me.heading, car: me.kind, color: choice.color, l: mask, d: settings.drift === 'on' ? 1 : 0 });
+      send({ t: 'drive', x: me.x, z: me.z, h: me.heading, car: me.kind, color: choice.color, l: mask, d: settings.drift === 'on' ? 1 : 0, ...(police.units.length && { cops: police.units.slice(0, 3).map((u) => [Math.round(u.x * 100) / 100, Math.round(u.z * 100) / 100, Math.round(u.heading * 1000) / 1000]) }) });
     }
     guide.frame(t);
     renderer.render(scene, camera);
@@ -1207,5 +1392,6 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     get radio() { return radio; },
     get guide() { return guide; },
     get sergek() { return sergek; },
+    get police() { return police; },
   };
 }

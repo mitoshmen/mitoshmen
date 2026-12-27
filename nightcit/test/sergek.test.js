@@ -7,15 +7,40 @@ import { createSignals } from '../public/js/drive/signals.js';
 import { createSergek, MERCY } from '../public/js/drive/sergek.js';
 import { busy, piled } from '../public/js/drive/jams.js';
 
-test('штраф за скорость растёт с превышением и не уводит в минус', () => {
+test('чем выше скорость, тем выше штраф; повторный — дороже; в минус не уводит', () => {
   const room = new Room(), p = room.join('А');
-  assert.equal(room.speeding(p.id, 30), 0, 'пешехода не штрафуем');
+  assert.equal(room.speeding(p.id, 30).sum, 0, 'пешехода не штрафуем');
   p.drive = {};
-  assert.deepEqual([5, 30, 80].map((over) => room.speeding(p.id, over)), [5, 15, 25]);
+  p.coins = 5000;
+  const sums = [12, 20, 30, 40, 60, 80, 100, 160].map((over, i) => room.speeding(p.id, over, i * 11 * 60000).sum);
+  assert.deepEqual(sums, [5, 10, 25, 45, 100, 180, 280, 300]);
+  assert.equal(p.coins, 5000 - sums.reduce((a, b) => a + b));
+  const now = 1e9;
+  assert.deepEqual([0, 1, 2, 3].map((k) => room.speeding(p.id, 40, now + k * 60000).sum), [45, 70, 90, 90]);
   p.coins = 3;
-  assert.equal(room.speeding(p.id, 99), 3);
+  assert.deepEqual(room.speeding(p.id, 99, now + 1e8), { sum: 270, paid: 3, again: 1 });
   assert.equal(p.coins, 0);
-  for (const bad of [NaN, 'x', -5, undefined]) assert.equal(room.speeding(p.id, bad), 0);
+  for (const bad of [NaN, 'x', -5, undefined]) assert.equal(room.speeding(p.id, bad).sum, 0);
+});
+
+test('протокол патруля: сумма за каждое нарушение, вдвое меньше, если остановился сразу; чужие слова не проходят', () => {
+  const room = new Room(), p = room.join('А');
+  assert.equal(room.police(p.id, { deeds: [{ why: 'drift', n: 1 }] }), null, 'пешехода не штрафуем');
+  p.drive = {};
+  p.coins = 1000;
+  const bill = room.police(p.id, { deeds: [{ why: 'speed', n: 2, over: 40 }, { why: 'drift', n: 99 }, { why: 'drift', n: 1 }, { why: 'constructor', n: 1 }, null] });
+  assert.deepEqual(bill.list, [{ why: 'speed', sum: 90 }, { why: 'drift', sum: 120 }]);
+  assert.deepEqual([bill.sum, bill.paid, p.coins], [210, 210, 790]);
+  assert.equal(room.police(p.id, { deeds: [{ why: 'red', n: 1 }], early: true }).sum, 10);
+  for (const bad of [undefined, {}, { deeds: 'x' }, { deeds: [] }]) assert.equal(room.police(p.id, bad), null);
+});
+
+test('погоню видят и другие: три машины рядом, мусор отбрасывается', () => {
+  const room = new Room(), p = room.join('А');
+  room.drive(p.id, { x: 0, z: 0, h: 0, car: 'arlan', cops: [[10, 0, 1], [9999, 0, 0], ['x', 1, 2], [5, 5, 0], [1, 1, 1]] });
+  assert.deepEqual(p.drive.cops, [[10, 0, 1]]);
+  room.drive(p.id, { x: 0, z: 0, h: 0, car: 'arlan' });
+  assert.equal(p.drive.cops, undefined);
 });
 
 test('камера ловит только попутных, кто едет быстрее разрешённого', () => {

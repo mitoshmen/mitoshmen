@@ -16,7 +16,9 @@ export const CARS = {
   samal: { title: 'Самал', about: 'городской хэтчбек', model: 'car_samal', power: 4.8, top: 170, idle: 780, redline: 6400, ratios: [3.8, 2.1, 1.4, 1.05, 0.85], final: 4.3, wheelbase: 2.47, color: 0x2a9d8f, engine: { cyl: 4, turbo: 0, loud: 0.65 } },
   qyran: { title: 'Қыран', about: 'спорткар', model: 'car_qyran', power: 13.5, top: 310, idle: 950, redline: 8400, ratios: [3.9, 2.6, 1.9, 1.45, 1.15, 0.92, 0.76], final: 4.0, wheelbase: 2.8, color: 0xb51018, snow: 0.8, engine: { cyl: 8, turbo: 0.5, loud: 1.25 } },
 };
-export const isCar = (kind) => Object.hasOwn(CARS, kind);
+// служебная машина патруля: в гараже и у игроков её нет, поэтому в общий список она не попадает
+Object.defineProperty(CARS, 'kuzet', { value: { title: 'Күзет', model: 'car_kuzet', power: 10.5, top: 240, idle: 750, redline: 6800, ratios: [4.7, 3.0, 2.0, 1.5, 1.2, 0.95], final: 3.7, wheelbase: 2.825, color: 0xf4f6fa, snow: 1.6, engine: { cyl: 6, turbo: 0.5, loud: 0.9 } } });
+export const isCar = (kind) => Object.prototype.propertyIsEnumerable.call(CARS, kind);
 const WHEEL = 0.36;
 
 export function createCar(kind, x = 0, z = 0, heading = 0) {
@@ -26,11 +28,12 @@ export function createCar(kind, x = 0, z = 0, heading = 0) {
 // насколько круто машина держит поворот, м/с²: шины с шипами на чищеном асфальте
 const HOLD = 15, LOCK = 0.62;
 
-export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false } = {}, dt, { offroad = false } = {}) {
+export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false, fine = false } = {}, dt, { offroad = false } = {}) {
   const spec = CARS[car.kind], top = spec.top / 3.6, pace = Math.abs(car.speed);
-  // руль: в поворот входит плавно (на скорости мягче), назад возвращается быстрее
+  // руль. Кнопка: короткое нажатие — чуть подправить, держишь — выворачивает до конца. Палец, геймпад и наклон (fine) — сколько отклонили, столько и повернёт
   const back = Math.abs(steer) < Math.abs(car.steer) || steer * car.steer < 0;
-  const most = dt * (back ? 7.5 : 5 - Math.min(2.2, pace * 0.07));
+  car.lean = steer && !back ? Math.min(1, (car.lean ?? 0) + dt * 4.5) : 0;
+  const most = dt * (fine ? 12 : back ? 9 : 2.6 + 4.6 * car.lean - Math.min(1.6, pace * 0.045));
   car.steer += Math.max(-most, Math.min(most, steer - car.steer));
 
   // педаль тормоза сначала останавливает, потом сразу везёт назад
