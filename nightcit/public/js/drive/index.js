@@ -42,6 +42,7 @@ import { createSergek, limitOf } from './sergek.js';
 import { DEEDS, STARS, createPolice } from './police.js';
 import { createPatrols } from './patrol.js';
 import { FAR, PLACES, groupOf } from './places.js';
+import { createHomes } from './homes.js';
 import { VENUES, inRoom, localOf, lot, spotOf, venueNear } from './venues.js';
 import { HILL } from '../koktobe/plan.js';
 import { BAG, avatarsReady, makeAvatar, stride, wear } from '../avatar.js';
@@ -69,6 +70,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const touch = matchMedia('(pointer: coarse)').matches;
   let level = recall() ?? guess(touch, navigator);
 
+  const residents = { list: [], own: null }; // кто где живёт: приходит раньше, чем загрузится город
+  let homes = null;
   let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, headlights, view2d, guide, sergek, people, pressed = 0;
   let police = null, patrols = null, voice = null, lean = 0, walls = 0, above = 0, lampMap = null, sky2 = null, party = null, gust = 0.6, clockNow = 0;
   const walk = createWalk(), here = () => (walk.on ? walk.body : me); // где сам игрок: в машине или пешком
@@ -202,11 +205,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     $('d-gauge').classList.toggle('inside', seat); // в салоне смотрим на настоящий щиток
   }
 
-  function teleport(x, z, name) {
+  function teleport(x, z, name, deep) {
     // не ставим машину на чужую
-    let spot = city.place(name, x, z);
+    let spot = city.place(name, x, z, 0.5, deep);
     const taken = (p) => others().some((o) => o.drive && Math.hypot(o.drive.x - p.x, o.drive.z - p.z) < 9);
-    for (let i = 0; spot && i < 12 && taken(spot); i++) spot = city.place(name, x + (Math.random() - 0.5) * 60 * i, z + (Math.random() - 0.5) * 60 * i, 0.15 + Math.random() * 0.7);
+    for (let i = 0; spot && i < 12 && taken(spot); i++) spot = city.place(name, x + (Math.random() - 0.5) * 60 * i, z + (Math.random() - 0.5) * 60 * i, 0.15 + Math.random() * 0.7, deep);
     if (spot) settle(spot);
   }
   function settle(spot) {
@@ -489,11 +492,27 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       jobs ??= createJobs({
         scene, city, car: () => me, fit: () => FIT[me.kind], here, walking: () => walk.on, man: self, floor, guide, send, note, sound, voice, paid, limit: () => limit,
       });
+      homes ??= createHomes({
+        scene, send, note, sound, own: id, coins: () => who()?.coins ?? 0, enter: exit, go: (x, z) => teleport(x, z, null, 4),
+        ready: () => active && !leaving && !jobs.busy && !police.units.length && !racer.on,
+        close: () => toggle('flats', false),
+        open: (jk) => {
+          toggle('flats', true);
+          homes.sheet(jk);
+        },
+        route: (place) => {
+          toggle('citymap', true);
+          guide.open();
+          guide.choose(place);
+        },
+      });
+      homes.set(residents.list);
+      homes.answer({ own: residents.own });
       racer ??= createRacer({
         scene, city, send, note, sound, me: () => me, players: others, own: id,
         ready: () => active && !leaving && Math.abs(me.speed) < 1.5 && !jobs.busy && !police.units.length,
         close: () => {
-          for (const id of ['races', 'work', 'citymap', 'friends', 'setup', 'radio']) $(id).hidden = true;
+          for (const id of ['races', 'work', 'citymap', 'friends', 'setup', 'radio', 'flats']) $(id).hidden = true;
           tuner.close();
           guide.stop();
         },
@@ -570,7 +589,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (t - asked < 0.25) return;
     asked = t;
     const p = here();
-    near = walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? cableStation() : null;
+    near = walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? cableStation() ?? homes.doorAt(p, walk.on) : null;
     if (near?.venue && walk.on) { // пешком — только у самых дверей
       const [a, b] = localOf(near, p.x, p.z);
       if (Math.abs(a) > 9 || b > near.d / 2 + 7) near = null;
@@ -580,7 +599,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     $('d-enter').hidden = !near;
     if (!near) return;
     onNear(near);
-    const n = inside(near);
+    const n = near.door ? 0 : inside(near);
     $('enter-name').textContent = near.title;
     $('enter-info').textContent = n ? `внутри ${n} чел.` : near.about;
   }
@@ -602,7 +621,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     jobs.stop();
     drift.drop();
     send({ t: 'drive', off: true });
-    for (const id of ['drive', 'citymap', 'setup', 'radio', 'friends', 'garage', 'work']) $(id).hidden = true;
+    for (const id of ['drive', 'citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats']) $(id).hidden = true;
     document.body.classList.remove('driving', 'turned', 'tall', 'cabin', 'afoot');
     release(); // полный экран остаётся, а повернуть телефон в заведении можно
     renderer.setPixelRatio(town.ratio);
@@ -732,7 +751,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const toggle = (id, open) => {
     const panel = $(id), show = open ?? panel.hidden;
     if (show) tuner.close();
-    for (const other of ['citymap', 'setup', 'radio', 'friends', 'work', 'races']) $(other).hidden = other !== id || !show;
+    for (const other of ['citymap', 'setup', 'radio', 'friends', 'work', 'races', 'flats']) $(other).hidden = other !== id || !show;
     return show;
   };
   const places = () => [
@@ -750,6 +769,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     tuner.show();
   };
   $('work-race').onclick = () => toggle('races') && racer.sheet();
+  $('work-flat').onclick = () => toggle('flats') && homes.sheet();
+  $('flats-close').onclick = () => toggle('flats', false);
   $('races-close').onclick = () => toggle('races', false);
   $('garage-tune').onclick = () => start().then(() => active && setTimeout(tuner.show, 300));
   $('work-close').onclick = () => toggle('work', false);
@@ -948,7 +969,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       held.clear();
       $('garage').hidden = !$('garage').hidden;
     },
-    'd-enter': () => near && exit(near),
+    'd-enter': () => near && (near.door ? homes.use(near) : exit(near)),
     'd-sound': () => {
       sound.muted = !sound.muted;
       press('d-sound', !sound.muted);
@@ -1382,7 +1403,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         $('arrest-say').textContent = e.early ? 'Спасибо, что остановились. Вот протокол.' : 'Приехали. Документы, пожалуйста. Вот протокол.';
         $('arrest-list').replaceChildren();
         $('arrest-sum').textContent = 'Считаем…';
-        for (const id of ['citymap', 'setup', 'radio', 'friends', 'garage', 'work']) $(id).hidden = true;
+        for (const id of ['citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats']) $(id).hidden = true;
         $('arrest').hidden = false;
         voice.shout('police-hello', 0.9);
         send({ t: 'police', deeds: e.deeds, early: e.early });
@@ -1767,6 +1788,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     } else dash.hud(me, CARS[me.kind], shown);
     report(t, mask);
     guide.frame(t);
+    homes.frame(camera.position, night);
     renderer.render(scene, camera);
     if (cam === 1 && cockpit) mirrors.update(camera, me, fitted, rig, q.mirror, blindSpot(me, [...drivers.values()].map(({ p }) => p.drive).concat([...cars.values()].map(({ bot }) => bot))));
     if (ticket) {
@@ -1789,7 +1811,15 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     teleport,
     visit,
     frame,
-    money, paid, plated, fined, job: (m) => jobs?.answer(m), tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m), owned: (v) => tuner.own(v), get tuner() { return tuner; },
+    money, paid, plated, fined, job: (m) => jobs?.answer(m), tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m),
+    homes: (list) => {
+      residents.list = list;
+      homes?.set(list);
+    },
+    flat: (m) => {
+      residents.own = m.own ?? residents.own;
+      homes?.answer(m);
+    }, owned: (v) => tuner.own(v), get tuner() { return tuner; },
     get jobs() { return jobs; },
     get signals() { return signals; },
     get radio() { return radio; },

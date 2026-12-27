@@ -1,5 +1,6 @@
 // Небо над Алматы: облака, солнце, звёзды — и настоящий рельеф гор на юге
 import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { prop } from '../props.js';
 import { GRADE } from '../grade.js';
 import { light } from './streets.js';
@@ -39,13 +40,44 @@ void main() {
   // горы в треть настоящего размера и втрое ближе: на вид то же самое, а видеокарте легче
   const range = new THREE.Group();
   prop(range, 'mountain', 0, -40, 1500, Math.PI);
-  const rock = [];
+  // в файле снег и скалы — два куска с зубчатой границей: сшиваем их и красим плавно, по высоте и крутизне
+  const pieces = [];
+  range.updateMatrixWorld(true);
   range.traverse((o) => {
     if (!o.isMesh) return;
-    o.material = Object.assign(o.material.clone(), { fog: false, envMapIntensity: 0 });
-    rock.push({ material: o.material, own: o.material.color.clone() });
-    o.renderOrder = 8;
+    const geo = new THREE.BufferGeometry(), from = o.geometry.attributes.position, flat = new Float32Array(from.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < from.count; i++) v.fromBufferAttribute(from, i).applyMatrix4(o.matrixWorld).toArray(flat, i * 3);
+    geo.setAttribute('position', new THREE.BufferAttribute(flat, 3));
+    geo.setIndex(o.geometry.index.clone());
+    pieces.push(geo);
   });
+  range.clear();
+  const slopes = mergeVertices(mergeGeometries(pieces), 2);
+  slopes.computeVertexNormals();
+  if (slopes.attributes.normal.array.reduce((sum, v, i) => sum + (i % 3 === 1 ? v : 0), 0) < 0) { // лицом вверх
+    slopes.index.array.reverse();
+    slopes.computeVertexNormals();
+  }
+  const cover = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false });
+  const haze = { value: new THREE.Color() }; // у подножия горы тают в городской дымке
+  cover.onBeforeCompile = (s) => {
+    s.uniforms.haze = haze;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSlope; varying float vSteep;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSlope = position; vSteep = normal.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vSlope; varying float vSteep; uniform vec3 haze;
+float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{ // ельник внизу, выше снег, на крутых гранях проступает скала
+  float n = bump(vSlope.xz / 95.0) * 0.55 + bump(vSlope.xz / 31.0) * 0.3 + bump(vSlope.xz / 11.0) * 0.15;
+  float high = vSlope.y + (n - 0.5) * 150.0, snow = smoothstep(165.0, 235.0, high) * smoothstep(0.42, 0.62, vSteep + (n - 0.5) * 0.35);
+  vec3 wood = mix(vec3(0.075, 0.105, 0.115), vec3(0.2, 0.24, 0.29), smoothstep(40.0, 230.0, high));
+  diffuseColor.rgb *= mix(wood, vec3(0.84, 0.9, 1.0), snow);
+}`)
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(haze, outgoingLight, 0.12 + 0.88 * smoothstep(-10.0, 170.0, vSlope.y));\n#include <opaque_fragment>');
+  };
+  const ridge = new THREE.Mesh(slopes, cover), rock = [{ material: cover, own: cover.color.clone() }];
+  ridge.renderOrder = 8;
+  range.add(ridge);
   scene.add(range);
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x9aa2b4, 1), sun = new THREE.DirectionalLight(0xffffff, 1);
@@ -125,6 +157,7 @@ void main() {
       hemi.groundColor.copy(low).multiplyScalar(0.62);
       hemi.intensity = 1.4 - day * 0.28;
       scene.fog.color.copy(low);
+      haze.value.copy(low);
       scene.fog.near = see * 200 * 0.3;
       scene.fog.far = see * 200 + 40;
       if (Math.abs(day - reflected) > 0.04) {

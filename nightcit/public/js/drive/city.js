@@ -188,16 +188,19 @@ export function createCity(data, venues = VENUES) {
   }
 
   // где поставить машину на улице с таким названием, ближе всего к точке
-  function place(name, x = 0, z = 0, along = 0.5) {
+  // место на дороге: у названной улицы — середина ближайшего отрезка, без названия — ближайшая точка к x, z
+  // deep — до какого уровня дорог: 2 — улицы, 4 — ещё и дворовые проезды
+  function place(name, x = 0, z = 0, along = 0.5, deep = 2) {
     let best = null, dist = Infinity;
+    const onto = (s) => Math.max(5, Math.min(s.len - 5, (x - s.ax) * s.ux + (z - s.az) * s.uz));
     for (const s of segments) {
-      if (s.level > 2 || s.len < 12 || (name && names[s.name] !== name)) continue;
-      const d = Math.hypot((s.ax + s.bx) / 2 - x, (s.az + s.bz) / 2 - z);
+      if (s.level > deep || s.len < 12 || (name && names[s.name] !== name)) continue;
+      const at = name ? s.len / 2 : onto(s), d = Math.hypot(s.ax + s.ux * at - x, s.az + s.uz * at - z);
       if (d < dist) [best, dist] = [s, d];
     }
     if (!best) return null;
     const off = best.road.one ? (best.width > 9 ? LANE : 0) : best.width / 2 - LANE * 0.65; // правостороннее движение
-    const d = best.len * along;
+    const d = name ? best.len * along : onto(best);
     return { x: best.ax + best.ux * d - best.uz * off, z: best.az + best.uz * d + best.ux * off, heading: Math.atan2(best.ux, best.uz) };
   }
 

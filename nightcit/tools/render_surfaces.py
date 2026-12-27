@@ -247,9 +247,10 @@ def mosaic():
     bpy.ops.render.render(write_still=True)
 
 
-for name in sys.argv[1:] or ('packed', 'wall', 'mosaic'):
-    globals()[name]()
-    png = OUT / f'{name}.png'
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', png, '-q:v', '4', png.with_suffix('.jpg')], check=True)
-    png.unlink()
-    print('готово', name, png.with_suffix('.jpg').stat().st_size)
+if __name__ == '__main__':
+    for name in sys.argv[1:] or ('packed', 'wall', 'mosaic'):
+        globals()[name]()
+        png = OUT / f'{name}.png'
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', png, '-q:v', '4', png.with_suffix('.jpg')], check=True)
+        png.unlink()
+        print('готово', name, png.with_suffix('.jpg').stat().st_size)

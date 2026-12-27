@@ -7,7 +7,7 @@ import random
 import bpy  # noqa: F401  (подключает mathutils)
 
 from kit3d import lathe, tube
-from landmark_kit import HERE, WANT, Side, block, bounds, cap, finish, grow, quad, slab
+from landmark_kit import HERE, OUT, WANT, Side, block, bounds, cap, finish, grow, quad, slab
 
 HOMES = json.loads((HERE / 'homes.json').read_text())
 
@@ -22,8 +22,13 @@ def walls(ring, least=0.0):
     return [s for s in (Side(a, b) for a, b in zip(ring, ring[1:] + ring[:1]) if math.dist(a, b) > 0.05) if s.long >= least]
 
 
+PANES = []  # остеклённые лоджии: здесь продаются квартиры (tools/build_flats.mjs)
+
+
 def stack(side, u, wide, z0, floors, lift, deep, frame, glass, front):
     """Лоджии одна над другой: выступ на всю высоту, на каждом этаже остекление и цветной экран."""
+    x, y, _ = side.at(u, 0, deep + 0.09)
+    PANES.append([round(x, 2), round(-y, 2), round(side.uy, 4), round(side.ux, 4), round(wide - 0.24, 2), round(z0 + (lift + 0.96) / 2, 2), round(lift - 1.36, 2), round(lift, 2), floors])
     a, b, top = u - wide / 2, u + wide / 2, z0 + floors * lift
     for p, q in ((a, 0), (b, 1)):
         ends = [side.at(p, z0, 0), side.at(p, z0, deep), side.at(p, top, deep), side.at(p, top, 0)]
@@ -142,7 +147,9 @@ LOOKS = {
 }
 assert set(LOOKS) == set(HOMES), set(LOOKS) ^ set(HOMES)
 
+WINDOWS = {}
 for name, parts in HOMES.items():
+    PANES.clear()
     if WANT and name not in WANT:
         continue
     random.seed(name)
@@ -158,3 +165,6 @@ for name, parts in HOMES.items():
         n += 1
     tube('lm_grey', [(0, 0, 0.0), (0, 0, 0.02)], 0.01, 3, 1)
     finish(f'lm_{name}', 0)
+    WINDOWS[name] = PANES[:]
+if not WANT:  # [x, z, нормаль x, z, ширина, середина окна первого этажа, высота, шаг этажа, этажей]
+    (OUT / 'windows.json').write_text(json.dumps(WINDOWS))

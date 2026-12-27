@@ -43,6 +43,11 @@
     <button id="order" type="button" hidden>🍸 Официант</button>
     <button id="sip" type="button" hidden>🥂 Выпить</button>
     <button id="calm" type="button" hidden>🙂 Без головокружения</button>
+    <button id="flat-piano" type="button" hidden>🎹 Сыграть</button>
+    <button id="flat-fit" type="button" hidden>🛋 Обставить</button>
+    <button id="flat-lamp" type="button" hidden></button>
+    <button id="flat-door" type="button" hidden></button>
+    <button id="flat-call" type="button" hidden>📣 Позвать гостей</button>
     <button id="garage-open" type="button">🚗 К машине</button>
     <button id="feed-open" type="button">▶ Лента</button>
     <button id="snap" type="button">📸 Момент</button>
@@ -182,6 +187,7 @@
   <div id="race-end" role="status" hidden><b id="race-place"></b><strong id="race-prize"></strong><span id="race-score"></span><ol id="race-table"></ol><div><button id="race-again" type="button">Ещё раз</button><button id="race-done" type="button">Дальше</button></div></div>
   <div id="d-say" role="status" hidden></div>
   <button id="d-act" type="button" hidden></button>
+  <div id="d-guest" role="alert" hidden><div><b id="guest-title"></b><span id="guest-text"></span></div><button id="guest-yes" type="button">Зайти</button><button id="guest-no" type="button" aria-label="Не сейчас">✕</button></div>
   <button id="d-enter" type="button" hidden><span>Войти</span><b id="enter-name"></b><small id="enter-info"></small></button>
   <div id="d-flash" aria-hidden="true"></div>
   <div id="d-siren" aria-hidden="true" hidden></div>
@@ -228,9 +234,23 @@
     <button id="work-taxi" type="button" aria-pressed="false"><img src="img/work/taxi.webp" alt="" width="480" height="270"><b>Такси</b><small></small><span>Выйти на линию</span></button>
     <button id="work-food" type="button" aria-pressed="false"><img src="img/work/food.webp" alt="" width="480" height="270"><b>Доставка</b><small></small><span>Выйти на линию</span></button>
     <button id="work-tune" type="button"><img src="img/work/tune.webp" alt="" width="480" height="270"><b>Тюнинг</b><small>Диски, неон, выхлоп, плёнка. Примерить можно бесплатно</small><span>Открыть</span></button>
+    <button id="work-flat" type="button"><img src="img/work/flat.webp" alt="" width="480" height="270"><b>Квартира</b><small>Купить в настоящем ЖК, обставить, позвать гостей</small><span>Открыть</span></button>
     <button id="work-race" type="button"><img src="img/work/race.webp" alt="" width="480" height="270"><b>Гонки</b><small>С друзьями или с ботами: четверть мили, круг, дрифт</small><span>Выбрать</span></button>
   </div>
 </section>
+<section id="flats" class="sheet" aria-label="Квартира" hidden>
+  <header><h2>Квартира</h2><output id="flats-money"></output><button id="flats-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="flats-mine" hidden></div>
+  <div id="flats-guests" hidden></div>
+  <div id="flats-list"></div>
+</section>
+<section id="fit" aria-label="Мебель и отделка" hidden>
+  <header><h2>Обстановка</h2><b id="fit-money"></b><button id="fit-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="fit-tabs" role="tablist"></div>
+  <div id="fit-items" role="radiogroup" aria-label="Варианты"></div>
+  <button id="fit-buy" type="button" hidden></button>
+</section>
+<div id="flat-load" role="status" hidden><b id="flat-where"></b><span>Поднимаемся на лифте…</span></div>
 <section id="races" class="sheet" aria-label="Гонки" hidden>
   <header><h2>Гонки</h2><button id="races-close" type="button" aria-label="Закрыть">✕</button></header>
   <div id="race-kinds"></div>

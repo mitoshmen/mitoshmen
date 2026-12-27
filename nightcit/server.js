@@ -83,6 +83,9 @@ const broadcast = (msg) => sockets.forEach((ws) => send(ws, msg));
 const wallet = new Wallet();
 const coins = (id) => sockets.has(id) && send(sockets.get(id), { t: 'coins', coins: room.players.get(id).coins, plate: room.players.get(id).plate, owned: room.players.get(id).owned, wallet: wallet.save(room.players.get(id)) });
 
+const homes = () => broadcast({ t: 'homes', list: room.homes() }); // кто где живёт и горит ли там свет
+const seeOff = (id) => { for (const guest of room.sendAway(id)) send(sockets.get(guest), { t: 'flat', do: 'out' }); };
+
 const races = (room.races = new Races(JSON.parse(readFileSync(new URL('public/almaty/races.json', import.meta.url))), {
   tell: (id, m) => sockets.has(id) && send(sockets.get(id), m), paid: coins, crowd: () => [...room.players.values()].filter((p) => p.drive),
 }));
@@ -148,6 +151,10 @@ wss.on('connection', (ws, req) => {
       sockets.set(me.id, ws);
       send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now() });
       coins(me.id);
+      if (me.flat.jk >= 0) {
+        send(ws, { t: 'flat', do: 'mine', own: me.flat.own });
+        homes();
+      } else send(ws, { t: 'homes', list: room.homes() });
       races.remember(me);
       return;
     }
@@ -193,6 +200,20 @@ wss.on('connection', (ws, req) => {
       const done = room.tune(me.id, m);
       if (!done.error) coins(me.id);
       send(ws, { t: 'tune', slot: m.slot, item: m.item, ...done });
+    } else if (m.t === 'flat') {
+      if (m.do === 'in' && every('in', 300)) send(ws, { t: 'flat', do: 'in', of: m.of, ok: room.enter(me.id, m.of) });
+      else if (m.do === 'call' && me.flat.jk >= 0 && every('invite', 10000)) {
+        me.home.open = true;
+        homes();
+        for (const [id, guest] of sockets) if (id !== me.id) send(guest, { t: 'flat', do: 'call', of: me.id, name: me.name });
+        send(ws, { t: 'flat', do: 'called', n: sockets.size - 1 });
+      } else if (['buy', 'item', 'lamp', 'door'].includes(m.do) && every('flat', 200)) {
+        const done = room.flat(me.id, m);
+        if (m.do === 'door' && !me.home.open) seeOff(me.id);
+        if (!done.error && (m.do === 'buy' || m.do === 'item')) coins(me.id);
+        if (!done.error) homes();
+        send(ws, { t: 'flat', do: m.do, jk: m.jk, slot: m.slot, item: m.item, own: me.flat.own, ...done });
+      }
     } else if (m.t === 'race') {
       if (m.do === 'done') races.done(me, m.ms);
       else if (m.do === 'leave') races.leave(me);
@@ -246,10 +267,13 @@ wss.on('connection', (ws, req) => {
     clearInterval(refill);
     if (!me) return;
     const wasHost = room.toi?.hostId === me.id;
+    const lived = me.flat.jk >= 0;
+    seeOff(me.id);
     room.leave(me.id);
     sockets.delete(me.id);
     leaveTables(me.id);
     broadcast({ t: 'left', id: me.id });
+    if (lived) homes();
     if (wasHost) stopToi();
   });
 });

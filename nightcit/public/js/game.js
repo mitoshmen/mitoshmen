@@ -13,6 +13,8 @@ import { createTownNight } from './townnight.js';
 import { VENUES, inRoom } from './drive/venues.js';
 import { createHill } from './koktobe/index.js';
 import { HILL, X0 } from './koktobe/plan.js';
+import { createFlat } from './flat/index.js';
+import { WEST } from './flat/rules.js';
 import { loadProps } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { openMedia, closeMedia, watching } from './media.js';
@@ -275,7 +277,7 @@ const handlers = {
       if (p.id === me?.id) continue;
       if (!others.has(p.id)) addOther(p);
       others.get(p.id).p = p;
-      others.get(p.id).a.root.visible = !p.drive;
+      others.get(p.id).a.root.visible = !p.drive && p.at === flat.of; // в квартире видно только тех, кто в ней
     }
     $('online').textContent = `👥 ${m.players.length}`;
   },
@@ -298,6 +300,19 @@ const handlers = {
   job(m) { drive.job(m); },
   tune(m) { drive.tuned(m); },
   race(m) { drive.race(m); },
+  homes(m) {
+    drive.homes(m.list);
+    flat.refresh(m.list);
+  },
+  flat(m) {
+    drive.flat(m);
+    flat.answer(m);
+    if (m.do === 'out' || (m.do === 'in' && !m.ok)) {
+      if (flat.open) leave(true);
+      note(m.do === 'out' ? 'Хозяин закрыл дверь' : 'Дверь закрыта, хозяин никого не ждёт', 4000);
+    } else if (m.do === 'called') note(m.n ? 'Позвали всех, кто в городе. Дверь открыта' : 'В городе пока никого. Дверь открыта: зайдут, когда появятся', 4500);
+    else if (m.do === 'call' && !drive.active) log(m.name, 'зовёт в гости. Адрес в «Делах», в разделе «Квартира»');
+  },
   note(m) { note(m.text); },
   dance(m) { const a = avatarOf(m.id); if (a) a.danceUntil = now() + 6; },
   shashu(m) { const a = avatarOf(m.id); if (a) shashu(a.root.position.x, a.root.position.z); },
@@ -363,7 +378,7 @@ $('start').onsubmit = (e) => {
 // --- управление ---
 const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.z - HALL.z) <= HALL.d / 2;
 const seatDistance = (b) => Math.hypot(b.x - self.x, b.z - self.z);
-const nearBench = () => benches.filter((b) => seatDistance(b) < 2.2 && Math.abs((b.y ?? self.y) - self.y) < 1.5).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
+const nearBench = () => (flat.open ? flat.seats : benches).filter((b) => seatDistance(b) < 2.2 && Math.abs((b.y ?? self.y) - self.y) < 1.5).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
 const toggleView = () => (first = !first);
 let satFrom = null;
 let viewBefore = null; // каким был вид до кинокресла
@@ -390,12 +405,13 @@ const toggleSit = () => {
   }
 };
 
-const nearBook = () => SPOTS.some((s) => Math.hypot(s.x - self.x, s.z - self.z) < 2.6);
+const nearBook = () => (flat.near() === 'corner' && flat.corner === 1) || SPOTS.some((s) => Math.hypot(s.x - self.x, s.z - self.z) < 2.6);
 const openBook = () => {
   keys.clear();
   daily.did('read');
   openReader();
 };
+const nearTv = () => flat.near() === 'tv', nearPiano = () => flat.near() === 'corner' && flat.corner === 3;
 const inCinema = () => Math.abs(self.x - CINEMA.x) < CINEMA.w / 2 && Math.abs(self.z - CINEMA.z) < CINEMA.d / 2;
 const watch = () => {
   keys.clear();
@@ -446,7 +462,7 @@ let serverAhead = 0; // на сколько часы сервера вперед
 const daily = createDaily(note);
 const drive = createDrive({
   renderer, send, note, id: () => me?.id,
-  onNear: (venue) => venue.id === HILL.id && hill.load().catch(() => {}),
+  onNear: (venue) => (venue.id === HILL.id ? hill : venue.door ? flat : null)?.load().catch(() => {}),
   onEnter: async (venue) => {
     clockShown = 0;
     if (venue.id === HILL.id) {
@@ -459,6 +475,19 @@ const drive = createDrive({
       inside = venue;
       $('hud').hidden = false;
       return send({ t: 'move', ...self });
+    }
+    if (venue.flat) {
+      $('flat-load').hidden = false;
+      $('flat-where').textContent = venue.title;
+      try {
+        await flat.enter(venue.flat);
+      } catch {
+        note('Лифт не отвечает, проверьте интернет');
+        return drive.back();
+      } finally {
+        $('flat-load').hidden = true;
+      }
+      send({ t: 'flat', do: 'in', of: venue.flat.of });
     }
     inside = venue;
     [self.x, self.z] = venue.at;
@@ -478,6 +507,8 @@ const hill = createHill({
   scene, camera, renderer, note, self, keys, stick, sparks: burst, avatar: () => avatar, world, did: (id) => daily.did(id), exit: () => leave(), refit: resize,
   view: { get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get pitch() { return pitch; }, set pitch(v) { pitch = v; }, get first() { return first; }, get dragging() { return !!drag; }, set calm(v) { calm = v; } },
 });
+const flat = createFlat({ scene, camera, world, self, send, note, wallet: () => me.coins, refit: resize });
+$('flat-piano').onclick = () => flat.piano();
 const drunk = createDrunk(canvas, note);
 let glass = null; // напиток, который принесли
 $('sip').onclick = () => {
@@ -492,8 +523,8 @@ $('adult').onchange = () => {
 $('adult').onchange();
 // обратно на улицу, к своей машине
 let inside = null, warned = 0;
-function leave() {
-  if (drunk.level > 0) {
+function leave(anyway) {
+  if (drunk.level > 0 && anyway !== true) {
     if (now() - warned > 4) note('После крепкого за руль нельзя. Выпейте воды или подождите', 4000);
     warned = now();
     [self.x, self.z] = inside.at;
@@ -505,6 +536,7 @@ function leave() {
   knob.style.translate = '';
   inside = null;
   if (hill.active) hill.leave();
+  flat.leave();
   $('hud').hidden = true;
   for (const el of document.querySelectorAll('.sheet')) el.hidden = true;
   drive.back();
@@ -516,7 +548,7 @@ function hideMoment(closing) {
   actor = moment = null;
   if (!closing) return;
   if (hill.active !== (inside?.id === HILL.id)) hill.show(inside?.id === HILL.id);
-  for (const { a } of others.values()) a.root.visible = true;
+  for (const { a, p } of others.values()) a.root.visible = !p.drive && p.at === flat.of;
   clockShown = 0; // вернуть настоящее время суток
 }
 const feed = createFeed({
@@ -581,9 +613,9 @@ $('chat').onsubmit = (e) => {
 
 const typing = () => document.activeElement?.tagName === 'INPUT';
 addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') { closeReader(); closeMedia(); games.close(); feed.close(); $('composer').hidden = $('daily-panel').hidden = true; }
+  if (e.code === 'Escape') { flat.close(); closeReader(); closeMedia(); games.close(); feed.close(); $('composer').hidden = $('daily-panel').hidden = true; }
   if (feed.isOpen()) return feed.key(e.code);
-  if (!me || drive.active || typing() || reading() || watching() || games.playing()) return;
+  if (!me || drive.active || flat.fitting || typing() || reading() || watching() || games.playing()) return;
   keys.add(e.code);
   if (hill.active && e.code === 'Escape') hill.stop();
   if (e.code === 'KeyV') toggleView();
@@ -591,7 +623,8 @@ addEventListener('keydown', (e) => {
   if (hill.active && e.code === 'KeyF') hill.act();
   if (e.code === 'KeyE') toggleSit();
   if (e.code === 'KeyF' && nearBook()) openBook();
-  if (e.code === 'KeyF' && inCinema()) watch();
+  if (e.code === 'KeyF' && (inCinema() || nearTv())) watch();
+  if (e.code === 'KeyF' && nearPiano()) flat.piano();
   if (e.code === 'KeyF') play();
   if (e.code === 'Enter') { e.preventDefault(); $('msg').focus(); }
 });
@@ -636,8 +669,8 @@ for (const t of ['pointerup', 'pointercancel'])
   });
 
 const onHill = (x) => x > X0 - 300 && hill.ready;
-const floorUnder = (x, z, y) => (onHill(x) ? hill.floorAt(x, z, y) : floorAt(x, z, y));
-const blocked = (x, z, y = 0) => onHill(x) ? hill.blocked(x, z, y) :
+const floorUnder = (x, z, y) => x < WEST ? 0 : (onHill(x) ? hill.floorAt(x, z, y) : floorAt(x, z, y));
+const blocked = (x, z, y = 0) => x < WEST ? flat.blocked(x, z, y) : onHill(x) ? hill.blocked(x, z, y) :
   x < -60 || x > 105 || Math.abs(z) > 60 ||
   colliders.some((c) => y < c.h && y >= c.base - 1 && x > c.x1 - 0.45 && x < c.x2 + 0.45 && z > c.z1 - 0.45 && z < c.z2 + 0.45);
 
@@ -684,6 +717,9 @@ function frame() {
       sent = 0;
       send({ t: 'move', ...self });
     }
+  } else if (avatar && flat.fitting) { // примеряем мебель: камера показывает вещь
+    avatar.root.visible = false;
+    flat.stage(dt);
   } else if (avatar) {
     const down = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
     let side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick.x;
@@ -735,10 +771,10 @@ function frame() {
       head.y += 0.3;
       // не даём камере уйти в стену или под землю
       let dist = 0.5;
-      const far = onRink(self.x, self.z) ? 4.4 : 8; // на льду камера ближе, чтобы видеть коньки
+      const far = flat.open ? 4.2 : onRink(self.x, self.z) ? 4.4 : 8; // на льду камера ближе, чтобы видеть коньки
       for (let d = 0.5; d <= far; d += 0.25) {
         const x = head.x - dir.x * d, y = head.y - dir.y * d, z = head.z - dir.z * d;
-        if (onHill(x) ? hill.solid(x, z, y) : y < 0.3 || blocked(x, z, y) || y > ceilingAt(x, z, self.y)) break;
+        if (onHill(x) ? hill.solid(x, z, y) : y < 0.3 || blocked(x, z, y) || y > (flat.open ? flat.ceiling : ceilingAt(x, z, self.y))) break;
         if (inside && inside.id !== 'park' && !inRoom(inside.room, { x, z }, -0.4) && inRoom(inside.room, self)) break; // не за дверь
         dist = d;
       }
@@ -759,7 +795,8 @@ function frame() {
     if (voice.on() && !inHall(self)) voice.stop();
     $('gift').hidden = !toiOn;
     $('read').hidden = !nearBook();
-    $('watch').hidden = !inCinema();
+    $('watch').hidden = !inCinema() && !nearTv();
+    $('flat-piano').hidden = !nearPiano();
     const table = tableNear(self);
     $('play').hidden = !table || games.playing();
     if (table) $('play').textContent = `Играть: ${TABLES[table].title}`;
@@ -810,10 +847,13 @@ function frame() {
   if (t - clockShown > 1 && !feed.isOpen()) {
     clockShown = t;
     const date = astanaNow();
-    hill.setTime(...world.setTime(date));
+    const [day, dusk] = world.setTime(date);
+    hill.setTime(day, dusk);
+    flat.setTime(day);
     $('clock').textContent = `Астана ${astanaClock(date)}`;
   }
   if (hill.active) hill.after();
+  flat.frame(dt);
   drunk.apply(camera, t);
   townNight.update(camera, Boolean(avatar));
   renderer.render(scene, camera);

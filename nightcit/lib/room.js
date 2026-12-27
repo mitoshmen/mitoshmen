@@ -1,6 +1,7 @@
 import { isCar } from '../public/js/drive/physics.js';
 import { createJudge } from '../public/js/drive/drift.js';
 import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
+import { ROOM, SPOTS, WEST, buyFlat, cleanFlat, furnish } from '../public/js/flat/rules.js';
 import { cleanBest } from './race.js';
 import { createShift } from '../public/js/drive/orders.js';
 import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/plates.js';
@@ -35,8 +36,9 @@ export function cleanLook(look) {
 
 const clean = (s, max) => String(s ?? '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-// где может стоять гость: в городских помещениях или на Көк-Төбе
+// где может стоять гость: в городских помещениях, на Көк-Төбе или в квартире
 export function within(x, y, z) {
+  if (x < WEST) return { x: clamp(x, ROOM.x - ROOM.w / 2, ROOM.x + ROOM.w / 2), y: 0, z: clamp(z, ROOM.z - ROOM.d / 2, ROOM.z + ROOM.d / 2 + 2) };
   if (x > HILL.from) return { x: clamp(x, HILL.x1, HILL.x2), y: Number.isFinite(y) ? clamp(y, HILL.low, HILL.high) : 0, z: clamp(z, HILL.z1, HILL.z2) };
   return { x: clamp(x, -BOUND, EAST), y: Number.isFinite(y) ? clamp(y, 0, 6) : 0, z: clamp(z, -BOUND, BOUND) };
 }
@@ -68,6 +70,9 @@ export class Room {
     Object.defineProperty(p, 'owned', { value: cleanOwned(saved && !twin ? saved.owned : null), writable: true });
     Object.defineProperty(p, 'best', { value: cleanBest(saved && !twin ? saved.best : null) }); // рекорды в гонках
     Object.defineProperty(p, 'race', { value: null, writable: true });
+    // квартира: jk −1 — нет; lit — горит ли свет, open — пускают ли гостей. p.at — в чьей квартире сейчас (видно всем)
+    Object.defineProperty(p, 'flat', { value: cleanFlat(saved && !twin ? saved.flat : null), writable: true });
+    Object.defineProperty(p, 'home', { value: { lit: true, open: false } });
     Object.defineProperty(p, 'moved', { value: 0, writable: true });
     Object.defineProperty(p, 'shots', { value: [], writable: true });
     this.players.set(p.id, p);
@@ -143,6 +148,56 @@ export class Room {
     return { price: done.price };
   }
 
+  // ---------- квартира ----------
+  // кто где живёт: одинаково для всех, рассылается только при переменах
+  homes() {
+    return [...this.players.values()].filter((p) => p.flat.jk >= 0).map(({ id, name, flat, home }) => ({ id, name, jk: flat.jk, n: flat.n, set: flat.set, ...home }));
+  }
+
+  // m.do: buy — купить или переехать, item — поставить вещь, lamp и door — свет и дверь. Возвращает { price } или { error }
+  flat(id, m = {}) {
+    const p = this.players.get(id);
+    if (!p) return { error: 'Сначала войдите в город' };
+    if (m.do === 'buy') {
+      const busy = new Set([...this.players.values()].filter((q) => q !== p && q.flat.jk === m.jk).map((q) => q.flat.n));
+      const free = Array.from({ length: SPOTS }, (_, n) => n).filter((n) => !busy.has(n));
+      const done = buyFlat(p.flat, p.coins, m.jk, free[Math.floor(Math.random() * free.length)] ?? 0);
+      if (done.error) return done;
+      p.coins = Math.min(1_000_000, p.coins - done.price); // переезд в дом попроще возвращает разницу
+      p.flat = done.flat;
+      return { price: done.price };
+    }
+    if (m.do === 'item') {
+      const done = furnish(p.flat, p.coins, m.slot, m.item);
+      if (done.error) return done;
+      p.coins -= done.price;
+      p.flat = done.flat;
+      return { price: done.price };
+    }
+    if (p.flat.jk < 0) return { error: 'Сначала купите квартиру' };
+    if (m.do === 'lamp') p.home.lit = m.on === true;
+    if (m.do === 'door') p.home.open = m.on === true;
+    return { price: 0 };
+  }
+
+  // войти: к себе, к тому, кто открыл дверь, или посмотреть показную квартиру (of: 0, там всегда один)
+  enter(id, of) {
+    const p = this.players.get(id), host = this.players.get(of);
+    if (!p) return false;
+    if (of === 0) p.at = -id;
+    else if (host?.flat.jk >= 0 && (host === p || host.home.open)) p.at = of;
+    else return false;
+    p.drive = null;
+    return true;
+  }
+
+  // хозяин закрыл дверь или ушёл из игры: гости выходят. Возвращает их номера
+  sendAway(id) {
+    const guests = [...this.players.values()].filter((p) => p.at === id && p.id !== id);
+    for (const p of guests) delete p.at;
+    return guests.map((p) => p.id);
+  }
+
   // работа: взять заказ, забрать, сдать. Возвращает { sum, tips } за сданный, true за остальное, null — не получилось
   job(id, m = {}, now = Date.now()) {
     const p = this.players.get(id);
@@ -169,6 +224,7 @@ export class Room {
     const p = this.players.get(id);
     if (!p || ![x, z, ry].every(Number.isFinite)) return;
     Object.assign(p, { ...within(x, y, z), ry, sit: sit === true });
+    if (p.at !== undefined && p.x > WEST) delete p.at; // вышел из квартиры
   }
 
   // Езда по Алматы: где машина и какая. null — гость снова в городе. Возвращает тенге за законченный дрифт.
@@ -178,6 +234,7 @@ export class Room {
     if (off) return this.races?.leave(p), (p.drive = null), 0;
     const was = p.drive;
     if (![x, z, h].every(Number.isFinite) || !isCar(car)) return 0;
+    delete p.at;
     const limit = (v) => Math.max(-9000, Math.min(9000, v));
     p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 63 : 0 };
     if (was) p.shift.moved([was.x, was.z], [p.drive.x, p.drive.z], now - p.moved);

@@ -192,11 +192,12 @@ export function buildWorld(scene) {
   const night = { sky: new THREE.Color(0x0d1233), hemi: new THREE.Color(0x93a6ff), ground: new THREE.Color(0x3a2a55), sun: new THREE.Color(0xc4d2ff) };
   const day = { sky: new THREE.Color(0x58b4ff), hemi: new THREE.Color(0xeaf4ff), ground: new THREE.Color(0xb9c4dd), sun: new THREE.Color(0xffe6b0) };
   const dusk = new THREE.Color(0xff8a5c);
-  let lit = -1, outside = null;
-  // гость ушёл на Көк-Төбе: город прячем, свет, звёзды и дымку переносим туда
+  let lit = -1, outside = null, shelter = null, dimmed = [1, 1];
+  // гость ушёл на Көк-Төбе или в квартиру (walls — где стены, там не снежит): город прячем, свет, звёзды и дымку переносим туда
   const town = scene.children.filter((o) => !lights.includes(o) && ![snow, stars, disc].includes(o));
-  function away(place) {
+  function away(place, walls = null) {
     outside = place;
+    shelter = walls;
     for (const o of town) o.visible = !place;
     const [x, z] = place ? [place.x, place.z] : [20, 8];
     sun.position.set(x + 34, 56, z + 22);
@@ -213,9 +214,9 @@ export function buildWorld(scene) {
     grade(scene.fog.color, scene.background);
     hemi.color.lerpColors(night.hemi, day.hemi, d);
     hemi.groundColor.lerpColors(night.ground, day.ground, d);
-    hemi.intensity = 1.55 - d * 0.15;
+    hemi.intensity = (1.55 - d * 0.15) * dimmed[0];
     sun.color.lerpColors(night.sun, day.sun, d).lerp(dusk, glowOfDusk * 0.6);
-    sun.intensity = 0.7 + d * 1.7;
+    sun.intensity = (0.7 + d * 1.7) * dimmed[1];
     starMat.opacity = 1 - d;
     disc.material.color.setHex(d > 0.5 ? 0xffe27a : 0xfff4d6);
     disc.position.set(45 + (outside?.x ?? 0), d > 0.5 ? 20 + sunElevation(date) : 55, -100);
@@ -238,6 +239,7 @@ export function buildWorld(scene) {
       if (y < low || y > low + HEIGHT + 11) y = low + ((((y - low) % HEIGHT) + HEIGHT) % HEIGHT);
       x = wrap(x, c.x);
       z = wrap(z, c.z);
+      if (shelter && x > shelter[0] && x < shelter[2] && z > shelter[1] && z < shelter[3]) z = shelter[1] - ((z - shelter[1]) % 14); // в квартире снег только за окном
       if (indoors(x, z) && y < 11) y += 11;
       flakes.setXYZ(i, x, y, z);
     }
@@ -247,5 +249,9 @@ export function buildWorld(scene) {
   // вспышка салюта подсвечивает снег и крыши
   const plain = new THREE.Color();
   const flash = (color) => sun.color.lerp(plain.copy(color).multiplyScalar(1 / Math.max(0.001, color.r, color.g, color.b)), Math.min(0.5, Math.max(color.r, color.g, color.b) * 0.4));
-  return { setTime, update, away, flash };
+  // в квартире свой свет: общий и прямой свет города приглушают
+  const dim = (soft, direct) => {
+    dimmed = [soft, direct];
+  };
+  return { setTime, update, away, flash, dim };
 }
