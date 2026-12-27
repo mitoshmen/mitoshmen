@@ -44,6 +44,7 @@ export function createMapView(city) {
       g.fill();
       g.fillStyle = '#8c2f6b'; // наши заведения
       for (const v of city.venues) {
+        g.fillStyle = v.station ? '#c98420' : '#8c2f6b';
         g.beginPath();
         for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
           const p = spotOf(v, (a * v.w) / 2, (b * v.d) / 2);

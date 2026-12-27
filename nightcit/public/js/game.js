@@ -299,6 +299,7 @@ const handlers = {
   fine(m) { drive.fined(m); },
   job(m) { drive.job(m); },
   tune(m) { drive.tuned(m); },
+  service(m) { drive.serviced(m); },
   race(m) { drive.race(m); },
   homes(m) {
     drive.homes(m.list);

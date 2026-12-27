@@ -238,7 +238,7 @@ export function createDash(canvas) {
     p.arc(cx, MID, r * 0.145, 0, TAU);
     p.fill();
   }
-  function panel(car, spec, { mask = 0, blink = false, hand = 0, limit = 0, clock = '', scale = 1 } = {}) {
+  function panel(car, spec, { mask = 0, blink = false, hand = 0, limit = 0, clock = '', scale = 1, tank = 0.8 } = {}) {
     const W = Math.round(WIDE * scale), kmh = Math.abs(car.speed) * 3.6, [max] = steps(spec.top), { top, of } = effort(spec);
     if (inside.width !== W) Object.assign(inside, { width: W, height: Math.round(HIGH * scale) });
     if (drawn !== spec.model) {
@@ -246,7 +246,7 @@ export function createDash(canvas) {
       faces(spec);
     }
     shown += (kmh - shown) * 0.35;
-    fuel = Math.max(0.2, fuel - kmh * 2e-8);
+    fuel += (tank - fuel) * 0.05;
     heat = Math.min(0.5, heat + 0.0004);
     p.setTransform(scale, 0, 0, scale, 0, 0);
     p.textAlign = 'center';

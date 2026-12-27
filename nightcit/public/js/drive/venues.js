@@ -11,6 +11,22 @@ export const VENUES = [
   venue({ id: 'park', title: 'Парк и каток', about: 'коньки, колесо обозрения', x: 5871.9, z: -2115.8, h: 0.084, w: 82, d: 62, room: [7.5, -59, 104, 59], at: [15.5, 14], yaw: -Math.PI / 2 }),
 ];
 
+// Заправки с мойкой и СТО: места нашёл tools/find_stations.mjs, модель — station() в tools/build_venues.py
+const station = (v) => venue({ station: true, model: 'station', title: `АЗС, ${v.street}`, about: 'бензин, мойка, СТО', w: 40, d: 14, ...v });
+export const STATIONS = [
+  station({ id: 'azs1', street: 'Әуезов көшесі', x: 760.3, z: 537.3, h: 1.669 }),
+  station({ id: 'azs2', street: 'Шығыс айналма жолы', x: 7394.8, z: -3405, h: 1.434 }),
+  station({ id: 'azs3', street: 'Керей-Жәнібек хандар көшесі', x: 7257.7, z: 4577.9, h: -1.093 }),
+  station({ id: 'azs4', street: 'Ангар көшесі', x: 621.4, z: -6938.8, h: -0.655 }),
+  station({ id: 'azs5', street: 'Райымбек даңғылы', x: -6314, z: -260.1, h: -2.838 }),
+  station({ id: 'azs6', street: 'Қарыбай батыр көшесі', x: -3066.9, z: 6794.2, h: -2.349 }),
+  station({ id: 'azs7', street: 'Рысқұлов даңғылы', x: -2416.4, z: -3042, h: 0.456 }),
+  station({ id: 'azs8', street: 'Талды көшесі', x: 2250.6, z: 6479.2, h: 1.034 }),
+  station({ id: 'azs9', street: 'Луганский көшесі', x: 5570.1, z: 569.3, h: 1.984 }),
+  station({ id: 'azs10', street: 'Саин көшесі', x: -3183.9, z: 2648.2, h: 2.16 }),
+];
+export const ISLANDS = [[-7, 17, 5.2, 1.1], [7, 17, 5.2, 1.1]]; // колонки: в них упирается машина
+
 // точка участка в координатах карты: a — вправо от фасада, b — вперёд, к дороге
 export const spotOf = (v, a, b) => ({ x: v.x + Math.cos(v.h) * a + Math.sin(v.h) * b, z: v.z - Math.sin(v.h) * a + Math.cos(v.h) * b });
 export function localOf(v, x, z) {
@@ -20,6 +36,7 @@ export function localOf(v, x, z) {
 export const lot = (v) => ({ from: v.edge - 20, to: v.edge - 8, half: v.w / 2 }); // парковка вдоль фасада
 // чужие машины на парковке: [боком, вперёд, поворот, модель, цвет] — одинаковы у всех игроков
 export function parkedAt(v) {
+  if (v.station) return [];
   const { from, half } = lot(v), n = Math.floor((half - 7) / 2.9), out = [];
   for (const s of [-1, 1]) for (let k = 0; k < n; k++) {
     const roll = Math.abs(Math.sin(v.x + k * 7.7 + s * 3.1) * 997) % 1;

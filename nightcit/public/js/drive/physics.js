@@ -28,7 +28,7 @@ export function createCar(kind, x = 0, z = 0, heading = 0) {
 // насколько круто машина держит поворот, м/с²: шины с шипами на чищеном асфальте
 const HOLD = 15, LOCK = 0.62;
 
-export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false, fine = false } = {}, dt, { offroad = false, ice = 0 } = {}) {
+export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false, fine = false } = {}, dt, { offroad = false, ice = 0, weak = 1, cap = Infinity } = {}) {
   // ice — насколько скользко, 0…1: длиннее тормозной путь, на старте буксуют колёса, в повороте сносит
   const spec = CARS[car.kind], top = spec.top / 3.6, pace = Math.abs(car.speed);
   // руль. Кнопка: короткое нажатие — чуть подправить, держишь — выворачивает до конца. Палец, геймпад и наклон (fine) — сколько отклонили, столько и повернёт
@@ -48,7 +48,7 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = fal
     if (gas) accel += 17 * gas;
   } else {
     // снизу подхватывает бодрее, к потолку тяга уходит
-    accel += gas * spec.power * (1 + 0.35 * Math.max(0, 1 - pace / 14)) * Math.max(0, 1 - (Math.max(0, car.speed) / top) ** 2);
+    accel += (pace > cap ? 0 : gas) * spec.power * weak * (1 + 0.35 * Math.max(0, 1 - pace / 14)) * Math.max(0, 1 - (Math.max(0, car.speed) / top) ** 2);
     if (car.speed > 0) accel -= brake * 17 * (1 - 0.42 * ice);
     // сцепления хватает не на всю мощность: лишнее уходит в пробуксовку
     const bite = 9.5 - 5 * ice + pace * 0.15;

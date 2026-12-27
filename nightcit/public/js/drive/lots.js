@@ -1,7 +1,8 @@
 // Участки заведений: здание из Blender (tools/build_venues.py), парковка с разметкой, машины, ели и фонари
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { bake, fuse, stockMaterial } from './stock.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { bake, fuse, pulse, stockMaterial } from './stock.js';
 import { festive, now } from '../astana.js';
 import { plant } from './trees.js';
 import { ENTRY, lot, parkedAt } from './venues.js';
@@ -16,16 +17,29 @@ function place(group, items) {
 const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7d1a22, 0x1d3f7a, 0xc9c2b2];
 
 export async function createLots(scene, city, asphaltMap) {
-  const { scene: file } = await new GLTFLoader().loadAsync('models/venues.glb');
+  const files = (await Promise.all(['venues', 'station'].map((name) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/${name}.glb`)))).map((f) => f.scene), models = new Map();
+  const model = (name) => models.get(name) ?? models.set(name, fuse(files.map((f) => f.getObjectByName(`venue_${name}`)).find(Boolean))).get(name);
+  // под навесом светло: всё между магазином и стелой ночью чуть светится само
+  const { position, extra } = model('station').attributes;
+  for (let i = 0; i < position.count; i++) if (position.getZ(i) > 6 && position.getZ(i) < 24 && position.getY(i) < 5.31 && !extra.getX(i)) extra.setX(i, 0.3);
   const map = asphaltMap.clone();
   map.repeat.set(1, 1);
   const asphalt = new THREE.MeshLambertMaterial({ map, color: new THREE.Color(2, 1.98, 2) }), white = new THREE.MeshLambertMaterial({ color: 0xdfe3ea });
   const plaza = new THREE.MeshLambertMaterial({ color: 0xa9adb6 });
+  // пятно света под навесом заправки: по вечерам светлеет сама площадка
+  const c = Object.assign(document.createElement('canvas'), { width: 128, height: 64 }), pen = c.getContext('2d'), fade = pen.createRadialGradient(32, 32, 4, 32, 32, 32);
+  fade.addColorStop(0, '#fff');
+  fade.addColorStop(0.55, '#8c8c8c');
+  fade.addColorStop(1, '#000');
+  pen.scale(2, 1);
+  pen.fillStyle = fade;
+  pen.fillRect(0, 0, 64, 64);
+  const glow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xdfe9ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   for (const v of city.venues) {
     const g = new THREE.Group(), { from, to, half } = lot(v);
     g.position.set(v.x, 0, v.z);
     g.rotation.y = v.h;
-    const body = new THREE.Mesh(fuse(file.getObjectByName(`venue_${v.id}`)), stockMaterial);
+    const body = new THREE.Mesh(model(v.model ?? v.id), stockMaterial);
     body.castShadow = body.receiveShadow = true;
     g.add(body);
     const slab = (material, x1, x2, z1, z2, y) => {
@@ -39,14 +53,23 @@ export async function createLots(scene, city, asphaltMap) {
     slab(asphalt, -half, half, from, to, 0.05);
     for (const s of [-1, 1]) slab(asphalt, s * (half - 6) - ENTRY / 2, s * (half - 6) + ENTRY / 2, to - 0.1, v.edge + 0.5, 0.05);
     const items = parkedAt(v).map(([x, z, r, model, paint]) => [['parked_a', 'parked_b', 'parked_c'][model], x, z, r, 1, PAINTS[paint]]), n = Math.floor((half - 7) / 2.9);
-    for (const s of [-1, 1]) {
+    for (const s of v.station ? [] : [-1, 1]) {
       for (let k = 0; k <= n; k++) slab(white, s * (7 + k * 2.9) - 0.06, s * (7 + k * 2.9) + 0.06, from + 0.2, from + 5, 0.065);
       items.push(['park_lamp', s * 5.4, from - 1.2], ['park_lamp', s * (half - 0.8), from - 1.2], ['bench', s * (half - 6), from - 1.6, 0], ['bin', s * (half - 7.6), from - 1.6]);
       for (let k = 0; k < 3; k++) items.push(['tree_spruce', s * (half + 3.4 + (k % 2) * 1.4), v.d / 2 + 4 - k * 11, k * 2, 0.75 + (k % 2) * 0.3]);
       items.push(['bush', s * 5, to + 3.6, s, 1.2]);
     }
-    if (festive(now())) items.push(['ny_tree', half * 0.62, (v.d / 2 + from) / 2, 0, Math.min(0.62, (from - v.d / 2) / 8)]);
+    if (festive(now()) && !v.station) items.push(['ny_tree', half * 0.62, (v.d / 2 + from) / 2, 0, Math.min(0.62, (from - v.d / 2) / 8)]);
     if (v.id === 'park') for (let k = 0; k < 14; k++) items.push([k % 3 ? 'tree_spruce' : 'tree_birch', -38 + k * 5.9, -28 - (k % 2) * 4, k, 0.9 + (k % 3) * 0.15], ...(k % 2 ? [['tree_elm', (k < 7 ? -1 : 1) * (42 + (k % 4)), -24 + (k % 7) * 7, k, 0.8]] : []));
+    if (v.station) {
+      const pool = new THREE.Mesh(new THREE.PlaneGeometry(38, 24).rotateX(-Math.PI / 2).translate(0, 0.09, 16.5), glow);
+      pool.onBeforeRender = () => { glow.opacity = pulse.night.value * 0.75; };
+      g.add(pool);
+    }
+    if (v.station) for (const s of [-1, 1]) {
+      for (let k = 0; k < 3; k++) items.push(['tree_spruce', s * (half + 3 + (k % 2) * 1.2), 4 - k * 6, k, 0.7 + k * 0.1]);
+      items.push(['bush', s * 5, to + 3.4, s, 1.1], ['bin', s * 2.2, v.d / 2 + 0.6]);
+    }
     place(g, items);
     scene.add(g);
   }

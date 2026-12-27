@@ -200,6 +200,10 @@ wss.on('connection', (ws, req) => {
       const done = room.tune(me.id, m);
       if (!done.error) coins(me.id);
       send(ws, { t: 'tune', slot: m.slot, item: m.item, ...done });
+    } else if (m.t === 'service' && every('service', 500)) {
+      const done = room.service(me.id, m);
+      if (!done.error) coins(me.id);
+      send(ws, { t: 'service', do: m.do, ...done });
     } else if (m.t === 'flat') {
       if (m.do === 'in' && every('in', 300)) send(ws, { t: 'flat', do: 'in', of: m.of, ok: room.enter(me.id, m.of) });
       else if (m.do === 'call' && me.flat.jk >= 0 && every('invite', 10000)) {

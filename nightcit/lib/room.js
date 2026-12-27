@@ -1,4 +1,6 @@
-import { isCar } from '../public/js/drive/physics.js';
+import { CARS, isCar } from '../public/js/drive/physics.js';
+import { KINDS, price } from '../public/js/drive/care.js';
+import { STATIONS, venueNear } from '../public/js/drive/venues.js';
 import { createJudge } from '../public/js/drive/drift.js';
 import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
 import { ROOM, SPOTS, WEST, buyFlat, cleanFlat, furnish } from '../public/js/flat/rules.js';
@@ -196,6 +198,17 @@ export class Room {
     const guests = [...this.players.values()].filter((p) => p.at === id && p.id !== id);
     for (const p of guests) delete p.at;
     return guests.map((p) => p.id);
+  }
+
+  // заправка, мойка, ремонт: m = { do, n: сколько сделать от 0 до 1 }. Только на станции
+  service(id, m = {}) {
+    const p = this.players.get(id);
+    if (!p?.drive || !venueNear(STATIONS, p.drive.x, p.drive.z)) return { error: 'Подъезжайте к заправке' };
+    if (!KINDS.includes(m.do) || !(m.n > 0 && m.n <= 1)) return { error: 'Такой услуги нет' };
+    const cost = price(m.do, m.n, CARS[p.drive.car]?.engine.electric);
+    if (p.coins < cost) return { error: `Не хватает тенге: нужно ${cost} ₸` };
+    p.coins -= cost;
+    return { price: cost };
   }
 
   // работа: взять заказ, забрать, сдать. Возвращает { sum, tips } за сданный, true за остальное, null — не получилось

@@ -43,7 +43,8 @@ import { DEEDS, STARS, createPolice } from './police.js';
 import { createPatrols } from './patrol.js';
 import { FAR, PLACES, groupOf } from './places.js';
 import { createHomes } from './homes.js';
-import { VENUES, inRoom, localOf, lot, spotOf, venueNear } from './venues.js';
+import { createService } from './service.js';
+import { STATIONS as PUMPS, VENUES, inRoom, localOf, lot, spotOf, venueNear } from './venues.js';
 import { HILL } from '../koktobe/plan.js';
 import { BAG, avatarsReady, makeAvatar, stride, wear } from '../avatar.js';
 import { REACH, createWalk, doors, nearCar } from './walk.js';
@@ -71,7 +72,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   let level = recall() ?? guess(touch, navigator);
 
   const residents = { list: [], own: null }; // кто где живёт: приходит раньше, чем загрузится город
-  let homes = null;
+  let homes = null, service = null;
   let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, headlights, view2d, guide, sergek, people, pressed = 0;
   let police = null, patrols = null, voice = null, lean = 0, walls = 0, above = 0, lampMap = null, sky2 = null, party = null, gust = 0.6, clockNow = 0;
   const walk = createWalk(), here = () => (walk.on ? walk.body : me); // где сам игрок: в машине или пешком
@@ -165,7 +166,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const mine = ++pressed, { kind, color } = choice, simple = quality().lite;
     const put = (full) => {
       if (rig) scene.remove(rig.root);
-      rig = makeCar(kind, color, { full, plate, rich: full && quality() !== QUALITY.low });
+      rig = makeCar(kind, color, { full, plate, rich: full && quality() !== QUALITY.low, mine: true });
       headlights = new THREE.SpotLight(0xfff0d0, 0, 80, 0.5, 0.7, 1);
       headlights.position.set(0, 0.8, 2);
       headlights.target.position.set(0, -0.6, 16);
@@ -372,8 +373,9 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
 
   // встать на парковку у входа, носом к зданию
   function park(v) {
-    const { to } = lot(v), h = Math.atan2(Math.sin(v.h + Math.PI), Math.cos(v.h + Math.PI));
-    const free = [0, 3, -3].map((a) => spotOf(v, a, to - 2.4)).find((p) => !others().some((o) => o.drive && Math.hypot(o.drive.x - p.x, o.drive.z - p.z) < 2.6));
+    // у заведения — носом к улице, на заправке — вдоль колонок
+    const { to } = lot(v), turn = v.h + (v.station ? Math.PI / 2 : Math.PI), h = Math.atan2(Math.sin(turn), Math.cos(turn));
+    const free = (v.station ? [[7, 19.3], [-7, 19.3], [7, 14.7], [-7, 14.7]] : [0, 3, -3].map((a) => [a, to - 2.4])).map((p) => spotOf(v, ...p)).find((p) => !others().some((o) => o.drive && Math.hypot(o.drive.x - p.x, o.drive.z - p.z) < 2.6));
     settle({ ...(free ?? spotOf(v, 0, to + 2)), heading: h });
     pitch = -0.14; // камера ненадолго поднята, чтобы было видно вывеску
     orbitTill = performance.now() + 7000;
@@ -473,7 +475,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
           scene, city, view: view2d, places: places(), streets: STREETS, hour, day: () => night < 0.5, settings, note, voice,
           position: here, drivers: () => [...drivers.values()].map(({ p }) => whereIs(p)), cams: sergek.list,
           teleport: (x, z, id) => {
-            const v = VENUES.find((o) => o.id === id);
+            const v = [...VENUES, ...PUMPS].find((o) => o.id === id);
             if (v) park(v);
             else if (PLACES[id]) visit(id);
             else teleport(x, z);
@@ -491,6 +493,14 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       }
       jobs ??= createJobs({
         scene, city, car: () => me, fit: () => FIT[me.kind], here, walking: () => walk.on, man: self, floor, guide, send, note, sound, voice, paid, limit: () => limit,
+      });
+      service ??= createService({
+        me: () => me, here, coins: () => who()?.coins ?? 0, electric: () => !!CARS[me.kind].engine.electric, send, note, sound, fx, racing: () => !!racer?.on,
+        route: (v) => {
+          toggle('citymap', true);
+          guide.open();
+          guide.choose(pump(v));
+        },
       });
       homes ??= createHomes({
         scene, send, note, sound, own: id, coins: () => who()?.coins ?? 0, enter: exit, go: (x, z) => teleport(x, z, null, 4),
@@ -512,7 +522,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         scene, city, send, note, sound, me: () => me, players: others, own: id,
         ready: () => active && !leaving && Math.abs(me.speed) < 1.5 && !jobs.busy && !police.units.length,
         close: () => {
-          for (const id of ['races', 'work', 'citymap', 'friends', 'setup', 'radio', 'flats']) $(id).hidden = true;
+          for (const id of ['races', 'work', 'citymap', 'friends', 'setup', 'radio', 'flats', 'service']) $(id).hidden = true;
           tuner.close();
           guide.stop();
         },
@@ -589,7 +599,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (t - asked < 0.25) return;
     asked = t;
     const p = here();
-    near = walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? cableStation() ?? homes.doorAt(p, walk.on) : null;
+    near = walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? (walk.on ? null : venueNear(PUMPS, p.x, p.z)) ?? cableStation() ?? homes.doorAt(p, walk.on) : null;
     if (near?.venue && walk.on) { // пешком — только у самых дверей
       const [a, b] = localOf(near, p.x, p.z);
       if (Math.abs(a) > 9 || b > near.d / 2 + 7) near = null;
@@ -599,7 +609,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     $('d-enter').hidden = !near;
     if (!near) return;
     onNear(near);
-    const n = near.door ? 0 : inside(near);
+    const n = near.room ? inside(near) : 0;
+    $('d-enter').firstElementChild.textContent = near.station ? 'Обслужить' : 'Войти';
     $('enter-name').textContent = near.title;
     $('enter-info').textContent = n ? `внутри ${n} чел.` : near.about;
   }
@@ -621,7 +632,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     jobs.stop();
     drift.drop();
     send({ t: 'drive', off: true });
-    for (const id of ['drive', 'citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats']) $(id).hidden = true;
+    for (const id of ['drive', 'citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats', 'service']) $(id).hidden = true;
     document.body.classList.remove('driving', 'turned', 'tall', 'cabin', 'afoot');
     release(); // полный экран остаётся, а повернуть телефон в заведении можно
     renderer.setPixelRatio(town.ratio);
@@ -751,11 +762,13 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const toggle = (id, open) => {
     const panel = $(id), show = open ?? panel.hidden;
     if (show) tuner.close();
-    for (const other of ['citymap', 'setup', 'radio', 'friends', 'work', 'races', 'flats']) $(other).hidden = other !== id || !show;
+    for (const other of ['citymap', 'setup', 'radio', 'friends', 'work', 'races', 'flats', 'service']) $(other).hidden = other !== id || !show;
     return show;
   };
+  const pump = (v) => ({ id: v.id, img: 'azs', title: v.title, group: 'Заправки', ...spotOf(v, 0, 20) });
   const places = () => [
     ...VENUES.map((v) => ({ id: v.id, title: v.title, venue: true, group: 'Заведения', ...spotOf(v, 0, lot(v).to) })),
+    ...PUMPS.map(pump),
     ...Object.entries(PLACES).map(([id, title]) => {
       const [, x, z] = city.data.marks.find((m) => m[0] === id);
       return { id, title, x, z, group: groupOf(id) };
@@ -771,6 +784,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   $('work-race').onclick = () => toggle('races') && racer.sheet();
   $('work-flat').onclick = () => toggle('flats') && homes.sheet();
   $('flats-close').onclick = () => toggle('flats', false);
+  $('d-care').onclick = () => toggle('service') && service.sheet();
+  $('service-close').onclick = () => toggle('service', false);
   $('races-close').onclick = () => toggle('races', false);
   $('garage-tune').onclick = () => start().then(() => active && setTimeout(tuner.show, 300));
   $('work-close').onclick = () => toggle('work', false);
@@ -969,7 +984,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       held.clear();
       $('garage').hidden = !$('garage').hidden;
     },
-    'd-enter': () => near && (near.door ? homes.use(near) : exit(near)),
+    'd-enter': () => near && (near.station ? toggle('service', true) && service.sheet() : near.door ? homes.use(near) : exit(near)),
     'd-sound': () => {
       sound.muted = !sound.muted;
       press('d-sound', !sound.muted);
@@ -1315,6 +1330,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
           // чем прямее удар, тем больше теряем; задеть боком — почти не мешает
           const into = Math.max(0, -Math.sign(me.speed) * (Math.sin(me.heading) * dx + Math.cos(me.heading) * dz) / d);
           jolt = Math.max(jolt, Math.min(1, (into * Math.abs(me.speed)) / 14));
+          service.hit(into * Math.abs(me.speed));
           me.speed *= 1 - 0.8 * into;
           crashed = t;
         }
@@ -1403,7 +1419,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         $('arrest-say').textContent = e.early ? 'Спасибо, что остановились. Вот протокол.' : 'Приехали. Документы, пожалуйста. Вот протокол.';
         $('arrest-list').replaceChildren();
         $('arrest-sum').textContent = 'Считаем…';
-        for (const id of ['citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats']) $(id).hidden = true;
+        for (const id of ['citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats', 'service']) $(id).hidden = true;
         $('arrest').hidden = false;
         voice.shout('police-hello', 0.9);
         send({ t: 'police', deeds: e.deeds, early: e.early });
@@ -1482,7 +1498,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     return true;
   }
   function titles(t, road, lotHere) {
-    const p = here(), name = lotHere ? venueNear(VENUES, p.x, p.z)?.title ?? 'Парковка' : road.name || 'Двор';
+    const p = here(), name = lotHere ? venueNear([...VENUES, ...PUMPS], p.x, p.z)?.title ?? 'Парковка' : road.name || 'Двор';
     if (name !== street) $('d-street').textContent = street = name;
     const online = everyone().length + 1;
     $('d-online').textContent = `${online} онлайн`;
@@ -1553,6 +1569,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     report(t, hazard ? LEFT | RIGHT : 0);
     guide.frame(t);
+    homes.frame(camera.position, night);
+    rig.care(service.care.dirt, service.care.harm);
     renderer.render(scene, camera);
     if (!$('d-ticket').hidden && performance.now() > ticketTill) $('d-ticket').hidden = true;
     if (!$('d-score').hidden && performance.now() > scored) $('d-score').hidden = true;
@@ -1580,14 +1598,14 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     feet.gas = on('gas') ? Math.min(1, Math.max(0.45, feet.gas) + dt * 2.4) : 0;
     feet.brake = on('brake') ? Math.min(1, Math.max(0.4, feet.brake) + dt * 3.2) : 0;
     if (leaving && me.speed < 0.3 && me.speed > -1.5) return stepOut();
-    const input = tuner.open || racer.hold ? { gas: 0, brake: 0, steer: 0, hand: 1, drift: false } : { gas: leaving ? 0 : feet.gas || (!stopped && stick?.gas) || 0, brake: stopped || leaving ? +(me.speed > 0.2) : feet.brake || stick?.brake || 0, steer, hand: on('hand') || (!stopped && stick?.hand) || 0, drift: settings.drift === 'on' || racer.slides, fine: free !== false && free !== null };
+    const input = tuner.open || racer.hold || service.busy ? { gas: 0, brake: 0, steer: 0, hand: 1, drift: false } : { gas: leaving ? 0 : feet.gas || (!stopped && stick?.gas) || 0, brake: stopped || leaving ? +(me.speed > 0.2) : feet.brake || stick?.brake || 0, steer, hand: on('hand') || (!stopped && stick?.hand) || 0, drift: settings.drift === 'on' || racer.slides, fine: free !== false && free !== null };
     const before = { x: me.x, z: me.z, speed: me.speed, heading: me.heading };
     const road = city.roadAt(me.x, me.z, null, me.y ?? 0), lotHere = city.paved(me.x, me.z), offroad = road.gap > 0.3 && !lotHere;
     // зимой скользко: проспекты чистят и солят, в переулках укатанный снег, во дворах почти каток; в тоннеле сухо
     const ice = settings.ice !== 'on' || me.y < -2 ? 0 : lotHere ? 0.7 : [0.32, 0.38, 0.55, 0.75, 0.8][road.segment?.level ?? 4] * (0.85 + 0.3 * gust) * (offroad ? 1.15 : 1);
     me.ice = ice;
     // мелкие шаги: на слабом телефоне машина едет так же, как на быстром
-    for (let left = dt; left > 1e-4; left -= 1 / 60) step(me, input, Math.min(left, 1 / 60), { offroad: road.gap > 2.5 && !lotHere, ice });
+    for (let left = dt; left > 1e-4; left -= 1 / 60) step(me, input, Math.min(left, 1 / 60), { offroad: road.gap > 2.5 && !lotHere, ice, ...service.pull });
     const fitted = FIT[me.kind];
     // телефон: когда руль отпущен, машина сама выравнивается вдоль улицы, если и так едет почти прямо
     if (!steer && !input.hand && document.body.classList.contains('touch') && road.segment && road.gap < 0 && Math.abs(me.speed) > 7 && Math.abs(me.slip) < 0.1) {
@@ -1610,6 +1628,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       sound.crash(Math.min(1, hit / 16));
       drift.drop();
       jolt = Math.min(1, hit / 14);
+      service.hit(hit);
       navigator.vibrate?.(40);
     }
     const sin = Math.sin(me.heading), cos = Math.cos(me.heading);
@@ -1739,6 +1758,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const spot = (x, z) => ({ x: me.x + cos * x + sin * z, z: me.z - sin * x + cos * z }); // x — влево от машины
     const four = [[1, fitted.front], [-1, fitted.front], [1, fitted.rear], [-1, fitted.rear]].map(([s, l]) => spot(s * fitted.x, l));
     celebrate(dt);
+    service.frame(dt, t, Math.hypot(me.x - before.x, me.z - before.z), { gas: input.gas, offroad, snow: ice });
     fx.update(dt, camera.position, four, { speed: me.speed, heading: me.heading, steer: me.steer, slip: me.slip, gas: input.gas, spin: me.spin, offroad, under, snowy: (road.segment?.level ?? 4) > 1 && !under, gust, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
     const pipes = CARS[me.kind].engine.electric ? [] : [-1, 1].map((s) => spot(s * (fitted.pipe ?? 0.55), fitted.tail - 0.05));
     for (const p of pipes) fx.exhaust(p.x, p.z, me.heading, me.speed, input.gas ? 0.9 : Math.max(0.12, 0.45 - Math.abs(me.speed) / 40), dt);
@@ -1774,7 +1794,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       }
       if (!$('minimap').hidden) view2d.draw($('minimap'), { ...near, span: 380, low: 0.62, size: 15 });
     }
-    const shown = { mask, blink, hand: input.hand, drift: settings.drift === 'on', limit, scale: q.dials, clock: astanaClock(now()) };
+    const shown = { mask, blink, hand: input.hand, drift: settings.drift === 'on', limit, scale: q.dials, clock: astanaClock(now()), tank: service.care.fuel };
     if (cam === 1) {
       if (t - dialAt > 0.03 || dialAt > t) { // стрелкам хватает тридцати кадров
       dialAt = t;
@@ -1789,6 +1809,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     report(t, mask);
     guide.frame(t);
     homes.frame(camera.position, night);
+    rig.care(service.care.dirt, service.care.harm);
     renderer.render(scene, camera);
     if (cam === 1 && cockpit) mirrors.update(camera, me, fitted, rig, q.mirror, blindSpot(me, [...drivers.values()].map(({ p }) => p.drive).concat([...cars.values()].map(({ bot }) => bot))));
     if (ticket) {
@@ -1812,6 +1833,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     visit,
     frame,
     money, paid, plated, fined, job: (m) => jobs?.answer(m), tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m),
+    serviced: (m) => service?.answer(m),
     homes: (list) => {
       residents.list = list;
       homes?.set(list);

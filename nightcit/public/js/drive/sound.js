@@ -291,6 +291,12 @@ export function createSound() {
     horn, siren, around,
     blinker,
     order() { [880, 1174, 880, 1174].forEach((f, i) => setTimeout(() => tone(f, 0.12, 0.16, 'triangle'), i * 130)); }, // пришёл заказ
+    // работа на станции: бензин булькает, щётки шуршат, гайковёрт стучит
+    work(kind) {
+      if (kind === 'fuel') tone(150 + Math.random() * 60, 0.05, 0.1, 'sine', 1.5);
+      if (kind === 'wash') click(1500 + Math.random() * 900, 0.05, 0.14, 0.6);
+      if (kind === 'fix') tone(90, 0.07, 0.05, 'square', 0.8);
+    },
     beep(go) { tone(go ? 1320 : 660, go ? 0.2 : 0.14, go ? 0.6 : 0.16, 'square'); }, // огни старта и ворота
     // шаг: по снегу хрустит, по асфальту глухо
     step(force, snowy) {

@@ -52,8 +52,33 @@ function wink(source, kind, mine) {
 }
 // краска: цветной металлик под слоем лака; в потоке — попроще. film — плёнка поверх: 1 мат, 2 перламутр, 3 хром
 const FILM = [{}, { metalness: 0.2, roughness: 0.62, envMapIntensity: 0.9 }, {}, { metalness: 1, roughness: 0.05, envMapIntensity: 1.7 }];
-function paintMaterial(color, rich, film = 0) {
-  const k = `paint:${color}:${rich}:${film}`;
+// Своя машина пачкается и бьётся: грязь ложится снизу вверх, царапины и вмятины — ближе к носу и корме.
+// home переводит точку мира в координаты машины, поэтому узор едет вместе с ней
+export const GRIME = { home: { value: new THREE.Matrix4() }, dirt: { value: 0 }, harm: { value: 0 } };
+function soil(shader) {
+  Object.assign(shader.uniforms, { uHome: GRIME.home, uDirt: GRIME.dirt, uHarm: GRIME.harm });
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uHome; varying vec3 vOwn;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvOwn = (uHome * modelMatrix * vec4(transformed, 1.0)).xyz;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+uniform float uDirt, uHarm; varying vec3 vOwn;
+float grain1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+  vec2 side = vec2(vOwn.z + vOwn.x * 0.37, vOwn.y);
+  float mud = grain1(side * vec2(4.0, 5.0)) * 0.5 + grain1(side * vec2(15.0, 12.0)) * 0.3 + grain1(side * 46.0) * 0.2, ends = smoothstep(0.9, 2.1, abs(vOwn.z));
+  float cover = clamp(uDirt * (1.75 - 1.25 * smoothstep(0.2, 1.15, vOwn.y)) + (mud - 0.62) * (0.35 + uDirt) , 0.0, 1.0) * smoothstep(0.0, 0.25, uDirt) * 0.94;
+  float scar = smoothstep(0.7, 0.78, grain1(vec2(side.x * 2.2 + side.y * 9.0, side.y * 58.0 - side.x * 6.0))) * smoothstep(0.55 - 0.3 * uHarm, 0.75 - 0.3 * uHarm, grain1(side * vec2(1.7, 2.6) + 5.0)) * smoothstep(0.05, 0.5, uHarm) * (0.3 + 0.7 * ends);
+  scar = max(scar, smoothstep(0.66, 0.74, grain1(side * vec2(3.4, 7.0) + 31.0) * 0.72 + grain1(side * 38.0) * 0.28) * smoothstep(0.3, 1.0, uHarm) * ends);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33)) > 0.22 ? 0.09 : 0.45), scar * 0.85);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.27, 0.24, 0.205) * (0.75 + mud * 0.6), cover);
+  vec3 dent = (vec3(grain1(side * 2.6), grain1(side * 2.6 + 9.0), grain1(side * 2.6 + 19.0)) - 0.5) * uHarm * (0.3 + 1.3 * ends) + (vec3(grain1(side * 7.0), grain1(side * 7.0 + 5.0), grain1(side * 7.0 + 15.0)) - 0.5) * uHarm * uHarm * ends * 0.7;`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.95, max(cover, scar * 0.6));')
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= 1.0 - cover;')
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + dent);')
+    .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\n  clearcoatNormal = normalize(clearcoatNormal + dent);\n#endif')
+    .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n  material.clearcoat *= 1.0 - cover;\n#endif');
+}
+function paintMaterial(color, rich, film = 0, mine = false) {
+  const k = `paint:${color}:${rich}:${film}:${mine}`;
   if (!cache.has(k)) {
     const look = { color: new THREE.Color(color), vertexColors: true, metalness: 0.5, roughness: rich ? 0.2 : 0.18, envMapIntensity: 1.35, ...FILM[film] };
     const m = rich && film % 2 === 0 ? new THREE.MeshPhysicalMaterial({ ...look, clearcoat: 1, clearcoatRoughness: 0.015 }) : new THREE.MeshStandardMaterial(look);
@@ -65,6 +90,14 @@ function paintMaterial(color, rich, film = 0) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.62, 0.6), smoothstep(0.6, 0.98, away) * 0.8);`);
       };
       m.customProgramCacheKey = () => 'pearl';
+    }
+    if (mine) {
+      const pearl = film === 2 && m.onBeforeCompile;
+      m.onBeforeCompile = (shader) => {
+        soil(shader);
+        if (pearl) pearl(shader);
+      };
+      m.customProgramCacheKey = () => `mine${film}`;
     }
     cache.set(k, m);
   }
@@ -408,7 +441,7 @@ function dressing(kind, full) {
   };
 }
 
-export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich = full, pooled = false } = {}) {
+export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich = full, pooled = false, mine = false } = {}) {
   const root = new THREE.Group(), body = new THREE.Group(), fit = FIT[kind], use = common();
   const kit = full ? CARS[kind].model : `${CARS[kind].model}_lo`, lit = plan(kit, kits.get(kit));
   body.add(kits.get(kit).clone());
@@ -420,7 +453,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     o.castShadow = true;
     const { name } = o.material;
     (name === 'paint' ? skin : rest).push(o);
-    if (name === 'paint') o.material = paintMaterial(color, rich);
+    if (name === 'paint') o.material = paintMaterial(color, rich, 0, mine);
     else if (name === 'car_glass' && full && kind !== 'qyran') {
       o.material = GLASS; // за стеклом виден салон
       o.castShadow = false;
@@ -474,7 +507,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       body.remove(front[k]);
       delete front[k];
     }
-    for (const o of skin) o.material = paintMaterial(color, rich, film);
+    for (const o of skin) o.material = paintMaterial(color, rich, film, mine);
   };
   function wear([rims, metal, tint, drop, pipe, neon, wrap, wing]) {
     custom = rims > 0 || metal > 0;
@@ -563,6 +596,13 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     paint(next) {
       color = next;
       recolor();
+    },
+    // грязь и вмятины; зовут каждый кадр, когда машина уже стоит на месте
+    care(dirt, harm) {
+      root.updateMatrixWorld();
+      GRIME.home.value.copy(root.matrixWorld).invert();
+      GRIME.dirt.value = dirt;
+      GRIME.harm.value = harm;
     },
     flame() { if (flash) flash.until = performance.now() + 90; },
     // из салона и с капота виден только капот

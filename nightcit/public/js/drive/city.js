@@ -1,7 +1,7 @@
 // Город Алматы без графики: дороги, дома, где асфальт, куда можно ехать. Работает и в Node.
 import { createDecks, topOf } from './decks.js';
 import { createJoints } from './joints.js';
-import { VENUES, localOf, parkedAt, paved, spotOf } from './venues.js';
+import { ISLANDS, STATIONS, VENUES, localOf, parkedAt, paved, spotOf } from './venues.js';
 
 export const TILE = 200;
 export const WIDTH = [21, 15.5, 11, 7, 5], ONEWAY = [11.5, 10.5, 7.5, 5.5, 4]; // полная ширина: в обе стороны и односторонняя
@@ -27,7 +27,7 @@ const within = (v, x, z) => {
   return Math.abs(a) < v.w / 2 + 5 && b > -v.d / 2 - 5 && b < v.edge;
 };
 
-export function createCity(data, venues = VENUES) {
+export function createCity(data, venues = [...VENUES, ...STATIONS]) {
   const names = data.names.map((n) => n[0]);
   const tiles = new Map(), segments = [];
   const tile = (x, z) => {
@@ -108,7 +108,7 @@ export function createCity(data, venues = VENUES) {
 
   for (const v of venues) {
     // само здание и машины на парковке: сквозь них не проехать
-    for (const [x, z, w, d] of [[0, 0, v.w, v.d], ...parkedAt(v).map(([a, b]) => [a, b, 1.7, 4.2])]) {
+    for (const [x, z, w, d] of [[0, 0, v.w, v.d], ...parkedAt(v).map(([a, b]) => [a, b, 1.7, 4.2]), ...(v.station ? ISLANDS : [])]) {
       const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => spotOf(v, x + (a * w) / 2, z + (b * d) / 2));
       const xs = c.map((p) => p.x), zs = c.map((p) => p.z), mid = spotOf(v, x, z);
       tile(mid.x, mid.z).houses.push({ h: 0, venue: true, pts: c.flatMap((p) => [p.x, p.z]), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], area: w * d, x: mid.x, z: mid.z });
@@ -208,7 +208,7 @@ export function createCity(data, venues = VENUES) {
   // весь участок до проезда: здесь не растут чужие деревья
   const claimed = (x, z) => venues.some((v) => {
     const [a, b] = localOf(v, x, z);
-    return Math.abs(a) < v.w / 2 + 4 && b > -v.d / 2 - 3 && b < v.edge - 5;
+    return Math.abs(a) < v.w / 2 + 4 && b > -v.d / 2 - 3 && b < v.edge + (v.station ? 1 : -5); // у заправки вывеску видно с дороги
   });
   const city = { tile, tileAt: (x, z) => tiles.get(key(cell(x), cell(z))), data, names, roads, segments, venues, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
   city.joints = createJoints(city);

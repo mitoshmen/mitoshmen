@@ -473,7 +473,7 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
     const b = Object.assign(document.createElement('button'), { type: 'button', onclick: () => choose(place) });
     b.place = place;
     b.classList.toggle('venue', !!place.venue);
-    b.append(Object.assign(document.createElement('img'), { src: `img/places/${place.id}.webp`, alt: '', loading: 'lazy', width: 320, height: 200 }), Object.assign(document.createElement('b'), { textContent: place.title }), document.createElement('small'));
+    b.append(Object.assign(document.createElement('img'), { src: `img/places/${place.img ?? place.id}.webp`, alt: '', loading: 'lazy', width: 320, height: 200 }), Object.assign(document.createElement('b'), { textContent: place.title }), document.createElement('small'));
     return b;
   }));
   // разделы: «Вузы», «Культура» и так далее
