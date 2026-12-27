@@ -1,12 +1,14 @@
 // Улицы Алматы: асфальт, арыки, тротуары, дома с фасадами из Blender, деревья, парки, фонари, машины во дворах.
 // Куски по 200 м строятся на ходу вокруг машины.
 import * as THREE from 'three';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prop } from '../props.js';
 import { TILE, sidewalk } from './city.js';
 import { createLots, createSquares } from './lots.js';
 import { addShape, fuse, loadStock, pulse, shape, stockMaterial } from './stock.js';
 import { facadeMaterial, facadeTexture, footMaterial, light, raise } from './houses.js';
+import { HOMES } from './places.js';
 import { dice } from './style.js';
 import { loadTrees, plant } from './trees.js';
 import { furnish, wireMaterial, wires } from './yards.js';
@@ -82,7 +84,7 @@ if (face.y < 0.6) {
 } else diffuseColor.rgb *= 0.92 + 0.12 * cloud(vSpot.xz * 0.5);`;
 // известные здания (tools/build_landmarks.py): каждое в своём файле и грузится, когда к нему подъезжают
 function landmarks(scene, city) {
-  const loader = new GLTFLoader(), stuff = new Map(), square = createSquares(city); // stuff — материалы, общие для всех зданий
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), stuff = new Map(), square = createSquares(city); // stuff — материалы, общие для всех зданий
   const dress = (file) => file.traverse((o) => {
     if (!o.isMesh) return;
     if (stuff.has(o.material.name)) o.material = stuff.get(o.material.name);
@@ -120,7 +122,8 @@ float cloud(vec2 p) {
       const { scene: file } = await loader.loadAsync(`models/landmarks/${m.name}.glb`);
       dress(file);
       m.holder = new THREE.Group();
-      m.holder.add(file, square(m.name, m.x, m.z));
+      m.holder.add(file);
+      if (!(m.name in HOMES)) m.holder.add(square(m.name, m.x, m.z)); // у жилых комплексов вокруг дворы с карты, а не площадь
       m.holder.position.set(m.x, 0, m.z);
       m.holder.updateMatrixWorld();
       m.holder.traverse((o) => (o.matrixAutoUpdate = false));
@@ -218,7 +221,7 @@ export async function createStreets(scene, city, signals, plain = false) {
   const adGeo = new THREE.PlaneGeometry(6, 3);
 
   // дальше этого расстояния мелочь не видно: незачем рисовать
-  const REACH = { aircon: 260, antenna: 420, vent: 420, balcony: 520, balcony_open: 420, bench: 210, bin: 160, porch: 280, fence: 260, fence_bars: 280, fence_sheet: 420, fence_brick: 420, park_lamp: 320, parked_a: 330, parked_b: 330, parked_c: 330, play_swing: 260, play_tower: 330, kiosk: 380, snow_drift: 260, guard_rail: 340 };
+  const REACH = { aircon: 260, antenna: 420, vent: 420, balcony: 520, balcony_open: 420, bench: 210, bin: 160, porch: 280, fence: 260, fence_bars: 280, fence_sheet: 420, fence_brick: 420, park_lamp: 320, parked_a: 330, parked_b: 330, parked_c: 330, play_swing: 260, play_tower: 330, kiosk: 380, snow_drift: 260, guard_rail: 340, school_porch: 420, estate_stone: 300 };
   const POSTS = { road_lamp: 0.16, traffic_light: 0.16, billboard: 0.24, kiosk: 1.5, park_lamp: 0.13, play_tower: 0.9 };
   const LOOSE = { fence_bars: 1.5, fence_sheet: 1.5, fence_brick: 1.5, fence: 1.5, bench: 0.9, bin: 0.3 }; // это сносится: половина ширины
   const gone = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -231,6 +234,8 @@ export async function createStreets(scene, city, signals, plain = false) {
     if (!map.has(k)) map.set(k, []);
     map.get(k).push(v);
   };
+  const boards = new Map(); // вывески школ и камни с названиями жилых комплексов
+  for (const b of city.data.plates ?? []) put(boards, b[0], b[1], b);
   for (const j of signals.junctions) put(crossings, j.x, j.z, j);
   for (let i = 0; i < city.data.stops.length; i += 2) put(stops, city.data.stops[i], city.data.stops[i + 1], [city.data.stops[i], city.data.stops[i + 1]]);
 
@@ -263,6 +268,24 @@ export async function createStreets(scene, city, signals, plain = false) {
     return plates.get(kk);
   };
   const plateGeo = new THREE.PlaneGeometry(2.42, 0.66);
+  const titles = new Map(), titleGeo = [new THREE.PlaneGeometry(9, 1.05), new THREE.PlaneGeometry(5.4, 1.05)];
+  const titled = (kind, words) => {
+    const key = kind + words;
+    if (!titles.has(key)) {
+      const canvas = Object.assign(document.createElement('canvas'), { width: kind ? 512 : 768, height: 96 }), g = canvas.getContext('2d');
+      g.fillStyle = kind ? '#22252c' : '#14508f';
+      g.fillRect(0, 0, canvas.width, 96);
+      g.fillStyle = kind ? '#f0cf8a' : '#fff';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = `700 ${kind ? 58 : 66}px ${kind ? 'Georgia, serif' : 'system-ui, sans-serif'}`;
+      g.fillText(words, canvas.width / 2, 51, canvas.width - 40);
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      titles.set(key, new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.25 }));
+    }
+    return titles.get(key);
+  };
 
   function* build(t, rich) {
     const group = new THREE.Group();
@@ -463,6 +486,13 @@ export async function createStreets(scene, city, signals, plain = false) {
       const d = Math.max(3, Math.min(s.len - 3, (sx - s.ax) * s.ux + (sz - s.az) * s.uz)), side = (sx - s.ax) * -s.uz + (sz - s.az) * s.ux > 0 ? 1 : -1, o = side * (s.width / 2 + 3.6);
       const x = s.ax + s.ux * d - s.uz * o, z = s.az + s.uz * d + s.ux * o;
       if (city.roadAt(x, z).gap > 1.5 && !city.blocked(x, z)) put('bus_stop', x, z, Math.atan2(side * s.uz, -side * s.ux));
+    }
+    for (const [x, z, face, kind, words] of boards.get(`${t.i},${t.j}`) ?? []) {
+      put(kind ? 'estate_stone' : 'school_porch', x, z, face);
+      const out = kind ? 0.36 : 3.95, text = new THREE.Mesh(titleGeo[kind], titled(kind, words));
+      text.position.set(x - ox + Math.sin(face) * out, kind ? 1.05 : 4.9, z - oz + Math.cos(face) * out);
+      text.rotation.y = face;
+      group.add(text);
     }
     parks(t, { put, tree, free, inTile, rich });
     // настоящие деревья с карты

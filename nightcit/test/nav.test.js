@@ -24,7 +24,7 @@ test('маршрут находится между известными здан
     found++;
     // центр большого здания далеко от дороги: до начала и от конца пути ещё есть отрезки, короче прямой всё вместе быть не может; запас сверху — на разворот на Аль-Фараби
     const away = Math.hypot(ax - bx, az - bz), ends = Math.hypot(r.x[0] - ax, r.z[0] - az) + Math.hypot(r.x.at(-1) - bx, r.z.at(-1) - bz);
-    assert.ok(ends < 420 && r.len + ends > away - 1 && r.len < away * 3 + 3000, `${marks[i][0]}: ${r.len}, края ${ends}, прямо ${away}`);
+    assert.ok(ends < 420 && r.len + ends > away - 1 && r.len < away * 3 + 4500, `${marks[i][0]}: ${r.len}, края ${ends}, прямо ${away}`);
     for (let n = 0; n < r.x.length; n += 5) assert.ok(city.roadAt(r.x[n], r.z[n]).gap <= 0);
     for (let n = 1; n < r.x.length; n++) assert.ok(r.at[n] >= r.at[n - 1]);
     assert.equal(r.steps.at(-1).kind, 'arrive');

@@ -1,5 +1,5 @@
 """Фасады домов Алматы: моделируем кусок стены 12 на 12 метров и рендерим в Cycles.
-Запуск: python tools/render_facades.py [номера слоёв]. Результат — public/img/almaty/facades.jpg (сетка 4 на 4),
+Запуск: python tools/render_facades.py [номера слоёв]. Результат — public/img/almaty/facades.jpg (сетка 4 на 5),
 facades_deep.jpg (насколько выступает) и facades_mask.jpg (где окна, чтобы они светились ночью), каждая ещё и вдвое меньше для телефонов (_s), а ещё asphalt и snow. Нужен ffmpeg."""
 import math
 import os
@@ -519,10 +519,92 @@ def ribs():
         box(white, max(0, b * 3 - 0.14), min(12, b * 3 + 0.14), 0, 12, -1.0, 0.05, 0.02)
 
 
+# жилые комплексы: графит и белые полосы во всю высоту, окна в пол, стеклянные балконы
+def estate_dark():
+    dark, white, bronze = mat((74, 78, 86), 0.7, 0.05, 2), mat((238, 238, 236), 0.7, 0.03, 2), mat((164, 124, 84), 0.5, 0.05, 6)
+    for b in range(4):
+        wall(white if b in (0, 3) else dark, [(b * 3 + 0.5, f * 3 + 0.3, 2.0, 2.4) if b in (0, 3) else (b * 3 + 0.15, f * 3 + 0.12, 2.7, 2.62) for f in range(4)], b * 3, b * 3 + 3)
+    grey = (44, 48, 54)
+    for f in range(4):
+        z = f * 3
+        for b in (0, 3):
+            window(b * 3 + 0.5, z + 0.3, 2.0, 2.4, frame=grey, panes=2, deep=0.22, sill=False)
+            box(bronze, b * 3 + 0.12, b * 3 + 0.42, z + 0.3, z + 2.7, -0.05, 0.02, 0.01)  # решётка для кондиционера
+            for i in range(14):
+                box(mat((112, 84, 58), 0.6), b * 3 + 0.12, b * 3 + 0.42, z + 0.36 + i * 0.165, z + 0.4 + i * 0.165, -0.08, -0.04)
+        for b in (1, 2):
+            window(b * 3 + 0.15, z + 0.12, 2.7, 2.62, frame=grey, panes=3, deep=0.26, sill=False)
+        box(white, 3.1, 8.9, z if f else 0, z + 0.14, -1.0, 0.1, 0.02)
+        box(mat((132, 164, 178), 0.08), 3.18, 8.82, z + 0.16, z + 1.15, -0.96, -0.93)
+        box(mat((206, 210, 214), 0.25, 0), 3.14, 8.86, z + 1.15, z + 1.21, -0.98, -0.91)
+        box(white, 5.93, 6.07, z, z + 3, -0.98, 0.1)
+    for x in (2.92, 8.92):
+        box(white, x, x + 0.16, 0, 12, -1.0, 0.05, 0.01)
+
+
+# клинкерный кирпич и светлые пояса через два этажа
+def estate_brick():
+    red, cream = mat((158, 92, 66), 0.9, brick=True), mat((232, 222, 204), 0.8, 0.04, 2)
+    wall(red, [(b * 3 + (0.6 if b % 2 else 0.35), f * 3 + 0.45, 1.8 if b % 2 else 2.3, 2.15) for f in range(4) for b in range(4)])
+    grey = (58, 54, 52)
+    for f in range(4):
+        z = f * 3
+        for b in range(4):
+            x, w = b * 3 + (0.6 if b % 2 else 0.35), 1.8 if b % 2 else 2.3
+            window(x, z + 0.45, w, 2.15, frame=grey, panes=2 if b % 2 else 3, deep=0.22)
+            if b % 2 == 0:
+                box(mat((60, 62, 66), 0.4), x, x + w, z + 1.25, z + 1.3, -0.16, -0.11)  # французский балкон
+                for i in range(int(w / 0.12)):
+                    box(mat((60, 62, 66), 0.4), x + i * 0.12, x + i * 0.12 + 0.025, z + 0.45, z + 1.25, -0.15, -0.125)
+        if f % 2 == 0:
+            box(cream, 0, 12, z - 0.02 if f else 0, z + 0.3, -0.14, 0.02, 0.02)
+    for b in (0, 2):
+        for x in (b * 3 + 0.02, b * 3 + 2.78):
+            box(cream, x, x + 0.2, 0, 12, -0.1, 0.02, 0.01)
+
+
+# белый дом с вставками под дерево и шахматными окнами
+def estate_white():
+    white, wood, grey_wall = mat((244, 243, 238), 0.75, 0.03, 2), mat((172, 118, 74), 0.7, 0.14, 5), mat((150, 154, 160), 0.8, 0.05, 2)
+    holes = []
+    for f in range(4):
+        for b in range(4):
+            holes.append((b * 3 + (0.3 if (b + f) % 2 else 1.0), f * 3 + 0.4, 1.7, 2.2))
+    wall(white, holes)
+    for (x, z, w, h), i in zip(holes, range(16)):
+        f, b = divmod(i, 4)
+        window(x, z, w, h, frame=(52, 56, 62), panes=2, deep=0.22, sill=False)
+        side = b * 3 + (2.0 if (b + f) % 2 else 0.0)
+        box(wood if (b + f) % 3 else grey_wall, side + 0.03, side + 0.97, z, z + h, -0.03, 0.02, 0.01)
+    for f in range(4):
+        box(grey_wall, 0, 12, f * 3 - 0.03 if f else 0, f * 3 + 0.05, -0.02, 0.02)
+        for b in ((0, 2) if f % 2 else (1, 3)):
+            x = b * 3 + 0.05
+            box(white, x, x + 2.9, f * 3 + 0.16, f * 3 + 0.32, -1.0, 0.1, 0.02)
+            box(mat((150, 178, 186), 0.08), x + 0.05, x + 2.85, f * 3 + 0.32, f * 3 + 1.3, -0.96, -0.93)
+
+
+# школа: большие окна классов лентой, цветные вставки
+def school():
+    base = mat((240, 232, 214), 0.85, 0.05, 2)
+    colors = [mat(c, 0.7, 0.04, 3) for c in ((236, 178, 62), (72, 142, 186), (110, 166, 92), (214, 108, 66))]
+    wall(base, [(b * 6 + 0.4, f * 3 + 0.75, 5.2, 1.9) for f in range(4) for b in range(2)])
+    for f in range(4):
+        for b in range(2):
+            for k in range(3):
+                window(b * 6 + 0.4 + k * 1.75, f * 3 + 0.75, 1.7, 1.9, panes=2, vent=True, sill=False)
+            box(mat((190, 194, 198), 0.4), b * 6 + 0.35, b * 6 + 5.65, f * 3 + 0.68, f * 3 + 0.75, -0.12, 0.1)
+            for k in range(4):
+                box(colors[(k + f * 2 + b) % 4], b * 6 + 0.4 + k * 1.3, b * 6 + 1.6 + k * 1.3, f * 3 + 0.08, f * 3 + 0.62, -0.04, 0.02, 0.01)
+    for x in (0, 5.85, 11.85):
+        box(mat((250, 248, 242), 0.8), x, min(12, x + 0.3) if x else 0.15, 0, 12, -0.22, 0.02, 0.02)
+
+
 LAYERS = [(panel_house, 12), (brick_house, 12), (stalin_house, 12), (glass_tower, 12), (new_house, 12), (office, 12), (cottage, 12),
           (shops, 3.4), (entrances, 3.4), (lobby, 3.4), (sunscreen, 12), (shops_more, 3.4),
-          (end_wall, 12), (loft, 12), (renewed, 12), (ribs, 12)]
-COLS, ROWS = 4, 4
+          (end_wall, 12), (loft, 12), (renewed, 12), (ribs, 12),
+          (estate_dark, 12), (estate_brick, 12), (estate_white, 12), (school, 12)]
+COLS, ROWS = 4, 5
 
 
 def facade(i):

@@ -12,7 +12,7 @@ test('у каждого дома есть фасад, и он подходит �
   const seen = new Map();
   for (const h of houses) {
     const s = styleOf(h);
-    assert.ok(s >= 0 && s <= 15, String(s));
+    assert.ok(s >= 0 && s <= 19, String(s));
     seen.set(s, (seen.get(s) ?? 0) + 1);
     if (h.kind === 2) assert.equal(s, L.cottage);
     if (h.h >= 40) assert.ok(![L.cottage, L.stalin, L.brick].includes(s));

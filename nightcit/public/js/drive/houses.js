@@ -8,7 +8,7 @@ const COATS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7d1a22, 0x1d3f7a, 0xc9c2b2, 0x2f4
 const PANELS = [0xc4785a, 0x7896b0, 0xcec6b4, 0x96a88c, 0xe3dfd6, 0x8a5a46]; // цвет балконов
 const RENEWED = 0xb4684a;
 const METAL = [[0.36, 0.13, 0.1], [0.13, 0.27, 0.2], [0.2, 0.25, 0.33], [0.4, 0.22, 0.13]]; // крашеное железо крыш
-const LAYERS = 16, TOP = 3.4; // высота нижнего этажа
+const LAYERS = 20, TOP = 3.4; // высота нижнего этажа
 
 const image = (src) => new Promise((ok, fail) => {
   const img = new Image();
@@ -17,7 +17,7 @@ const image = (src) => new Promise((ok, fail) => {
   img.src = src;
 });
 
-// лист 4×4 фасадов превращается в слои одной текстуры; прозрачность хранит, где стекло, отдельные слои — насколько что выступает
+// лист 4×5 фасадов превращается в слои одной текстуры; прозрачность хранит, где стекло, отдельные слои — насколько что выступает
 export async function facadeTexture(small) {
   const [color, mask, deep] = await Promise.all(['facades', 'facades_mask', 'facades_deep'].map((n) => image(`img/almaty/${n}${small ? '_s' : ''}.jpg`)));
   const size = color.width / 4, canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });

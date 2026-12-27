@@ -4,6 +4,7 @@
 import collections
 import json
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -85,7 +86,7 @@ for level, flags, title, line in rows:
             major_half.append((ONEWAY if flags & 1 else WIDTH)[level] / 2)
 
 tree = STRtree(major)
-table = pq.read_table(SRC / 'building.parquet', columns=['geometry', 'height', 'num_floors', 'class', 'subtype'])
+table = pq.read_table(SRC / 'building.parquet', columns=['geometry', 'height', 'num_floors', 'class', 'subtype', 'names'])
 houses = list(flat(shapely.from_wkb(table['geometry'].to_pylist())))
 info = table.drop(['geometry']).to_pylist()
 # что за дом: 1 многоквартирный, 2 частный, 3 торговый или конторский, 4 школа, больница, вуз, 5 склад или гараж, 0 неизвестно
@@ -162,22 +163,72 @@ LANDMARKS = {
 # этих зданий в данных нет: место известно, контур — круг (радиус в метрах)
 ROUND = {'circus': (43.23998, 76.91728, 33), 'monument': (43.23856, 76.94556, 7)}
 marks, outlines = [], {}
+# ---------- жилые комплексы и школы: дома берём внутри участка с таким названием или по названию самого дома ----------
+zones = [(r['names']['primary'], flat(wkb.loads(r['geometry'])), r['class']) for r in pq.read_table(SRC / 'land_use.parquet').to_pylist() if r['names'] and 'Polygon' in wkb.loads(r['geometry']).geom_type]
+titles = [(r['names'] or {}).get('primary') or '' for r in info]
+middles = [g.representative_point() for g in houses]
+middle_tree = STRtree(middles)
+
+
+def inside(pattern, least=0):
+    """Дома участка (или дома с таким названием): номера, большие сначала."""
+    zone = next((g for title, g, _ in zones if re.search(pattern, title)), None)
+    found = set(middle_tree.query(zone, predicate='contains').tolist()) if zone is not None else set()
+    found |= {i for i, title in enumerate(titles) if title and re.search(pattern, title)}
+    return sorted((i for i in found if houses[i].area > least), key=lambda i: (-houses[i].area, i))
+
+
+# эти комплексы сделаны в Blender отдельно (tools/build_homes.py)
+HOMES = {
+    'mega_towers': 'Мега ?Тауэр', 'comfort_city': 'Comfort City', 'legenda': 'ЖК Легенда', 'zhastar': '"Жастар" ТҮК', 'tengiz': 'Тенгіз Тауэр', 'theatral': 'ЖК "Театральный"',
+    'abay130': 'Abay 130', 'gauhartas': 'Гаухартас', 'terra': '"Terra"', 'apple_town': 'ЖК Apple Town', 'kausar': '"Кәусар"', 'eurasia': 'ЖК Евразия', 'stolichny': 'Столичный Центр',
+    'afd_plaza': 'AFD Plaza', 'alfarabi27': 'AIFARABI 27', 'central_avenue': 'entral avenue', 'metropole': 'Metropole', 'samal_deluxe': 'Самл де Люкс', 'exclusive_res': 'Exclusive Residence',
+    'lumiere': 'Lumière', 'maxima': 'Maxima Residence', 'vostochny': 'Восточный Парк', 'arbat': 'ЖК Арбат', 'bulvar': 'Ботанический Бульвар', 'arai': 'ЖК Арай', 'almatym': 'Almatym',
+    'gorky': 'ЖК Парка Горького', 'dostyk_res': 'Dostyk Residence', 'lake_town': 'Lake Town', 'amanat': 'ЖК Аманат'}
+# школы отдельными моделями (tools/build_schools.py): берём самый большой дом участка
+SCHOOLS = {
+    'rfmsh': 'Республиканская специализированная физико-мат', 'nis': '^Назарбаев Зияткерлік мектебі', 'nis_hbn': 'химия-биология бағытындағы', 'ktl': 'казахско-турецкий лицей', 'haileybury': 'Haileybury',
+    'miras': 'школа «Мирас»', 'kis': 'Kazakhstan International School', 'intl_school': 'Алматы халықаралық мектебі', 'gym12': '№12 Гимназия', 'gym159': '№159 Гимназия', 'lyceum28': '№28 Лицейі',
+    'gym56': '№56 гимназия', 'lyceum131': '№131 мектеп', 'lyceum178': 'Лицей №178', 'valikhanov': 'Шоқан Уәлиханов атындағы Мектеп', 'gym138': '№138-ші', 'gym140': 'Гимназия №140', 'gym30': '№30 Мектеп'}
+complexes, home_of, estate_of, boards = {}, {}, {}, []
+
+
+def road_near(point, reach=260):
+    near = tree.query(point, predicate='dwithin', distance=reach)
+    return min((major[i] for i in near), key=lambda r: r.distance(point), default=None)
+
+
+for known, pattern in HOMES.items():
+    for i in inside(pattern, 230):
+        if (info[i]['num_floors'] or 9) > 2 or houses[i].area > 1500:
+            home_of.setdefault(i, known)
+for n, (title, zone, _) in enumerate(zones):  # остальные комплексы: свой современный фасад и камень с названием у въезда
+    if not re.search('ТҮК|ЖК', title):
+        continue
+    here = [i for i in middle_tree.query(zone, predicate='contains').tolist() if houses[i].area > 230]
+    for i in here:
+        if i not in home_of:
+            estate_of.setdefault(i, 6 + n % 3)
+    if here:
+        boards.append((zone, 1, re.sub('ТҮК|ЖК|["«»]', '', title).replace('Парка Г', 'Парк Г').strip(' ,')))
 # пристройки, которые в данных лежат отдельно внутри контура известного здания, второй раз не рисуем
 spots = {k: shapely.Point((lon - LON0) * KX, (LAT0 - lat) * KZ) for k, (lat, lon) in LANDMARKS.items()}
+for known, pattern in SCHOOLS.items():
+    best = inside(pattern)[0]
+    spots[known] = Point(round(middles[best].x, 1), round(middles[best].y, 1))
 spot_names, spot_tree = list(spots), STRtree(list(spots.values()))
 house_tree = STRtree(houses)
 special = [next((houses[i] for i in sorted(house_tree.query(p, predicate='dwithin', distance=1))), None) for p in spots.values()]
 special_tree = STRtree([g for g in special if g is not None])
 buildings = []
-for shape, row in zip(houses, info):
+for number, (shape, row) in enumerate(zip(houses, info)):
     if shape.geom_type == 'MultiPolygon':
         shape = max(shape.geoms, key=lambda g: g.area)
     if shape.area < 70:
         continue
     known = next((k for k in (spot_names[i] for i in sorted(spot_tree.query(shape, predicate='dwithin', distance=45))) if shape.distance(spots[k]) < (45 if k.startswith('nurly') and shape.area > 5000 else 1) and k not in outlines), None)
     if known:
-        lat, lon = LANDMARKS[known]
-        x, z = round((lon - LON0) * KX, 1), round((LAT0 - lat) * KZ, 1)
+        x, z = round(spots[known].x, 1), round(spots[known].y, 1)
         if known == 'stadium':  # точка поиска стоит на трибуне, а сама отметка нужна посреди поля
             x, z = round(shape.centroid.x, 1), round(shape.centroid.y, 1)
         marks.append([known, x, z])
@@ -189,8 +240,15 @@ for shape, row in zip(houses, info):
         continue
     if len(special_tree.query(shape.representative_point(), predicate='within')):
         continue
+    if number in home_of:
+        floors = row['num_floors'] or round((row['height'] or 0) / 3.1) or None
+        complexes.setdefault(home_of[number], []).append((shape, floors))
+        rough = shape.simplify(1.2).exterior
+        coords = list(rough.coords)[:-1]
+        buildings.append([0, pack(coords[::-1] if rough.is_ccw else coords), 0])
+        continue
     near = tree.query(shape, predicate='dwithin', distance=60)
-    kind = kind_of(shape, row)
+    kind = estate_of.get(number) or kind_of(shape, row)
     if not len(near):
         # второй ряд: из-за первых домов видны только большие
         # корпуса студгородков стоят далеко от улиц, но пустого поля вокруг быть не должно
@@ -267,6 +325,68 @@ def lines(name, keep, reach):
     return out
 
 
+homes = {}
+for known, parts in complexes.items():
+    middle = shapely.unary_union([p for p, _ in parts]).centroid
+    x, z = round(middle.x, 1), round(middle.y, 1)
+    marks.append([known, x, z])
+    homes[known] = [[floors, [[round(px - x, 1), round(pz - z, 1)] for px, pz in list(shape.simplify(0.5).exterior.coords)[:-1]]] for shape, floors in parts]
+
+# вывески: у школ — над входом на длинной стене, у жилых комплексов — камень с названием у въезда
+WORDS = (('гимнази', 'ГИМНАЗИЯ'), ('лице', 'ЛИЦЕЙ'), ('колледж|училищ', 'КОЛЛЕДЖ'), ('.', 'МЕКТЕП'))
+def front(i, road):
+    """Стена для главного входа: длинная, свободная и ближе к улице — [вес, середина стены, куда смотрит, длина]."""
+    ring = list(shapely.geometry.polygon.orient(max(getattr(houses[i], 'geoms', [houses[i]]), key=lambda g: g.area).simplify(1), 1).exterior.coords)
+    walls = []
+    for (ax, az), (bx, bz) in zip(ring, ring[1:]):
+        long = math.dist((ax, az), (bx, bz))
+        if long > 14:
+            mx, mz, nx, nz = (ax + bx) / 2, (az + bz) / 2, (bz - az) / long, -(bx - ax) / long
+            clear = not any(houses[k].distance(Point(mx + nx * 9, mz + nz * 9)) < 4 for k in middle_tree.query(Point(mx, mz), predicate='dwithin', distance=60) if k != i)
+            if clear:
+                walls.append((min(long, 46) - road.distance(Point(mx + nx * 12, mz + nz * 12)) * 0.25, mx, mz, math.atan2(nx, nz), long))
+    return max(walls, default=None)
+
+
+schools = {}
+for known, pattern in SCHOOLS.items():
+    best = inside(pattern)[0]
+    wall = front(best, road_near(middles[best], 600))
+    schools[known] = [round(wall[1] - spots[known].x, 1), round(wall[2] - spots[known].y, 1), round(wall[3], 3), round(wall[4], 1), info[best]['num_floors']]
+plates, done = [], set()
+for title, zone, kind in zones:
+    if kind != 'school':
+        continue
+    here = [i for i in middle_tree.query(zone, predicate='contains').tolist() if houses[i].area > 500]
+    if not here or any(zone.distance(spots[k]) < 1 for k in SCHOOLS):
+        continue
+    best = max(here, key=lambda i: (houses[i].area, -i))
+    road = road_near(middles[best])
+    if best in done or road is None:
+        continue
+    done.add(best)
+    wall = front(best, road)
+    if wall:
+        _, mx, mz, face, _ = wall
+        number = re.search(r'№\s*(\d+)|No(\d+)', title)
+        word = next(w for p, w in WORDS if re.search(p, title, re.I))
+        plates.append([round(mx, 1), round(mz, 1), round(face, 2), 0, f'№{number[1] or number[2]} {word}' if number else word])
+for zone, _, title in boards:
+    edge = zone.boundary if zone.geom_type == 'Polygon' else zone.convex_hull.boundary
+    road = road_near(zone.centroid, 500)
+    if road is None:
+        continue
+    best = None
+    for d in range(0, int(edge.length), 6):
+        p = edge.interpolate(d)
+        gap = min(major[i].distance(p) - major_half[i] for i in tree.query(p, predicate='dwithin', distance=300)) if len(tree.query(p, predicate='dwithin', distance=300)) else 999
+        if gap > 5 and house_tree.query_nearest(p, return_distance=True)[1][0] > 4 and (best is None or gap < best[0]):
+            best = (gap, p)
+    if best:
+        near = road_near(best[1], 400)
+        q = near.interpolate(near.project(best[1]))
+        plates.append([round(best[1].x, 1), round(best[1].y, 1), round(math.atan2(q.x - best[1].x, q.y - best[1].y), 2), 1, title])
+
 for known, (lat, lon, r) in ROUND.items():
     x, z = round((lon - LON0) * KX, 1), round((LAT0 - lat) * KZ, 1)
     marks.append([known, x, z])
@@ -289,13 +409,16 @@ for p in points('traffic_signals'):
 signals = [[round(c[0]), round(c[1]), min(40, max(13, round(max(math.dist(c, p) for p in group) + 3)))] for c, group in junctions]
 stops = [v for p in points('bus_stop') for v in (round(p[0]), round(p[1]))]
 
-data = {'marks': marks, 'signals': signals, 'stops': stops, 'lat': LAT0, 'lon': LON0, 'names': names, 'roads': roads, 'buildings': buildings,
+data = {'marks': marks, 'plates': plates, 'signals': signals, 'stops': stops, 'lat': LAT0, 'lon': LON0, 'names': names, 'roads': roads, 'buildings': buildings,
         'parks': areas('land_use', lambda r: r['subtype'] in ('park', 'cemetery', 'golf') or r['class'] in ('park', 'garden')),
         'water': areas('water', lambda r: True),
         'trees': green(), 'fences': lines('infrastructure', of('fence', 'wall'), 70),
         'parking': areas('infrastructure', of('parking'), 1.5, 180, 90), 'play': areas('land_use', of('playground'), 1.5, 90, 110), 'pitch': areas('land_use', of('pitch'), 1.5, 150, 110)}
 (Path(__file__).with_name('landmarks.json')).write_text(json.dumps(outlines))
+(Path(__file__).with_name('homes.json')).write_text(json.dumps(homes, separators=(',', ':')))
+(Path(__file__).with_name('schools.json')).write_text(json.dumps(schools))
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
 print({k: len(data[k]) for k in ('trees', 'fences', 'parking', 'play', 'pitch')}, 'этажи', collections.Counter(b[0] for b in buildings).most_common(8), 'виды', collections.Counter(b[2] for b in buildings))
+print('plates', len(plates), 'жилые комплексы', {k: len(v) for k, v in homes.items()}, 'нет', [k for k in (*HOMES, *SCHOOLS, *LANDMARKS) if k not in {m[0] for m in marks}])
 print('marks', len(marks), 'signals', len(signals), 'stops', len(stops) // 2)
 print('roads', len(roads), 'buildings', len(buildings), 'names', len(names), 'ru', sum(1 for n in names if n[1]), 'parks', len(data['parks']), 'water', len(data['water']), 'bytes', OUT.stat().st_size)
