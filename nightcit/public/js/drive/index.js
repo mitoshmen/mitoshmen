@@ -275,7 +275,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     } catch (e) {
       console.error(e);
       text = 'Не загрузилось. Нажмите ещё раз';
-      note('Не получилось загрузить карту, проверьте интернет');
+      send({ t: 'oops', text: `${e?.name}: ${e?.message} ${e?.stack ?? ''}` }); // причина видна в журнале сервера
+      note(/fetch|load|network|abort|time|\d{3}$/i.test(`${e?.name} ${e?.message}`) ? 'Не получилось загрузить карту, проверьте интернет' : `Ошибка игры: ${e?.message}`, 12000);
       return;
     } finally {
       loading = false;

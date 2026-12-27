@@ -98,5 +98,9 @@ export function sink(city, nodes) {
     }
     fresh.set(s, parts);
   }
-  if (fresh.size) segments.splice(0, segments.length, ...segments.flatMap((s) => fresh.get(s) ?? [s]));
+  if (!fresh.size) return;
+  // по одному: сто тысяч кусков одним вызовом iPhone не принимает (переполнение стека)
+  const all = segments.flatMap((s) => fresh.get(s) ?? [s]);
+  segments.length = 0;
+  for (const s of all) segments.push(s);
 }

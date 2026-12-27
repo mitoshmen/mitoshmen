@@ -124,7 +124,8 @@ function stopToi() {
 
 const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16384 }); // описания голосового соединения длиннее обычных сообщений
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const agent = String(req.headers['user-agent'] ?? '').slice(0, 200);
   let me = null;
   let budget = 60; // сообщений в секунду
   const refill = setInterval(() => (budget = 60), 1000);
@@ -145,7 +146,9 @@ wss.on('connection', (ws) => {
       coins(me.id);
       return;
     }
-    if (m.t === 'rtc') {
+    if (m.t === 'oops') { // игра не открылась: записываем причину и браузер, без имени
+      if (every('oops', 5000)) console.log('ошибка у игрока:', JSON.stringify([String(m.text).slice(0, 600), agent]));
+    } else if (m.t === 'rtc') {
       // «пока» должно доходить и после выхода из зала
       if (m.data && (m.data.bye === true ? sockets.has(m.to) : room.canTalk(me.id, m.to))) send(sockets.get(m.to), { t: 'rtc', from: me.id, data: m.data });
     } else if (m.t === 'feed' && every('feed', 500)) {
