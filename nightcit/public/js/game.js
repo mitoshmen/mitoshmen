@@ -230,21 +230,26 @@ const avatarOf = (id) => (id === me?.id ? avatar : others.get(id)?.a);
 
 const handlers = {
   welcome(m) {
+    const back = !!avatar; // связь прерывалась: остаёмся там, где стояли
     me = m.me;
     if (m.now) serverAhead = m.now - Date.now();
-    Object.assign(self, { x: me.x, z: me.z, ry: me.ry });
+    if (back) {
+      scene.remove(avatar.root);
+      for (const { a } of others.values()) scene.remove(a.root);
+      others.clear();
+      if (!drive.active) send({ t: 'move', ...self });
+    } else Object.assign(self, { x: me.x, z: me.z, ry: me.ry });
     scene.remove(preview.root, lamp);
     camera.clearViewOffset();
     avatar = makeAvatar(me.name, me.look);
     scene.add(avatar.root);
     m.players.filter((p) => p.id !== me.id).forEach(addOther);
     toiOn = m.toi;
+    if (back) return void ($('coins').textContent = `${me.coins} ₸`);
     $('start').hidden = true;
     daily.begin();
     $('coins').textContent = `${me.coins} ₸`;
     // игра начинается с выбора машины, дальше улицы Алматы
-    if (inside) return void ($('hud').hidden = false); // связь прервалась и вернулась
-    if (drive.active) return;
     document.body.classList.add('picking');
     drive.open();
   },
@@ -306,18 +311,42 @@ const handlers = {
   },
 };
 
-$('start').onsubmit = (e) => {
-  e.preventDefault();
-  if ($('enter').disabled || (ws && ws.readyState < 2)) return;
-  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  let saved = null;
-  try { saved = localStorage.getItem('nightcit-wallet'); } catch {}
-  ws.onopen = () => send({ t: 'join', name: $('name').value, look, wallet: saved });
-  ws.onmessage = (ev) => {
+// связь: если сервер уснул или сеть моргнула, подключаемся снова сами
+let tries = 0, again = 0;
+function connect() {
+  clearTimeout(again);
+  if (ws && ws.readyState < 2) return;
+  const line = (ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`));
+  const stuck = setTimeout(() => line.readyState === 0 && line.close(), 70000);
+  line.onopen = () => {
+    clearTimeout(stuck);
+    let saved = null;
+    try { saved = localStorage.getItem('nightcit-wallet'); } catch {}
+    send({ t: 'join', name: $('name').value, look, wallet: saved });
+    if (tries) note('Снова на связи');
+    tries = 0;
+  };
+  line.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     handlers[m.t]?.(m);
   };
-  ws.onclose = () => note('Связь потеряна. Обновите страницу.', 0);
+  line.onclose = (ev) => {
+    clearTimeout(stuck);
+    if (line !== ws) return;
+    if (ev.code === 1013) return note('Сейчас играют 40 человек, мест нет. Зайдите чуть позже.', 0);
+    note(avatar ? 'Связь прервалась, подключаемся снова…' : 'Сервер просыпается, подождите до минуты…', 0);
+    again = setTimeout(connect, Math.min(15000, 1000 * 2 ** tries++));
+  };
+}
+// телефон разблокировали или вернулся интернет: не ждём паузу
+const wake = () => avatar && !document.hidden && connect();
+addEventListener('online', wake);
+document.addEventListener('visibilitychange', wake);
+setInterval(() => !document.hidden && send({ t: 'here' }), 4 * 60000); // пока игра открыта, сервер не засыпает
+
+$('start').onsubmit = (e) => {
+  e.preventDefault();
+  if (!$('enter').disabled) connect();
 };
 
 // --- управление ---

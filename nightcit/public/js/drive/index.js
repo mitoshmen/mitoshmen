@@ -12,6 +12,7 @@ import { BUS, makeBus } from './bus.js';
 import { createHill } from './hill.js';
 import { createTower } from './tower.js';
 import { createTraffic } from './traffic.js';
+import { getJson, watch } from '../patient.js';
 import { ON, PERIOD } from './clicks.js';
 import { beat } from './lamps.js';
 import { makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
@@ -200,6 +201,21 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     orbitTill = performance.now() + 7000;
   }
 
+  // карта и машины качаются, пока выбирают машину; если не вышло — спросим снова по кнопке
+  let map = null;
+  const prepare = () => {
+    map ??= getJson('almaty/map.json').catch((e) => {
+      map = null;
+      throw e;
+    });
+    map.catch(() => {});
+    loadCars().catch(() => {});
+    return map;
+  };
+  const painted = () => new Promise((ok) => { // дать экрану показать новую надпись перед долгой работой
+    setTimeout(ok, 120);
+    requestAnimationFrame(() => setTimeout(ok, 0));
+  });
   async function start() {
     if (loading) return;
     if (active) { // сменили машину, не выходя с улицы
@@ -209,13 +225,21 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       return setCar();
     }
     loading = true;
-    const go = $('garage-go'), text = go.textContent;
+    const go = $('garage-go');
     go.textContent = 'Загружаем улицы…';
+    go.ariaBusy = 'true';
+    let text = 'Поехали';
+    // ответа долго нет — значит, сервер спал и просыпается
+    const slow = setTimeout(() => (go.textContent = 'Сервер просыпается, до минуты…'), 5000);
+    let quiet = null;
     try {
       if (!city) {
-        const file = await fetch('almaty/map.json');
-        if (!file.ok) throw new Error(file.status);
-        const loaded = createCity(await file.json());
+        const data = await prepare();
+        clearTimeout(slow);
+        go.textContent = 'Строим город…';
+        await painted();
+        const loaded = createCity(data);
+        quiet = watch((k) => (go.textContent = `Загружаем улицы… ${Math.round(k * 100)}%`));
         signals = createSignals(loaded);
         [streets, , tower] = await Promise.all([createStreets(scene, loaded, signals, touch || quality().lite), loadCars(), createTower(0.13)]);
         city = loaded;
@@ -250,11 +274,15 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       if (!quality().lite) await loadCar(choice.kind);
     } catch (e) {
       console.error(e);
+      text = 'Не загрузилось. Нажмите ещё раз';
       note('Не получилось загрузить карту, проверьте интернет');
       return;
     } finally {
       loading = false;
+      clearTimeout(slow);
+      quiet?.();
       go.textContent = text;
+      go.ariaBusy = null;
     }
     const keep = me;
     me = createCar(choice.kind, keep?.x, keep?.z, keep?.heading);
@@ -1057,7 +1085,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   return {
     get active() { return active; },
     get state() { return { me, level, night, bots: cars.size, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
-    open: () => ($('garage').hidden = false),
+    open() {
+      $('garage').hidden = false;
+      prepare();
+    },
     back: start, // из помещения снова к машине
     park: (id) => park(VENUES.find((v) => v.id === id)),
     teleport,

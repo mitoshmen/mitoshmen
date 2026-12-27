@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +26,7 @@ import { SPOTS, tableNear } from './public/js/games/spots.js';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const PUBLIC = join(root, 'public');
 const THREE = join(root, 'node_modules/three');
-const gzipped = new Map();
+const squeeze = promisify(gzip), files = new Map(); // путь → готовый файл: метка содержимого и сжатая копия
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg' };
 const MAX_PLAYERS = 40;
 const stations = createStations();
@@ -47,19 +49,23 @@ const http = createServer(async (req, res) => {
       res.writeHead(range ? 206 : 200, { 'content-type': TYPES['.mp4'], 'accept-ranges': 'bytes', 'content-length': end - start + 1, ...(range && { 'content-range': `bytes ${start}-${end}/${size}` }) });
       return createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
     }
-    // не изменившийся файл телефон второй раз не качает
-    const { size, mtimeMs } = await stat(file);
-    const etag = `"${size.toString(36)}-${Math.round(mtimeMs).toString(36)}"`;
-    const headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', etag, 'cache-control': 'no-cache' };
-    if (req.headers['if-none-match'] === etag) return res.writeHead(304, headers).end();
-    let body = await readFile(file);
-    // карта и модели большие: отдаём сжатыми
-    if (['.json', '.glb', '.js'].includes(extname(file)) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
-      let packed = gzipped.get(file);
-      if (packed?.etag !== etag) gzipped.set(file, (packed = { etag, data: gzipSync(body) }));
-      body = packed.data;
+    // не изменившийся файл телефон второй раз не качает, даже после обновления игры: метка считается по содержимому
+    const { size, mtimeMs } = await stat(file), key = `${size}-${mtimeMs}`;
+    let known = files.get(file), body = null;
+    if (known?.key !== key) {
+      body = await readFile(file);
+      files.set(file, (known = { key, etag: `"${createHash('sha1').update(body).digest('base64url').slice(0, 16)}"`, packed: null }));
+    }
+    const { etag } = known, headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', etag, 'cache-control': 'no-cache' };
+    if ((req.headers['if-none-match'] ?? '').replace(/^W\//, '') === etag) return res.writeHead(304, headers).end();
+    // карта и модели большие: отдаём сжатыми; сжимаем один раз и не задерживая остальных
+    if (['.json', '.glb', '.js', '.css', '.html'].includes(extname(file)) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
+      known.packed ??= (async () => squeeze(body ?? await readFile(file)))();
+      body = await known.packed;
       headers['content-encoding'] = 'gzip';
     }
+    body ??= await readFile(file);
+    headers['content-length'] = body.length;
     res.writeHead(200, headers);
     res.end(body);
   } catch {
