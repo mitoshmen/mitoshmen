@@ -126,15 +126,94 @@ def ball(material, r, loc, scale=(1, 1, 1), sub=2, rot=(0, 0, 0)):
     return move(obj_from(bm, material), loc, rot)
 
 
+def ribbon(material, points, width, y, thick=0.01, plane=lambda a, b, y: (a, y, b), out=(0, -1, 0)):
+    """Полоска постоянной ширины по точкам (a, b) — из таких сложен орнамент; plane переводит её на нужную стену, out — куда она смотрит."""
+    bm = bmesh.new()
+    pts = [Vector((a, b, 0)) for a, b in points]
+    rows = []
+    for i, p in enumerate(pts):
+        d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        n = Vector((-d.y, d.x, 0)) * width / 2
+        rows.append([bm.verts.new(plane(*(p + n * k).xy, y - thick)) for k in (-1, 1)])
+    for a, b in zip(rows, rows[1:]):
+        f = bm.faces.new((a[0], a[1], b[1], b[0]))
+        f.normal_update()
+        if f.normal.dot(Vector(out)) < 0:
+            f.normal_flip()
+    me = bpy.data.meshes.new('m')
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(MATS[material])
+    o = bpy.data.objects.new('o', me)
+    bpy.context.collection.objects.link(o)
+    PARTS.append(o)
+    return o
+
+
+def horns(size, turns=8):
+    """қошқар мүйіз — бараньи рога: две пары завитков, вверх и вниз, между ними ромб. Узор вписан в квадрат size, начало снизу посередине"""
+    out = []
+    for up in (1, -1):
+        for k in (-1, 1):
+            curl = [(k * 0.02, 0.135), (k * 0.07, 0.18)]
+            for i in range(turns + 1):
+                t = i / turns
+                a = math.radians(200 - 395 * t)
+                r = 0.185 - 0.115 * t
+                curl.append((k * (0.27 + math.cos(a) * r), 0.3 + math.sin(a) * r))
+            out.append([(x * size, (0.5 + up * z) * size) for x, z in curl])
+    out.append([(x * size, (0.5 + z) * size) for x, z in ((0, -0.13), (0.13, 0), (0, 0.13), (-0.13, 0), (0, -0.13))])
+    return out
+
+
 PARTS = []
 
 
-def finish(name):
-    """Склеивает накопленные детали в один предмет."""
+def shade(me, rays=40, reach=2.5, floor=None, strength=0.75, tint=None, inset=0.2):
+    """Запекает в цвет вершин мягкие тени в углах и щелях; tint(точка, нормаль) добавляет свою грязь."""
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    tree = BVHTree.FromBMesh(bm)
+    bm.free()
+    golden = math.pi * (3 - math.sqrt(5))
+    dome = [Vector((math.cos(i * golden) * math.sqrt((i + 0.5) / rays), math.sin(i * golden) * math.sqrt((i + 0.5) / rays), math.sqrt(1 - (i + 0.5) / rays))) for i in range(rays)]
+    layer, memo = me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER'), {}
+    normals = me.corner_normals
+    for poly in me.polygons:
+        middle = poly.center
+        for li in poly.loop_indices:
+            co, n = me.vertices[me.loops[li].vertex_index].co, normals[li].vector.copy()
+            if n.length < 0.5:
+                n = poly.normal.copy()
+            key = (*(round(v, 3) for v in co), *(round(v, 1) for v in n), *(round(v, 1) for v in middle))
+            if key not in memo:
+                spin, start = n.to_track_quat('Z', 'Y').to_matrix(), co.lerp(middle, inset) + n * 0.012
+                hit = 0
+                for d in dome:
+                    ray = spin @ d
+                    far = tree.ray_cast(start, ray, reach)[3]
+                    if floor is not None and ray.z < -0.05:
+                        ground = (start.z - floor) / -ray.z
+                        far = min(far, ground) if far is not None else ground if ground < reach else None
+                    if far is not None:
+                        hit += 1 - far / reach
+                v = round((1 - strength * hit / rays) * 24) / 24
+                memo[key] = tuple(c * v for c in (tint(co, n) if tint else (1, 1, 1)))
+            layer.data[li].color = (*memo[key], 1)
+    me.color_attributes.active_color = layer
+    me.color_attributes.render_color_index = me.color_attributes.active_color_index
+
+
+def finish(name, **soft):
+    """Склеивает накопленные детали в один предмет; с параметрами shade ещё и запекает мягкие тени."""
     bpy.ops.object.select_all(action='DESELECT')
     for o in PARTS:
         o.select_set(True)
     bpy.context.view_layer.objects.active = PARTS[0]
     bpy.ops.object.join()
     PARTS[0].name = name
+    if soft:
+        shade(PARTS[0].data, **soft)
+    print(name, sum(len(p.vertices) - 2 for p in PARTS[0].data.polygons), 'треугольников')
     PARTS.clear()

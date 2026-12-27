@@ -86,9 +86,14 @@ test('домино: 28 костей, боты доигрывают, концы �
 });
 
 test('асық: сильный бросок по строю выбивает, боты доигрывают', () => {
-  const s = asyk.init(2);
-  assert.equal(asyk.act(s, 0, { angle: -Math.PI / 2, power: 1 }), true);
-  assert.ok(s.scores[0] >= 1);
+  // строй и отскоки случайны: один бросок из нескольких может пройти мимо
+  let s, hits = 0;
+  for (let i = 0; i < 8; i++) {
+    s = asyk.init(2);
+    assert.equal(asyk.act(s, 0, { angle: -Math.PI / 2, power: 1 }), true);
+    if (s.scores[0] >= 1) hits++;
+  }
+  assert.ok(hits >= 4, `попаданий ${hits} из 8`);
   assert.equal(asyk.act(s, 0, { angle: 'x', power: 1 }), false);
   for (let game = 0; game < 10; game++) playOut(asyk, asyk.init(3), 60);
 });

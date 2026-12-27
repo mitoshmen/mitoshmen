@@ -147,7 +147,7 @@ export function createCity(data, venues = VENUES) {
       for (const s of t.roads) {
         if (s.road === skip) continue;
         const g = away(s, x, z) - s.width / 2;
-        if (y !== null && (s.h0 || s.h1 || y > 2) && Math.abs(topOf(s, (x - s.ax) * s.ux + (z - s.az) * s.uz) - y) > 2.4) continue;
+        if (y !== null && (s.h0 || s.h1 || Math.abs(y) > 2) && Math.abs(topOf(s, (x - s.ax) * s.ux + (z - s.az) * s.uz) - y) > 2.4) continue;
         if (g < gap) [best, gap] = [s, g];
         // рядом со съездом показываем большую улицу, а не безымянный кусок
         if (g < namedGap && names[s.name]) [named, namedGap] = [names[s.name], g];
@@ -212,7 +212,7 @@ export function createCity(data, venues = VENUES) {
   city.decks = createDecks(city);
   // переход под мостом на плоской карте мог попасть на сам мост: оттуда его убираем
   city.joints.zebras = city.joints.zebras.filter((q) => {
-    const high = city.decks.along(q.road, q.x, q.z) > 1;
+    const high = Math.abs(city.decks.along(q.road, q.x, q.z)) > 1;
     if (high) q.road.zebras.splice(q.road.zebras.indexOf(q), 1);
     return !high;
   });

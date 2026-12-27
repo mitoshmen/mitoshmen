@@ -9,6 +9,8 @@ import { createPanorama } from './view.js';
 import { createCable, createCoaster, createWheel, liftRide, scope } from './rides.js';
 import { createBumpers, createClimb, createFarm, createShoot } from './games.js';
 import { createSound } from './sound.js';
+import { createTower } from '../drive/tower.js';
+import { astanaClock, now } from '../astana.js';
 
 const $ = (id) => document.getElementById(id), KEY = 'nightcit-koktobe';
 const SHINY = /^(steel|gold|bronze|pane|glass|water|tint)$/;
@@ -18,7 +20,7 @@ export function createHill({ scene, camera, renderer, note, self, keys, stick, v
   const root = new THREE.Group(), glows = [], sound = createSound();
   root.position.x = X0;
   root.visible = false;
-  let loading = null, plan, ground, models, panorama, ride = null, riding = null, parts = [], cable, coaster, wheel, day = 1, dusk = 0, near = null, cup = null, coins = [];
+  let loading = null, plan, ground, models, panorama, tower, ride = null, riding = null, parts = [], cable, coaster, wheel, day = 1, dusk = 0, near = null, cup = null, coins = [];
   let records = {};
   try { records = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch {}
 
@@ -210,12 +212,15 @@ export function createHill({ scene, camera, renderer, note, self, keys, stick, v
 
   // ---------- загрузка и сборка ----------
   async function build() {
-    const [file, gltf] = await Promise.all([fetch('koktobe/plan.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))), new GLTFLoader().loadAsync('models/koktobe.glb')]);
+    const [file, gltf, tv] = await Promise.all([fetch('koktobe/plan.json').then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))), new GLTFLoader().loadAsync('models/koktobe.glb'), createTower()]);
     plan = file;
     ground = createGround(plan);
+    tower = tv;
+    tower.root.position.set(plan.tower[0], ground.walk(plan.tower[1]), plan.tower[1]);
+    root.add(tower.root);
     models = new Map([...gltf.scene.children].map((o) => [o.name, o]));
     panorama = createPanorama(root);
-    for (const name of ['terrain', 'paving', 'deck', 'fence', 'north', 'middle', 'rails', 'tower']) {
+    for (const name of ['terrain', 'paving', 'deck', 'fence', 'north', 'middle', 'rails']) {
       const node = dress(models.get(name));
       node.traverse((o) => o.isMesh && ((o.receiveShadow = true), (o.castShadow = !/terrain|paving|deck/.test(name))));
       root.add(node);
@@ -437,6 +442,7 @@ export function createHill({ scene, camera, renderer, note, self, keys, stick, v
           sound.quiet();
         }
       }
+      tower.light(1 - day, +astanaClock(now()).slice(0, 2), t);
       if (ride && !ride.frame(dt, t)) stop();
       const busy = !!ride;
       if (!busy) {

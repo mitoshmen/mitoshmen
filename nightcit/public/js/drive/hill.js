@@ -66,7 +66,8 @@ export function createHill(scene, city, map, tower) {
   const forest = plant(woods);
   forest.castShadow = false;
   group.add(forest);
-  tower.position.set(tx + 25, high - 16, tz + 15);
+  tower.root.position.set(tx + 14, high - 0.1, tz + 26);
+  scene.add(tower.root);
 
   // канатка: два троса, опоры и кабины, все видят их в одном месте
   const mark = city.data.marks.find((m) => m[0] === 'cablecar'), from = new THREE.Vector3(mark[1] - tx, 12, mark[2] - tz), to = new THREE.Vector3(-30, high + 9, -20), flat = Math.hypot(to.x - from.x, to.z - from.z), turn = Math.atan2(to.x - from.x, to.z - from.z);
@@ -95,6 +96,7 @@ export function createHill(scene, city, map, tower) {
     push: slope.push,
     // кабины идут одна за другой: по одному тросу вверх, по другому вниз
     update(time, x, z) {
+      tower.from(Math.hypot(x - tx, z - tz));
       const near = Math.min(Math.hypot(x - tx, z - tz), Math.hypot(x - mark[1], z - mark[2])) < 2600;
       cabins.visible = ropes.visible = masts.visible = near;
       forest.visible = Math.hypot(x - tx, z - tz) < 3200;

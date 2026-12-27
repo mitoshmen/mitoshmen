@@ -64,7 +64,8 @@ for row in pq.read_table(SRC / 'segment.parquet').to_pylist():
     high = spans(row['level_rules'])
     if 'is_under_construction' in flags or row['class'] == 'service' and ('is_tunnel' in flags or any(h[2] < 0 for h in high)):
         continue  # подземные паркинги и стройка
-    rows.append((row, high))
+    roofed = [span for r in row['road_flags'] or [] if {'is_tunnel', 'is_covered'} & set(r['values']) for span in [r['between'] or (0, 1)]]  # где над дорогой потолок
+    rows.append((row, high, roofed))
     meets.update(c['connector_id'] for c in row['connectors'])
 
 # в исходных данных часть улиц подписана по-английски: приводим к тем же казахским названиям
@@ -74,7 +75,7 @@ LOCAL = {'Al-Farabi Avenue': 'Әл-Фараби даңғылы', 'әл-Фара�
          'Eastern Bypass Highway': 'Шығыс айналма жолы'}
 names, index, roads, major, major_half, small = [], {}, [], [], [], []
 pieces, wishes, raised = collections.defaultdict(list), [], []  # pieces: участок → [(узел в начале, узел в конце, номер дороги)]
-for row, high in rows:
+for row, high, roofed in rows:
     title = row['names'] or {}
     kk = title.get('primary') or ''
     kk = LOCAL.get(kk, kk)
@@ -85,9 +86,9 @@ for row, high in rows:
     line = flat(wkb.loads(row['geometry']))
     level, way = CLASSES[row['class']], oneway(row)
     flags = (1 if way else 0) | (2 if row['subclass'] == 'link' else 0) | (4 if row['subclass'] == 'parking_aisle' else 0)
-    # режем там, где к дороге примыкает другая (настоящий узел, а не просто пересечение на карте), и там, где начинается мост
+    # режем там, где к дороге примыкает другая (настоящий узел, а не просто пересечение на карте), и там, где начинается мост или тоннель
     cuts = {round(c['at'], 9): c['connector_id'] for c in row['connectors'] if meets[c['connector_id']] > 1 or c['at'] in (0, 1)}
-    for a, b, _ in high:
+    for a, b, *_ in high + roofed:
         for v in (a, b):
             if min(abs(v - c) for c in cuts) * line.length > 3:
                 cuts[v] = None
@@ -103,7 +104,7 @@ for row, high in rows:
         if way < 0:
             coords.reverse()
         if lift:
-            raised.append([len(roads), lift])
+            raised.append([len(roads), lift] + ([1] if lift < 0 and any(x - 1e-6 <= (a + b) / 2 <= y + 1e-6 for x, y in roofed) else []))
         pieces[row['id']].append((start, end, len(roads)))
         roads.append([level, index[kk], flags, pack(coords)])
         if level < 3:

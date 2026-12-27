@@ -449,49 +449,7 @@ for i in range(a, b):
 obj_from(bm, 'green')
 finish('rails')
 
-# ---------- телебашня: стальной ствол, две корзины, антенна ----------
-tx, tz = plan['tower']
-base = walk(tz)
-T = lambda m, prof, seg=28, caps=True: lathe(m, [(r, y + base) for r, y in prof], G(tx, tz), seg, caps=caps)
-T('granite', [(15, -0.2), (15, 0.5)], 40)
-T('white', [(9.6, 0.4), (9.6, 7), (9.0, 7.4)], 32)
-T('snow', [(10.4, 7.4), (10.4, 7.7), (6, 8.2)], 32)
-for i in range(16):
-    a = i / 16 * 2 * pi
-    if abs(math.sin(a) - 1) > 0.05:
-        x, z = tx + math.cos(a) * 9.62, tz - math.sin(a) * 9.62
-        move(rbox('glow_window', (2.4, 0.1, 4.4), (0, 0, 0), 0.02), G(x, z, base + 3.6), (0, 0, a + pi / 2))
-bx('dark', tx - 3, tz - 10.6, tx + 3, tz - 9, base, base + 4.6)
-bx('glass', tx - 2.6, tz - 10.75, tx + 2.6, tz - 10.6, base + 0.4, base + 4)
-bx('glow_warm', tx - 3, tz - 10.8, tx + 3, tz - 10.65, base + 4.2, base + 4.5)
-text('ТЕЛЕБАШНЯ', 'glow_white', tx, tz - 10.75, base + 5.6, 1.3, pi, 0.08)
-T('white', [(7.4, 7), (5.4, 40), (4.6, 100), (4.3, 146)])
-for i in range(8):  # рёбра ствола
-    a = i / 8 * 2 * pi + 0.2
-    line('steel', [(tx + math.cos(a) * r, tz + math.sin(a) * r, base + y) for r, y in ((7.6, 7), (5.6, 40), (4.8, 100), (4.5, 140))], 0.16, 5)
-# нижняя корзина: открытая смотровая на 146 м
-T('white', [(4.4, 132), (9, 140), (12.4, 144.6), (12.6, 145.6)], 40)
-T('dark', [(12.6, 145.6), (12.6, 145.96), (4.4, 146)], 40)
-T('pane', [(6.2, 146), (6.2, 149.6)], 28)
-for i in range(14):
-    a = i / 14 * 2 * pi
-    pole('white', tx + math.cos(a) * 6.3, tz + math.sin(a) * 6.3, base + 146, base + 149.6, 0.12, 6)
-T('white', [(6.2, 149.6), (8.6, 149.9), (8.6, 150.5), (6, 152.4), (4.2, 156)], 40)
-T('glow_warm', [(8.4, 149.86), (6.6, 149.8)], 40, False)
-T('steel', [(12.35, 147.18), (12.45, 147.18), (12.45, 147.26), (12.35, 147.26)], 40)
-T('glass', [(12.4, 146), (12.4, 147.15)], 40, False)
-for i in range(28):
-    a = i / 28 * 2 * pi
-    pole('steel', tx + math.cos(a) * 12.4, tz + math.sin(a) * 12.4, base + 146, base + 147.2, 0.04, 5)
-T('white', [(4.0, 150), (3.4, 252)])
-T('white', [(3.4, 240), (7.6, 247), (8.2, 250), (8.2, 256), (6.4, 259), (2.4, 264)], 32)
-T('pane', [(8.25, 250.6), (8.25, 255)], 32, False)
-for i in range(7):
-    T('red' if i % 2 == 0 else 'white', [(2.2 - i * 0.26, 262 + i * 15.6), (1.96 - i * 0.26, 277.6 + i * 15.6)], 12)
-for y, r in ((160, 4.4), (264, 3), (371, 0.7)):
-    for a in (0, pi / 2, pi, 1.5 * pi):
-        ball('glow_red', 0.5, G(tx + math.cos(a) * r, tz + math.sin(a) * r, base + y), sub=1)
-finish('tower')
+# телебашню строит build_tower.py
 
 # ---------- опора канатки на склоне и подвесы ----------
 for k, m in ((-1, 'yellow'), (1, 'yellow')):

@@ -21,6 +21,8 @@ function cloud(scene, n, map) {
     uniforms, transparent: true, depthWrite: false,
     vertexShader: `attribute vec3 look; uniform float tall; varying vec2 v;
 void main() { vec4 at = modelViewMatrix * vec4(position, 1.0); v = look.yz; gl_Position = projectionMatrix * at;
+  vec4 front = projectionMatrix * (at + vec4(0.0, 0.0, min(look.x * 0.5, 0.9), 0.0)); // клуб не режется о дорогу ровной чертой
+  if (front.w > 0.1) gl_Position.z = front.z / front.w * gl_Position.w;
   gl_PointSize = look.y > 0.0 ? min(look.x * projectionMatrix[1][1] * tall * 0.5 / max(0.4, -at.z), tall * 0.7) : 0.0; }`,
     fragmentShader: `uniform sampler2D map; uniform vec3 light; varying vec2 v;
 void main() { float a = texture2D(map, gl_PointCoord).a * v.x; if (a < 0.004) discard; gl_FragColor = vec4(light * v.y, a);
@@ -124,7 +126,8 @@ export function createFx(scene) {
       for (let i = 0; i < 5; i++) smoke.add(x, 0.3, z, -Math.sin(heading) * (1 + Math.random() * 2), 0.2, -Math.cos(heading) * (1 + Math.random() * 2), { life: 1.1, size: 0.16, grow: 1.1, alpha: 0.32, fall: -0.3, shade: 0.42, drag: 2 });
     },
     // wheels: передние левое и правое, задние левое и правое
-    update(dt, eye, wheels, { speed, heading, steer = 0, slip = 0, gas = 0, offroad, sliding }) {
+    update(dt, eye, wheels, { speed, heading, steer = 0, slip = 0, gas = 0, offroad, sliding, under = false, snowy = false }) {
+      flakes.visible = !under; // в тоннеле снег не идёт
       for (let i = 0; i < flakes.geometry.drawRange.count * 3 && i < f.length; i += 3) {
         f[i + 1] -= dt * (1.1 + (i % 5) * 0.22);
         f[i] += dt * 0.6 * (0.5 + (i % 7) / 7);
@@ -137,7 +140,7 @@ export function createFx(scene) {
       flakes.geometry.attributes.position.needsUpdate = true;
 
       const v = Math.abs(speed);
-      if (v > 1.5) {
+      if (v > 1.5 && !under) {
         const fast = Math.min(1, v / 16), turn = Math.abs(steer), away = -Math.sign(steer || 1); // поворот направо — снег летит влево
         for (const w of wheels.slice(0, 2)) spray(w, heading, speed, away, turn > 0.15 ? turn * fast * (offroad ? 1 : 0.75) : offroad ? fast * 0.35 : fast * 0.05, dt);
         for (const [i, w] of wheels.slice(2).entries()) spray(w, heading, speed, sliding ? Math.sign(slip) : (i ? 1 : -1) * 0.3, sliding ? 1 : turn > 0.3 ? turn * fast * 0.6 : offroad ? 0.5 * fast + gas * 0.3 : fast * 0.12, dt);
@@ -152,7 +155,7 @@ export function createFx(scene) {
         const dx = w.x - from.x, dz = w.z - from.z, len = Math.hypot(dx, dz);
         if (len < 0.7) return;
         last[n] = { x: w.x, z: w.z };
-        if (len > 6 || !(offroad || sliding)) return;
+        if (len > 6 || under || !(offroad || sliding || snowy)) return; // на заснеженной улице след остаётся всегда
         const nx = (-dz / len) * 0.1, nz = (dx / len) * 0.1, y = base + 0.1;
         pos.array.set([from.x + nx, y, from.z + nz, w.x + nx, y, w.z + nz, w.x - nx, y, w.z - nz, from.x + nx, y, from.z + nz, w.x - nx, y, w.z - nz, from.x - nx, y, from.z - nz], (mark++ % MARKS) * 18);
         pos.needsUpdate = true;

@@ -10,7 +10,7 @@ export function createSignals(city, list = city.data.signals ?? []) {
     j.shift = (j.shift + CYCLE) % CYCLE;
     for (const [, t] of city.around(x, z))
       for (const s of t.roads) {
-        if (s.level > 2 || s.road.link) continue;
+        if (s.level > 2 || s.road.link || s.h0 + s.h1 < -4) continue; // тоннель проходит под светофором
         for (const back of s.road.one ? [false] : [false, true]) {
           const hit = back ? enter(j, s.bx, s.bz, s.ax, s.az) : enter(j, s.ax, s.az, s.bx, s.bz);
           if (hit) j.approaches.push({ ...hit, end: back ? 0 : 1, road: s.road, width: s.road.width, level: s.level, id: j.approaches.length });

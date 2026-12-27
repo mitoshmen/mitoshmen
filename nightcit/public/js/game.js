@@ -22,7 +22,7 @@ const keys = new Set();
 const stick = { id: null, x: 0, y: 0 };
 let drag = null, calm = 1; // calm — насколько медленнее крутится взгляд (в бинокль)
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1600);

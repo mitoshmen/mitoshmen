@@ -1,11 +1,11 @@
-// Городской автобус: модель из roadside.glb, огни и табло с номером. Ездит как бот, у остановок стоит.
+// Городской автобус: модель из details.glb, огни и табло с номером. Ездит как бот, у остановок стоит.
 import * as THREE from 'three';
 import { BRAKE, HEAD, LEFT, RIGHT } from './carmodel.js';
-import { bake, stockMaterial } from './stock.js';
+import { bake, shape, stockMaterial } from './stock.js';
 
 const bodies = new Map(), boards = new Map();
-const lampGeo = new THREE.PlaneGeometry(0.2, 0.2), amber = new THREE.MeshBasicMaterial({ color: 0xffa01e, toneMapped: false }), red = new THREE.MeshBasicMaterial({ color: 0xff2a22, toneMapped: false }), cold = new THREE.MeshBasicMaterial({ color: 0xe8f2ff, toneMapped: false });
-const boardGeo = new THREE.PlaneGeometry(1.7, 0.24);
+const lampGeo = new THREE.CircleGeometry(0.08, 14), amber = new THREE.MeshBasicMaterial({ color: 0xffa01e, toneMapped: false }), red = new THREE.MeshBasicMaterial({ color: 0xff2a22, toneMapped: false }), cold = new THREE.MeshBasicMaterial({ color: 0xe8f2ff, toneMapped: false });
+const boardGeo = new THREE.PlaneGeometry(1.7, 0.23);
 export const BUS = { nose: 5.95, tail: -5.95, x: 1.27, pipe: 0.9 };
 
 function board(number) {
@@ -30,6 +30,14 @@ export function makeBus(color, number) {
   const root = Object.assign(new THREE.Group(), { name: 'bus' }), mesh = new THREE.Mesh(bodies.get(color), stockMaterial);
   mesh.castShadow = true;
   root.add(mesh);
+  // оси крутятся отдельно, передняя ещё и поворачивает
+  const axles = [3.15, -2.75].map((z) => {
+    const axle = new THREE.Mesh(shape('bus_axle'), stockMaterial);
+    axle.position.set(0, 0.5, z);
+    axle.rotation.order = 'YXZ';
+    root.add(axle);
+    return axle;
+  });
   const lamp = (material, x, y, z) => {
     const o = new THREE.Mesh(lampGeo, material);
     o.position.set(x, y, z);
@@ -39,12 +47,16 @@ export function makeBus(color, number) {
     return o;
   };
   const sign = new THREE.Mesh(boardGeo, board(number));
-  sign.position.set(0, 2.62, 5.96);
+  sign.position.set(0, 2.6, 5.845);
+  sign.rotation.x = -0.12;
   root.add(sign);
-  const both = (material, y, z) => [-1, 1].map((k) => lamp(material, k * 1.06, y, z));
-  const head = both(cold, 0.82, 5.97), stop = both(red, 1.1, -5.97), turn = [1, -1].map((k) => [lamp(amber, k * 1.12, 1.08, 5.97), lamp(amber, k * 1.08, 1.42, -5.97)]);
+  const both = (material, x, y, z) => [-1, 1].map((k) => lamp(material, k * x, y, z));
+  const head = both(cold, 0.78, 0.82, 5.985), stop = both(red, 1.06, 1.1, -5.985), turn = [1, -1].map((k) => [lamp(amber, k * 1.09, 0.82, 5.9), lamp(amber, k * 1.06, 1.42, -5.985)]);
   return {
-    root, kind: 'bus', roll() {},
+    root, kind: 'bus', roll(moved, steer) {
+      for (const axle of axles) axle.rotation.x += moved / 0.5;
+      axles[0].rotation.y = -Math.max(-0.5, Math.min(0.5, steer)) * 0.8;
+    },
     lights(mask, blink) {
       for (const o of head) o.visible = !!(mask & HEAD);
       for (const o of stop) o.visible = !!(mask & BRAKE);

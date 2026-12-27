@@ -199,7 +199,7 @@ export function* raise(t, { city, rich, put, tree, free, yard }) {
         const m = dice(house.x + k * 3, house.z + i, 9);
         if (m > (rich > 0.6 ? 0.42 : 0.22) || (lived && k % 4 === loggia)) continue;
         const [x, z] = spotAt(k + 0.86, 0);
-        put('aircon', x, z, face, 1, null, base + Math.floor(m * 97 % floors) * storey + 0.75);
+        put('aircon_far', x, z, face, 1, null, base + Math.floor(m * 97 % floors) * storey + 0.75);
       }
       const [mx, mz] = spotAt(whole / 2, 5.4);
       if (ground === L.entrance && !end && whole > 3 && city.roadAt(mx, mz).gap > 0.5) for (let k = 1; k < whole; k += 4) put('porch', ...spotAt(k + 0.52, 0), face);

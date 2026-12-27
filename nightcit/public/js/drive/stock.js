@@ -1,4 +1,4 @@
-// Уличные вещи из Blender (tools/build_street.py). Каждая склеена в один кусок с цветом в вершинах и одним материалом на всех:
+// Уличные вещи из Blender (tools/build_street.py, build_roadside.py, build_details.py). Каждая склеена в один кусок с цветом в вершинах и одним материалом на всех:
 // так сотни деревьев, лавок и балконов рисуются за один вызов.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -7,10 +7,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 export const pulse = { night: { value: 0 }, time: { value: 0 }, skyTone: { value: new THREE.Color(0x9fc4ee) } };
 const shapes = new Map();
 
-const patch = (material) => {
+export const patch = (material) => {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, pulse);
-    // extra: x — светится ночью (−1 — стекло, в нём отражается небо), y — перекрашивается у каждой копии, z — чем качает прохожий (нога +, рука −), w — высота сустава
+    // extra: x — чем светится: 1 и 0.42 ночью, 3 и 4 всегда (тоннели), −1 стекло с отражением неба, −2 оно же с тёплым светом внутри, −3 и −4 прозрачное и заиндевевшее; y — перекрашивается у каждой копии, z — чем качает прохожий (нога +, рука −), w — высота сустава
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 extra; varying float vShine; varying vec3 vPlace, vSide; uniform float time;')
       .replace('#include <color_vertex>', `vColor = vec4(1.0);
@@ -40,16 +40,23 @@ if (extra.z != 0.0) {
 #endif`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vShine; varying vec3 vPlace, vSide; uniform float night; uniform vec3 skyTone;')
-      .replace('#include <emissivemap_fragment>', `if (vShine > 0.0) totalEmissiveRadiance += vColor.rgb * vShine * (0.15 + night * 1.5);
+      .replace('#include <color_fragment>', `#include <color_fragment>
+if (vShine < -2.5) diffuseColor.a = vShine < -3.5 ? 0.6 : 0.3;
+if (vShine > 2.5) diffuseColor.rgb *= 0.2;`)
+      .replace('#include <emissivemap_fragment>', `if (vShine > 2.5) totalEmissiveRadiance += vColor.rgb * (vShine > 3.5 ? 2.2 : 0.62);
+else if (vShine > 0.0) totalEmissiveRadiance += vColor.rgb * vShine * (0.15 + night * 1.5);
 else if (vShine < -0.5) {
   vec3 ray = normalize(cameraPosition - vPlace), n = normalize(vSide);
   float slant = pow(1.0 - abs(dot(ray, n)), 3.0), cloud = 0.6 + 0.4 * sin(vPlace.x * 0.7 + vPlace.y * 1.9 + vPlace.z * 0.6);
   totalEmissiveRadiance += skyTone * (0.06 * cloud + 0.45 * slant) * (1.0 - night * 0.85);
+  if (vShine < -1.5 && vShine > -2.5) totalEmissiveRadiance += vec3(1.0, 0.78, 0.5) * night * (0.2 + 0.25 * cloud);
 }`);
   };
   return material;
 };
-export const stockMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true }));
+export const stockMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: true })); // прозрачное стекло — через сглаживание, без сортировки
+
+const SHINE = [[/^glow_/, 1], [/^dim_/, 0.42], [/^lit_lamp/, 4], [/^lit_/, 3], [/^glass/, -1], [/^cabin_/, -2], [/^pane_frost/, -4], [/^pane_/, -3]];
 
 // узел модели → одна геометрия
 export function fuse(node, seasonal = false) {
@@ -72,7 +79,7 @@ export function fuse(node, seasonal = false) {
     for (let i = 0; i < n; i++) {
       const side = Math.sign(geo.attributes.position.getX(i));
       const swing = /^limb_/.test(name) ? [side * 0.5, 0.9] : /^(tint_arm|arm_)/.test(name) ? [-side * 0.45, 1.42] : [0, 0];
-      extra.set([/^glow_/.test(name) ? 1 : /^dim_/.test(name) ? 0.42 : /^glass/.test(name) ? -1 : 0, /^tint_/.test(name) ? 1 : 0, ...swing], i * 4);
+      extra.set([SHINE.find(([sort]) => sort.test(name))?.[1] ?? 0, /^tint_/.test(name) ? 1 : 0, ...swing], i * 4);
     }
     geo.setAttribute('extra', new THREE.BufferAttribute(extra, 4));
     list.push(geo);
@@ -82,7 +89,7 @@ export function fuse(node, seasonal = false) {
 
 export async function loadStock() {
   if (shapes.size) return;
-  for (const { scene } of await Promise.all(['street', 'roadside'].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
+  for (const { scene } of await Promise.all(['street', 'roadside', 'details'].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
     for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
 }
 export const addShape = (name, geometry) => shapes.set(name, geometry);

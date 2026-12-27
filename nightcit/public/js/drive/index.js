@@ -10,6 +10,7 @@ import { createPeople } from './people.js';
 import { pulse, shape, stockMaterial } from './stock.js';
 import { BUS, makeBus } from './bus.js';
 import { createHill } from './hill.js';
+import { createTower } from './tower.js';
 import { createTraffic } from './traffic.js';
 import { makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
 import { createSignals, CYCLE } from './signals.js';
@@ -110,10 +111,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (rig.full && quality().lite) setCar();
   }
 
-  let hill = null;
+  let hill = null, tower = null;
   function scenery() {
-    const tower = prop(scene, 'tv_tower', 0, 0, 0);
-    tower.traverse((o) => o.isMesh && (o.material = Object.assign(o.material.clone(), { fog: false })));
     hill = createHill(scene, city, streets.snow, tower);
   }
 
@@ -216,7 +215,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         if (!file.ok) throw new Error(file.status);
         const loaded = createCity(await file.json());
         signals = createSignals(loaded);
-        [streets] = await Promise.all([createStreets(scene, loaded, signals, touch || quality().lite), loadCars()]);
+        [streets, , tower] = await Promise.all([createStreets(scene, loaded, signals, touch || quality().lite), loadCars(), createTower(0.13)]);
         city = loaded;
         traffic = createTraffic(city, seconds, signals, hours);
         sergek = createSergek(city, signals);
@@ -839,7 +838,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   }
 
   const target = new THREE.Vector3();
-  let tow = 0, jolt = 0, reel = 6.3, climb = 0;
+  let under = false, tow = 0, jolt = 0, reel = 6.3, climb = 0;
   function frame(dt, t) {
     tune(dt);
     weather(t);
@@ -858,7 +857,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       if (Math.abs(off) < 0.22) me.heading += off * Math.min(1, dt * 1.6);
     }
     // стена дома: скользим вдоль неё
-    let hit = slide(me, [[fitted.x, fitted.nose], [0, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, 0], [-fitted.x, 0], [fitted.x, fitted.tail], [0, fitted.tail], [-fitted.x, fitted.tail]], city.push);
+    let hit = slide(me, [[fitted.x, fitted.nose], [0, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, 0], [-fitted.x, 0], [fitted.x, fitted.tail], [0, fitted.tail], [-fitted.x, fitted.tail]], me.y < -2 ? () => null : city.push);
     // перила эстакады и стенка насыпи
     hit = Math.max(hit, slide(me, [[fitted.x, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, fitted.tail], [-fitted.x, fitted.tail]], (x, z) => city.decks.wall(x, z, me.y) ?? hill.push(x, z)));
     // деревья, столбы и стоящие машины держат, заборы и скамейки разлетаются
@@ -882,6 +881,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     climb += (Math.atan2(front - rear, 2.8) - climb) * Math.min(1, dt * 10);
     fx.floor(me.y);
     hill.update(seconds(), me.x, me.z);
+    tower.light(night, hour(), t);
     bump(t);
 
     // поворотник гаснет сам, когда поворот закончен
@@ -894,11 +894,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if ((signal || hazard) && blink !== ticking) sound.tick(blink, hazard);
     // камера на перекрёстке
     const time = seconds();
-    if (me.speed > 1.5 && me.y < 2.5 && signals.ran(before, me, me.course, time)) {
+    if (me.speed > 1.5 && Math.abs(me.y) < 2.5 && signals.ran(before, me, me.course, time)) {
       flash();
       send({ t: 'redlight' });
     }
-    const shot = me.y < 2.5 && sergek.pass(before, me, me.course, me.speed);
+    const shot = Math.abs(me.y) < 2.5 && sergek.pass(before, me, me.course, me.speed);
     if (shot?.over) {
       flash();
       ticket = shot;
@@ -957,7 +957,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       const around = behind ? Math.PI : orbit, angle = chase + around, lift = Math.max(0.5, up + pitch * back), lead = 4 * Math.max(0, Math.cos(around)) - 1.2 * Math.min(1, Math.abs(around));
       // дом за спиной не закрывает машину: камера подъезжает ближе
       let reach = back;
-      if (lift < 8) while (reach > 2.6 && city.blocked(me.x - Math.sin(angle) * reach, me.z - Math.cos(angle) * reach)) reach -= 0.4;
+      if (lift < 8 && me.y > -2) while (reach > 2.6 && city.blocked(me.x - Math.sin(angle) * reach, me.z - Math.cos(angle) * reach)) reach -= 0.4;
       reel += (reach - reel) * (reach < reel ? Math.min(1, dt * 14) : Math.min(1, dt * 4));
       const rough = (offroad ? 0.035 : 0.006) * rush + jolt * 0.16, sx = Math.sin(t * 41) * rough, sy = Math.sin(t * 53 + 1) * rough;
       camera.position.set(me.x - Math.sin(angle) * reel + cos * sx, me.y + lift + sy, me.z - Math.cos(angle) * reel - sin * sx);
@@ -973,11 +973,18 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, me.y + ey + Math.sin(climb) * 30 - (cam === 1 ? 4.6 : 1.8) - pitch * 26, camera.position.z + Math.cos(turn) * 30));
       if (cam === 1) camera.fov = camera.aspect < 1 ? 86 : 66;
     }
+    // в тоннеле камера держится под потолком и между стенами
+    under = city.decks.inside(me.x, me.z, me.y);
+    if (city.decks.inside(camera.position.x, camera.position.z, me.y)) camera.position.y = Math.min(camera.position.y, city.decks.at(camera.position.x, camera.position.z, me.y, me.heading) + 4.5);
+    if (me.y < -1.2) {
+      const side = city.decks.wall(camera.position.x, camera.position.z, city.decks.at(camera.position.x, camera.position.z, me.y));
+      if (side && side.depth < 8) camera.position.add(target.set(side.x, 0, side.z).multiplyScalar(side.depth + 0.4));
+    }
     camera.updateProjectionMatrix();
     sky.follow(me.x, me.z, t);
     const spot = (x, z) => ({ x: me.x + cos * x + sin * z, z: me.z - sin * x + cos * z }); // x — влево от машины
     const four = [[1, fitted.front], [-1, fitted.front], [1, fitted.rear], [-1, fitted.rear]].map(([s, l]) => spot(s * fitted.x, l));
-    fx.update(dt, camera.position, four, { speed: me.speed, heading: me.heading, steer: me.steer, slip: me.slip, gas: input.gas, offroad, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
+    fx.update(dt, camera.position, four, { speed: me.speed, heading: me.heading, steer: me.steer, slip: me.slip, gas: input.gas, offroad, under, snowy: (road.segment?.level ?? 4) > 1 && !under, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
     const pipes = [-1, 1].map((s) => spot(s * (fitted.pipe ?? 0.55), fitted.tail - 0.05));
     for (const p of pipes) fx.exhaust(p.x, p.z, me.heading, me.speed, input.gas ? 0.9 : Math.max(0.12, 0.45 - Math.abs(me.speed) / 40), dt);
     let smoking = 0;

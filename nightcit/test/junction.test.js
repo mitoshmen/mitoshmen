@@ -37,7 +37,7 @@ test('запреты поворотов с карты действуют на б
 
 test('эстакады: наверх можно заехать, под мостом можно проехать', () => {
   assert.ok(decks.level.size > 60);
-  for (const s of decks.raised) assert.ok(s.h0 >= 0 && s.h1 >= 0 && s.h0 <= 2 * FLOOR && Math.abs(s.h1 - s.h0) / s.len < 0.25);
+  for (const s of decks.raised) assert.ok(s.h0 >= -FLOOR - 0.01 && s.h1 >= -FLOOR - 0.01 && s.h0 <= 2 * FLOOR && Math.abs(s.h1 - s.h0) / s.len < 0.25);
   // высокий участок Сатпаева: сверху дорога на своей высоте, снизу — земля
   const s = decks.raised.find((q) => city.names[q.name] === 'Қаныш Сәтбаев көшесі' && q.h0 === FLOOR && q.h1 === FLOOR && q.len > 40), x = (s.ax + s.bx) / 2, z = (s.az + s.bz) / 2;
   assert.equal(decks.at(x, z, FLOOR), FLOOR);
@@ -47,6 +47,45 @@ test('эстакады: наверх можно заехать, под мост�
   const o = s.width / 2 + 0.3, edge = decks.wall(x - s.uz * o, z + s.ux * o, FLOOR);
   assert.ok(edge && edge.depth > 0, 'перила держат');
   assert.equal(topOf(s, 5), FLOOR);
+});
+
+test('тоннели: заезд вниз, проезд под улицей и выезд наверх', () => {
+  const deep = city.roads.filter((r) => r.deep), routes = buildRoutes(city.roads, joints.allowed, decks.along).filter((r) => r.parts.some((q) => q.deep));
+  assert.ok(deep.length > 50 && routes.length > 15);
+  let under = 0;
+  for (const r of routes) for (let i = 0; i < r.parts.length; i++) if (r.parts[i].deep && !r.parts[i - 1]?.deep) {
+    // едем по середине дороги от места за 200 метров до спуска: высота под колёсами идёт за дорогой
+    let y = null, from = r.at[i] - 200, lowest = 0;
+    for (let j = 1; j < r.at.length; j++) {
+      if (r.at[j] < from || r.at[j] > r.at[i] + 420) continue;
+      const [ax, az, bx, bz] = r.pts.slice(j * 2 - 2, j * 2 + 2), len = Math.hypot(bx - ax, bz - az), h = Math.atan2(bx - ax, bz - az);
+      for (let d = 0; d < len; d += 0.5) {
+        const x = ax + ((bx - ax) * d) / len, z = az + ((bz - az) * d) / len;
+        y ??= r.tops[j - 1];
+        const next = decks.at(x, z, y, h);
+        assert.ok(Math.abs(next - y) < 0.6, `ступенька ${(next - y).toFixed(2)} у ${x.toFixed(0)},${z.toFixed(0)}`);
+        y = next;
+        lowest = Math.min(lowest, y);
+      }
+    }
+    if (lowest < -FLOOR + 0.3) under++;
+  }
+  assert.ok(under > 15, `под землёй проехали ${under}`);
+  // сверху над тоннелем обычная земля, внутри держат стены, в открытую выемку сбоку не съехать
+  let lids = 0;
+  for (const s of city.segments) if (s.h0 < -5.9 && s.h1 < -5.9) for (const [a, b] of s.cover ?? []) {
+    const d = (a + b) / 2, x = s.ax + s.ux * d, z = s.az + s.uz * d;
+    if (b - a < 2) continue;
+    lids++;
+    assert.equal(decks.at(x, z, 0), 0, `провал у ${x.toFixed(0)},${z.toFixed(0)}`);
+    assert.ok(Math.abs(decks.at(x, z, -FLOOR) + FLOOR) < 0.01 && decks.inside(x, z, -FLOOR) && !decks.inside(x, z, 0));
+  }
+  assert.ok(lids > 200);
+  // над въездом в тоннель на Саина стоит парапет: с крыши вниз не съехать
+  assert.ok(decks.wall(-2121, 4175, 0) && decks.pit(-2121, 4175) && !decks.pit(-2131, 4152));
+  const pit = city.segments.find((s) => s.road.deep && !s.cover?.length && s.h0 < -4 && s.h1 < -4 && s.len > 8 && [-1, 1].some((k) => city.roadAt(s.ax + s.ux * 5 - s.uz * k * (s.width / 2 + 2), s.az + s.uz * 5 + s.ux * k * (s.width / 2 + 2)).gap > 1));
+  const k = [-1, 1].find((n) => city.roadAt(pit.ax + pit.ux * 5 - pit.uz * n * (pit.width / 2 + 2), pit.az + pit.uz * 5 + pit.ux * n * (pit.width / 2 + 2)).gap > 1), o = k * (pit.width / 2 - 0.2);
+  assert.ok(decks.wall(pit.ax + pit.ux * 5 - pit.uz * o, pit.az + pit.uz * 5 + pit.ux * o, 0)?.depth > 0, 'ограда выемки держит');
 });
 
 test('высота дороги меняется без скачков', () => {
@@ -78,5 +117,6 @@ test('у подножия Көк-Төбе машину держит склон, 
 });
 
 test('модели обочины на месте', () => {
+  for (const f of ['models/details.glb', 'models/tower.glb', 'img/almaty/packed.jpg', 'img/almaty/wall.jpg', 'img/almaty/mosaic.jpg']) assert.ok(existsSync(new URL(`../public/${f}`, import.meta.url)), f);
   assert.ok(existsSync(new URL('../public/models/roadside.glb', import.meta.url)));
 });

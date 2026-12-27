@@ -6,6 +6,7 @@ export const MERCY = 10; // до +10 км/ч камера прощает
 export function createSergek(city, signals) {
   const list = [], grid = new Map(), cell = (v) => Math.floor(v / 200);
   const add = (x, z, h, road) => {
+    if (city.decks.along(road, x, z) < -1) return; // под землёй камер нет
     if (list.some((c) => Math.abs(c.x - x) < 260 && Math.abs(c.z - z) < 260 && Math.hypot(c.x - x, c.z - z) < 260)) return;
     const cam = { id: list.length, x, z, h, road, limit: limitOf(road) };
     list.push(cam);
