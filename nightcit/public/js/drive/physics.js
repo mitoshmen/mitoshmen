@@ -18,24 +18,32 @@ export function createCar(kind, x = 0, z = 0, heading = 0) {
   return { kind, x, z, heading, speed: 0, gear: 1, rpm: CARS[kind].idle, steer: 0, stopped: 0, course: heading, slip: 0 };
 }
 
-export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false } = {}, dt, { offroad = false } = {}) {
-  const spec = CARS[car.kind];
-  const top = spec.top / 3.6;
-  // руль поворачивается не мгновенно, на скорости — меньше
-  car.steer += (steer - car.steer) * Math.min(1, dt * 7);
+// насколько круто машина держит поворот, м/с²: шины с шипами на чищеном асфальте
+const HOLD = 15, LOCK = 0.62;
 
-  const reversing = car.gear === -1;
+export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false } = {}, dt, { offroad = false } = {}) {
+  const spec = CARS[car.kind], top = spec.top / 3.6, pace = Math.abs(car.speed);
+  // руль: в поворот входит плавно (на скорости мягче), назад возвращается быстрее
+  const back = Math.abs(steer) < Math.abs(car.steer) || steer * car.steer < 0;
+  const most = dt * (back ? 7.5 : 5 - Math.min(2.2, pace * 0.07));
+  car.steer += Math.max(-most, Math.min(most, steer - car.steer));
+
+  // педаль тормоза сначала останавливает, потом сразу везёт назад
+  car.stopped = pace < 0.4 && brake && !gas ? car.stopped + dt : 0;
+  if (car.gear !== -1 && car.stopped > 0.1) car.gear = -1;
+  if (car.gear === -1 && gas && car.speed > -0.4) car.gear = 1;
+  const reversing = car.gear === -1, before = car.speed;
   let accel = 0;
   if (reversing) {
-    if (brake && car.speed > -9) accel -= 4 * brake; // назад — той же педалью
-    if (gas) accel += 12 * gas;
+    if (brake && car.speed > -11) accel -= 7 * brake;
+    if (gas) accel += 17 * gas;
   } else {
-    accel += gas * spec.power * Math.max(0, 1 - (Math.max(0, car.speed) / top) ** 2);
-    if (car.speed > 0) accel -= brake * 13;
+    // снизу подхватывает бодрее, к потолку тяга уходит
+    accel += gas * spec.power * (1 + 0.35 * Math.max(0, 1 - pace / 14)) * Math.max(0, 1 - (Math.max(0, car.speed) / top) ** 2);
+    if (car.speed > 0) accel -= brake * 17;
   }
-  if (hand && car.speed) accel -= Math.sign(car.speed) * (drift ? 4.5 : 8);
-  const drag = (offroad ? (3.5 + Math.abs(car.speed) * 0.55) / (spec.snow ?? 1) : 0.35 + car.speed * car.speed * 0.00045);
-  const before = car.speed;
+  if (hand && car.speed) accel -= Math.sign(car.speed) * (drift ? 4 : 6.5);
+  const drag = offroad ? (3.5 + pace * 0.55) / (spec.snow ?? 1) : 0.35 + pace * pace * 0.00045 + (gas || reversing && brake ? 0 : 1.3);
   car.speed += accel * dt;
   if (car.speed) {
     const slowed = car.speed - Math.sign(car.speed) * drag * dt;
@@ -44,11 +52,6 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = fal
   // тормоз останавливает, а не толкает в другую сторону
   if (!reversing && brake && before > 0 && car.speed < 0) car.speed = 0;
   if (reversing && gas && before < 0 && car.speed > 0) car.speed = 0;
-
-  // задний ход включается, если постоять на тормозе
-  car.stopped = Math.abs(car.speed) < 0.2 && brake && !gas ? car.stopped + dt : 0;
-  if (!reversing && car.stopped > 0.4) car.gear = -1;
-  if (reversing && gas && Math.abs(car.speed) < 0.2) car.gear = 1;
 
   const wheelRpm = (Math.abs(car.speed) / (2 * Math.PI * WHEEL)) * 60;
   const rpmIn = (gear) => wheelRpm * (gear < 0 ? 4.5 : spec.ratios[gear - 1]) * spec.final;
@@ -60,18 +63,72 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = fal
   car.rpm += (target - car.rpm) * Math.min(1, dt * 12);
 
   // дрифт включён: под газом в повороте или с ручником задние колёса срываются и скользят
-  const fast = Math.abs(car.speed) > 6, loose = drift && fast && !reversing && (hand || (gas > 0 && Math.abs(car.steer) > 0.35) || Math.abs(car.slip) > 0.2);
-  const angle = car.steer * (0.6 / (1 + Math.abs(car.speed) * (hand ? 0.02 : loose ? 0.05 : 0.085)));
+  const v = Math.abs(car.speed), loose = drift && v > 6 && !reversing && (hand || (gas > 0 && Math.abs(car.steer) > 0.35) || Math.abs(car.slip) > 0.2);
+  // колёса поворачиваются ровно настолько, насколько машина удержится на этой скорости
+  const hold = HOLD * (hand && v > 4 ? 1.9 : loose ? 1.45 : 1) * (offroad ? 0.75 : 1);
+  const angle = car.steer * Math.min(LOCK, Math.atan((hold * spec.wheelbase) / Math.max(1, v * v)));
   car.heading -= (car.speed / spec.wheelbase) * Math.tan(angle) * dt;
   // машину чуть несёт: направление движения догоняет направление носа, на снегу и с ручником — медленнее
   car.course ??= car.heading;
   const gap = Math.atan2(Math.sin(car.heading - car.course), Math.cos(car.heading - car.course));
-  const grip = loose ? (hand ? 1.2 : 1.9) : hand ? 2.6 : offroad ? 3.2 : drift ? 9 : 14, most = loose ? 0.95 : 0.7;
-  car.slip = Math.max(-most, Math.min(most, gap * (1 - Math.min(1, dt * grip))));
-  if (Math.abs(car.speed) < 2) car.slip = 0;
+  const grip = loose ? (hand ? 1.2 : 1.9) : hand ? 2.2 : offroad ? 4 : drift ? 9 : 12, limit = loose ? 0.95 : 0.75;
+  car.slip = Math.max(-limit, Math.min(limit, gap * (1 - Math.min(1, dt * grip))));
+  if (v < 2) car.slip = 0;
   if (loose) car.speed -= Math.sign(car.speed) * Math.abs(car.slip) * 5.5 * dt; // боком едут медленнее
   car.course = car.heading - car.slip;
   car.x += Math.sin(car.course) * car.speed * dt;
   car.z += Math.cos(car.course) * car.speed * dt;
   return car;
+}
+
+// Стена: машина скользит вдоль неё, а не отскакивает. push(x, z) — куда и на сколько вытолкнуть точку из дома.
+// Возвращает силу удара, м/с.
+export function slide(car, corners, push) {
+  let hit = 0;
+  for (let pass = 0; pass < 3; pass++) {
+    let deep = null;
+    const sin = Math.sin(car.heading), cos = Math.cos(car.heading);
+    for (const [side, along] of corners) {
+      const out = push(car.x + sin * along + cos * side, car.z + cos * along - sin * side);
+      if (out && (!deep || out.depth > deep.depth)) deep = { ...out, along };
+    }
+    if (!deep) break;
+    hit = Math.max(hit, shove(car, deep));
+  }
+  return hit;
+}
+
+// вытолкнуть машину из препятствия по нормали: в лоб останавливается, вскользь почти не теряет ход
+function shove(car, { x, z, depth }) {
+  car.x += x * (depth + 0.01);
+  car.z += z * (depth + 0.01);
+  const way = Math.sign(car.speed || 1), into = -(Math.sin(car.course) * x + Math.cos(car.course) * z) * way;
+  if (into <= 0) return 0;
+  const hit = into * Math.abs(car.speed);
+  car.speed *= into > 0.8 ? -0.12 : 1 - 0.75 * into * into;
+  if (into > 0.8) return hit;
+  // нос разворачивает вдоль стены
+  const wall = Math.atan2(z, -x), along = Math.cos(car.heading - wall) >= 0 ? wall : wall + Math.PI;
+  const turn = Math.atan2(Math.sin(along - car.heading), Math.cos(along - car.heading));
+  car.heading += Math.max(-0.06, Math.min(0.06, turn));
+  car.course = car.heading;
+  car.slip = 0;
+  return hit;
+}
+
+// дерево, столб, стоящая машина: круг против прямоугольника кузова
+export function post(car, { x: half, nose, tail }, { x, z, r }) {
+  const sin = Math.sin(car.heading), cos = Math.cos(car.heading), dx = x - car.x, dz = z - car.z;
+  const along = dx * sin + dz * cos, side = dx * cos - dz * sin;
+  const a = Math.max(tail, Math.min(nose, along)), b = Math.max(-half, Math.min(half, side));
+  let ga = a - along, gb = b - side, d = Math.hypot(ga, gb);
+  if (d >= r) return 0;
+  if (d < 1e-4) { // центр столба уже внутри кузова: выходим через ближайший край
+    const out = [[along - nose, 1, 0], [tail - along, -1, 0], [side - half, 0, 1], [-half - side, 0, -1]].sort((p, q) => q[0] - p[0])[0];
+    [d, ga, gb] = [out[0], -out[1], -out[2]];
+    return shove(car, { x: sin * ga + cos * gb, z: cos * ga - sin * gb, depth: r - d });
+  }
+  ga /= d;
+  gb /= d;
+  return shove(car, { x: sin * ga + cos * gb, z: cos * ga - sin * gb, depth: r - d });
 }

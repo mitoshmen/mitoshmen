@@ -1,7 +1,8 @@
 """Фасады домов Алматы: моделируем кусок стены 12 на 12 метров и рендерим в Cycles.
-Запуск: python tools/render_facades.py [номера слоёв]. Результат — public/img/almaty/facades.jpg (сетка 4 на 3)
-и facades_mask.jpg (где окна, чтобы они светились ночью), а ещё asphalt и snow. Нужен ffmpeg."""
+Запуск: python tools/render_facades.py [номера слоёв]. Результат — public/img/almaty/facades.jpg (сетка 4 на 4),
+facades_deep.jpg (насколько выступает) и facades_mask.jpg (где окна, чтобы они светились ночью), каждая ещё и вдвое меньше для телефонов (_s), а ещё asphalt и snow. Нужен ffmpeg."""
 import math
+import os
 import random
 import subprocess
 import sys
@@ -16,7 +17,7 @@ OUT = Path(__file__).resolve().parent.parent / 'public' / 'img' / 'almaty'
 TMP = Path(tempfile.gettempdir()) / 'nightcit_facades'
 for folder in (OUT, TMP):
     folder.mkdir(parents=True, exist_ok=True)
-SIZE = 512
+SIZE = int(os.environ.get('SIZE', 1024))  # точек на 12 метров
 
 
 def linear(c):
@@ -90,8 +91,14 @@ def mat(color, rough=0.8, noise=0.0, scale=3.0, brick=False, glass=False):
     return m
 
 
+LAYER_ON_TOP = 0
+
+
 def box(material, x0, x1, z0, z1, y0, y1, bevel=0.0):
-    """y — глубина: 0 стена, минус — к зрителю."""
+    """y — глубина: 0 стена, минус — к зрителю. Каждая следующая коробка на волос ближе: грани не спорят в углах."""
+    global LAYER_ON_TOP
+    LAYER_ON_TOP = (LAYER_ON_TOP + 1) % 13
+    y0 -= LAYER_ON_TOP * 0.0003
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1)
     bmesh.ops.scale(bm, vec=(x1 - x0, y1 - y0, z1 - z0), verts=bm.verts)
@@ -126,13 +133,13 @@ def window(x, z, w, h, frame=WHITE, panes=2, deep=0.16, sill=True, curtain=True,
             box(c, x, x + cw, z, z + h, deep - 0.012, deep - 0.002)
         if side > 0.35:
             box(c, x + w - cw, x + w, z, z + h, deep - 0.012, deep - 0.002)
-    for a, b, c, d in ((x, x + w, z, z + t), (x, x + w, z + h - t, z + h), (x, x + t, z, z + h), (x + w - t, x + w, z, z + h)):
+    for a, b, c, d in ((x, x + w, z, z + t), (x, x + w, z + h - t, z + h), (x, x + t, z + t, z + h - t), (x + w - t, x + w, z + t, z + h - t)):
         box(f, a, b, c, d, deep - 0.07, deep + 0.02)
     for i in range(1, panes):
         px = x + w * (i / panes if panes != 2 else 0.6)
-        box(f, px - t / 2, px + t / 2, z, z + h, deep - 0.07, deep + 0.02)
+        box(f, px - t / 2, px + t / 2, z + t, z + h - t, deep - 0.069, deep + 0.02)
     if vent:
-        box(f, x + w * 0.6, x + w, z + h * 0.68, z + h * 0.68 + t, deep - 0.07, deep + 0.02)
+        box(f, x + w * 0.6 + t / 2, x + w - t, z + h * 0.68, z + h * 0.68 + t, deep - 0.068, deep + 0.02)
     if sill:
         box(mat((176, 180, 186), 0.4), x - 0.05, x + w + 0.05, z - 0.05, z, -0.1, deep)
         box(mat((246, 250, 255), 0.7), x - 0.03, x + w + 0.03, z, z + 0.035, -0.09, deep - 0.06, 0.012)  # снег
@@ -208,7 +215,7 @@ def brick_house():
 
 
 def stalin_house():
-    p, w = mat((232, 196, 128), 0.95, 0.14, 1.1), mat((246, 240, 226), 0.85, 0.06, 4)
+    p, w = mat((226, 200, 152), 0.95, 0.12, 1.1), mat((246, 240, 226), 0.85, 0.06, 4)
     wall(p, [(b * 3 + 0.85, f * 4 + 0.95, 1.3, 2.15) for f in range(3) for b in range(4)])
     for f in range(3):
         box(w, 0, 12, f * 4 - 0.02, f * 4 + 0.16, -0.12, 0.02)
@@ -269,7 +276,7 @@ def office():
 
 # семидесятые: бетонная солнцезащита ромбами, как в старом центре
 def sunscreen():
-    p, c = mat((226, 214, 190), 0.9, 0.12, 1.6), mat((238, 234, 224), 0.85, 0.06, 3)
+    p, c = mat((216, 206, 186), 0.9, 0.12, 1.6), mat((238, 234, 224), 0.85, 0.06, 3)
     wall(p, [(b * 3 + 0.35, f * 3 + 0.5, 2.3, 2.0) for f in range(4) for b in range(4)])
     for f in range(4):
         box(c, 0, 12, f * 3 - 0.02 if f else 0, f * 3 + 0.2, -0.7, 0.05, 0.02)
@@ -378,7 +385,7 @@ def cottage():
         box(mat((196, 178, 152), 0.9), 0, 12, f * 3 - 0.03, f * 3 + 0.05, -0.03, 0.02)
 
 
-def render(scene, path, w=SIZE, h=SIZE, samples=40):
+def render(scene, path, w=SIZE, h=SIZE, samples=28):
     scene.render.resolution_x, scene.render.resolution_y = w, h
     scene.cycles.samples = samples
     scene.render.filepath = str(path)
@@ -407,8 +414,115 @@ def setup():
     return scene, camera
 
 
+def spiral(material, x, z, r, turn, flip, y=-0.05, thick=0.07):
+    """Завиток «қошқар мүйіз»."""
+    curve = bpy.data.curves.new('c', 'CURVE')
+    curve.dimensions, curve.bevel_depth, curve.bevel_resolution = '3D', thick, 1
+    line = curve.splines.new('POLY')
+    n = 34
+    line.points.add(n - 1)
+    for i in range(n):
+        k = i / (n - 1)
+        a, q = turn + flip * k * math.pi * 2.6, r * (1 - 0.8 * k)
+        line.points[i].co = (x + math.cos(a) * q, y, z + math.sin(a) * q, 1)
+        line.points[i].radius = 1.25 - 0.6 * k
+    o = bpy.data.objects.new('c', curve)
+    curve.materials.append(material)
+    bpy.context.collection.objects.link(o)
+
+
+def ram(material, x, z, k=1.0):
+    """Пара рогов со стеблем: такой узор стоит на торцах домов восьмидесятых."""
+    for side in (-1, 1):
+        spiral(material, x + side * 0.62 * k, z + 0.45 * k, 0.55 * k, math.pi if side > 0 else 0, -side, thick=0.115 * k)
+        spiral(material, x + side * 0.5 * k, z - 0.75 * k, 0.4 * k, math.pi if side > 0 else 0, side, thick=0.1 * k)
+    box(material, x - 0.1 * k, x + 0.1 * k, z - 1.3 * k, z + 0.5 * k, -0.13, 0.02, 0.02)
+    for a, w in ((1.15, 0.2), (-1.45, 0.16)):
+        box(material, x - w * k, x + w * k, z + a * k - w * k, z + a * k + w * k, -0.12, 0.02, 0.03)
+
+
+# торец панельного дома: глухая стена с узором и один ряд окон
+def end_wall():
+    p, seam = mat((206, 202, 192), 0.95, 0.16, 1.4), mat((120, 116, 110), 0.95)
+    wall(p, [(0.75, f * 3 + 0.85, 1.4, 1.5) for f in range(4)])
+    for i in range(5):
+        box(seam, 0, 12, max(0, i * 3 - 0.02), min(12, i * 3 + 0.025), -0.012, 0.01)
+        box(seam, max(0, i * 3 - 0.02), min(12, i * 3 + 0.02), 0, 12, -0.012, 0.01)
+    for f in range(4):
+        window(0.75, f * 3 + 0.85, 1.4, 1.5, vent=True)
+    field, white = mat((78, 118, 146), 0.92, 0.16, 1.6), mat((240, 236, 224), 0.85, 0.05, 3)
+    box(field, 4.4, 10.6, 0, 12, -0.03, 0.02)
+    for x in (4.4, 10.45):
+        box(white, x, x + 0.15, 0, 12, -0.08, 0.02)
+    for z in (0.0, 6.0):
+        box(white, 4.55, 10.45, z, z + 0.12, -0.07, 0.02)
+        ram(white, 7.5, z + 3.1, 1.75)
+
+
+# новый жилой комплекс: тёмный кирпич, светлые рамы на два этажа, большие окна
+def loft():
+    dark, light = mat((104, 72, 62), 0.92, brick=True), mat((226, 222, 214), 0.8, 0.05, 2)
+    wall(dark, [(b * 3 + 0.45, f * 3 + 0.35, 2.1, 2.3) for f in range(4) for b in range(4)])
+    grey = (48, 52, 58)
+    for f in range(4):
+        for b in range(4):
+            window(b * 3 + 0.45, f * 3 + 0.35, 2.1, 2.3, frame=grey, panes=2 if (b + f) % 2 else 3, deep=0.24, sill=False)
+            if (b + f // 2) % 2:
+                box(mat((74, 96, 108), 0.1), b * 3 + 0.4, b * 3 + 2.6, f * 3 + 0.35, f * 3 + 1.3, -0.1, -0.07)
+                box(mat((60, 64, 70), 0.3), b * 3 + 0.38, b * 3 + 2.62, f * 3 + 1.3, f * 3 + 1.35, -0.12, -0.05)
+    for f in (0, 2):
+        for b in range(4):
+            if (b + f // 2) % 2 == 0:
+                x, z = b * 3, f * 3
+                for a, c, d, e in ((x + 0.12, x + 0.42, z + 0.32, z + 5.68), (x + 2.58, x + 2.88, z + 0.32, z + 5.68), (x + 0.12, x + 2.88, z + 5.68, z + 5.95), (x + 0.12, x + 2.88, z + 0.05, z + 0.32)):
+                    box(light, a, c, d, e, -0.28, 0.05, 0.015)
+                box(mat((70, 74, 80), 0.6), x + 0.42, x + 2.58, z + 2.68, z + 3.3, -0.04, 0.05)
+
+
+# панельный дом после ремонта: утеплён, покрашен в тёплые цвета, балконы под одну гребёнку
+def renewed():
+    sand, brick, white = mat((234, 218, 188), 0.9, 0.05, 2), mat((188, 112, 82), 0.9, 0.06, 2), mat((246, 244, 238), 0.8, 0.03, 3)
+    for b in range(4):
+        wall(brick if b == 3 else sand, [(b * 3 + 0.75, f * 3 + 0.85, 1.5, 1.5) if b != 2 else (b * 3 + 0.3, f * 3 + 0.12, 2.4, 2.5) for f in range(4)], b * 3, b * 3 + 3)
+    for f in range(4):
+        for b in (0, 1, 3):
+            x, z = b * 3 + 0.75, f * 3 + 0.85
+            window(x, z, 1.5, 1.5)
+            for a, c, d, e in ((x - 0.12, x, z - 0.12, z + 1.62), (x + 1.5, x + 1.62, z - 0.12, z + 1.62), (x, x + 1.5, z + 1.5, z + 1.62)):
+                box(white, a, c, d, e, -0.05, 0.02, 0.01)
+        if f % 2 == 0:  # короб под кондиционер
+            box(mat((150, 150, 148), 0.6), 5.0, 5.85, f * 3 + 0.15, f * 3 + 0.72, -0.38, 0)
+            for i in range(9):
+                box(mat((236, 234, 228), 0.6), 5.0, 5.85, f * 3 + 0.17 + i * 0.062, f * 3 + 0.2 + i * 0.062, -0.41, -0.37)
+        window(6.3, f * 3 + 0.12, 2.4, 2.5, deep=0.24, sill=False)
+        balcony(6.2, f * 3 + 0.14, 2.6, 2.75, brick, glazed=True)
+        box(white, 0, 12, f * 3 - 0.03 if f else 0, f * 3 + 0.05, -0.035, 0.02)
+
+
+# высотка восьмидесятых: белые рёбра во всю высоту, между ними лоджии
+def ribs():
+    p, white, ochre = mat((214, 208, 196), 0.95, 0.12, 1.4), mat((240, 238, 230), 0.85, 0.08, 1.2), mat((206, 160, 96), 0.9, 0.12, 2)
+    wall(p, [(b * 3 + 0.5, f * 3 + 0.8, 2.0, 1.6) if b % 2 == 0 else (b * 3 + 0.25, f * 3 + 0.12, 2.5, 2.6) for f in range(4) for b in range(4)])
+    for f in range(4):
+        for b in range(4):
+            if b % 2 == 0:
+                window(b * 3 + 0.5, f * 3 + 0.8, 2.0, 1.6, panes=3, vent=True)
+                box(ochre, b * 3 + 0.3, b * 3 + 2.7, f * 3 + 0.04, f * 3 + 0.66, -0.06, 0.02, 0.01)
+            else:
+                window(b * 3 + 0.25, f * 3 + 0.12, 2.5, 2.6, deep=0.26, sill=False)
+                box(mat((168, 166, 162), 0.9), b * 3 + 0.1, b * 3 + 2.9, f * 3 if f else 0, f * 3 + 0.14, -0.9, 0.1)
+                box(ochre if f % 2 else white, b * 3 + 0.15, b * 3 + 2.85, f * 3 + 0.14, f * 3 + 1.1, -0.88, -0.8, 0.01)
+                if random.random() < 0.7:
+                    for i in range(3):
+                        window(b * 3 + 0.15 + i * 0.9, f * 3 + 1.1, 0.9, 1.75, panes=1, deep=-0.78, sill=False)
+    for b in range(5):
+        box(white, max(0, b * 3 - 0.14), min(12, b * 3 + 0.14), 0, 12, -1.0, 0.05, 0.02)
+
+
 LAYERS = [(panel_house, 12), (brick_house, 12), (stalin_house, 12), (glass_tower, 12), (new_house, 12), (office, 12), (cottage, 12),
-          (shops, 3.4), (entrances, 3.4), (lobby, 3.4), (sunscreen, 12), (shops_more, 3.4)]
+          (shops, 3.4), (entrances, 3.4), (lobby, 3.4), (sunscreen, 12), (shops_more, 3.4),
+          (end_wall, 12), (loft, 12), (renewed, 12), (ribs, 12)]
+COLS, ROWS = 4, 4
 
 
 def facade(i):
@@ -416,6 +530,11 @@ def facade(i):
     scene, camera = setup()
     random.seed(40 + i)
     build()
+    # солнце в картинке слабое и прямо сверху-спереди: боковой свет добавит игра
+    bpy.data.objects['sun'].rotation_euler = (math.radians(42), 0, 0)
+    bpy.data.objects['sun'].data.energy = 1.1
+    scene.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.95
+    scene.world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.93, 0.96, 1, 1)
     camera.location, camera.rotation_euler = (6, -20, height / 2), (math.radians(90), 0, 0)
     camera.data.ortho_scale = 12
     # низкие слои рисуем вытянутыми пикселями: 12 м на 3,4 м в тот же квадрат
@@ -424,13 +543,25 @@ def facade(i):
         if 12 / height > 1:
             camera.data.sensor_fit = 'HORIZONTAL'
     render(scene, TMP / f'color_{i}.png')
-    # второй проход: только стёкла белым
+    # второй проход — насколько каждая точка выступает: в игре по нему ложатся тени от балконов, рёбер и откосов
+    for m in bpy.data.materials:
+        tree = m.node_tree
+        geo, cut, scale, e = (tree.nodes.new('ShaderNode' + t) for t in ('NewGeometry', 'SeparateXYZ', 'MapRange', 'Emission'))
+        scale.inputs['From Min'].default_value, scale.inputs['From Max'].default_value = 0.3, -1.1
+        tree.links.new(geo.outputs['Position'], cut.inputs[0])
+        tree.links.new(cut.outputs['Y'], scale.inputs['Value'])
+        tree.links.new(scale.outputs['Result'], e.inputs['Color'])
+        tree.links.new(e.outputs['Emission'], tree.nodes['Material Output'].inputs['Surface'])
+    scene.cycles.use_denoising = False
+    scene.view_settings.view_transform = 'Raw'
+    render(scene, TMP / f'deep_{i}.png', samples=8)
+    scene.view_settings.view_transform = 'Standard'
+    # третий: только стёкла белым
     for m in bpy.data.materials:
         tree = m.node_tree
         e = tree.nodes.new('ShaderNodeEmission')
         e.inputs['Color'].default_value = (1, 1, 1, 1) if m.get('glass') else (0, 0, 0, 1)
         tree.links.new(e.outputs['Emission'], tree.nodes['Material Output'].inputs['Surface'])
-    scene.cycles.use_denoising = False
     render(scene, TMP / f'mask_{i}.png', samples=8)
 
 
@@ -488,13 +619,13 @@ def pixels(path):
 
 def atlas():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    for kind, name in (('color', 'facades'), ('mask', 'facades_mask')):
-        sheet = np.zeros((SIZE * 3, SIZE * 4, 4), np.float32)
+    for kind, name in (('color', 'facades'), ('deep', 'facades_deep'), ('mask', 'facades_mask')):
+        sheet = np.zeros((SIZE * ROWS, SIZE * COLS, 4), np.float32)
         sheet[..., 3] = 1
         for i in range(len(LAYERS)):
-            row, col = 2 - i // 4, i % 4  # слой 0 — левый верхний угол
+            row, col = ROWS - 1 - i // COLS, i % COLS  # слой 0 — левый верхний угол
             sheet[row * SIZE:(row + 1) * SIZE, col * SIZE:(col + 1) * SIZE] = pixels(TMP / f'{kind}_{i}.png')
-        img = bpy.data.images.new(name, SIZE * 4, SIZE * 3)
+        img = bpy.data.images.new(name, SIZE * COLS, SIZE * ROWS)
         img.colorspace_settings.name = 'Non-Color'
         img.pixels.foreach_set(sheet.ravel())
         img.filepath_raw = str(OUT / f'{name}.png')
@@ -508,5 +639,7 @@ if __name__ == '__main__':
         atlas() if w == 'atlas' else facade(int(w)) if w.isdigit() else ground(w)
         print('done', w, flush=True)
     for png in OUT.glob('*.png'):  # фотографические картинки в JPEG впятеро легче
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', png, '-q:v', '4', png.with_suffix('.jpg')], check=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', png, '-q:v', '5', png.with_suffix('.jpg')], check=True)
+        if png.stem.startswith('facades'):
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', png, '-vf', 'scale=iw/2:-1:flags=area', '-q:v', '4', png.with_name(f'{png.stem}_s.jpg')], check=True)
         png.unlink()

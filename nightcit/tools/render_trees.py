@@ -1,0 +1,278 @@
+"""Зимние деревья Алматы: карагач, тополь, берёза, тянь-шаньская ель, сосна, живая изгородь.
+Каждое дерево собирается в Blender из тысяч веток и рендерится в Cycles на прозрачном фоне; в игре это плоская картинка,
+которая всегда повёрнута к водителю. Запуск: python tools/render_trees.py [номера | atlas]. Результат — public/img/almaty/trees.webp (4 на 2)."""
+import math
+import random
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+OUT = Path(__file__).resolve().parent.parent / 'public' / 'img' / 'almaty'
+TMP = Path(tempfile.gettempdir()) / 'nightcit_trees'
+TMP.mkdir(parents=True, exist_ok=True)
+W, H = 512, 768
+rnd = random.Random(1)
+
+
+def linear(c):
+    return tuple((v / 255 / 12.92 if v / 255 <= 0.04045 else ((v / 255 + 0.055) / 1.055) ** 2.4) for v in c)
+
+
+def bark(name, low, high, snow, scale=3.0, patch=0.5):
+    """Кора с пятнами; сверху на ветках лежит снег. snow — насколько его много."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    t = m.node_tree
+    add = lambda kind: t.nodes.new('ShaderNode' + kind)
+    b = t.nodes['Principled BSDF']
+    b.inputs['Roughness'].default_value = 0.95
+    coord, noise, ramp = add('TexCoord'), add('TexNoise'), add('ValToRGB')
+    noise.inputs['Scale'].default_value, noise.inputs['Detail'].default_value = scale, 5
+    t.links.new(coord.outputs['Object'], noise.inputs['Vector'])
+    t.links.new(noise.outputs['Fac'], ramp.inputs['Fac'])
+    ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[1].position = patch - 0.1, patch + 0.12
+    ramp.color_ramp.elements[0].color, ramp.color_ramp.elements[1].color = (*linear(low), 1), (*linear(high), 1)
+    geo, cut, drift, total, edge, mix = add('NewGeometry'), add('SeparateXYZ'), add('TexNoise'), add('Math'), add('ValToRGB'), add('Mix')
+    drift.inputs['Scale'].default_value = 1.7
+    t.links.new(coord.outputs['Object'], drift.inputs['Vector'])
+    t.links.new(geo.outputs['Normal'], cut.inputs[0])
+    total.operation = 'MULTIPLY_ADD'
+    total.inputs[1].default_value = 0.5
+    t.links.new(cut.outputs['Z'], total.inputs[0])
+    t.links.new(drift.outputs['Fac'], total.inputs[2])
+    edge.color_ramp.elements[0].position, edge.color_ramp.elements[1].position = min(0.98, 1 - snow), min(1.0, 1.1 - snow)
+    t.links.new(total.outputs[0], edge.inputs['Fac'])
+    mix.data_type = 'RGBA'
+    a, c = [i for i in mix.inputs if i.type == 'RGBA'][:2]
+    t.links.new(edge.outputs['Color'], mix.inputs['Factor'])
+    t.links.new(ramp.outputs['Color'], a)
+    c.default_value = (0.86, 0.9, 0.97, 1)
+    t.links.new([o for o in mix.outputs if o.type == 'RGBA'][0], b.inputs['Base Color'])
+    return m
+
+
+class Wood:
+    """Все ветки одного материала — одна кривая: Blender быстро превращает её в трубки."""
+
+    def __init__(self, material, round_=2):
+        self.curve = bpy.data.curves.new('w', 'CURVE')
+        self.curve.dimensions, self.curve.bevel_depth, self.curve.bevel_resolution = '3D', 1.0, round_
+        self.curve.use_fill_caps = True
+        self.curve.materials.append(material)
+        bpy.context.collection.objects.link(bpy.data.objects.new('w', self.curve))
+
+    def add(self, points, r0, r1):
+        s = self.curve.splines.new('POLY')
+        s.points.add(len(points) - 1)
+        for i, p in enumerate(points):
+            s.points[i].co = (*p, 1)
+            s.points[i].radius = r0 + (r1 - r0) * i / (len(points) - 1)
+
+
+def crooked(a, direction, length, bend, sag=0.0, n=5):
+    """Изогнутая ветка: точки и направление на конце."""
+    out, d, p = [Vector(a)], Vector(direction).normalized(), Vector(a)
+    for _ in range(n):
+        d = (d + Vector((rnd.gauss(0, bend), rnd.gauss(0, bend), rnd.gauss(0, bend) + sag))).normalized()
+        p = p + d * (length / n)
+        out.append(p.copy())
+    return out, d
+
+
+def grow(wood, start, direction, length, radius, depth, spread, up, forks=4):
+    points, end = crooked(start, direction, length, 0.13, up * 0.16)
+    wood.add(points, radius, max(0.006, radius * 0.5))
+    if depth == 0:
+        return
+    for k in range(forks + (depth < 2) * 2):
+        t = rnd.uniform(0.25, 1.0) if k else 1.0
+        i = min(len(points) - 2, int(t * (len(points) - 1)))
+        p = points[i].lerp(points[i + 1], t * (len(points) - 1) - i)
+        side = Matrix.Rotation(rnd.uniform(0, math.tau), 3, end) @ end.orthogonal().normalized()
+        d = (end * (1 - spread) + side * spread + Vector((0, 0, up))).normalized()
+        grow(wood, p, d, length * rnd.uniform(0.48, 0.74), max(0.007, radius * rnd.uniform(0.42, 0.56)), depth - 1, spread, up, forks)
+
+
+def elm(height, seed, colors=((52, 44, 38), (92, 80, 70)), lean=0.62, spread=0.5, up=0.16, arms=7, trunk=0.24, snow=0.32):
+    rnd.seed(seed)
+    wood = Wood(bark('bark', *colors, snow))
+    top = height * 0.27
+    points, _ = crooked((0, 0, -0.2), (0, 0, 1), top + 0.2, 0.03)
+    wood.add(points, trunk * 1.2, trunk * 0.85)
+    for i in range(arms):
+        a = i / arms * math.tau + rnd.uniform(-0.3, 0.3)
+        k = lean * rnd.uniform(0.35, 1.0)
+        grow(wood, points[-1] - Vector((0, 0, rnd.uniform(0, 0.4))), (math.cos(a) * k, math.sin(a) * k, 1 - k * 0.4), height * rnd.uniform(0.3, 0.37), trunk * 0.5, 4, spread, up)
+
+
+# пирамидальный тополь: узкая свеча, ветки почти вдоль ствола
+def poplar(height, seed):
+    rnd.seed(seed)
+    wood = Wood(bark('bark', (84, 80, 68), (134, 128, 112), 0.24))
+    points, _ = crooked((0, 0, -0.2), (0, 0, 1), height * 0.95, 0.012, n=12)
+    wood.add(points, 0.24, 0.02)
+    for i in range(64):
+        t = 0.1 + 0.86 * (i / 63)
+        a = i * 2.4 + rnd.uniform(-0.3, 0.3)
+        z = height * 0.95 * t
+        length = height * 0.24 * (1 - t) ** 0.5 * min(1, 0.45 + t * 2.4) * rnd.uniform(0.8, 1.15)
+        grow(wood, (0, 0, z), (math.cos(a) * 0.36, math.sin(a) * 0.36, 1), length, 0.05 * (1.1 - t), 2, 0.26, 0.42, 4)
+
+
+def birch(height, seed):
+    rnd.seed(seed)
+    white, twig = Wood(bark('white', (60, 54, 50), (222, 218, 210), 0.12, 5, 0.4)), Wood(bark('twig', (74, 52, 46), (104, 76, 66), 0.2))
+    points, _ = crooked((0, 0, -0.2), (0, 0, 1), height * 0.92, 0.035, n=10)
+    white.add(points, 0.15, 0.02)
+    for i in range(38):
+        t = 0.2 + 0.76 * i / 37
+        k = t * 10
+        p = points[int(k)].lerp(points[min(10, int(k) + 1)], k % 1)
+        a = i * 2.4
+        length = height * 0.24 * (1 - t) ** 0.6 * rnd.uniform(0.8, 1.2) + 0.3
+        limb, end = crooked(p, (math.cos(a) * 0.7, math.sin(a) * 0.7, 0.8), length, 0.08, -0.03)
+        twig.add(limb, 0.035, 0.01)
+        for _ in range(15):  # свисающие прутики
+            q = limb[rnd.randint(1, 5)]
+            hang, _d = crooked(q, (rnd.gauss(0, 0.5), rnd.gauss(0, 0.5), rnd.uniform(-0.2, 0.5)), rnd.uniform(0.7, 1.5), 0.1, -0.34, 6)
+            twig.add(hang, 0.011, 0.005)
+            for _ in range(3):
+                more, _d = crooked(hang[rnd.randint(1, 4)], (rnd.gauss(0, 0.5), rnd.gauss(0, 0.5), -0.2), rnd.uniform(0.4, 0.8), 0.1, -0.3, 4)
+                twig.add(more, 0.008, 0.004)
+
+
+# тянь-шаньская ель: узкая, тёмная, ветви свисают, на них снег
+def spruce(height, seed, wide=0.17, snow=0.27, green=((18, 38, 30), (44, 72, 54))):
+    rnd.seed(seed)
+    needles, wood = Wood(bark('needle', *green, snow, 6), 1), Wood(bark('bark', (62, 50, 42), (92, 76, 64), 0.1))
+    wood.add([(0, 0, -0.2), (0, 0, height * 0.97)], 0.17, 0.02)
+    needles.add([(0, 0, height * 0.93), (0, 0, height)], 0.06, 0.015)
+    tiers = int(height * 4.2)
+    for i in range(tiers):
+        t = i / (tiers - 1)
+        z, reach = 0.55 + (height - 0.75) * t, ((1 - t) ** 0.85 * height * wide + 0.12)
+        n = max(5, int(11 - t * 5))
+        for k in range(n):
+            a = k / n * math.tau + i * 0.9 + rnd.uniform(-0.2, 0.2)
+            r = reach * rnd.uniform(0.78, 1.14)
+            limb, _d = crooked((0, 0, z), (math.cos(a), math.sin(a), 0.22), r, 0.05, -0.17, 7)
+            needles.add(limb, 0.05, 0.025)
+            for j in range(1, 8):
+                for side in (-1, 1):
+                    twig = (1 - j / 9) * r * 0.46 + 0.07
+                    d = Vector((math.cos(a + side * 0.95), math.sin(a + side * 0.95), -0.28))
+                    line, _d = crooked(limb[j], d, twig, 0.08, -0.12, 3)
+                    needles.add(line, 0.048, 0.02)
+                    if twig > 0.3:
+                        for q in (1, 2):
+                            more, _d = crooked(line[q], (math.cos(a), math.sin(a), -0.35), twig * 0.42, 0.08, -0.1, 2)
+                            needles.add(more, 0.04, 0.018)
+
+
+def pine(height, seed):
+    rnd.seed(seed)
+    wood, needles = Wood(bark('bark', (104, 66, 44), (150, 100, 68), 0.12)), Wood(bark('needle', (30, 54, 38), (70, 98, 66), 0.36, 6), 1)
+    points, _ = crooked((0, 0, -0.2), (0, 0, 1), height * 0.92, 0.03, n=8)
+    wood.add(points, 0.2, 0.05)
+    for i in range(34):
+        t = 0.38 + 0.6 * i / 33
+        p = points[int(t * 8)].lerp(points[min(8, int(t * 8) + 1)], (t * 8) % 1)
+        a = i * 2.4
+        limb, _d = crooked(p, (math.cos(a), math.sin(a), 0.35), height * 0.27 * (1.12 - t) * rnd.uniform(0.8, 1.25) + 0.4, 0.12, 0.05)
+        wood.add(limb, 0.055, 0.015)
+        for j in range(2, 6):
+            for _ in range(5):  # пучки хвои
+                c = limb[j] + Vector((rnd.gauss(0, 0.22), rnd.gauss(0, 0.22), rnd.gauss(0.06, 0.12)))
+                for _ in range(16):
+                    d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0.6, 0.8))).normalized()
+                    needles.add([c, c + d * rnd.uniform(0.16, 0.3)], 0.02, 0.006)
+
+
+# живая изгородь и кусты под снегом: секция 3 м
+def hedge(height, seed):
+    rnd.seed(seed)
+    wood = Wood(bark('bark', (62, 50, 42), (108, 86, 66), 0.36), 1)
+    for _ in range(60):
+        x = rnd.uniform(-1.15, 1.15)
+        for _ in range(3):
+            grow(wood, (x, rnd.uniform(-0.3, 0.3), -0.05), (rnd.gauss(0, 0.3), rnd.gauss(0, 0.3), 1), height * rnd.uniform(0.4, 0.55), 0.014, 2, 0.4, 0.3, 3)
+
+
+# высота дерева и высота кадра в метрах: ширина кадра — две трети высоты. Те же числа — в streets.js
+TREES = [(lambda: elm(9.6, 4), 11.5), (lambda: elm(8.4, 17, lean=0.45, spread=0.42, up=0.26, arms=6, trunk=0.2), 10.5), (lambda: poplar(15, 5), 15.5), (lambda: birch(10.4, 8), 11),
+         (lambda: spruce(11.4, 3), 12), (lambda: spruce(8.2, 12, 0.24, 0.34, ((34, 64, 60), (84, 122, 116))), 8.8), (lambda: pine(9.6, 6), 10.5), (lambda: hedge(1.15, 2), 3.6)]
+
+
+def tree(i):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.render.engine, scene.cycles.samples = 'CYCLES', 48
+    scene.cycles.use_denoising = False
+    scene.render.film_transparent = True
+    scene.render.resolution_x, scene.render.resolution_y = W, H
+    scene.render.image_settings.color_mode = 'RGBA'
+    scene.view_settings.view_transform = 'Standard'
+    world = scene.world = bpy.data.worlds.new('w')
+    world.use_nodes = True
+    world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.8, 0.88, 1, 1)
+    world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.8
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+    sun.data.energy, sun.data.angle = 2.4, 0.1
+    sun.rotation_euler = (math.radians(40), math.radians(-28), 0)
+    camera = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    for o in (sun, camera):
+        scene.collection.objects.link(o)
+    scene.camera = camera
+    build, frame = TREES[i]
+    build()
+    camera.data.type, camera.data.ortho_scale = 'ORTHO', frame
+    camera.location, camera.rotation_euler = (0, -40, frame / 2), (math.radians(90), 0, 0)
+    scene.render.filepath = str(TMP / f'{i}.png')
+    bpy.ops.render.render(write_still=True)
+
+
+def atlas():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sheet = np.zeros((H * 2, W * 4, 4), np.float32)
+    for i in range(8):
+        img = bpy.data.images.load(str(TMP / f'{i}.png'))
+        img.colorspace_settings.name = 'Non-Color'
+        a = np.empty(W * H * 4, np.float32)
+        img.pixels.foreach_get(a)
+        a = a.reshape(H, W, 4)
+        # под прозрачным — цвет соседних веток, иначе по краям тёмная кайма
+        alpha = a[..., 3:4]
+        color, weight = a[..., :3] * alpha, alpha.copy()
+        full = np.where(alpha > 0.5, a[..., :3], 0)
+        known = (alpha > 0.5).astype(np.float32)
+        for step in (1, 2, 4, 8, 16, 32, 64):
+            c, w = color.copy(), weight.copy()
+            for dy, dx in ((0, step), (0, -step), (step, 0), (-step, 0)):
+                c += np.roll(color, (dy, dx), (0, 1))
+                w += np.roll(weight, (dy, dx), (0, 1))
+            color, weight = c, w
+            fresh = (known == 0) & (weight > 1e-3)
+            full = np.where(fresh, color / np.maximum(weight, 1e-3), full)
+            known = np.maximum(known, fresh)
+        mean = (a[..., :3] * alpha).sum((0, 1)) / alpha.sum()
+        a[..., :3] = np.where(known > 0, full, mean)
+        row, col = 1 - i // 4, i % 4
+        sheet[row * H:(row + 1) * H, col * W:(col + 1) * W] = a
+    img = bpy.data.images.new('trees', W * 4, H * 2, alpha=True)
+    img.colorspace_settings.name = 'Non-Color'
+    img.alpha_mode = 'STRAIGHT'
+    img.pixels.foreach_set(sheet.ravel())
+    img.filepath_raw, img.file_format = str(TMP / 'trees.png'), 'PNG'
+    img.save()
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', TMP / 'trees.png', '-c:v', 'libwebp', '-quality', '82', OUT / 'trees.webp'], check=True)
+
+
+if __name__ == '__main__':
+    for w in sys.argv[1:] or [*map(str, range(8)), 'atlas']:
+        atlas() if w == 'atlas' else tree(int(w))
+        print('done', w, flush=True)

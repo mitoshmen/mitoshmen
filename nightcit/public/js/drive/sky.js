@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { prop } from '../props.js';
 import { light } from './streets.js';
 
-const DAY = { top: 0x4f8fd6, low: 0xc9dcee }, DUSK = { top: 0x3b4a86, low: 0xf0a878 }, NIGHT = { top: 0x050818, low: 0x34355a };
+const DAY = { top: 0x3f7cc4, low: 0xd3dbe2 }, DUSK = { top: 0x3b4a86, low: 0xf0a878 }, NIGHT = { top: 0x050818, low: 0x34355a };
 const c = (hex) => new THREE.Color(hex);
 
 export function createSky(scene, renderer) {
@@ -97,11 +97,12 @@ void main() {
       const a = ((hour - 6) / 12) * Math.PI;
       uniforms.sun.value.set(Math.cos(a), 0.18 + Math.max(0, Math.sin(a)) * 0.55, 0.55).normalize();
       sun.position.copy(uniforms.sun.value).multiplyScalar(100);
-      sun.color.copy(c(0x8ea6e8)).lerp(c(0xfff0d8), day).lerp(c(0xffa05c), dusk * 0.7);
-      sun.intensity = 0.35 + day * 2.1;
+      light.sun.value.copy(uniforms.sun.value);
+      sun.color.copy(c(0x8ea6e8)).lerp(c(0xffe3bd), day).lerp(c(0xffa05c), dusk * 0.7);
+      sun.intensity = 0.35 + day * 3.1;
       hemi.color.copy(top).lerp(c(0xffffff), 0.45 + day * 0.35);
-      hemi.groundColor.copy(low).multiplyScalar(0.75);
-      hemi.intensity = 1.4 + day * 0.4;
+      hemi.groundColor.copy(low).multiplyScalar(0.62);
+      hemi.intensity = 1.4 - day * 0.28;
       scene.fog.color.copy(low);
       scene.fog.near = see * 200 * 0.3;
       scene.fog.far = see * 200 + 40;

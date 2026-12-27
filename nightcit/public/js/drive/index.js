@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { astanaClock, daylight, now } from '../astana.js';
 import { prop } from '../props.js';
 import { label } from '../kit.js';
-import { CARS, createCar, step } from './physics.js';
+import { CARS, createCar, post, slide, step } from './physics.js';
 import { createCity } from './city.js';
 import { createStreets } from './streets.js';
 import { createPeople } from './people.js';
@@ -93,6 +93,7 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
     fx?.setFlakes(settings.snow === 'on' ? q.flakes : 0, q.puffs);
     renderer.shadowMap.enabled = renderer.shadowMap.autoUpdate = q.shadow > 0;
     sky?.shadows(q.shadow);
+    streets?.relief(q.rich >= 0.7);
     clockAt = -100;
   }
   addEventListener('resize', fit);
@@ -216,7 +217,7 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
         if (!file.ok) throw new Error(file.status);
         const loaded = createCity(await file.json());
         signals = createSignals(loaded);
-        [streets] = await Promise.all([createStreets(scene, loaded, signals), loadCars()]);
+        [streets] = await Promise.all([createStreets(scene, loaded, signals, touch || quality().lite), loadCars()]);
         city = loaded;
         traffic = createTraffic(city, seconds, signals, hours);
         sergek = createSergek(city, signals);
@@ -605,18 +606,36 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('d-horn').addEventListener(type, () => honk(false));
 
-  for (const b of $('drive').querySelectorAll('[data-key]')) {
-    b.addEventListener('pointerdown', (e) => {
+  const fingers = new Map(); // палец → что он держит
+  const hold = (id, button) => {
+    const old = fingers.get(id);
+    if (old === button) return;
+    if (button) fingers.set(id, button);
+    else fingers.delete(id);
+    for (const b of [old, button]) if (b) {
+      const on = [...fingers.values()].includes(b);
+      b.classList.toggle('down', on);
+      held[on ? 'add' : 'delete'](b.dataset.key);
+    }
+  };
+  // соседние кнопки — одна площадка: палец можно перевести с «влево» на «вправо» или с газа на тормоз, не отрывая
+  const pad = (box, buttons) => {
+    const pick = (e) => buttons.reduce((near, b) => (Math.abs(b.offsetLeft + b.offsetWidth / 2 - e.offsetX) < Math.abs(near.offsetLeft + near.offsetWidth / 2 - e.offsetX) ? b : near));
+    box.addEventListener('pointerdown', (e) => {
+      const button = buttons.find((b) => b.contains(e.target));
+      if (!button && e.target !== box) return;
       e.preventDefault();
-      b.setPointerCapture(e.pointerId);
-      held.add(b.dataset.key);
-      b.classList.add('down');
+      box.setPointerCapture(e.pointerId);
+      hold(e.pointerId, button ?? pick(e));
+      if (navigator.vibrate) navigator.vibrate(8);
     });
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(type, () => {
-      held.delete(b.dataset.key);
-      b.classList.remove('down');
-    });
-  }
+    box.addEventListener('pointermove', (e) => fingers.has(e.pointerId) && box.hasPointerCapture(e.pointerId) && e.target === box && hold(e.pointerId, pick(e)));
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) box.addEventListener(type, (e) => box === e.target && hold(e.pointerId, null));
+  };
+  const keyed = (name) => $('drive').querySelector(`[data-key="${name}"]`);
+  pad($('d-arrows'), [keyed('left'), keyed('right')]);
+  pad($('d-pedals'), [keyed('brake'), keyed('gas')]);
+  pad($('d-hand'), [keyed('hand')]);
   $('drive').addEventListener('contextmenu', (e) => e.preventDefault());
   // руль под палец: сколько повернули, столько и держит
   const wheel = $('d-wheel');
@@ -641,7 +660,7 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
     wheel.firstElementChild.style.rotate = '';
   });
 
-  const KEYS = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand' };
+  const KEYS = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand', KeyB: 'behind' };
   const TAPS = { KeyC: 'd-cam', KeyF: 'd-drift', KeyR: 'd-radio', KeyM: 'd-map', KeyQ: 'd-left', KeyE: 'd-right', KeyX: 'd-hazard', KeyL: 'd-lights', Enter: 'd-enter' };
   addEventListener('keydown', (e) => {
     if (!active || /^(INPUT|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range') return;
@@ -654,6 +673,7 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
   });
   addEventListener('keyup', (e) => (e.code === 'KeyH' ? honk(false) : held.delete(KEYS[e.code])));
   addEventListener('blur', () => {
+    for (const id of [...fingers.keys()]) hold(id, null);
     held.clear();
     honk(false);
   });
@@ -745,7 +765,10 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
         if (t - crashed > 0.6) {
           sound.crash(Math.min(1, 0.3 + Math.abs(me.speed) / 18));
           drift.drop();
-          me.speed *= Math.sign(me.speed) * a > 0 ? -0.2 : 0.7;
+          // чем прямее удар, тем больше теряем; задеть боком — почти не мешает
+          const into = Math.max(0, -Math.sign(me.speed) * (Math.sin(me.heading) * dx + Math.cos(me.heading) * dz) / d);
+          jolt = Math.max(jolt, Math.min(1, (into * Math.abs(me.speed)) / 14));
+          me.speed *= 1 - 0.8 * into;
           crashed = t;
         }
         if (o.bot) o.bot.hazard = 6;
@@ -800,27 +823,50 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => {
     if (grabbed?.id === e.pointerId) grabbed = null;
   });
+  // геймпад: курки — газ и тормоз, левый стик — руль, A — ручник, правый стик — осмотр
+  function gamepad() {
+    const p = navigator.getGamepads?.().find((g) => g?.connected && g.mapping === 'standard');
+    if (!p) return null;
+    const dead = (v) => (Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86), x = dead(p.axes[0]);
+    return { gas: p.buttons[7].value, brake: p.buttons[6].value, steer: Math.sign(x) * Math.abs(x) ** 1.4, hand: +p.buttons[0].pressed, look: dead(p.axes[2]) };
+  }
+
   const target = new THREE.Vector3();
+  let tow = 0, jolt = 0, reel = 6.3;
   function frame(dt, t) {
     tune(dt);
     weather(t);
     const q = quality();
-    const steer = wheelTurn ?? (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
-    const input = { gas: held.has('gas') ? 1 : 0, brake: held.has('brake') ? 1 : 0, steer, hand: held.has('hand') ? 1 : 0, drift: settings.drift === 'on' };
+    const stick = gamepad(), on = (key) => (held.has(key) ? 1 : 0);
+    const steer = wheelTurn ?? (on('right') - on('left') || stick?.steer || 0);
+    const input = { gas: on('gas') || stick?.gas || 0, brake: on('brake') || stick?.brake || 0, steer, hand: on('hand') || stick?.hand || 0, drift: settings.drift === 'on' };
     const before = { x: me.x, z: me.z, speed: me.speed, heading: me.heading };
     const road = city.roadAt(me.x, me.z), lotHere = city.paved(me.x, me.z), offroad = road.gap > 0.3 && !lotHere;
     // мелкие шаги: на слабом телефоне машина едет так же, как на быстром
     for (let left = dt; left > 1e-4; left -= 1 / 60) step(me, input, Math.min(left, 1 / 60), { offroad: road.gap > 2.5 && !lotHere });
-    const sin = Math.sin(me.heading), cos = Math.cos(me.heading), fitted = FIT[me.kind];
-    // удар о дом: нос или корма внутри стен
-    if ([fitted.nose, fitted.tail].some((l) => city.blocked(me.x + sin * l, me.z + cos * l))) {
-      Object.assign(me, { x: before.x, z: before.z, heading: before.heading, course: before.heading, slip: 0 });
-      if (Math.abs(me.speed) > 3) {
-        sound.crash(Math.min(1, Math.abs(me.speed) / 16));
-        drift.drop();
-      }
-      me.speed *= -0.25;
+    const fitted = FIT[me.kind];
+    // телефон: когда руль отпущен, машина сама выравнивается вдоль улицы, если и так едет почти прямо
+    if (!steer && !input.hand && document.body.classList.contains('touch') && road.segment && road.gap < 0 && Math.abs(me.speed) > 7 && Math.abs(me.slip) < 0.1) {
+      const way = Math.atan2(road.segment.ux, road.segment.uz), off = Math.abs(wrap(way - me.heading)) < Math.PI / 2 ? wrap(way - me.heading) : wrap(way + Math.PI - me.heading);
+      if (Math.abs(off) < 0.22) me.heading += off * Math.min(1, dt * 1.6);
     }
+    // стена дома: скользим вдоль неё
+    let hit = slide(me, [[fitted.x, fitted.nose], [0, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, 0], [-fitted.x, 0], [fitted.x, fitted.tail], [0, fitted.tail], [-fitted.x, fitted.tail]], city.push);
+    // деревья, столбы и стоящие машины держат, заборы и скамейки разлетаются
+    streets.touch(me, fitted, (p) => (hit = Math.max(hit, post(me, fitted, p))), (x, z) => {
+      me.speed *= 0.88;
+      jolt = Math.max(jolt, 0.35);
+      sound.crash(0.35);
+      for (let i = 0; i < 5; i++) fx.puff(x + (Math.random() - 0.5) * 2, z + (Math.random() - 0.5) * 2, me.heading + Math.PI);
+    });
+    if (hit > 3 && t - crashed > 0.4) {
+      crashed = t;
+      sound.crash(Math.min(1, hit / 16));
+      drift.drop();
+      jolt = Math.min(1, hit / 14);
+      navigator.vibrate?.(40);
+    }
+    const sin = Math.sin(me.heading), cos = Math.cos(me.heading);
     bump(t);
 
     // поворотник гаснет сам, когда поворот закончен
@@ -863,8 +909,8 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
     // кузов клюёт носом при торможении и кренится в повороте
     const accel = (me.speed - before.speed) / Math.max(dt, 0.001);
     lastAccel += (Math.max(-13, Math.min(9, accel)) - lastAccel) * Math.min(1, dt * 6);
-    rig.body.rotation.x = -lastAccel * 0.0035;
-    rig.body.rotation.z = -me.steer * Math.min(1, Math.abs(me.speed) / 18) * 0.035;
+    rig.body.rotation.x = -lastAccel * 0.0045;
+    rig.body.rotation.z = -me.steer * Math.min(1, Math.abs(me.speed) / 14) * 0.05;
     rig.roll(me.speed * dt, me.steer);
     rig.lights(mask, blink, night);
     headlights.intensity = lit ? 30 + night * 60 : 0;
@@ -875,25 +921,39 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
     people.update(dt, me.x, me.z, Math.round(q.people * (0.25 + 0.75 * busy(hour()))));
     showOthers(dt, blink);
 
-    camera.fov = (camera.aspect < 1 ? 78 : 58) + Math.min(12, Math.abs(me.speed) * 0.22);
+    const behind = held.has('behind'), rush = Math.min(1, Math.abs(me.speed) / 45);
+    camera.fov = (camera.aspect < 1 ? 78 : 56) + rush * 17;
+    jolt *= Math.exp(-dt * 6);
+    if (stick?.look) {
+      orbit = wrap(orbit - stick.look * dt * 3);
+      orbitTill = performance.now() + 700;
+    }
     if (cam === 0 || cam === 3) {
-      const back = cam === 3 ? 13 : camera.aspect < 1 ? 7.6 : 6.6, up = cam === 3 ? 9 : 2.5;
+      // на разгоне камера отстаёт, на торможении догоняет; в заносе смотрит туда, куда едем, а не куда нос
+      tow += (lastAccel * 0.11 - tow) * Math.min(1, dt * 3);
+      const back = (cam === 3 ? 13 : camera.aspect < 1 ? 7.4 : 6.3) + tow + rush * 0.9, up = cam === 3 ? 9 : 2.35;
       eyes += ((guide.route && cam === 0 && camera.aspect > 1.7 && document.body.classList.contains('touch') ? 0.62 : 0) - eyes) * Math.min(1, dt * 2); // телефон лёжа: подсказка сверху, опускаем горизонт
-      chase = chase === null ? me.heading : chase + wrap(me.heading - chase) * Math.min(1, dt * 4.5);
+      const course = me.speed > 2 ? wrap(me.heading - me.slip * 0.8) : me.heading;
+      chase = chase === null ? course : chase + wrap(course - chase) * Math.min(1, dt * (3 + rush * 3.5));
       if (!grabbed && performance.now() > orbitTill && Math.abs(me.speed) > 2) {
         orbit -= orbit * Math.min(1, dt * 3);
         pitch -= pitch * Math.min(1, dt * 3);
       }
-      const angle = chase + orbit, lift = Math.max(0.5, up + pitch * back), lead = 4 * Math.max(0, Math.cos(orbit)) - 1.2 * Math.min(1, Math.abs(orbit));
-      camera.position.set(me.x - Math.sin(angle) * back, lift, me.z - Math.cos(angle) * back);
-      camera.lookAt(target.set(me.x + sin * lead, (camera.aspect < 1 ? 0 : -0.4) + eyes * 2.2 + Math.min(1, Math.abs(orbit)) * 0.5 - Math.min(0, pitch) * 26, me.z + cos * lead));
+      const around = behind ? Math.PI : orbit, angle = chase + around, lift = Math.max(0.5, up + pitch * back), lead = 4 * Math.max(0, Math.cos(around)) - 1.2 * Math.min(1, Math.abs(around));
+      // дом за спиной не закрывает машину: камера подъезжает ближе
+      let reach = back;
+      if (lift < 8) while (reach > 2.6 && city.blocked(me.x - Math.sin(angle) * reach, me.z - Math.cos(angle) * reach)) reach -= 0.4;
+      reel += (reach - reel) * (reach < reel ? Math.min(1, dt * 14) : Math.min(1, dt * 4));
+      const rough = (offroad ? 0.035 : 0.006) * rush + jolt * 0.16, sx = Math.sin(t * 41) * rough, sy = Math.sin(t * 53 + 1) * rough;
+      camera.position.set(me.x - Math.sin(angle) * reel + cos * sx, lift + sy, me.z - Math.cos(angle) * reel - sin * sx);
+      camera.lookAt(target.set(me.x + Math.sin(chase) * lead, (camera.aspect < 1 ? 0 : -0.1) + eyes * 2.2 + Math.min(1, Math.abs(around)) * 0.5 - Math.min(0, pitch) * 26, me.z + Math.cos(chase) * lead));
     } else {
       const [ex, ey, ez] = cam === 1 ? fitted.eye : [0, fitted.lampY + 0.62, fitted.nose - 1.35];
       if (!grabbed && performance.now() > orbitTill) {
         orbit -= orbit * Math.min(1, dt * 4);
         pitch -= pitch * Math.min(1, dt * 4);
       }
-      const turn = me.heading + orbit, shake = Math.sin(t * 37) * Math.min(1, Math.abs(me.speed) / 30) * (offroad ? 0.012 : 0.0015);
+      const turn = me.heading + (behind ? Math.PI : orbit), shake = Math.sin(t * 37) * Math.min(1, Math.abs(me.speed) / 30) * (offroad ? 0.012 : 0.0015);
       camera.position.set(me.x + ex * cos + ez * sin, ey + shake, me.z - ex * sin + ez * cos);
       camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, ey - (cam === 1 ? 4.6 : 1.8) - pitch * 26, camera.position.z + Math.cos(turn) * 30));
       if (cam === 1) camera.fov = camera.aspect < 1 ? 86 : 66;

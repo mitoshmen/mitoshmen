@@ -30,7 +30,7 @@ export function createCity(data, venues = VENUES) {
   const tiles = new Map(), segments = [], degree = new Map();
   const tile = (x, z) => {
     const k = key(cell(x), cell(z));
-    if (!tiles.has(k)) tiles.set(k, { i: cell(x), j: cell(z), roads: [], houses: [] });
+    if (!tiles.has(k)) tiles.set(k, { i: cell(x), j: cell(z), roads: [], houses: [], trees: [], fences: [], parking: [], play: [], pitch: [] });
     return tiles.get(k);
   };
   const node = (x, z) => `${x},${z}`;
@@ -62,7 +62,7 @@ export function createCity(data, venues = VENUES) {
     }
     road.len = s0;
   }
-  for (const [h, packed] of data.buildings) {
+  for (const [h, packed, kind = 0] of data.buildings) {
     const pts = unpack(packed);
     const box = [Infinity, Infinity, -Infinity, -Infinity];
     let area = 0, cx = 0, cz = 0;
@@ -78,7 +78,33 @@ export function createCity(data, venues = VENUES) {
     const n = pts.length / 2;
     // на участках заведений стоят наши здания
     if (venues.some((v) => Math.hypot(cx / n - v.x, cz / n - v.z) < 90 && pts.some((_, i) => i % 2 === 0 && within(v, pts[i], pts[i + 1])))) continue;
-    tile(cx / n, cz / n).houses.push({ h, pts, box, area: area / 2, x: cx / n, z: cz / n });
+    tile(cx / n, cz / n).houses.push({ h, kind, pts, box, area: area / 2, x: cx / n, z: cz / n });
+  }
+  // зелень и дворы с открытой карты
+  const green = unpack(data.trees ?? []);
+  for (let i = 0; i < green.length; i += 2) tile(green[i], green[i + 1]).trees.push(green[i], green[i + 1]);
+  for (const name of ['parking', 'play', 'pitch']) for (const packed of data[name] ?? []) {
+    const pts = unpack(packed), n = pts.length / 2;
+    let x = 0, z = 0;
+    for (let i = 0; i < pts.length; i += 2) {
+      x += pts[i] / n;
+      z += pts[i + 1] / n;
+    }
+    tile(x, z)[name].push(pts);
+  }
+  for (const packed of data.fences ?? []) {
+    const p = unpack(packed);
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const len = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
+      if (len < 1) continue;
+      // отрезок записываем во все куски, через которые он идёт
+      const seen = new Set();
+      for (let d = 0; d <= len; d += Math.min(len, 40)) {
+        const t = tile(p[i] + ((p[i + 2] - p[i]) * d) / len, p[i + 1] + ((p[i + 3] - p[i + 1]) * d) / len);
+        if (!seen.has(t)) t.fences.push([p[i], p[i + 1], p[i + 2], p[i + 3]]);
+        seen.add(t);
+      }
+    }
   }
 
   for (const v of venues) {
@@ -117,16 +143,36 @@ export function createCity(data, venues = VENUES) {
     return { name: named, gap, segment: best };
   }
 
-  function blocked(x, z) {
+  function houseAt(x, z) {
     for (const [, t] of around(x, z))
-      for (const { box, pts } of t.houses) {
+      for (const house of t.houses) {
+        const { box, pts } = house;
         if (x < box[0] || x > box[2] || z < box[1] || z > box[3]) continue;
         let inside = false;
         for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2)
           if (pts[i + 1] > z !== pts[j + 1] > z && x < ((pts[j] - pts[i]) * (z - pts[i + 1])) / (pts[j + 1] - pts[i + 1]) + pts[i]) inside = !inside;
-        if (inside) return true;
+        if (inside) return house;
       }
-    return false;
+    return null;
+  }
+  const blocked = (x, z) => houseAt(x, z) !== null;
+
+  // точка внутри дома: направление и расстояние до ближайшей стены, иначе null
+  function push(x, z) {
+    let best = null;
+    for (const [, t] of around(x, z))
+      for (const { box, pts } of t.houses) {
+        if (x < box[0] || x > box[2] || z < box[1] || z > box[3]) continue;
+        let inside = false, near = null;
+        for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+          const ax = pts[j], az = pts[j + 1], dx = pts[i] - ax, dz = pts[i + 1] - az;
+          if (pts[i + 1] > z !== az > z && x < ((ax - pts[i]) * (z - pts[i + 1])) / (az - pts[i + 1]) + pts[i]) inside = !inside;
+          const k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), ox = ax + dx * k - x, oz = az + dz * k - z, depth = Math.hypot(ox, oz);
+          if (!near || depth < near.depth) near = { depth, x: ox / (depth || 1), z: oz / (depth || 1) };
+        }
+        if (inside && (!best || near.depth > best.depth)) best = near;
+      }
+    return best;
   }
 
   // где поставить машину на улице с таким названием, ближе всего к точке
@@ -149,5 +195,5 @@ export function createCity(data, venues = VENUES) {
     const [a, b] = localOf(v, x, z);
     return Math.abs(a) < v.w / 2 + 4 && b > -v.d / 2 - 3 && b < v.edge - 5;
   });
-  return { data, names, roads, segments, venues, claimed, around, roadAt, blocked, paved: pavedAt, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
+  return { data, names, roads, segments, venues, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
 }

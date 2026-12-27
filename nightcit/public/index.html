@@ -108,7 +108,7 @@
     <p id="plate-note" role="status">Обычный номер 100 ₸, красивый (777, 001, AAA) от 500 ₸. Тенге дают за дрифт.</p>
   </details>
   <button id="garage-go" class="main" type="button">Поехали</button>
-  <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, дрифт F, радио R, камера C, сигнал H, карта M.</p>
+  <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, дрифт F, радио R, камера C, взгляд назад B, сигнал H, карта M. Подходит и геймпад.</p>
 </section>
 <section id="drive" aria-label="Езда по Алматы" hidden>
   <div id="d-head">
@@ -129,7 +129,6 @@
   <div id="d-steer">
     <div id="d-wheel" role="slider" aria-label="Руль" aria-valuenow="0" hidden><img src="img/controls/wheel.webp" alt="" draggable="false"></div>
     <div id="d-arrows"><button type="button" data-key="left" aria-label="Влево"><svg><use href="#i-steer"/></svg></button><button type="button" data-key="right" aria-label="Вправо"><svg class="flip"><use href="#i-steer"/></svg></button></div>
-    <div id="d-side"><button id="d-horn" type="button" aria-label="Сигнал"><svg><use href="#i-horn"/></svg></button><button type="button" data-key="hand" aria-label="Ручник"><img src="img/controls/hand.webp" alt="" draggable="false"></button></div>
   </div>
   <div id="d-strip">
     <button id="d-left" type="button" aria-label="Левый поворотник"><svg><use href="#i-blink"/></svg></button>
@@ -137,8 +136,10 @@
     <button id="d-hazard" type="button" aria-label="Аварийка"><svg><use href="#i-hazard"/></svg></button>
     <button id="d-right" type="button" aria-label="Правый поворотник"><svg class="flip"><use href="#i-blink"/></svg></button>
     <button id="d-drift" type="button" aria-label="Дрифт" aria-pressed="false"><svg><use href="#i-drift"/></svg></button>
+    <button id="d-horn" type="button" aria-label="Сигнал"><svg><use href="#i-horn"/></svg></button>
   </div>
   <div id="d-gauge"><canvas id="dash" role="img" aria-label="Спидометр"></canvas><div id="d-limit" role="img" aria-label="Ограничение скорости" hidden><b></b></div><div id="d-eye" hidden><svg><use href="#i-cam"/></svg><span>Сергек</span><b></b></div></div>
+  <div id="d-hand"><button type="button" data-key="hand" aria-label="Ручник"><img src="img/controls/hand.webp" alt="" draggable="false"></button></div>
   <div id="d-pedals"><button type="button" data-key="brake" aria-label="Тормоз и задний ход"><img src="img/controls/brake.webp" alt="" draggable="false"></button><button type="button" data-key="gas" aria-label="Газ"><img src="img/controls/gas.webp" alt="" draggable="false"></button></div>
   <button id="d-enter" type="button" hidden><span>Войти</span><b id="enter-name"></b><small id="enter-info"></small></button>
   <div id="d-flash" aria-hidden="true"></div>

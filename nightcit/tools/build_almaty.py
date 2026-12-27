@@ -1,5 +1,5 @@
 """Карта Алматы из открытых данных Overture Maps (на основе OpenStreetMap, лицензия ODbL).
-Запуск: python tools/build_almaty.py <папка с segment, building, land_use, water, infrastructure .parquet> (нужны pyarrow, shapely, numpy).
+Запуск: python tools/build_almaty.py <папка с segment, building, land, land_use, water, infrastructure .parquet> (нужны pyarrow, shapely, numpy).
 Координаты в полуметрах от центра: x — на восток, z — на юг; у каждой линии первая точка полная, дальше разности."""
 import collections
 import json
@@ -11,7 +11,7 @@ import numpy as np
 import pyarrow.parquet as pq
 import shapely
 from shapely import wkb
-from shapely.geometry import LineString
+from shapely.geometry import LineString, Point
 from shapely.strtree import STRtree
 
 SRC = Path(sys.argv[1])
@@ -85,8 +85,47 @@ for level, flags, title, line in rows:
             major_half.append((ONEWAY if flags & 1 else WIDTH)[level] / 2)
 
 tree = STRtree(major)
-houses = [flat(g) for g in shapely.from_wkb(pq.read_table(SRC / 'building.parquet', columns=['geometry'])['geometry'].to_pylist())]
-info = pq.read_table(SRC / 'building.parquet', columns=['height', 'num_floors']).to_pylist()
+table = pq.read_table(SRC / 'building.parquet', columns=['geometry', 'height', 'num_floors', 'class', 'subtype'])
+houses = list(flat(shapely.from_wkb(table['geometry'].to_pylist())))
+info = table.drop(['geometry']).to_pylist()
+# что за дом: 1 многоквартирный, 2 частный, 3 торговый или конторский, 4 школа, больница, вуз, 5 склад или гараж, 0 неизвестно
+KINDS = {'apartments': 1, 'residential': 1, 'dormitory': 1, 'house': 2, 'detached': 2, 'allotment_house': 2, 'retail': 3, 'commercial': 3, 'office': 3, 'hotel': 3, 'supermarket': 3,
+         'school': 4, 'kindergarten': 4, 'university': 4, 'hospital': 4, 'college': 4, 'public': 4, 'government': 4, 'clinic': 4,
+         'industrial': 5, 'warehouse': 5, 'garages': 5, 'garage': 5, 'shed': 5, 'hangar': 5, 'carport': 5, 'service': 5}
+KIND_OF = {'residential': 2, 'commercial': 3, 'education': 4, 'medical': 4, 'civic': 4, 'industrial': 5, 'outbuilding': 5}
+
+
+def slab(shape):
+    """Толщина и длина дома."""
+    box = list(shape.minimum_rotated_rectangle.exterior.coords)
+    a, b = math.dist(box[0], box[1]), math.dist(box[1], box[2])
+    return min(a, b), max(a, b)
+
+
+def kind_of(shape, row):
+    kind = KINDS.get(row['class']) or KIND_OF.get(row['subtype'], 0)
+    if kind in (0, 2) and shape.area > 420:
+        thin, long = slab(shape)
+        if 9 < thin < 19 and long > 28 and shape.area / (thin * long) > 0.72 or (row['num_floors'] or 0) > 4:
+            return 1  # длинная узкая коробка — это жилой дом
+        return 0 if kind == 2 else kind
+    return kind or (2 if shape.area < 330 else 0)
+
+
+# этажность известна не у всех: у остальных она как у соседних домов той же величины
+sure = [(g, r['num_floors'] or r['height'] / 3.1) for g, r in zip(houses, info) if (r['num_floors'] or r['height']) and g.area > 330]
+sure_tree = STRtree([g for g, _ in sure])
+
+
+def floors_near(shape, kind):
+    near = sorted((abs(math.log(sure[i][0].area / shape.area)) + sure[i][0].distance(shape) / 400, sure[i][1]) for i in sure_tree.query(shape, predicate='dwithin', distance=420) if 0.4 < sure[i][0].area / shape.area < 2.5)
+    x, z = shape.centroid.coords[0]
+    if near:
+        return sorted(f for _, f in near[:3])[len(near[:3]) // 2]
+    turn = abs(math.floor(x / 300) * 7 + math.floor(z / 300) * 13)
+    return (5, 5, 9, 5, 4)[turn % 5] if kind == 1 else (2, 3, 3, 4)[turn % 4]
+
+
 # здания, которые сделаны в Blender отдельно (tools/build_landmarks.py): точка внутри контура
 LANDMARKS = {
     'hotel': (43.24473, 76.95774), 'palace': (43.24323, 76.95940), 'cathedral': (43.25878, 76.95316), 'mosque': (43.26831, 76.95310),
@@ -112,42 +151,89 @@ for shape, row in zip(houses, info):
         outlines[known] = [[round(px - x, 1), round(pz - z, 1)] for px, pz in list(ring.coords)[:-1]]
         rough = shape.simplify(2).exterior
         coords = list(rough.coords)[:-1]
-        buildings.append([0, pack(coords[::-1] if rough.is_ccw else coords)])  # высота 0: стены не рисуем, но проехать нельзя
+        buildings.append([0, pack(coords[::-1] if rough.is_ccw else coords), 0])  # высота 0: стены не рисуем, но проехать нельзя
         continue
     near = tree.query(shape, predicate='dwithin', distance=60)
-    if not len(near) or (shape.area < 160 and min(shape.distance(major[i]) for i in near) > 32):
+    kind = kind_of(shape, row)
+    if not len(near):
+        # второй ряд: из-за первых домов видны только большие
+        if shape.area < 420 or kind == 5 or not len(tree.query(shape, predicate='dwithin', distance=190)):
+            continue
+    elif shape.area < 160 and min(shape.distance(major[i]) for i in near) > 32:
         continue
     if any(shape.distance(major[i]) < major_half[i] + 1.5 for i in near):  # не на проезжей части
         continue
-    outline = shape.simplify(0.9).exterior
+    outline = shape.simplify(0.9 if len(near) else 1.6).exterior
     coords = list(outline.coords)[:-1]
     if len(coords) < 3 or len(coords) > 60:
         continue
     if outline.is_ccw:
         coords.reverse()
     height = row['height'] or (row['num_floors'] or 0) * 3.1
-    if not height:  # этажность неизвестна: крупные дома обычно выше
-        pick = (2, 2, 3) if shape.area < 260 else (4, 5, 5, 5, 9) if shape.area < 1500 else (3, 4, 5)
-        height = pick[round(abs(coords[0][0])) % len(pick)] * 3.1
-    buildings.append([round(height), pack(coords)])
+    if not height:
+        height = (3.6 if kind == 5 else (3.4, 3.4, 6.2, 6.2, 8.6)[round(abs(coords[0][0])) % 5] if shape.area < 330 else floors_near(shape, kind) * 3.1)
+    buildings.append([max(3, round(height)), pack(coords), kind])
 
 
-def areas(name, keep):
+def areas(name, keep, tolerance=6, least=2500, reach=0):
     out = []
     for row in pq.read_table(SRC / f'{name}.parquet').to_pylist():
         if not keep(row):
             continue
-        shape = flat(wkb.loads(row['geometry'])).simplify(6)
+        shape = flat(wkb.loads(row['geometry']))
+        if reach and not len(tree.query(shape, predicate='dwithin', distance=reach)):
+            continue
+        shape = shape.simplify(tolerance)
         for poly in getattr(shape, 'geoms', [shape]):
-            if poly.geom_type == 'Polygon' and poly.area > 2500:
+            if poly.geom_type == 'Polygon' and poly.area > least:
                 out.append(pack(poly.exterior.coords))
+    return out
+
+
+def of(*names):
+    return lambda r: r['class'] in names
+
+
+def green():
+    """Ряды деревьев по точкам через 7 м и деревья поодиночке: всё в одном списке разностей, по порядку кусков карты."""
+    spots = {}
+    for row in pq.read_table(SRC / 'land.parquet').to_pylist():
+        if row['class'] not in ('tree_row', 'tree', 'wood', 'forest'):
+            continue
+        shape = flat(wkb.loads(row['geometry']))
+        if not len(tree.query(shape, predicate='dwithin', distance=120)):
+            continue
+        if shape.geom_type == 'Point':
+            points = [shape]
+        elif shape.geom_type == 'LineString':
+            points = [shape.interpolate(d) for d in np.arange(3, shape.length, 7)]
+        else:  # роща: сетка со сдвигом, в глубине реже
+            x0, z0, x1, z1 = shape.bounds
+            step = 11 if shape.area < 9000 else 16
+            points = [q for i, x in enumerate(np.arange(x0 + 2, x1, step)) for z in np.arange(z0 + 2 + (i % 2) * step / 2, z1, step)
+                      for q in [Point(x + math.sin(x * 3 + z) * 3, z + math.cos(z * 5 + x) * 3)] if shape.contains(q)]
+        for p in points:
+            near = tree.query(p, predicate='dwithin', distance=120)
+            if len(near) and all(p.distance(major[i]) > major_half[i] + 1.2 for i in near):
+                spots.setdefault((math.floor(p.x / 3), math.floor(p.y / 3)), (p.x, p.y))
+    return pack(sorted(spots.values(), key=lambda p: (math.floor(p[0] / 200), math.floor(p[1] / 200), p[0])))
+
+
+def lines(name, keep, reach):
+    out = []
+    for row in pq.read_table(SRC / f'{name}.parquet').to_pylist():
+        shape = flat(wkb.loads(row['geometry']))
+        if keep(row) and shape.geom_type in ('LineString', 'Polygon') and len(tree.query(shape, predicate='dwithin', distance=reach)):
+            shape = shape.exterior if shape.geom_type == 'Polygon' else shape
+            if shape.length > 6:
+                out.append(pack(shape.simplify(1).coords))
     return out
 
 
 for known, (lat, lon, r) in ROUND.items():
     x, z = round((lon - LON0) * KX, 1), round((LAT0 - lat) * KZ, 1)
     marks.append([known, x, z])
-    buildings.append([0, pack([(x + r * math.cos(a), z + r * math.sin(a)) for a in (i * math.pi / 8 for i in range(16))])])
+    buildings.append([0, pack([(x + r * math.cos(a), z + r * math.sin(a)) for a in (i * math.pi / 8 for i in range(16))]), 0])
 
 
 def points(kind):
@@ -168,8 +254,11 @@ stops = [v for p in points('bus_stop') for v in (round(p[0]), round(p[1]))]
 
 data = {'marks': marks, 'signals': signals, 'stops': stops, 'lat': LAT0, 'lon': LON0, 'names': names, 'roads': roads, 'buildings': buildings,
         'parks': areas('land_use', lambda r: r['subtype'] in ('park', 'cemetery', 'golf') or r['class'] in ('park', 'garden')),
-        'water': areas('water', lambda r: True)}
+        'water': areas('water', lambda r: True),
+        'trees': green(), 'fences': lines('infrastructure', of('fence', 'wall'), 70),
+        'parking': areas('infrastructure', of('parking'), 1.5, 180, 90), 'play': areas('land_use', of('playground'), 1.5, 90, 110), 'pitch': areas('land_use', of('pitch'), 1.5, 150, 110)}
 (Path(__file__).with_name('landmarks.json')).write_text(json.dumps(outlines))
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
+print({k: len(data[k]) for k in ('trees', 'fences', 'parking', 'play', 'pitch')}, 'этажи', collections.Counter(b[0] for b in buildings).most_common(8), 'виды', collections.Counter(b[2] for b in buildings))
 print('marks', len(marks), 'signals', len(signals), 'stops', len(stops) // 2)
 print('roads', len(roads), 'buildings', len(buildings), 'names', len(names), 'ru', sum(1 for n in names if n[1]), 'parks', len(data['parks']), 'water', len(data['water']), 'bytes', OUT.stat().st_size)

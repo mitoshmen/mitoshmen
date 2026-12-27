@@ -2,8 +2,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { bake, fuse, stockMaterial } from './stock.js';
+import { plant } from './trees.js';
 import { ENTRY, lot, parkedAt } from './venues.js';
 
+// деревья рисуются картинками, остальные вещи склеены в один кусок
+const GREEN = { tree_spruce: 'spruce', tree_birch: 'birch', tree_elm: 'elm', bush: 'hedge' };
+function place(group, items) {
+  const solid = items.filter(([name]) => !GREEN[name]), green = items.filter(([name]) => GREEN[name]);
+  if (solid.length) group.add(Object.assign(new THREE.Mesh(bake(solid), stockMaterial), { castShadow: true }));
+  if (green.length) group.add(plant(green.map(([name, x, z, , k = 1]) => [GREEN[name], x, z, k])));
+}
 const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7d1a22, 0x1d3f7a, 0xc9c2b2];
 
 export async function createLots(scene, city, asphaltMap) {
@@ -37,9 +45,7 @@ export async function createLots(scene, city, asphaltMap) {
       items.push(['bush', s * 5, to + 3.6, s, 1.2]);
     }
     if (v.id === 'park') for (let k = 0; k < 14; k++) items.push([k % 3 ? 'tree_spruce' : 'tree_birch', -38 + k * 5.9, -28 - (k % 2) * 4, k, 0.9 + (k % 3) * 0.15], ...(k % 2 ? [['tree_elm', (k < 7 ? -1 : 1) * (42 + (k % 4)), -24 + (k % 7) * 7, k, 0.8]] : []));
-    const things = new THREE.Mesh(bake(items), stockMaterial);
-    things.castShadow = true;
-    g.add(things);
+    place(g, items);
     scene.add(g);
   }
 }
@@ -107,9 +113,9 @@ export function createSquares(scene, city) {
     });
     scene.add(floor);
     if (!items.length) continue;
-    const things = new THREE.Mesh(bake(items), stockMaterial);
+    const things = new THREE.Group();
     things.position.set(x, 0, z);
-    things.castShadow = true;
+    place(things, items);
     scene.add(things);
   }
 }

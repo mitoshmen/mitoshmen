@@ -1,4 +1,4 @@
-"""Улица Алматы: деревья, лавки, киоски, щиты, камеры «Сергек», прохожие. Запуск: python tools/build_street.py [выход.glb]
+"""Улица Алматы: лавки, заборы, детские площадки, киоски, щиты, камеры «Сергек», прохожие. Запуск: python tools/build_street.py [выход.glb]
 Каждая вещь в игре рисуется сотнями копий, поэтому деталей ровно столько, сколько видно с дороги.
 Материалы glow_* светятся ночью, tint_* перекрашиваются для каждой копии."""
 import math
@@ -15,11 +15,7 @@ from kit3d import MATS, PARTS, ball, finish, lathe, mat, move, obj_from, rbox, t
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / 'public' / 'models' / 'street.glb'
 rnd = random.Random(11)
 
-mat('bark', (78, 68, 60), 0.95)
-mat('bark_white', (206, 202, 194), 0.9)
 mat('snow', (238, 243, 250), 0.95)
-mat('needle', (34, 66, 52), 0.95)
-mat('needle_top', (58, 92, 74), 0.95)
 mat('metal', (108, 114, 122), 0.5, 0.4)
 mat('dark', (34, 36, 42), 0.6)
 mat('white', (228, 230, 232), 0.6)
@@ -40,7 +36,11 @@ mat('skin', (214, 164, 130), 0.8)
 mat('boots', (24, 20, 20), 0.8)
 mat('scarf', (170, 40, 44), 0.95)
 mat('hair', (30, 24, 22), 0.9)
-mat('leaf', (92, 70, 48), 0.95)
+mat('brick', (150, 96, 74), 0.95)
+mat('plaster', (206, 190, 164), 0.95)
+mat('play_red', (206, 52, 44), 0.6)
+mat('play_yellow', (240, 184, 40), 0.6)
+mat('play_blue', (40, 110, 190), 0.6)
 
 
 def limb(material, a, b, r0, r1, seg=5, bend=0.0, bent=True):
@@ -58,99 +58,6 @@ def limb(material, a, b, r0, r1, seg=5, bend=0.0, bent=True):
             bm.faces.new((p[i], p[(i + 1) % seg], q[(i + 1) % seg], q[i]))
     return obj_from(bm, material)
 
-
-def frost(points, w):
-    """снег сверху на ветке: узкая лента"""
-    bm = bmesh.new()
-    a, b = Vector(points[0]), Vector(points[1])
-    d = (b - a).normalized()
-    s = d.cross(Vector((0, 0, 1)))
-    if s.length < 0.2:
-        bm.free()
-        return
-    s = s.normalized() * w
-    up = Vector((0, 0, w * 0.9))
-    v = [bm.verts.new(p) for p in (a - s, a + s, b + s * 0.3, b - s * 0.3, a + up, b + up * 0.4)]
-    bm.faces.new((v[0], v[4], v[5], v[3]))
-    bm.faces.new((v[4], v[1], v[2], v[5]))
-    obj_from(bm, 'snow', False)
-
-
-def bough(start, direction, length, radius, depth, bark, spread, up):
-    end = Vector(start) + Vector(direction) * length
-    limb(bark, start, end, radius, radius * 0.55, 4 if depth > 1 else 3, 0.08, depth > 1)
-    if radius < 0.1:
-        frost((start, end), max(0.035, radius * 0.95))
-    if depth == 0:
-        return
-    for k in range(3 if depth > 1 else 4):
-        t = rnd.uniform(0.35, 1.0) if k else 1.0
-        p = Vector(start).lerp(end, t)
-        turn = Matrix.Rotation(rnd.uniform(0, math.tau), 3, Vector(direction))
-        side = turn @ Vector(direction).orthogonal().normalized()
-        nd = (Vector(direction) * (1 - spread) + side * spread + Vector((0, 0, up))).normalized()
-        bough(p, nd, length * rnd.uniform(0.5, 0.72), radius * 0.5, depth - 1, bark, spread, up)
-
-
-# карагач: широкая крона
-def elm(name, height, seed, bark='bark', spread=0.55, up=0.18, trunk=0.19, arms=6):
-    rnd.seed(seed)
-    top = height * 0.36
-    limb(bark, (0, 0, -0.2), (0, 0, top), trunk * 1.25, trunk * 0.8, 8)
-    for i in range(arms):
-        a = i / arms * math.tau + rnd.uniform(-0.3, 0.3)
-        z = top * rnd.uniform(0.82, 1.0)
-        lean = rnd.uniform(0.4, 0.75) * spread / 0.55
-        bough((0, 0, z), Vector((math.cos(a) * lean, math.sin(a) * lean, 1 - lean * 0.45)).normalized(), height * rnd.uniform(0.26, 0.34), trunk * 0.5, 2, bark, spread, up)
-    ball('snow', 0.55, (0, 0, 0), (1.1, 1.1, 0.24), 1)
-    finish(name)
-
-
-elm('tree_elm', 9.5, 4)
-elm('tree_ash', 8.0, 9, spread=0.46, up=0.3, trunk=0.15, arms=5)
-elm('tree_birch', 9.0, 21, 'bark_white', 0.4, 0.12, 0.11, 6)
-
-
-# тянь-шаньская ель: узкая, тёмная, ветви свисают
-def spruce(name, height, seed):
-    rnd.seed(seed)
-    limb('bark', (0, 0, -0.2), (0, 0, height * 0.9), 0.17, 0.03, 6)
-    tiers = 13
-    for i in range(tiers):
-        t = i / (tiers - 1)
-        z, reach = 0.7 + (height - 1.0) * t, (1 - t) ** 0.8 * height * 0.17 + 0.16
-        bm, top = bmesh.new(), bmesh.new()
-        n = 9 if t < 0.6 else 7
-        for k in range(n):
-            a = k / n * math.tau + i * 0.7 + rnd.uniform(-0.1, 0.1)
-            r = reach * rnd.uniform(0.82, 1.12)
-            out, side = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
-            wide = r * 0.34
-            root, tip = Vector((0, 0, z + reach * 0.42)), out * r + Vector((0, 0, z - reach * 0.34))
-            l, m = out * r * 0.62 + side * wide + Vector((0, 0, z - reach * 0.12)), out * r * 0.62 - side * wide + Vector((0, 0, z - reach * 0.12))
-            ridge = out * r * 0.62 + Vector((0, 0, z + reach * 0.08))
-            for tri in ((root, l, ridge), (root, ridge, m), (l, tip, ridge), (ridge, tip, m)):
-                bm.faces.new([bm.verts.new(p) for p in tri])
-            if rnd.random() < 0.72:
-                lift = Vector((0, 0, 0.035))
-                a1, a2 = root.lerp(ridge, 0.45) + lift, tip.lerp(ridge, 0.25) + lift
-                s1 = side * wide * 0.55
-                top.faces.new([top.verts.new(p) for p in (a1, ridge + s1 + lift * 0.4 - Vector((0, 0, wide * 0.18)), a2, ridge - s1 + lift * 0.4 - Vector((0, 0, wide * 0.18)))])
-        obj_from(bm, 'needle' if i % 2 else 'needle_top', False)
-        obj_from(top, 'snow', False)
-    finish(name)
-
-
-spruce('tree_spruce', 8.5, 5)
-
-# куст под снегом
-rnd.seed(8)
-for i in range(9):
-    a = i / 9 * math.tau
-    limb('bark', (0, 0, 0), (math.cos(a) * 0.45, math.sin(a) * 0.45, rnd.uniform(0.6, 0.9)), 0.025, 0.008, 3, 0.1)
-for x, y, r in ((0, 0, 0.42), (0.3, 0.1, 0.28), (-0.25, 0.2, 0.3), (0.05, -0.3, 0.27)):
-    ball('snow', r, (x, y, 0.62), (1, 1, 0.55), 1)
-finish('bush')
 
 # скамейка с чугунными боковинами
 for x in (-0.75, 0.75):
@@ -222,6 +129,63 @@ for i in range(13):
 rbox('concrete', (0.22, 0.22, 1.35), (-1.5, 0, 0.67), 0.02)
 rbox('snow', (0.27, 0.27, 0.09), (-1.5, 0, 1.38), 0.03)
 finish('fence')
+
+# заборы: секции по 3 м. Решётка у школ и новых домов, профлист и кирпич в частном секторе
+for z in (0.25, 1.55):
+    rbox('tint_coat', (3.0, 0.035, 0.045), (0, 0, z), 0)
+for i in range(15):
+    rbox('tint_coat', (0.022, 0.022, 1.6), (-1.4 + i * 0.2, 0, 0.92), 0)
+rbox('tint_coat', (0.07, 0.07, 1.8), (-1.5, 0, 0.9), 0)
+finish('fence_bars')
+
+bm = bmesh.new()
+rows = []
+for i in range(41):  # волна профлиста
+    x, y = -1.5 + i * 0.075, 0.02 if i % 4 < 2 else -0.02
+    rows.append([bm.verts.new((x, y, z)) for z in (0.12, 2.05)])
+for p, q in zip(rows, rows[1:]):
+    bm.faces.new((p[0], q[0], q[1], p[1]))
+obj_from(bm, 'tint_coat', False)
+rbox('tint_coat', (3.0, 0.07, 0.05), (0, 0, 2.06), 0)
+rbox('concrete', (3.0, 0.2, 0.22), (0, 0, 0.08), 0)
+rbox('snow', (3.0, 0.13, 0.07), (0, 0, 2.11), 0)
+rbox('brick', (0.4, 0.4, 2.25), (-1.5, 0, 1.12), 0)
+rbox('snow', (0.46, 0.46, 0.1), (-1.5, 0, 2.3), 0.03)
+finish('fence_sheet')
+
+rbox('brick', (3.0, 0.26, 1.9), (0, 0, 0.95), 0)
+rbox('concrete', (3.0, 0.36, 0.08), (0, 0, 1.94), 0)
+rbox('brick', (0.44, 0.44, 2.2), (-1.5, 0, 1.1), 0)
+for x in (-0.72, 0.32, 1.02):
+    rbox('plaster', (0.62, 0.3, 1.2), (x, 0, 0.98), 0)
+rbox('snow', (3.0, 0.34, 0.08), (0, 0, 2.0), 0.02)
+rbox('snow', (0.5, 0.5, 0.1), (-1.5, 0, 2.25), 0.03)
+finish('fence_brick')
+
+# детская площадка: башенка с крышей и горкой, качели
+for x in (-0.7, 0.7):
+    for y in (-0.7, 0.7):
+        tube('play_red', [(x, y, 0), (x, y, 2.9)], 0.05, 6, 1)
+rbox('play_yellow', (1.5, 1.5, 0.08), (0, 0, 1.25), 0.01)
+for x in (-0.72, 0.72):
+    rbox('play_blue', (0.04, 1.4, 0.7), (x, 0, 1.65), 0.01)
+lathe('play_blue', [(1.2, 2.85), (0.06, 3.7)], seg=4, rot=(0, 0, math.pi / 4))
+lathe('snow', [(1.0, 3.02), (0.04, 3.78)], seg=4, rot=(0, 0, math.pi / 4))
+for s in (-0.28, 0.28):
+    tube('play_red', [(s, -0.75, 1.5), (s, -2.6, 0.5), (s, -3.2, 0.42)], 0.04, 5, 4)
+rbox('play_yellow', (0.52, 2.35, 0.04), (0, -1.85, 0.72), 0, rot=(0.42, 0, 0))
+for k in range(5):
+    rbox('play_red', (0.6, 0.05, 0.05), (0, 0.82 + k * 0.08, 1.1 - k * 0.24), 0)
+finish('play_tower')
+
+for x in (-1.5, 1.5):
+    tube('play_blue', [(x, -0.7, 0), (x, 0, 2.3), (x, 0.7, 0)], 0.045, 5, 2)
+tube('play_yellow', [(-1.5, 0, 2.3), (1.5, 0, 2.3)], 0.045, 5, 1)
+for x in (-0.65, 0.65):
+    for s in (-0.22, 0.22):
+        tube('dark', [(x + s, 0, 2.3), (x + s, 0, 0.55)], 0.012, 3, 1)
+    rbox('play_red', (0.5, 0.2, 0.05), (x, 0, 0.53), 0.01)
+finish('play_swing')
 
 # парковый фонарь
 lathe('dark', [(0.16, 0), (0.15, 0.25), (0.06, 0.4), (0.045, 3.1), (0.1, 3.16)], seg=8)
