@@ -1,5 +1,6 @@
 // Приборы. На экране — круглый спортивный прибор, в салоне — щиток с четырьмя циферблатами.
 import { CARS } from './physics.js';
+import { amberFaces, amberPanel, createRadioFace } from './amber.js';
 
 const FONT = 'system-ui, sans-serif';
 const LEFT = 1, RIGHT = 2, HEAD = 4;
@@ -53,7 +54,7 @@ export function createDash(canvas) {
   const g = canvas.getContext('2d');
   const inside = Object.assign(document.createElement('canvas'), { width: WIDE, height: HIGH }), p = inside.getContext('2d');
   const face = document.createElement('canvas'), f = face.getContext('2d'); // то, что на циферблатах не меняется
-  let shown = 0, seen = '', drawn = '', fuel = 0.78, heat = 0.1;
+  let shown = 0, seen = '', drawn = '', fuel = 0.78, heat = 0.1, trip = 0, last = 0;
 
   // экранный прибор: кольцо оборотов, крупная скорость и передача
   function hud(car, spec, { mask = 0, blink = false, hand = 0, drift = false, limit = 0 } = {}) {
@@ -238,12 +239,16 @@ export function createDash(canvas) {
     p.arc(cx, MID, r * 0.145, 0, TAU);
     p.fill();
   }
-  function panel(car, spec, { mask = 0, blink = false, hand = 0, limit = 0, clock = '', scale = 1, tank = 0.8 } = {}) {
+  function panel(car, spec, { mask = 0, blink = false, hand = 0, limit = 0, clock = '', scale = 1, tank = 0.8, lit = false } = {}) {
     const W = Math.round(WIDE * scale), kmh = Math.abs(car.speed) * 3.6, [max] = steps(spec.top), { top, of } = effort(spec);
     if (inside.width !== W) Object.assign(inside, { width: W, height: Math.round(HIGH * scale) });
-    if (drawn !== spec.model) {
-      drawn = spec.model;
-      faces(spec);
+    const classic = spec.cabin === 'classic', look = `${spec.model} ${classic && lit}`;
+    if (drawn !== look) {
+      drawn = look;
+      if (classic) {
+        Object.assign(face, { width: WIDE, height: HIGH });
+        amberFaces(f, max, effort(spec), lit);
+      } else faces(spec);
     }
     shown += (kmh - shown) * 0.35;
     fuel += (tank - fuel) * 0.05;
@@ -251,6 +256,16 @@ export function createDash(canvas) {
     p.setTransform(scale, 0, 0, scale, 0, 0);
     p.textAlign = 'center';
     p.textBaseline = 'middle';
+    const at = (v, from, to) => from + Math.max(0, Math.min(1, v)) * (to - from), beat = performance.now();
+    trip += Math.min(0.2, (beat - last) / 1000) * Math.abs(car.speed);
+    last = beat;
+    if (classic) {
+      amberPanel(p, face, { speed: shown / max, rpm: of(car) / top, fuel, heat }, {
+        lit, left: mask & LEFT && blink, right: mask & RIGHT && blink, gear: gearName(car), limit, over: limit && kmh > limit + 2,
+        trip: (trip / 1000).toFixed(1).padStart(5, '0'), beam: mask & HEAD, brake: hand, draw: { arrow, lamp, parking },
+      });
+      return;
+    }
     p.drawImage(face, 0, 0);
     // экран между приборами
     const cx = 624;
@@ -276,11 +291,11 @@ export function createDash(canvas) {
     tell(mask & RIGHT && blink, '#3df07f', (q, x, y, r) => arrow(q, x, y, r, 1), 650, 112, 18);
     tell(mask & HEAD, '#58c4ff', lamp, 378, MID + 116);
     tell(hand, '#ff465a', parking, 870, MID + 116);
-    const at = (v, from, to) => from + Math.max(0, Math.min(1, v)) * (to - from);
     needle(378, BIG, at(shown / max, FROM, TO), 6);
     needle(870, BIG, at(of(car) / top, FROM, TO), 6);
     needle(96, SMALL, at(fuel, SF, ST), 4);
     needle(1152, SMALL, at(heat, SF, ST), 4);
   }
-  return { hud, panel, inside };
+  const radio = createRadioFace();
+  return { hud, panel, inside, radio };
 }

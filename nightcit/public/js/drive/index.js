@@ -67,13 +67,14 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const canvas = renderer.domElement;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.12, 9000);
+  camera.layers.enable(1);
   const settings = loadSettings();
   const touch = matchMedia('(pointer: coarse)').matches;
   let level = recall() ?? guess(touch, navigator);
 
   const residents = { list: [], own: null }; // кто где живёт: приходит раньше, чем загрузится город
   let homes = null, service = null;
-  let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, headlights, view2d, guide, sergek, people, pressed = 0;
+  let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, cabinLive, headlights, view2d, guide, sergek, people, pressed = 0;
   let police = null, patrols = null, voice = null, lean = 0, walls = 0, above = 0, lampMap = null, sky2 = null, party = null, gust = 0.6, clockNow = 0;
   const walk = createWalk(), here = () => (walk.on ? walk.body : me); // где сам игрок: в машине или пешком
   let man = null, leaving = false, wide = false, jobs = null, seatWas = 0, racer = null, gridding = false;
@@ -106,7 +107,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const dashCanvas = $('dash'), dash = createDash(dashCanvas);
   const mapCanvas = Object.assign(document.createElement('canvas'), { width: 512, height: 228 });
   const live = (canvas) => Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace, flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, anisotropy: 4 });
-  const dialsTexture = live(dash.inside), mapTexture = live(mapCanvas);
+  const dialsTexture = live(dash.inside), mapTexture = live(mapCanvas), radioTexture = live(dash.radio.canvas);
   let dialsWide = 0;
   const quality = () => QUALITY[settings.quality === 'auto' ? level : settings.quality] ?? QUALITY.mid;
 
@@ -178,14 +179,15 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       scene.add(rig.root);
       view(cam);
     };
-    cockpit = wheelView = null;
+    cockpit = wheelView = cabinLive = null;
     put(!simple && hasCar(kind));
     sound.motor(tuner.voiced(CARS[kind]));
     try {
-      const [, made] = await Promise.all([simple || rig.full ? null : loadCar(kind), makeCockpit(kind, dialsTexture, mapTexture, mirrors)]);
+      const [, made] = await Promise.all([simple || rig.full ? null : loadCar(kind), makeCockpit(kind, dialsTexture, mapTexture, radioTexture, mirrors)]);
       if (mine !== pressed) return;
       cockpit = made.root;
       wheelView = made.wheel;
+      cabinLive = made.live;
       cockpit.position.set(...FIT[kind].eye);
       cockpit.position.y += RISE - LOW;
       renderer.compileAsync(cockpit, camera, scene).catch(() => {});
@@ -1794,8 +1796,14 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       }
       if (!$('minimap').hidden) view2d.draw($('minimap'), { ...near, span: 380, low: 0.62, size: 15 });
     }
-    const shown = { mask, blink, hand: input.hand, drift: settings.drift === 'on', limit, scale: q.dials, clock: astanaClock(now()), tank: service.care.fuel };
+    const shown = { mask, blink, hand: input.hand, drift: settings.drift === 'on', limit, scale: q.dials, clock: astanaClock(now()), tank: service.care.fuel, lit: !!(mask & HEAD) || night > 0.4 };
     if (cam === 1) {
+      const fast = `${Math.round(Math.abs(me.speed) * 3.6)}`;
+      if (fast !== $('d-fast').children[1].textContent) $('d-fast').children[1].textContent = fast;
+      $('d-fast').firstElementChild.textContent = me.gear < 0 ? 'R' : Math.abs(me.speed) < 0.1 ? 'P' : CARS[me.kind].engine.electric ? 'D' : me.gear;
+      $('d-fast').dataset.over = limit > 0 && fast > limit + 2;
+      cabinLive?.(dt, shown.lit, dt > 0 ? (me.speed - before.speed) / dt : 0, dt > 0 ? me.speed * Math.atan2(Math.sin(me.heading - before.heading), Math.cos(me.heading - before.heading)) / dt : 0);
+      if (CARS[me.kind].cabin && dash.radio.draw(radio.on ? radio.title : 'Радио выкл', shown.clock, shown.lit, radio.on ? (radio.title.length * 7 % 80) / 100 + 0.1 : 0)) radioTexture.needsUpdate = true;
       if (t - dialAt > 0.03 || dialAt > t) { // стрелкам хватает тридцати кадров
       dialAt = t;
       dash.panel(me, CARS[me.kind], shown);

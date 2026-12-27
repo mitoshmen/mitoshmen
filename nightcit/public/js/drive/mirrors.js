@@ -46,7 +46,7 @@ export function createMirrors(renderer, scene) {
   Object.assign(sheet.texture, { colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8' });
   const eye = new THREE.PerspectiveCamera(20, 1, 0.12, 200), sky = new THREE.Color(), look = new THREE.Vector3(), seen = new THREE.Vector3();
   const nodes = {};
-  let inside = null;
+  let inside = null, pinned = null;
   let turn = 0, wait = 0, scale = 1, drawn = 0;
 
   const glass = (name) => {
@@ -102,8 +102,10 @@ export function createMirrors(renderer, scene) {
         cockpit.add(node);
       }
     },
+    pin(thing) { nodes.mid.node.add(pinned = thing); }, // повесить на салонное зеркало
     reset() { drawn = 0; },
     arrange(tall) {
+      pinned?.scale.setScalar(tall ? 0.62 : 1); // стоя зеркало посередине: ёлочка не должна закрывать дорогу
       for (const [name, [x, y, z, yaw]] of Object.entries(PLACES[tall ? 'tall' : 'wide'])) {
         if (!nodes[name]) continue;
         nodes[name].node.position.set(x, y, z);

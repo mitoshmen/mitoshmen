@@ -180,11 +180,14 @@ export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind]
 
 // салон: приборы и карта — живые холсты, цвет кожи — как у машины
 const HIDES = { qaisar: 0x2a2522, jorga: 0x232327, naizagai: 0xa8794c, tarlan: 0x7a4a2c, arlan: 0x8a5a34, sultan: 0xa8733f, dauyl: 0x7d1015, altai: 0x17171a, qyran: 0x1b1b1f, barys: 0x1c1c20, tulpar: 0x4a4038, sunqar: 0x3b3b40, samal: 0x2b3038 };
-export async function makeCockpit(kind, dials, map, mirrors) {
-  await load('cockpit');
+// салоны: современный и классический баварский (tools/build_cockpit.py, build_cockpit_classic.py)
+const AMBER = { glow_amber: [0xff7426, 2.2], glow_red: [0xff2410, 2.4] };
+export async function makeCockpit(kind, dials, map, radio, mirrors) {
+  const classic = CARS[kind].cabin === 'classic', name = classic ? 'cockpit_classic' : 'cockpit', lights = [];
+  await load(name);
   const root = new THREE.Group(), wheel = new THREE.Group(), tilt = new THREE.Group();
-  root.add(kits.get('cockpit').clone());
-  wheel.add(kits.get('steering').clone());
+  root.add(kits.get(name).clone());
+  wheel.add(kits.get(classic ? 'steering_classic' : 'steering').clone());
   tilt.position.set(0, -0.425, 0.52);
   tilt.rotation.x = -0.36;
   root.add(tilt.add(wheel));
@@ -195,13 +198,42 @@ export async function makeCockpit(kind, dials, map, mirrors) {
     if (o.material.emissive && o.material.color.g < 0.4 && !/^screen_/.test(name)) { // мягкая подсветка: ночью салон не должен пропадать
       o.material = o.material.clone();
       o.material.emissive.copy(o.material.color);
-      o.material.emissiveIntensity = 0.8;
+      o.material.emissiveIntensity = classic ? 0.16 : 0.8;
+    }
+    if (classic && /^(dash_|lining_black|button|piano|under)/.test(name)) { // пластик почти чёрный
+      o.material = o.material.clone();
+      o.material.color.multiplyScalar(0.5);
+    }
+    if (AMBER[name]) {
+      o.material = o.material.clone();
+      o.material.emissive.set(AMBER[name][0]);
+      lights.push([o.material, AMBER[name][1]]);
     }
     if (name === 'screen_dash') o.material = new THREE.MeshBasicMaterial({ map: dials, toneMapped: false });
+    if (name === 'screen_radio') o.material = new THREE.MeshBasicMaterial({ map: radio, toneMapped: false });
     if (name === 'screen_map') o.material = new THREE.MeshBasicMaterial({ map, toneMapped: false });
   });
   mirrors.hang(root, { left: kits.get('mirror_left').clone(), right: kits.get('mirror_right').clone(), mid: kits.get('mirror_mid').clone() });
-  return { root, wheel };
+  // ёлочка качается: x — вперёд-назад, z — вбок
+  const tree = classic ? new THREE.Group().add(kits.get('freshener').clone()) : null, sway = { x: 0, z: 0, vx: 0, vz: 0 };
+  if (tree) {
+    tree.position.set(0, -0.036, -0.004);
+    mirrors.pin(tree);
+  }
+  return {
+    root, wheel,
+    // lit — горит подсветка; ahead, aside — ускорение машины в м/с²
+    live(dt, lit, ahead = 0, aside = 0) {
+      for (const [m, power] of lights) m.emissiveIntensity = lit ? power : 0;
+      if (!tree) return;
+      const k = Math.min(dt, 0.05);
+      sway.vx += ((ahead / 9.8) * 60 - sway.x * 60 - sway.vx * 1.6) * k;
+      sway.vz += ((aside / 9.8) * 60 - sway.z * 60 - sway.vz * 1.6) * k;
+      sway.x = Math.max(-0.7, Math.min(0.7, sway.x + sway.vx * k));
+      sway.z = Math.max(-0.7, Math.min(0.7, sway.z + sway.vz * k));
+      tree.rotation.set(sway.x, Math.sin(performance.now() / 2300) * 0.35, sway.z);
+    },
+  };
 }
 
 // Вид из салона: от кузова остаётся то, что перед стеклом, — капот, крылья, кромки, эмблемы. Срез ровный, под ним тёмный желоб.

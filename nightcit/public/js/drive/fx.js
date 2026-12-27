@@ -33,6 +33,7 @@ void main() { float a = texture2D(map, gl_PointCoord).a * v.x; if (a < 0.004) di
   ${GRADE}
 }` }));
   points.frustumCulled = false;
+  points.layers.set(1); // в зеркалах дым и снег из-под колёс не рисуем: у самой камеры они закрывают весь вид
   scene.add(points);
   const pos = geo.attributes.position, look = geo.attributes.look, list = Array.from({ length: n }, () => ({ life: 0 }));
   let next = 0;
