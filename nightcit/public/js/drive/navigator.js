@@ -471,6 +471,13 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
     b.append(Object.assign(document.createElement('img'), { src: `img/places/${place.id}.webp`, alt: '', loading: 'lazy', width: 320, height: 200 }), Object.assign(document.createElement('b'), { textContent: place.title }), document.createElement('small'));
     return b;
   }));
+  // разделы: «Вузы», «Культура» и так далее
+  $('map-groups').replaceChildren(...['Все', ...new Set(places.map((p) => p.group))].map((name, i) => Object.assign(document.createElement('button'), {
+    type: 'button', textContent: name, ariaPressed: String(!i), onclick: (e) => {
+      for (const b of $('map-groups').children) b.ariaPressed = String(b === e.currentTarget);
+      for (const b of $('map-places').children) b.hidden = !!i && b.place.group !== name;
+    },
+  })));
   $('map-streets').replaceChildren(...streets.map((title) => Object.assign(document.createElement('button'), {
     type: 'button', textContent: title, onclick: () => {
       const me = position(), spot = city.place(title, me.x, me.z);

@@ -80,15 +80,17 @@ if (face.y < 0.6) {
   diffuseColor.rgb *= mix(vec3(0.7, 0.68, 0.66), vec3(1.0), smoothstep(-0.4, 2.6, vSpot.y + stain));
   totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.4) * night * 0.55 * exp(-max(0.0, vSpot.y) / 13.0) * (0.55 + 0.45 * cos(u * 0.9)); // вечерняя подсветка снизу
 } else diffuseColor.rgb *= 0.92 + 0.12 * cloud(vSpot.xz * 0.5);`;
-// известные здания (tools/build_landmarks.py)
-async function landmarks(scene, city) {
-  const { scene: file } = await new GLTFLoader().loadAsync('models/landmarks.glb');
-  file.traverse((o) => {
+// известные здания (tools/build_landmarks.py): каждое в своём файле и грузится, когда к нему подъезжают
+function landmarks(scene, city) {
+  const loader = new GLTFLoader(), stuff = new Map(), square = createSquares(city); // stuff — материалы, общие для всех зданий
+  const dress = (file) => file.traverse((o) => {
     if (!o.isMesh) return;
+    if (stuff.has(o.material.name)) o.material = stuff.get(o.material.name);
+    else stuff.set(o.material.name, o.material);
     o.castShadow = o.receiveShadow = true;
     const m = o.material;
     m.envMapIntensity = 0.8;
-    const pane = /^lm_(window|curtain|bronze)$/.test(m.name), stone = /^lm_(white|concrete|beige|yellow|sand|granite|grey)$/.test(m.name);
+    const pane = /^lm_(window|curtain|bronze)$/.test(m.name), stone = /^lm_(white|concrete|beige|yellow|sand|granite|grey|turquoise|brown)$/.test(m.name);
     if ((!pane && !stone) || m.userData.lit) return;
     m.userData.lit = true;
     if (pane) m.envMapIntensity = 1.6;
@@ -111,13 +113,31 @@ float cloud(vec2 p) {
         .replace('#include <emissivemap_fragment>', { stone: STONE, glass: GLASS, window: FRAME + GLASS }[kind]);
     };
   });
-  return city.data.marks.map(([name, x, z]) => {
-    const holder = new THREE.Group();
-    holder.add(file.getObjectByName(`lm_${name}`).clone());
-    holder.position.set(x, 0, z);
-    scene.add(holder);
-    return holder;
-  });
+  const all = city.data.marks.map(([name, x, z]) => ({ name, x, z, holder: null, state: 'far', tries: 0, again: 0 }));
+  const bring = async (m) => {
+    m.state = 'loading';
+    try {
+      const { scene: file } = await loader.loadAsync(`models/landmarks/${m.name}.glb`);
+      dress(file);
+      m.holder = new THREE.Group();
+      m.holder.add(file, square(m.name, m.x, m.z));
+      m.holder.position.set(m.x, 0, m.z);
+      m.holder.updateMatrixWorld();
+      m.holder.traverse((o) => (o.matrixAutoUpdate = false));
+      scene.add(m.holder);
+      m.state = 'here';
+    } catch {
+      m.state = 'far'; // связь пропала: попробуем позже, каждый раз реже
+      m.again = performance.now() + 3000 * 2 ** Math.min(4, m.tries++);
+    }
+  };
+  return (x, z, far) => {
+    for (const m of all) {
+      const away = Math.hypot(m.x - x, m.z - z);
+      if (m.holder) m.holder.visible = away < far + 160;
+      else if (m.state === 'far' && away < far + 420 && performance.now() > m.again) bring(m);
+    }
+  };
 }
 
 const LENS = { red: [0.31, 0xff2418], yellow: [0, 0xffb01c], green: [-0.31, 0x16f584] };
@@ -150,7 +170,6 @@ export async function createStreets(scene, city, signals, plain = false) {
   await loadTrees();
   const [facade, snowMap, asphaltMap, marks] = await Promise.all([facadeTexture(plain), tiled('snow'), tiled('asphalt'), landmarks(scene, city), loadStock()]);
   await createLots(scene, city, asphaltMap);
-  createSquares(scene, city);
   const smooth = facadeMaterial(facade, false), raised = facadeMaterial(facade, true);
   let walls = plain ? smooth : raised;
   const snow = untile(new THREE.MeshLambertMaterial({ map: snowMap }), 0.8);
@@ -655,7 +674,7 @@ export async function createStreets(scene, city, signals, plain = false) {
     },
     // огни светофоров; time — общее время сервера
     signals(time) { for (const group of shown.values()) if (group.userData.lamps) relight(group, time); },
-    marks(x, z, far) { for (const m of marks) m.visible = Math.hypot(m.position.x - x, m.position.z - z) < far + 120; },
+    marks,
     // рельеф с тенями на фасадах — только там, где телефон потянет
     relief(on) { walls = on ? raised : smooth; for (const group of shown.values()) for (const o of group.children) if (o.material === smooth || o.material === raised) o.material = walls; },
     rebuild() {

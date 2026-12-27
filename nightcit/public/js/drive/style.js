@@ -21,7 +21,7 @@ export function styleOf({ x, z, h, kind, area }) {
   if (kind === 2 || (h < 10 && size < 330)) return L.cottage;
   if (h >= 40) return kind === 3 || (south(x, z) && kind !== 1) ? pick(r, [0.7, L.glass], [0.3, L.stone]) : pick(r, [0.3, L.ribs], [0.4, L.stone], [0.3, L.loft]);
   if (h > 21) return kind === 3 ? pick(r, [0.5, L.glass], [0.3, L.office], [0.2, L.stone]) : south(x, z) || centre(x, z) ? pick(r, [0.35, L.stone], [0.3, L.loft], [0.2, L.ribs], [0.15, L.panel]) : pick(r, [0.36, L.panel], [0.24, L.renewed], [0.2, L.ribs], [0.2, L.stone]);
-  if (kind === 4) return pick(r, [0.35, L.screen], [0.35, L.brick], [0.3, centre(x, z) ? L.stalin : L.renewed]);
+  if (kind === 4) return pick(r, [0.4, L.screen], [0.3, L.office], [0.3, centre(x, z) ? L.stalin : L.ribs]); // школы, вузы, больницы: без балконов
   if (kind === 3 || (kind !== 1 && size > 2200)) return pick(r, [0.45, L.office], [0.3, L.glass], [0.25, L.screen]);
   if (centre(x, z)) return pick(r, [0.55, L.stalin], [0.25, L.brick], [0.1, L.renewed], [0.1, L.screen]);
   return pick(r, [0.34, L.brick], [0.32, L.panel], [0.3, L.renewed], [0.04, L.screen]);

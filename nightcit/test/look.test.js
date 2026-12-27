@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createCity } from '../public/js/drive/city.js';
+import { FAR, GROUPS, PLACES, groupOf } from '../public/js/drive/places.js';
 import { L, styleOf } from '../public/js/drive/style.js';
 
 const city = createCity(JSON.parse(readFileSync(new URL('../public/almaty/map.json', import.meta.url))));
@@ -44,4 +45,27 @@ test('из дома выталкивает наружу кратчайшим п�
     if (!out) continue;
     assert.ok(!city.houseAt(h.x + out.x * (out.depth + 0.05), h.z + out.z * (out.depth + 0.05)) || city.houseAt(h.x, h.z) !== city.houseAt(h.x + out.x * (out.depth + 0.05), h.z + out.z * (out.depth + 0.05)));
   }
+});
+
+test('у каждого известного здания есть отметка, модель, картинка и раздел', () => {
+  const file = (path) => existsSync(new URL(`../public/${path}`, import.meta.url));
+  const marks = city.data.marks.map((m) => m[0]);
+  assert.equal(new Set(marks).size, marks.length);
+  for (const id of marks) {
+    assert.ok(file(`models/landmarks/${id}.glb`), `нет модели ${id}`);
+    if (id !== 'nurly_b') assert.ok(PLACES[id], `нет названия ${id}`); // вторая башня «Нурлы Тау» стоит рядом с первой
+  }
+  for (const id of Object.keys(PLACES)) assert.ok(marks.includes(id) && file(`img/places/${id}.webp`) && groupOf(id), id);
+  assert.equal(Object.values(GROUPS).reduce((n, g) => n + Object.keys(g).length, 0), Object.keys(PLACES).length);
+  for (const id of Object.keys(FAR)) assert.ok(PLACES[id], id);
+});
+
+test('известные здания не стоят на дорогах, и рядом есть откуда на них смотреть', () => {
+  const corners = JSON.parse(readFileSync(new URL('../tools/landmarks.json', import.meta.url)));
+  const bad = [];
+  for (const [id, x, z] of city.data.marks) for (const [dx, dz] of corners[id] ?? []) {
+    const r = city.roadAt(x + dx * 0.96, z + dz * 0.96);
+    if (r.gap < -2.5 && r.segment.level <= 2) bad.push(`${id} ${r.gap.toFixed(1)}`);
+  }
+  assert.deepEqual(bad, []);
 });

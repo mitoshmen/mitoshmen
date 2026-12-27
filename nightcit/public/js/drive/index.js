@@ -24,6 +24,7 @@ import { createMapView } from './mapview.js';
 import { busy } from './jams.js';
 import { createNavigator } from './navigator.js';
 import { createSergek, limitOf } from './sergek.js';
+import { FAR, PLACES, groupOf } from './places.js';
 import { VENUES, inRoom, lot, spotOf, venueNear } from './venues.js';
 
 const $ = (id) => document.getElementById(id);
@@ -31,12 +32,6 @@ const STREETS = ['Әл-Фараби даңғылы', 'Төле би көшесі
 const COLORS = ['#1d4fa8', '#e9ecf2', '#0a0a0c', '#b3121f', '#9a9da3', '#2a9d8f', '#e08a1e'];
 const VIEWS = ['сзади', 'из салона', 'с капота', 'сверху'];
 const geo = (lat, lon, city) => [(lon - city.data.lon) * 111320 * Math.cos((city.data.lat * Math.PI) / 180), (city.data.lat - lat) * 111132];
-// известные здания на карте; имена — как в map.json
-const PLACES = {
-  hotel: 'Гостиница «Казахстан»', palace: 'Дворец Республики', opera: 'Театр оперы и балета', akimat: 'Акимат', cathedral: 'Вознесенский собор', mosque: 'Центральная мечеть',
-  monument: 'Монумент Независимости', museum: 'Центральный музей', academy: 'Академия наук', kbtu: 'КБТУ', arasan: 'Баня «Арасан»', auezov: 'Театр Ауэзова', circus: 'Цирк', station: 'Алматы-2',
-  esentai: 'Есентай Тауэр', nurly_a: 'Нурлы Тау', towers: 'Алматы Тауэрс',
-};
 const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
   let n = i * 7919 + 13; // номера ботов у всех игроков одинаковые
   return randomPlate(() => ((n = (n * 48271) % 2147483647) / 2147483647), i % 6 ? '02' : '05').text;
@@ -176,7 +171,7 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
   // подъехать к зданию: ближайшая улица, откуда его видно целиком, носом в его сторону
   function visit(name) {
     const [, x, z] = city.data.marks.find((m) => m[0] === name);
-    const far = { hotel: 175, esentai: 210, towers: 150, nurly_a: 150 }[name] ?? 95; // от башен отъезжаем дальше
+    const far = FAR[name] ?? 95;
     let best = null;
     for (const [, t] of city.around(x, z, 3)) for (const s of t.roads) for (let d = 4; d < s.len - 4; d += 8) {
       const cx = s.ax + s.ux * d, cz = s.az + s.uz * d, away = Math.hypot(cx - x, cz - z);
@@ -425,10 +420,10 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
     return show;
   };
   const places = () => [
-    ...VENUES.map((v) => ({ id: v.id, title: v.title, venue: true, ...spotOf(v, 0, lot(v).to) })),
+    ...VENUES.map((v) => ({ id: v.id, title: v.title, venue: true, group: 'Заведения', ...spotOf(v, 0, lot(v).to) })),
     ...Object.entries(PLACES).map(([id, title]) => {
       const [, x, z] = city.data.marks.find((m) => m[0] === id);
-      return { id, title, x, z };
+      return { id, title, x, z, group: groupOf(id) };
     }),
   ];
   $('d-map').onclick = $('minimap').onclick = () => toggle('citymap') && guide.open();

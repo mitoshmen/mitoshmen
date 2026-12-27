@@ -102,8 +102,15 @@ def slab(shape):
     return min(a, b), max(a, b)
 
 
+# дома на территории вузов, школ и больниц — учебные и больничные корпуса, а не жильё (кроме высоких общежитий)
+campus = [flat(wkb.loads(r['geometry'])) for r in pq.read_table(SRC / 'land_use.parquet').to_pylist() if r['subtype'] in ('education', 'medical') and 'Polygon' in wkb.loads(r['geometry']).geom_type]
+campus_tree = STRtree(campus)
+
+
 def kind_of(shape, row):
     kind = KINDS.get(row['class']) or KIND_OF.get(row['subtype'], 0)
+    if not kind and shape.area > 330 and (row['num_floors'] or 0) < 8 and len(campus_tree.query(shape.representative_point(), predicate='within')):
+        return 4
     if kind in (0, 2) and shape.area > 420:
         thin, long = slab(shape)
         if 9 < thin < 19 and long > 28 and shape.area / (thin * long) > 0.72 or (row['num_floors'] or 0) > 4:
@@ -132,20 +139,47 @@ LANDMARKS = {
     'opera': (43.24866, 76.94579), 'esentai': (43.21925, 76.92936), 'towers': (43.23721, 76.91533), 'kbtu': (43.25568, 76.94314),
     'academy': (43.24583, 76.95315), 'akimat': (43.23632, 76.94572), 'station': (43.27377, 76.93918), 'arasan': (43.25902, 76.94879),
     'auezov': (43.24167, 76.91789), 'museum': (43.23588, 76.95074),
-    'nurly_a': (43.22970, 76.94541), 'nurly_b': (43.22980, 76.94682)}
+    'nurly_a': (43.22970, 76.94541), 'nurly_b': (43.22980, 76.94682),
+    'tsum': (43.26229, 76.94140), 'bazaar': (43.26371, 76.95486), 'almaty_hotel': (43.25038, 76.94451), 'arman': (43.24205, 76.95767),
+    'natlib': (43.24143, 76.94313), 'lermontov': (43.24318, 76.94408), 'kasteev': (43.23567, 76.91946), 'residence': (43.23333, 76.94563),
+    'pupils': (43.23771, 76.95916), 'philharmonic': (43.25641, 76.95786), 'rixos': (43.24948, 76.93464), 'tvstudio': (43.23456, 76.94218),
+    'sholak': (43.23996, 76.92651), 'stadium': (43.2384, 76.925), 'pool': (43.23991, 76.92218), 'nbank': (43.23528, 76.91789),
+    'dostyk_plaza': (43.23344, 76.95674), 'esentai_mall': (43.21856, 76.92791), 'mega': (43.20173, 76.89212), 'kaznu': (43.22208, 76.92392),
+    'students': (43.22527, 76.92387), 'arena': (43.26377, 76.81755), 'nikolsky': (43.24840, 76.92809), 'wedding': (43.24125, 76.92004),
+    'otyrar': (43.26092, 76.95068), 'dostyk_hotel': (43.24434, 76.95116), 'officers': (43.25915, 76.95720), 'sayran': (43.24481, 76.85832),
+    'sats': (43.22163, 76.86784), 'arts': (43.22718, 76.94911), 'theatre': (43.22694, 76.94679), 'conservatory': (43.25230, 76.94222),
+    'cablecar': (43.24234, 76.95899), 'puppets': (43.26129, 76.95240), 'forum': (43.23377, 76.93535),
+    # университеты и другие известные здания (tools/build_places2.py)
+    'mitu': (43.20170, 76.90672), 'mitu_glass': (43.20223, 76.90645), 'satbayev': (43.23666, 76.93086), 'aues': (43.23558, 76.93200),
+    'arts_academy': (43.25186, 76.94439), 'narxoz': (43.21497, 76.87082), 'turan': (43.23726, 76.94037), 'uib': (43.24211, 76.94951),
+    'kaznau': (43.24188, 76.95190), 'kaznpu': (43.25640, 76.95422), 'kaznmu': (43.25360, 76.93383), 'kimep': (43.24234, 76.95398),
+    'atu': (43.25250, 76.92659), 'alt': (43.24570, 76.92927), 'kazgasa': (43.20489, 76.87452), 'sport_academy': (43.24178, 76.92629),
+    'ablaikhan': (43.24375, 76.92039), 'dku': (43.24911, 76.95414), 'caspian': (43.24405, 76.95589), 'almau': (43.20638, 76.89308),
+    'nurmubarak': (43.21230, 76.91780), 'uyghur': (43.25116, 76.93617), 'german_theatre': (43.30277, 76.95616), 'samal_towers': (43.22998, 76.95545),
+    'atakent': (43.22497, 76.90887), 'aerovokzal': (43.26203, 76.93780), 'tienshan': (43.25383, 76.94955), 'ritz': (43.22785, 76.95908),
+    'novotel': (43.24220, 76.95833), 'sofia': (43.26962, 76.95870), 'telecom': (43.25107, 76.94473), 'asia_park': (43.24439, 76.83583),
+    'sputnik': (43.21232, 76.84220), 'almaty_mall': (43.20775, 76.85857)}
 # этих зданий в данных нет: место известно, контур — круг (радиус в метрах)
 ROUND = {'circus': (43.23998, 76.91728, 33), 'monument': (43.23856, 76.94556, 7)}
 marks, outlines = [], {}
+# пристройки, которые в данных лежат отдельно внутри контура известного здания, второй раз не рисуем
+spots = {k: shapely.Point((lon - LON0) * KX, (LAT0 - lat) * KZ) for k, (lat, lon) in LANDMARKS.items()}
+spot_names, spot_tree = list(spots), STRtree(list(spots.values()))
+house_tree = STRtree(houses)
+special = [next((houses[i] for i in sorted(house_tree.query(p, predicate='dwithin', distance=1))), None) for p in spots.values()]
+special_tree = STRtree([g for g in special if g is not None])
 buildings = []
 for shape, row in zip(houses, info):
     if shape.geom_type == 'MultiPolygon':
         shape = max(shape.geoms, key=lambda g: g.area)
     if shape.area < 70:
         continue
-    known = next((k for k, (lat, lon) in LANDMARKS.items() if shape.distance(shapely.Point((lon - LON0) * KX, (LAT0 - lat) * KZ)) < (45 if k.startswith('nurly') and shape.area > 5000 else 1) and k not in outlines), None)
+    known = next((k for k in (spot_names[i] for i in sorted(spot_tree.query(shape, predicate='dwithin', distance=45))) if shape.distance(spots[k]) < (45 if k.startswith('nurly') and shape.area > 5000 else 1) and k not in outlines), None)
     if known:
         lat, lon = LANDMARKS[known]
         x, z = round((lon - LON0) * KX, 1), round((LAT0 - lat) * KZ, 1)
+        if known == 'stadium':  # точка поиска стоит на трибуне, а сама отметка нужна посреди поля
+            x, z = round(shape.centroid.x, 1), round(shape.centroid.y, 1)
         marks.append([known, x, z])
         ring = shape.simplify(0.6).exterior
         outlines[known] = [[round(px - x, 1), round(pz - z, 1)] for px, pz in list(ring.coords)[:-1]]
@@ -153,11 +187,14 @@ for shape, row in zip(houses, info):
         coords = list(rough.coords)[:-1]
         buildings.append([0, pack(coords[::-1] if rough.is_ccw else coords), 0])  # высота 0: стены не рисуем, но проехать нельзя
         continue
+    if len(special_tree.query(shape.representative_point(), predicate='within')):
+        continue
     near = tree.query(shape, predicate='dwithin', distance=60)
     kind = kind_of(shape, row)
     if not len(near):
         # второй ряд: из-за первых домов видны только большие
-        if shape.area < 420 or kind == 5 or not len(tree.query(shape, predicate='dwithin', distance=190)):
+        # корпуса студгородков стоят далеко от улиц, но пустого поля вокруг быть не должно
+        if shape.area < 420 or kind == 5 or not len(tree.query(shape, predicate='dwithin', distance=440 if shape.area > 900 else 190)):
             continue
     elif shape.area < 160 and min(shape.distance(major[i]) for i in near) > 32:
         continue

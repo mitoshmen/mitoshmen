@@ -85,9 +85,10 @@ const spread = (ring, d) => ring.flatMap((a, i) => {
   return [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz]];
 });
 
-export function createSquares(scene, city) {
+export function createSquares(city) {
   const paving = new THREE.MeshLambertMaterial({ map: tiles() });
-  for (const [name, x, z] of city.data.marks) {
+  return (name, x, z) => {
+    const group = new THREE.Group();
     let ring = null;
     for (const [, t] of city.around(x, z, 1)) for (const h of t.houses) {
       if (h.h || h.venue || Math.hypot(h.x - x, h.z - z) > 70) continue;
@@ -98,7 +99,7 @@ export function createSquares(scene, city) {
     const geo = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), { position, uv } = geo.attributes;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / 4, position.getZ(i) / 4);
     const floor = new THREE.Mesh(geo, paving);
-    floor.position.set(x, 0.025, z);
+    floor.position.y = 0.025;
     floor.receiveShadow = true;
     const items = [], line = spread(ring, 9.4);
     let run = 0;
@@ -111,11 +112,8 @@ export function createSquares(scene, city) {
         items.push([kind, px, pz, kind === 'bench' ? face + Math.PI : run, kind.startsWith('tree') ? 0.62 : 1]);
       }
     });
-    scene.add(floor);
-    if (!items.length) continue;
-    const things = new THREE.Group();
-    things.position.set(x, 0, z);
-    place(things, items);
-    scene.add(things);
-  }
+    group.add(floor);
+    if (items.length) place(group, items);
+    return group;
+  };
 }
