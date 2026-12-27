@@ -1,6 +1,7 @@
 import { isCar } from '../public/js/drive/physics.js';
 import { createJudge } from '../public/js/drive/drift.js';
 import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
+import { cleanBest } from './race.js';
 import { createShift } from '../public/js/drive/orders.js';
 import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/plates.js';
 // Состояние города и правила. Сервер доверяет только этому модулю.
@@ -44,6 +45,7 @@ export const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.
 export class Room {
   players = new Map();
   toi = null;
+  races = null; // гонки подключает сервер
   #nextId = 1;
 
   // saved — кошелёк из прошлого раза: { id, n, coins, plate }
@@ -64,6 +66,8 @@ export class Room {
     Object.defineProperty(p, 'judge', { value: createJudge() });
     Object.defineProperty(p, 'shift', { value: createShift() });
     Object.defineProperty(p, 'owned', { value: cleanOwned(saved && !twin ? saved.owned : null), writable: true });
+    Object.defineProperty(p, 'best', { value: cleanBest(saved && !twin ? saved.best : null) }); // рекорды в гонках
+    Object.defineProperty(p, 'race', { value: null, writable: true });
     Object.defineProperty(p, 'moved', { value: 0, writable: true });
     Object.defineProperty(p, 'shots', { value: [], writable: true });
     this.players.set(p.id, p);
@@ -157,6 +161,7 @@ export class Room {
   }
 
   leave(id) {
+    this.races?.leave(this.players.get(id));
     this.players.delete(id);
   }
 
@@ -170,12 +175,13 @@ export class Room {
   drive(id, { x, z, h, car, color, l, d, off, cops, f, j, u } = {}, now = Date.now()) {
     const p = this.players.get(id);
     if (!p) return 0;
-    if (off) return (p.drive = null), 0;
+    if (off) return this.races?.leave(p), (p.drive = null), 0;
     const was = p.drive;
     if (![x, z, h].every(Number.isFinite) || !isCar(car)) return 0;
     const limit = (v) => Math.max(-9000, Math.min(9000, v));
     p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 63 : 0 };
     if (was) p.shift.moved([was.x, was.z], [p.drive.x, p.drive.z], now - p.moved);
+    const gone = now - p.moved;
     p.moved = now;
     // вышел из машины: где он сам и куда смотрит
     if (Array.isArray(f) && [0, 1, 2].every((i) => Number.isFinite(f[i]))) p.drive.f = [limit(f[0]), limit(f[1]), f[2]];
@@ -184,6 +190,7 @@ export class Room {
     if (j === 1 || j === 2) p.drive.j = j; // на работе: фонарь такси или сумка курьера
     // кто за ним гонится: другие игроки тоже видят погоню
     if (Array.isArray(cops) && cops.length) p.drive.cops = cops.slice(0, 3).filter((c) => Array.isArray(c) && [0, 1, 2].every((i) => Number.isFinite(c[i])) && Math.hypot(c[0] - x, c[1] - z) < 400).map((c) => [limit(c[0]), limit(c[1]), c[2]]);
+    if (p.race) this.races.moved(p, was, p.drive, gone, now);
     const paid = p.judge(p.drive, d === 1 && !p.drive.f, now);
     p.coins += paid;
     return paid;

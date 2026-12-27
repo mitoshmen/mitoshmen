@@ -291,6 +291,7 @@ export function createSound() {
     horn, siren, around,
     blinker,
     order() { [880, 1174, 880, 1174].forEach((f, i) => setTimeout(() => tone(f, 0.12, 0.16, 'triangle'), i * 130)); }, // пришёл заказ
+    beep(go) { tone(go ? 1320 : 660, go ? 0.2 : 0.14, go ? 0.6 : 0.16, 'square'); }, // огни старта и ворота
     // шаг: по снегу хрустит, по асфальту глухо
     step(force, snowy) {
       if (snowy) {

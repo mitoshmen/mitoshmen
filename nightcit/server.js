@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { createReadStream } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
@@ -15,6 +15,7 @@ import * as draughts from './lib/games/draughts.js';
 import * as domino from './lib/games/domino.js';
 import * as asyk from './lib/games/asyk.js';
 import { Moments } from './lib/moments.js';
+import { Races } from './lib/race.js';
 import { Wallet } from './lib/wallet.js';
 import { createStations } from './lib/stations.js';
 import { order, DRINKS } from './lib/order.js';
@@ -82,6 +83,9 @@ const broadcast = (msg) => sockets.forEach((ws) => send(ws, msg));
 const wallet = new Wallet();
 const coins = (id) => sockets.has(id) && send(sockets.get(id), { t: 'coins', coins: room.players.get(id).coins, plate: room.players.get(id).plate, owned: room.players.get(id).owned, wallet: wallet.save(room.players.get(id)) });
 
+const races = (room.races = new Races(JSON.parse(readFileSync(new URL('public/almaty/races.json', import.meta.url))), {
+  tell: (id, m) => sockets.has(id) && send(sockets.get(id), m), paid: coins, crowd: () => [...room.players.values()].filter((p) => p.drive),
+}));
 const moments = new Moments(); // живут, пока работает сервер
 const GAMES = { pool, cards, togyz, durak, chess, draughts, domino, asyk };
 const tables = Object.fromEntries(Object.keys(SPOTS).map((k) => [k, new Table(GAMES[k])]));
@@ -144,6 +148,7 @@ wss.on('connection', (ws, req) => {
       sockets.set(me.id, ws);
       send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now() });
       coins(me.id);
+      races.remember(me);
       return;
     }
     if (m.t === 'oops') { // игра не открылась: записываем причину и браузер, без имени
@@ -188,6 +193,12 @@ wss.on('connection', (ws, req) => {
       const done = room.tune(me.id, m);
       if (!done.error) coins(me.id);
       send(ws, { t: 'tune', slot: m.slot, item: m.item, ...done });
+    } else if (m.t === 'race') {
+      if (m.do === 'done') races.done(me, m.ms);
+      else if (m.do === 'leave') races.leave(me);
+      else if (m.do === 'tops' && every('tops', 300)) send(ws, { t: 'race', do: 'tops', tops: races.board(me), best: me.best });
+      else if (m.do === 'join' && every('join', 500)) races.join(me, m.n);
+      else if (m.do === 'call' && every('call', 1000)) races.call(me, m.id);
     } else if (m.t === 'job') {
       const done = room.job(me.id, m);
       if (m.cmd === 'done' && done) coins(me.id);
@@ -243,6 +254,7 @@ wss.on('connection', (ws, req) => {
   });
 });
 
+setInterval(() => races.tick(), 100);
 setInterval(() => sockets.size && broadcast({ t: 'state', players: [...room.players.values()] }), 100);
 
 const port = Number(process.env.PORT) || 3000;

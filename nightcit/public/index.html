@@ -176,6 +176,10 @@
   <button id="f-run" type="button" aria-label="Бежать"><svg><use href="#i-run"/></svg></button>
   <button id="d-door" type="button" hidden><svg><use href="#i-door"/></svg><b></b></button>
   <div id="d-offer" role="alert" hidden><div><b id="offer-title"></b><span id="offer-text"></span></div><button id="offer-yes" type="button">Взять</button><button id="offer-no" type="button" aria-label="Пропустить">✕</button><i id="offer-bar"></i></div>
+  <div id="d-call" role="alert" hidden><div><b id="call-title"></b><span id="call-text"></span></div><button id="call-yes" type="button">Еду</button><button id="call-no" type="button" aria-label="Не сейчас">✕</button><i id="call-bar"></i></div>
+  <div id="d-race" hidden><b id="race-spot"></b><b id="race-time">0:00,0</b><span id="race-gate"></span><button id="race-quit" type="button">Сойти</button></div>
+  <div id="d-start" role="status" hidden><div id="race-lamps"><i></i><i></i><i></i></div><b id="race-left"></b><span id="race-names"></span></div>
+  <div id="race-end" role="status" hidden><b id="race-place"></b><strong id="race-prize"></strong><span id="race-score"></span><ol id="race-table"></ol><div><button id="race-again" type="button">Ещё раз</button><button id="race-done" type="button">Дальше</button></div></div>
   <div id="d-say" role="status" hidden></div>
   <button id="d-act" type="button" hidden></button>
   <button id="d-enter" type="button" hidden><span>Войти</span><b id="enter-name"></b><small id="enter-info"></small></button>
@@ -224,7 +228,13 @@
     <button id="work-taxi" type="button" aria-pressed="false"><img src="img/work/taxi.webp" alt="" width="480" height="270"><b>Такси</b><small></small><span>Выйти на линию</span></button>
     <button id="work-food" type="button" aria-pressed="false"><img src="img/work/food.webp" alt="" width="480" height="270"><b>Доставка</b><small></small><span>Выйти на линию</span></button>
     <button id="work-tune" type="button"><img src="img/work/tune.webp" alt="" width="480" height="270"><b>Тюнинг</b><small>Диски, неон, выхлоп, плёнка. Примерить можно бесплатно</small><span>Открыть</span></button>
+    <button id="work-race" type="button"><img src="img/work/race.webp" alt="" width="480" height="270"><b>Гонки</b><small>С друзьями или с ботами: четверть мили, круг, дрифт</small><span>Выбрать</span></button>
   </div>
+</section>
+<section id="races" class="sheet" aria-label="Гонки" hidden>
+  <header><h2>Гонки</h2><button id="races-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="race-kinds"></div>
+  <p>Всем, кто сейчас за рулём, придёт приглашение. Свободные места займут боты. Во время гонки улицы перекрыты: ни штрафов, ни патруля.</p>
 </section>
 <section id="tune" aria-label="Тюнинг" hidden>
   <header><h2>Тюнинг</h2><b id="tune-money">0 ₸</b><button id="tune-close" type="button" aria-label="Закрыть">✕</button></header>

@@ -297,6 +297,7 @@ const handlers = {
   fine(m) { drive.fined(m); },
   job(m) { drive.job(m); },
   tune(m) { drive.tuned(m); },
+  race(m) { drive.race(m); },
   note(m) { note(m.text); },
   dance(m) { const a = avatarOf(m.id); if (a) a.danceUntil = now() + 6; },
   shashu(m) { const a = avatarOf(m.id); if (a) shashu(a.root.position.x, a.root.position.z); },
@@ -444,7 +445,7 @@ for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => {
 let serverAhead = 0; // на сколько часы сервера впереди наших: по ним едут машины-боты
 const daily = createDaily(note);
 const drive = createDrive({
-  renderer, send, note,
+  renderer, send, note, id: () => me?.id,
   onNear: (venue) => venue.id === HILL.id && hill.load().catch(() => {}),
   onEnter: async (venue) => {
     clockShown = 0;
