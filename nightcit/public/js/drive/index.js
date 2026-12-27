@@ -4,6 +4,7 @@ import { astanaClock, daylight, now } from '../astana.js';
 import { prop } from '../props.js';
 import { label } from '../kit.js';
 import { CARS, createCar, post, slide, step } from './physics.js';
+import { createPace } from './pace.js';
 import { createCity } from './city.js';
 import { createStreets } from './streets.js';
 import { createPeople } from './people.js';
@@ -15,7 +16,7 @@ import { createTraffic } from './traffic.js';
 import { getJson, watch } from '../patient.js';
 import { ON, PERIOD } from './clicks.js';
 import { beat } from './lamps.js';
-import { makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
+import { createWheels, makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
 import { createSignals, CYCLE } from './signals.js';
 import { createDrift } from './drift.js';
 import { createSound } from './sound.js';
@@ -87,7 +88,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   function fit() {
     if (!active) return;
     const [w, h] = size(), q = quality();
-    renderer.setPixelRatio(Math.min(devicePixelRatio, q.ratio));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, q.ratio) * sharp);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     $('drive').style.setProperty('--k', settings.size / 100);
@@ -99,22 +100,27 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   }
   addEventListener('resize', fit);
 
-  // если кадры идут медленно, сами упрощаем картинку
-  let frames = 0, spent = 0;
+  // если кадры идут медленно, сами снижаем чёткость, а потом и подробность (pace.js)
+  let pace = null, sharp = 1, start0 = null;
   function tune(dt) {
     if (settings.quality !== 'auto' || document.hidden) return;
-    spent += dt;
-    if (++frames < 90) return;
-    const mean = spent / frames;
-    frames = spent = 0;
-    if (mean < 0.036 || level === LEVELS[0]) return;
-    level = LEVELS[LEVELS.indexOf(level) - 1];
-    streets.rebuild();
+    if (!pace) {
+      start0 = level;
+      pace = createPace(LEVELS.indexOf(level));
+    }
+    const next = pace.feed(dt);
+    if (!next) return;
+    const wish = LEVELS[LEVELS.indexOf(start0) - next.down];
+    sharp = next.scale;
+    if (wish !== level) {
+      level = wish;
+      streets.rebuild();
+      if (rig.full && quality().lite) setCar();
+    }
     fit();
-    if (rig.full && quality().lite) setCar();
   }
 
-  let hill = null, tower = null;
+  let hill = null, tower = null, tyres = null;
   function scenery() {
     hill = createHill(scene, city, streets.snow, tower);
   }
@@ -216,6 +222,34 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     setTimeout(ok, 120);
     requestAnimationFrame(() => setTimeout(ok, 0));
   });
+  // пока открыт гараж, видеокарта собирает все материалы и принимает картинки: потом на ходу ничего не дёргается
+  async function warm() {
+    const late = new Promise((ok) => setTimeout(ok, 8000));
+    // машина из потока и автобус со всеми огнями: их материалы понадобятся через секунду
+    const guests = [makeCar('sultan', 0xffffff, { pooled: true }), makeBus(0x1f9d4a, 1)];
+    try {
+      tyres ??= createWheels(scene);
+      for (const { root, lights: shine } of guests) {
+        root.position.set(me.x, me.y, me.z);
+        scene.add(root);
+        shine(LEFT | RIGHT | HEAD | BRAKE | BACK, 1, true);
+      }
+      weather(performance.now() / 1000);
+      camera.position.set(me.x, me.y + 2.4, me.z);
+      await Promise.race([late, renderer.compileAsync(scene, camera)]);
+      for (let i = 0; i < 4; i++) {
+        camera.lookAt(me.x + Math.sin(me.heading + (i * Math.PI) / 2), me.y + 2.2, me.z + Math.cos(me.heading + (i * Math.PI) / 2));
+        camera.updateProjectionMatrix();
+        renderer.render(scene, camera);
+        await painted();
+      }
+    } catch (e) {
+      console.error(e); // не вышло заранее — соберётся на ходу
+    } finally {
+      for (const { root } of guests) scene.remove(root);
+    }
+  }
+  let warming = false;
   async function start() {
     if (loading) return;
     if (active) { // сменили машину, не выходя с улицы
@@ -241,7 +275,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         const loaded = createCity(data);
         quiet = watch((k) => (go.textContent = `Загружаем улицы… ${Math.round(k * 100)}%`));
         signals = createSignals(loaded);
-        [streets, , tower] = await Promise.all([createStreets(scene, loaded, signals, touch || quality().lite), loadCars(), createTower(0.13)]);
+        [streets, , tower] = await Promise.all([createStreets(scene, loaded, signals, touch || quality().lite, (group) => renderer.compileAsync(group, camera, scene)), loadCars(), createTower(0.13)]);
         city = loaded;
         traffic = createTraffic(city, seconds, signals, hours);
         sergek = createSergek(city, signals);
@@ -279,11 +313,13 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       note(/fetch|load|network|abort|time|\d{3}$/i.test(`${e?.name} ${e?.message}`) ? 'Не получилось загрузить карту, проверьте интернет' : `Ошибка игры: ${e?.message}`, 12000);
       return;
     } finally {
-      loading = false;
       clearTimeout(slow);
       quiet?.();
-      go.textContent = text;
-      go.ariaBusy = null;
+      if (!city || text !== 'Поехали') {
+        loading = false;
+        go.textContent = text;
+        go.ariaBusy = null;
+      }
     }
     const keep = me;
     me = createCar(choice.kind, keep?.x, keep?.z, keep?.heading);
@@ -292,15 +328,23 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1;
     document.body.classList.add('driving');
-    document.body.classList.remove('picking');
-    $('garage').hidden = true;
-    $('drive').hidden = false;
+    warming = true;
+    go.textContent = 'Почти готово…';
     setCar();
     if (!keep) {
       park(VENUES.find((v) => v.id === 'hall'));
       note('Это Алматы. Клуб, кино, библиотека, игры и каток есть на карте: выберите и езжайте по маршруту', 8000);
     }
     else streets.update(me.x, me.z, Math.round(quality().see), quality().rich, true);
+    fit();
+    if (!keep) await warm();
+    warming = loading = false;
+    pace = null;
+    go.textContent = text;
+    go.ariaBusy = null;
+    document.body.classList.remove('picking');
+    $('garage').hidden = true;
+    $('drive').hidden = false;
     fit();
     sound.on();
     sound.motor(CARS[choice.kind]);
@@ -551,6 +595,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     showSettings();
     if (key === 'quality') {
       if (settings.quality === 'auto') level = guess(touch, navigator);
+      pace = null;
+      sharp = 1;
       streets.rebuild();
       setCar();
     }
@@ -734,7 +780,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         t = null;
       }
       if (!t) {
-        const car = makeCar(d.car, d.color, { plate: p.plate ?? undefined });
+        const car = makeCar(d.car, d.color, { plate: p.plate ?? undefined, pooled: true });
         const tag = label(p.name, 0.55);
         tag.position.y = 2.5;
         car.root.add(tag);
@@ -769,7 +815,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       alive.add(bot.id);
       let c = cars.get(bot.id);
       if (!c) {
-        const car = bot.bus ? makeBus(bot.color, 1 + (bot.order % 230)) : makeCar(bot.kind, bot.color, { plate: BOT_PLATES[bot.order % BOT_PLATES.length] });
+        const car = bot.bus ? makeBus(bot.color, 1 + (bot.order % 230)) : makeCar(bot.kind, bot.color, { plate: BOT_PLATES[bot.order % BOT_PLATES.length], pooled: true });
         car.root.rotation.order = 'YXZ';
         scene.add(car.root);
         cars.set(bot.id, (c = { car, bot }));
@@ -790,6 +836,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       scene.remove(c.car.root);
       cars.delete(id);
     }
+    tyres ??= createWheels(scene);
+    tyres.begin();
+    for (const { car } of drivers.values()) tyres.add(car);
+    for (const { car, bot } of cars.values()) if (!bot.bus) tyres.add(car);
+    tyres.end();
   }
 
   // удар о машину: каждая — два круга, спереди и сзади
@@ -873,8 +924,9 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   }
 
   const target = new THREE.Vector3();
-  let under = false, tow = 0, jolt = 0, reel = 6.3, climb = 0;
+  let under = false, dialAt = 0, tow = 0, jolt = 0, reel = 6.3, climb = 0;
   function frame(dt, t) {
+    if (warming) return;
     tune(dt);
     weather(t);
     const q = quality();
@@ -1063,12 +1115,15 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     const shown = { mask, blink, hand: input.hand, drift: settings.drift === 'on', limit, scale: q.dials, clock: astanaClock(now()) };
     if (cam === 1) {
+      if (t - dialAt > 0.03 || dialAt > t) { // стрелкам хватает тридцати кадров
+      dialAt = t;
       dash.panel(me, CARS[me.kind], shown);
       if (dialsWide !== dash.inside.width) {
         dialsWide = dash.inside.width;
         dialsTexture.dispose(); // размер холста сменился — видеокарте нужна новая картинка
       }
       dialsTexture.needsUpdate = true;
+      }
     } else dash.hud(me, CARS[me.kind], shown);
     if (t - sent > 0.1) {
       sent = t;

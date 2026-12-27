@@ -1,5 +1,6 @@
 // Настоящая Алматы вокруг вершины: круговая картинка из Blender (tools/render_panorama.py), днём и ночью
 import * as THREE from 'three';
+import { GRADE } from '../grade.js';
 
 const LAT = [-45, 20].map(THREE.MathUtils.degToRad), NEAR = [-14, 6].map(THREE.MathUtils.degToRad), SIDES = [-165, -75, 15].map(THREE.MathUtils.degToRad);
 export const EYE = 215; // высота глаз над городом на картинке
@@ -38,6 +39,7 @@ export function createPanorama(parent) {
         vec3 air = mix(vec3(0.05, 0.06, 0.13), mix(vec3(0.72, 0.84, 0.98), vec3(1.0, 0.55, 0.36), dusk), light);
         gl_FragColor = vec4(mix(air, c.rgb, c.a / max(0.001, c.a + haze)), c.a + haze);
         #include <colorspace_fragment>
+        ${GRADE}
       }`,
   });
   const ball = new THREE.Mesh(new THREE.SphereGeometry(1300, 64, 48), material);

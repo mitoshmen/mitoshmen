@@ -1,6 +1,7 @@
 // Небо над Алматы: облака, солнце, звёзды — и настоящий рельеф гор на юге
 import * as THREE from 'three';
 import { prop } from '../props.js';
+import { GRADE } from '../grade.js';
 import { light } from './streets.js';
 
 const DAY = { top: 0x3f7cc4, low: 0xd3dbe2 }, DUSK = { top: 0x3b4a86, low: 0xf0a878 }, NIGHT = { top: 0x050818, low: 0x34355a };
@@ -28,8 +29,9 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  ${GRADE}
 }` }));
-  dome.renderOrder = -2;
+  dome.renderOrder = 9; // небо рисуем последним: облака считаются только там, где их видно
   dome.frustumCulled = false;
   scene.add(dome);
 
@@ -41,7 +43,7 @@ void main() {
     if (!o.isMesh) return;
     o.material = Object.assign(o.material.clone(), { fog: false, envMapIntensity: 0 });
     rock.push({ material: o.material, own: o.material.color.clone() });
-    o.renderOrder = -1;
+    o.renderOrder = 8;
   });
   scene.add(range);
 

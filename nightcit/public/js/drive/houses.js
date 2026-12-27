@@ -126,7 +126,7 @@ export function* raise(t, { city, rich, put, tree, free, yard }) {
   let built = 0;
   for (const house of t.houses) {
     if (!house.h) continue; // известное здание: стоит отдельной моделью
-    if (++built % 14 === 0) yield;
+    if (++built % 3 === 0) yield;
     const { pts, area, h } = house, size = Math.abs(area), n = pts.length / 2;
     const ring = Array.from({ length: n }, (_, i) => [pts[i * 2], pts[i * 2 + 1]]);
     if (area < 0) ring.reverse();

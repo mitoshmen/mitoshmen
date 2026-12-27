@@ -9,24 +9,27 @@ const LEVEL = [null, '#ffb01c', '#ff3d32'];
 
 export function createMapView(city) {
   const wide = [[], [], [], [], []]; // улицы по классам — для большой карты
+  const boxOf = (p) => {
+    let [a, b, c, d] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < p.length; i += 2) {
+      a = Math.min(a, p[i]);
+      b = Math.min(b, p[i + 1]);
+      c = Math.max(c, p[i]);
+      d = Math.max(d, p[i + 1]);
+    }
+    return [a, b, c, d];
+  };
   for (const r of city.roads) wide[r.level].push(r);
+  const boxes = wide.map((list) => new Float32Array(list.flatMap((r) => boxOf(r.pts)))), areas = new Map([city.parks, city.water].map((list) => [list, list.map(boxOf)]));
 
-  // o: x, z — центр, span — сколько метров по ширине, turn — поворот, route/from — путь, hour — для пробок
-  function draw(cv, o) {
-    const g = cv.getContext('2d'), k = cv.width / o.span, far = o.span > 2000, seen = o.span / 2 * 1.5;
-    const ink = o.day ? DAY : NIGHT, ROAD = ink.road;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = ink.ground;
-    g.fillRect(0, 0, cv.width, cv.height);
-    g.translate(cv.width / 2, cv.height * (o.low ?? 0.5));
-    g.rotate(o.turn ?? 0);
-    g.scale(k, k);
-    g.translate(-o.x, -o.z);
-    const outside = (p) => p[0] < o.x - seen * 2 && p[p.length - 2] < o.x - seen * 2 || p[0] > o.x + seen * 2 && p[p.length - 2] > o.x + seen * 2 || p[1] < o.z - seen * 2 && p[p.length - 1] < o.z - seen * 2 || p[1] > o.z + seen * 2 && p[p.length - 1] > o.z + seen * 2;
+  // земля, парки, дома и улицы вокруг (x, z) в радиусе seen; k — точек на метр
+  function base(g, o, k, seen) {
+    const far = o.span > 2000, ink = o.day ? DAY : NIGHT, ROAD = ink.road, x1 = o.x - seen, x2 = o.x + seen, z1 = o.z - seen, z2 = o.z + seen;
     for (const [list, tint] of [[city.parks, ink.park], [city.water, ink.water]]) {
       g.fillStyle = tint;
-      for (const p of list) {
-        if (outside(p)) continue;
+      for (const [n, p] of list.entries()) {
+        const [a, b, c, d] = areas.get(list)[n];
+        if (c < x1 || a > x2 || d < z1 || b > z2) continue;
         g.beginPath();
         for (let i = 0; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
         g.fill();
@@ -35,7 +38,7 @@ export function createMapView(city) {
     if (!far) {
       g.fillStyle = ink.house;
       g.beginPath();
-      for (const [, t] of city.around(o.x, o.z, Math.max(1, Math.ceil(o.span / 400)))) for (const h of t.houses) {
+      for (const [, t] of city.around(o.x, o.z, Math.max(1, Math.ceil(seen / 200)))) for (const h of t.houses) {
         for (let i = 0; i < h.pts.length; i += 2) i ? g.lineTo(h.pts[i], h.pts[i + 1]) : g.moveTo(h.pts[i], h.pts[i + 1]);
       }
       g.fill();
@@ -54,8 +57,10 @@ export function createMapView(city) {
       if (o.span > 5000 && n > 2 || n === 4 && o.span > 1300) continue;
       g.lineWidth = far ? Math.max([3, 2, 1.1, 0.7, 0.5][n] / k, [15, 11, 8, 5, 3][n]) : [17, 13, 10, 7, 4][n];
       const lines = new Map(); // цвет → путь: одним махом быстрее
-      for (const r of wide[n]) {
-        if (outside(r.pts)) continue;
+      const box = boxes[n];
+      for (let i = 0, q = 0; i < wide[n].length; i++, q += 4) {
+        if (box[q + 2] < x1 || box[q] > x2 || box[q + 3] < z1 || box[q + 1] > z2) continue;
+        const r = wide[n][i];
         const busy = o.hour === undefined || n > 1 ? 0 : jam(r, o.hour), tint = busy > 0.38 ? heat(busy) : ROAD[n];
         if (!lines.has(tint)) lines.set(tint, new Path2D());
         const line = lines.get(tint), p = r.pts;
@@ -67,6 +72,36 @@ export function createMapView(city) {
         g.stroke(line);
       }
     }
+  }
+  const ready = new WeakMap(); // холст → заранее нарисованная карта
+
+  // o: x, z — центр, span — сколько метров по ширине, turn — поворот, route/from — путь, hour — для пробок
+  function draw(cv, o) {
+    const g = cv.getContext('2d'), k = cv.width / o.span, far = o.span > 2000, seen = o.span / 2 * 1.5;
+    const ink = o.day ? DAY : NIGHT;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = ink.ground;
+    g.fillRect(0, 0, cv.width, cv.height);
+    g.translate(cv.width / 2, cv.height * (o.low ?? 0.5));
+    g.rotate(o.turn ?? 0);
+    g.scale(k, k);
+    g.translate(-o.x, -o.z);
+    if (o.low) { // мини-карта: берём готовый кусок и перерисовываем его, только когда отъехали
+      const half = o.span + 70, tint = `${ink === DAY}${k}${Math.floor((o.hour ?? 0) * 6)}`;
+      let own = ready.get(cv);
+      if (!own || own.tint !== tint || Math.hypot(own.x - o.x, own.z - o.z) > 60) {
+        const sheet = own?.sheet ?? document.createElement('canvas'), wideSheet = Math.ceil(half * 2 * k), b = sheet.getContext('2d');
+        if (sheet.width !== wideSheet) sheet.width = sheet.height = wideSheet;
+        b.setTransform(1, 0, 0, 1, 0, 0);
+        b.fillStyle = ink.ground;
+        b.fillRect(0, 0, wideSheet, wideSheet);
+        b.setTransform(k, 0, 0, k, (half - o.x) * k, (half - o.z) * k);
+        base(b, o, k, half);
+        ready.set(cv, (own = { sheet, tint, x: o.x, z: o.z }));
+      }
+      g.drawImage(own.sheet, own.x - half, own.z - half, half * 2, half * 2);
+      g.lineCap = g.lineJoin = 'round';
+    } else base(g, o, k, seen * 2);
     const wideWay = Math.max(far ? 7 / k : 0, far ? 0 : 15);
     const stroke = (path, tint, w) => {
       g.strokeStyle = tint;

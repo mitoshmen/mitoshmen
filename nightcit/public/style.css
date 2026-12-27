@@ -124,7 +124,6 @@ body.at-pool #top, body.at-pool #actions, body.at-pool #stick, body.at-pool #log
 #game.table-view #game-body { flex-flow: row wrap; justify-content: center; width: min(100%, 760px); }
 #game.table-view .status, #game.table-view .seats { width: 100%; }
 #game.table-view .seats:empty { display: none; }
-#c { filter: saturate(1.28) contrast(1.06); }
 #daily { background: #7a2a12e6; border-color: #ffb347; font-weight: 700; white-space: nowrap; }
 #feed-open { background: linear-gradient(100deg, #ff2f7a, #7a3cff); font-weight: 700; }
 .sheet { position: fixed; z-index: 2; left: 50%; top: max(64px, env(safe-area-inset-top)); translate: -50% 0; width: min(94vw, 420px); max-height: calc(100dvh - 80px); overflow: auto;

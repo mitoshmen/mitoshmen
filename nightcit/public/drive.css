@@ -86,7 +86,7 @@ body.driving #hud, body.driving #actions { display: none; }
 @keyframes d-blink { 0%, 100% { color: var(--amber); border-color: var(--amber); background: #ffb34740; } 50% { color: #fff; border-color: #ffffff30; background: var(--glass); } }
 /* прибор снаружи, знак ограничения и камера впереди */
 #d-gauge { position: absolute; right: var(--r); bottom: calc(var(--d) + 132px * var(--k)); width: var(--dial); height: var(--dial); }
-#dash { width: 100%; height: 100%; filter: drop-shadow(0 4px 10px #0008); } #d-gauge.inside #dash { visibility: hidden; } #d-gauge.inside :is(#d-limit, #d-eye) { right: 0; }
+#dash { width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 4px 10px #0008; } #d-gauge.inside #dash { visibility: hidden; } #d-gauge.inside :is(#d-limit, #d-eye) { right: 0; }
 #d-limit { position: absolute; right: calc(100% + 6px); bottom: calc(40px * var(--k)); width: 42px; height: 42px; border-radius: 50%; background: #fff; border: 5px solid #d8232a; color: #111; display: grid; place-items: center; font-size: 16px; }
 #d-eye { position: absolute; right: calc(100% + 6px); bottom: calc(50px + 40px * var(--k)); display: flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 9px; background: #14508ff0; font-size: 12px; white-space: nowrap; } #drive #d-eye svg { width: 18px; height: 18px; } 
 #d-ticket { position: absolute; left: 50%; top: 22%; translate: -50% 0; display: flex; gap: 12px; align-items: center; padding: 8px 16px 8px 8px; border-radius: 14px; background: #10151ff5; border: 1px solid #ffffff30; animation: d-ticket .25s ease-out; }

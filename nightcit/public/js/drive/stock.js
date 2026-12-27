@@ -2,6 +2,7 @@
 // так сотни деревьев, лавок и балконов рисуются за один вызов.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const pulse = { night: { value: 0 }, time: { value: 0 }, skyTone: { value: new THREE.Color(0x9fc4ee) } };
@@ -87,8 +88,31 @@ export function fuse(node, seasonal = false) {
   return mergeGeometries(list);
 }
 
+// упрощённая копия для дали — только для того, чего на улицах сотни; у остановок и киосков пропал бы рисунок
+const MANY = new Set(['fence', 'parked_a', 'parked_b', 'parked_c', 'guard_rail', 'bench', 'snow_drift', 'bikes']), plains = new Map();
+export function plainOf(name) {
+  if (!MANY.has(name)) return null;
+  if (plains.has(name)) return plains.get(name);
+  const geo = shapes.get(name);
+  let out = null;
+  if (geo.index && geo.index.count > 180 * 3) {
+    const { position: pos, color, normal } = geo.attributes, index = new Uint32Array(geo.index.array), car = name.startsWith('parked'), look = new Float32Array(pos.count * 6);
+    for (let v = 0; v < pos.count; v++) look.set([color.getX(v), color.getY(v), color.getZ(v), normal.getX(v), normal.getY(v), normal.getZ(v)], v * 6);
+    // цвет и наклон граней берегём: стёкла, фары и колёса машин остаются на месте
+    const aim = Math.floor((index.length * (car ? 0.5 : 0.28)) / 3) * 3, [list] = MeshoptSimplifier.simplifyWithAttributes(index, pos.array, 3, look, 6, car ? [3, 3, 3, 1, 1, 1] : [0.5, 0.5, 0.5, 0.2, 0.2, 0.2], null, aim, car ? 0.08 : 0.04);
+    if (list.length && list.length < index.length * 0.8) {
+      out = new THREE.BufferGeometry();
+      for (const [key, value] of Object.entries(geo.attributes)) out.setAttribute(key, value);
+      out.setIndex(new THREE.BufferAttribute(pos.count > 65535 ? list : new Uint16Array(list), 1));
+    }
+  }
+  plains.set(name, out);
+  return out;
+}
+
 export async function loadStock() {
   if (shapes.size) return;
+  await MeshoptSimplifier.ready;
   for (const { scene } of await Promise.all(['street', 'roadside', 'details'].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
     for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
 }

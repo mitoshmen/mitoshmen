@@ -47,15 +47,18 @@ export function createDash(canvas) {
   const g = canvas.getContext('2d');
   const inside = Object.assign(document.createElement('canvas'), { width: WIDE, height: HIGH }), p = inside.getContext('2d');
   const face = document.createElement('canvas'), f = face.getContext('2d'); // то, что на циферблатах не меняется
-  let shown = 0, drawn = '', fuel = 0.78, heat = 0.1;
+  let shown = 0, seen = '', drawn = '', fuel = 0.78, heat = 0.1;
 
   // экранный прибор: кольцо оборотов, крупная скорость и передача
   function hud(car, spec, { mask = 0, blink = false, hand = 0, drift = false, limit = 0 } = {}) {
-    const box = canvas.clientWidth, dpr = Math.min(3, devicePixelRatio || 1), W = Math.round(box * dpr);
+    const box = canvas.clientWidth, dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(box * dpr);
     if (!W) return;
-    if (canvas.width !== W || canvas.height !== W) Object.assign(canvas, { width: W, height: W });
     const kmh = Math.abs(car.speed) * 3.6;
     shown += (kmh - shown) * 0.35;
+    const state = `${W} ${Math.round(shown)} ${Math.round(car.rpm / 60)} ${car.gear} ${mask} ${blink} ${hand} ${drift} ${limit} ${spec.redline}`;
+    if (state === seen) return; // стрелка на месте: рисовать нечего
+    seen = state;
+    if (canvas.width !== W || canvas.height !== W) Object.assign(canvas, { width: W, height: W });
     g.setTransform(W / 200, 0, 0, W / 200, 0, 0); // рисуем в условных 200×200
     g.clearRect(0, 0, 200, 200);
     g.textAlign = 'center';

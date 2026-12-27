@@ -197,7 +197,39 @@ function common() {
   });
 }
 
-export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich = full } = {}) {
+// колёса всех чужих машин одним махом: вместо двенадцати вызовов на машину — три на весь поток
+export function createWheels(scene, limit = 240) {
+  const parts = [], at = new THREE.Matrix4();
+  kits.get('wheel_lo').traverse((o) => {
+    if (!o.isMesh) return;
+    const mesh = Object.assign(new THREE.InstancedMesh(o.geometry, o.material, limit), { frustumCulled: false, count: 0, castShadow: true });
+    parts.push({ mesh, own: new THREE.Matrix4().copy(kits.get('wheel_lo').matrixWorld).invert().multiply(o.matrixWorld).premultiply(kits.get('wheel_lo').matrix) });
+    scene.add(mesh);
+  });
+  let n = 0;
+  return {
+    begin() { n = 0; },
+    add({ root, wheels }) {
+      if (!root.visible) return;
+      root.updateMatrixWorld();
+      for (const w of wheels) {
+        if (n >= limit) return;
+        for (const { mesh, own } of parts) mesh.setMatrixAt(n, at.multiplyMatrices(w.spin.matrixWorld, own));
+        n++;
+      }
+    },
+    end() {
+      for (const { mesh } of parts) {
+        mesh.count = n;
+        mesh.instanceMatrix.clearUpdateRanges();
+        mesh.instanceMatrix.addUpdateRange(0, n * 16);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    },
+  };
+}
+
+export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich = full, pooled = false } = {}) {
   const root = new THREE.Group(), body = new THREE.Group(), fit = FIT[kind], use = common();
   const kit = full ? CARS[kind].model : `${CARS[kind].model}_lo`, lit = plan(kit, kits.get(kit));
   body.add(kits.get(kit).clone());
@@ -231,7 +263,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     const hub = new THREE.Group(), turn = new THREE.Group(), spin = new THREE.Group();
     hub.position.set(side * fit.x, 0.352 * fit.wheel, z);
     turn.rotation.y = side > 0 ? 0 : Math.PI; // диск смотрит наружу
-    spin.add(kits.get(full ? fit.tyre : 'wheel_lo').clone());
+    if (!pooled) spin.add(kits.get(full ? fit.tyre : 'wheel_lo').clone()); // у потока колёса общие: createWheels
     spin.scale.setScalar(fit.wheel);
     spin.traverse((o) => (o.castShadow = true));
     root.add(hub.add(turn.add(spin)));

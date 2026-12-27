@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './grade.js';
 import { buildWorld, colliders, benches, HALL, SPOTS, onRink, CINEMA, floorAt, ceilingAt, poolTable, CLUB, serve } from './world.js';
 import { createGames } from './games/ui.js';
 import { SPOTS as TABLES, tableNear } from './games/spots.js';
@@ -24,6 +25,7 @@ let drag = null, calm = 1; // calm — насколько медленнее к�
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.debug.checkShaderErrors = false; // проверка заставляет процессор ждать видеокарту при каждом новом материале
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1600);
 // мягкие отражения на золоте, стекле и лаке
@@ -645,7 +647,6 @@ function tuneQuality(at) {
   renderer.shadowMap.enabled = false;
   scene.traverse((o) => o.isMesh && (o.material.needsUpdate = true));
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
-  canvas.style.filter = 'none';
   resize();
 }
 const speed = { x: 0, z: 0 }; // скольжение на льду

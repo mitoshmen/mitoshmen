@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { grade } from './grade.js';
 import { daylight, sunElevation } from './astana.js';
 import { animated, box, canvasTexture, doors, glows, merge, shadow, shape } from './kit.js';
 import { prop } from './props.js';
@@ -208,8 +209,8 @@ export function buildWorld(scene) {
   function setTime(date) {
     const d = daylight(date);
     const glowOfDusk = Math.max(0, 1 - Math.abs(sunElevation(date) - 1) / 9);
-    scene.background.lerpColors(night.sky, day.sky, d).lerp(dusk, glowOfDusk * 0.55);
-    scene.fog.color.copy(scene.background);
+    scene.fog.color.lerpColors(night.sky, day.sky, d).lerp(dusk, glowOfDusk * 0.55);
+    grade(scene.fog.color, scene.background);
     hemi.color.lerpColors(night.hemi, day.hemi, d);
     hemi.groundColor.lerpColors(night.ground, day.ground, d);
     hemi.intensity = 1.55 - d * 0.15;

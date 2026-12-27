@@ -1,5 +1,6 @@
 // Снег в воздухе, снежные брызги из-под колёс, дым из трубы и следы шин
 import * as THREE from 'three';
+import { GRADE } from '../grade.js';
 
 function softDot() {
   const canvas = Object.assign(document.createElement('canvas'), { width: 32, height: 32 });
@@ -28,6 +29,7 @@ void main() { vec4 at = modelViewMatrix * vec4(position, 1.0); v = look.yz; gl_P
 void main() { float a = texture2D(map, gl_PointCoord).a * v.x; if (a < 0.004) discard; gl_FragColor = vec4(light * v.y, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
+  ${GRADE}
 }` }));
   points.frustumCulled = false;
   scene.add(points);
