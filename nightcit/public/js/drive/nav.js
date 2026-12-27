@@ -1,6 +1,6 @@
 // Навигатор: самый быстрый путь по улицам, повороты и голосовые подсказки. Без графики, проверяется в Node.
 import { goKey, onKey } from './say.js';
-const SPEED = [17, 13, 10, 6]; // м/с по классам улиц
+const SPEED = [17, 13, 10, 6, 2.6]; // м/с по классам улиц
 const lanesOf = (road) => Math.max(1, Math.floor((road.one ? road.width : road.width / 2) / 3.5)); // полос в нашу сторону
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -14,6 +14,23 @@ export function createNav(city) {
       out.get(e.from).push(e);
     }
   }
+  // откуда и куда можно доехать: закрытые дворы и обрывки дорог, оторванные от города, маршрут не начинают и не кончают
+  const back = new Map();
+  for (const list of out.values()) for (const e of list) {
+    if (!back.has(e.to)) back.set(e.to, []);
+    back.get(e.to).push(e.from);
+  }
+  const reach = (next) => {
+    const hub = city.roads.reduce((a, b) => (b.level === 0 && !b.link && Math.hypot(b.pts[0], b.pts[1]) < Math.hypot(a.pts[0], a.pts[1]) || a.level ? b : a)).from, seen = new Set([hub]), queue = [hub];
+    while (queue.length) for (const k of next(queue.pop())) if (!seen.has(k)) {
+      seen.add(k);
+      queue.push(k);
+    }
+    return seen;
+  };
+  const there = reach((k) => (out.get(k) ?? []).map((e) => e.to)), home = reach((k) => back.get(k) ?? []);
+  const joined = (road) => there.has(road.from) && home.has(road.to) && home.has(road.from) && there.has(road.to);
+
   const spot = (key) => key.split(',').map(Number);
 
   // место на дороге: сама дорога и расстояние от её начала
@@ -21,10 +38,11 @@ export function createNav(city) {
     let best = null, cost = Infinity;
     for (let r = 1; r < 8 && !best; r++)
       for (const [, t] of city.around(x, z, r)) for (const s of t.roads) {
+        if (!joined(s.road)) continue;
         const d = Math.max(0, Math.min(s.len, (x - s.ax) * s.ux + (z - s.az) * s.uz));
         const off = Math.hypot(x - s.ax - s.ux * d, z - s.az - s.uz * d);
         const turned = heading === null ? 0 : Math.abs(Math.sin(heading - Math.atan2(s.ux, s.uz))) * 14; // стоим вдоль этой улицы или поперёк
-        const c = off + turned + (s.level === 3 ? 6 : 0);
+        const c = off + turned + [0, 0, 0, 6, 10][s.level];
         if (c < cost) [best, cost] = [{ road: s.road, d: s.s0 + d, h: Math.atan2(s.ux, s.uz), x: s.ax + s.ux * d, z: s.az + s.uz * d, off }, c];
       }
     return best;
@@ -50,7 +68,7 @@ export function createNav(city) {
   }
 
   // slow(road) — во сколько раз дольше из-за пробки; weigh(road, секунд на метр) — чем меряем путь при выборе
-  function route(from, to, slow = () => 1, weigh = null) {
+  function route(from, to, slow = () => 1, weigh = null, strict = true) {
     const a = snap(from.x, from.z, from.heading ?? null), b = snap(to.x, to.z);
     if (!a || !b) return null;
     const real = (road) => slow(road) / SPEED[road.level], pace = weigh ? (road) => weigh(road, real(road)) : real;
@@ -93,9 +111,10 @@ export function createNav(city) {
         if (c > cost.get(key)) continue;
         if (key === b.road.from && c + b.d * pace(b.road) < best) [best, last] = [c + b.d * pace(b.road), { key, a: 0 }];
         if (key === b.road.to && !b.road.one && c + (b.road.len - b.d) * pace(b.road) < best) [best, last] = [c + (b.road.len - b.d) * pace(b.road), { key, a: b.road.len }];
-        for (const e of out.get(key) ?? []) push(e.to, c + e.road.len * pace(e.road) + 1.5, { e, from: key });
+        const came = via.get(key), last0 = came.start ? a.road : came.e.road;
+        for (const e of out.get(key) ?? []) if (!strict || city.joints.allowed(last0, e.road)) push(e.to, c + e.road.len * pace(e.road) + 1.5, { e, from: key });
       }
-      if (!last) return null;
+      if (!last) return strict ? route(from, to, slow, weigh, false) : null; // с запретами поворотов не доехать: ведём как получится
       parts.push({ road: b.road, a: last.a, b: b.d });
       for (let key = last.key; ;) {
         const how = via.get(key);

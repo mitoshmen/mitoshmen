@@ -65,7 +65,7 @@ export function furnish(t, { city, rich, put, free, inTile, area }) {
   }
   // частный сектор: вдоль улиц глухие заборы из профлиста с кирпичными столбами
   for (const s of t.roads) {
-    if (s.level < 2 || s.road.link) continue;
+    if (s.level < 2 || s.level > 3 || s.road.link) continue;
     for (const side of [-1, 1]) for (let d = 1.5; d < s.len - 1; d += 3) {
       const out = side * (s.width / 2 + (s.level === 2 ? 8.4 : 2.6)), at = (o) => [s.ax + s.ux * d - s.uz * o, s.az + s.uz * d + s.ux * o], [x, z] = at(out);
       const home = [4, 8, 13].map((o) => city.houseAt(...at(out + side * o))).find(Boolean);

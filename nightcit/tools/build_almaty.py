@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow.parquet as pq
 import shapely
+import shapely.ops
 from shapely import wkb
 from shapely.geometry import LineString, Point
 from shapely.strtree import STRtree
@@ -19,8 +20,8 @@ SRC = Path(sys.argv[1])
 OUT = Path(__file__).resolve().parent.parent / 'public' / 'almaty' / 'map.json'
 LAT0, LON0 = 43.238, 76.895
 KX, KZ = 111320 * math.cos(math.radians(LAT0)), 111132
-CLASSES = {'motorway': 0, 'trunk': 0, 'primary': 0, 'secondary': 1, 'tertiary': 2, 'residential': 3, 'unclassified': 3, 'living_street': 3}
-WIDTH, ONEWAY = [21, 15.5, 11, 7], [11.5, 10.5, 7.5, 5.5]  # как в public/js/drive/city.js
+CLASSES = {'motorway': 0, 'trunk': 0, 'primary': 0, 'secondary': 1, 'tertiary': 2, 'residential': 3, 'unclassified': 3, 'living_street': 3, 'service': 4}
+WIDTH, ONEWAY = [21, 15.5, 11, 7, 5], [11.5, 10.5, 7.5, 5.5, 4]  # как в public/js/drive/city.js; 4 — въезды и проезды во дворах
 
 
 def flat(geometry):
@@ -44,46 +45,75 @@ def oneway(row):
     return 0
 
 
-rows = []
-ends = collections.Counter()
+def spans(rules, key='value'):
+    """[(от, до, значение)] по длине участка"""
+    return [(*(r['between'] or (0, 1)), r[key]) for r in rules or []]
+
+
+rows, meets = [], collections.Counter()
 for row in pq.read_table(SRC / 'segment.parquet').to_pylist():
     if row['subtype'] != 'road' or row['class'] not in CLASSES:
         continue
-    line = [tuple(p[:2]) for p in wkb.loads(row['geometry']).coords]
-    way = oneway(row)
-    if way < 0:
-        line.reverse()
-    rows.append((CLASSES[row['class']], (1 if way else 0) | (2 if row['subclass'] == 'link' else 0), row['names'] or {}, line))
-    ends[line[0]] += 1
-    ends[line[-1]] += 1
+    flags = {f for r in row['road_flags'] or [] for f in r['values']}
+    high = spans(row['level_rules'])
+    if 'is_under_construction' in flags or row['class'] == 'service' and ('is_tunnel' in flags or any(h[2] < 0 for h in high)):
+        continue  # подземные паркинги и стройка
+    rows.append((row, high))
+    meets.update(c['connector_id'] for c in row['connectors'])
 
 # в исходных данных часть улиц подписана по-английски: приводим к тем же казахским названиям
 LOCAL = {'Al-Farabi Avenue': 'Әл-Фараби даңғылы', 'әл-Фараби даңғылы': 'Әл-Фараби даңғылы', 'Abay Avenue': 'Абай даңғылы', 'Sain Street': 'Саин көшесі', 'Saina Street': 'Саин көшесі',
          'Rozybakiev Street': 'Розыбакиев көшесі', 'Birzhan Street': 'Біржан көшесі', 'Mustafin Street': 'Мұстафин көшесі', 'Nurgis Tlendiev Street': 'Тілендиев көшесі',
          'Aytiyev Street': 'Айтиев көшесі', 'Ashimbaev Street': 'Әшімбаев көшесі', 'Utepov Street': 'Өтепов көшесі', 'Luganskiy Street': 'Луганский көшесі',
          'Eastern Bypass Highway': 'Шығыс айналма жолы'}
-names, index, roads, major, major_half = [], {}, [], [], []
-for level, flags, title, line in rows:
+names, index, roads, major, major_half, small = [], {}, [], [], [], []
+pieces, wishes, raised = collections.defaultdict(list), [], []  # pieces: участок → [(узел в начале, узел в конце, номер дороги)]
+for row, high in rows:
+    title = row['names'] or {}
     kk = title.get('primary') or ''
     kk = LOCAL.get(kk, kk)
     ru = dict(title.get('common') or []).get('ru', '')
     if kk not in index:
         index[kk] = len(names)
         names.append([kk, '' if ru == kk else ru])
-    # режем там, где к дороге подходят другие: по этим узлам потом ездят боты
-    part = [line[0]]
-    for i, p in enumerate(line[1:], 1):
-        part.append(p)
-        if i < len(line) - 1 and p not in ends:
+    line = flat(wkb.loads(row['geometry']))
+    level, way = CLASSES[row['class']], oneway(row)
+    flags = (1 if way else 0) | (2 if row['subclass'] == 'link' else 0) | (4 if row['subclass'] == 'parking_aisle' else 0)
+    # режем там, где к дороге примыкает другая (настоящий узел, а не просто пересечение на карте), и там, где начинается мост
+    cuts = {round(c['at'], 9): c['connector_id'] for c in row['connectors'] if meets[c['connector_id']] > 1 or c['at'] in (0, 1)}
+    for a, b, _ in high:
+        for v in (a, b):
+            if min(abs(v - c) for c in cuts) * line.length > 3:
+                cuts[v] = None
+    order = sorted({0.0: None, 1.0: None, **cuts}.items())
+    for (a, start), (b, end) in zip(order, order[1:]):
+        shape = shapely.ops.substring(line, a, b, normalized=True).simplify(0.6)
+        coords = [tuple(p[:2]) for p in shape.coords]
+        if [round(v * 2) for v in coords[0]] == [round(v * 2) for v in coords[-1]] and shape.length < 3:
             continue
-        shape = flat(LineString(part)).simplify(0.7)
-        part = [p]
-        if shape.length < 1.5:
-            continue
-        roads.append([level, index[kk], flags, pack(shape.coords)])
+        lift = next((v for x, y, v in high if x - 1e-6 <= (a + b) / 2 <= y + 1e-6), 0)
+        if way < 0:
+            coords.reverse()
+        if lift:
+            raised.append([len(roads), lift])
+        pieces[row['id']].append((start, end, len(roads)))
+        roads.append([level, index[kk], flags, pack(coords)])
         if level < 3:
             major.append(shape)
-            major_half.append((ONEWAY if flags & 1 else WIDTH)[level] / 2)
+            major_half.append((ONEWAY if way else WIDTH)[level] / 2)
+        else:
+            small.append(shape.buffer((ONEWAY if way else WIDTH)[level] / 2))
+    wishes += [(row['id'], t) for t in row['prohibited_transitions'] or []]
+
+# запреты поворотов: с какой дороги на какую нельзя
+bans = set()
+for source, t in wishes:
+    step, going = t['sequence'][0], (t['when'] or {}).get('heading')
+    if len(t['sequence']) > 1 or (t['when'] or {}).get('mode') or (t['when'] or {}).get('vehicle') or (t['when'] or {}).get('during'):
+        continue
+    here = [i for a, b, i in pieces[source] if step['connector_id'] == (b if going != 'backward' else a)]
+    there = [i for a, b, i in pieces[step['segment_id']] if step['connector_id'] == (a if t['final_heading'] == 'forward' else b)]
+    bans |= {(i, k) for i in here for k in there}
 
 tree = STRtree(major)
 table = pq.read_table(SRC / 'building.parquet', columns=['geometry', 'height', 'num_floors', 'class', 'subtype', 'names'])
@@ -382,8 +412,8 @@ for zone, _, title in boards:
         gap = min(major[i].distance(p) - major_half[i] for i in tree.query(p, predicate='dwithin', distance=300)) if len(tree.query(p, predicate='dwithin', distance=300)) else 999
         if gap > 5 and house_tree.query_nearest(p, return_distance=True)[1][0] > 4 and (best is None or gap < best[0]):
             best = (gap, p)
-    if best:
-        near = road_near(best[1], 400)
+    near = road_near(best[1], 400) if best else None
+    if near is not None:
         q = near.interpolate(near.project(best[1]))
         plates.append([round(best[1].x, 1), round(best[1].y, 1), round(math.atan2(q.x - best[1].x, q.y - best[1].y), 2), 1, title])
 
@@ -393,8 +423,13 @@ for known, (lat, lon, r) in ROUND.items():
     buildings.append([0, pack([(x + r * math.cos(a), z + r * math.sin(a)) for a in (i * math.pi / 8 for i in range(16))]), 0])
 
 
+infra = collections.defaultdict(list)
+for r in pq.read_table(SRC / 'infrastructure.parquet').to_pylist():
+    infra[r['class']].append((wkb.loads(r['geometry']), dict(r['source_tags'] or []), (r['names'] or {}).get('primary') or ''))
+
+
 def points(kind):
-    return [flat(wkb.loads(r['geometry'])).coords[0] for r in pq.read_table(SRC / 'infrastructure.parquet').to_pylist() if r['class'] == kind and wkb.loads(r['geometry']).geom_type == 'Point']
+    return [flat(g).coords[0] for g, _, _ in infra[kind] if g.geom_type == 'Point']
 
 
 # светофоры одного перекрёстка в данных стоят у каждого подъезда: собираем их в один узел
@@ -407,9 +442,39 @@ for p in points('traffic_signals'):
     else:
         junctions.append([p, [p]])
 signals = [[round(c[0]), round(c[1]), min(40, max(13, round(max(math.dist(c, p) for p in group) + 3)))] for c, group in junctions]
-stops = [v for p in points('bus_stop') for v in (round(p[0]), round(p[1]))]
+half = lambda p: [round(p.x * 2), round(p.y * 2)]
+mid = lambda g: half(flat(g).centroid)
+yes = lambda tags, key: tags.get(key) in ('yes', 'both', 'separate')
+# остановки: место, название и что на них есть (1 павильон, 2 лавка, 4 урна, 8 троллейбус, 16 табло, 32 точно без павильона)
+stop_names = sorted({n for g, _, n in infra['bus_stop'] if n})
+stops = [[*mid(g), stop_names.index(n) if n else -1, yes(t, 'shelter') | yes(t, 'bench') << 1 | yes(t, 'bin') << 2 | yes(t, 'trolleybus') << 3 | (t.get('departures_board', 'no') != 'no') << 4 | (t.get('shelter') == 'no') << 5]
+         for g, t, n in infra['bus_stop']]
+# пешеходные переходы: 1 со светофором, 2 островок посередине, 4 без зебры, 8 жёлто-белая зебра
+crossings = [[*mid(g), (t.get('crossing') == 'traffic_signals' or t.get('crossing:signals') == 'yes') | yes(t, 'crossing:island') << 1 | (t.get('crossing') == 'unmarked' or t.get('crossing:markings') == 'no') << 2 | ('bicolour' in t.get('crossing:markings', '')) << 3]
+             for g, t, _ in infra['crossing'] if g.geom_type == 'Point']
+# всё, что стоит на улице: у каждой вещи своё место с карты
+THINGS = {'lift_gate': ['lift_gate'], 'gate': ['gate'], 'bench': ['bench'], 'bin': ['waste_basket'], 'dumpster': ['waste_disposal', 'recycling'], 'lamp': ['street_lamp'], 'yield': ['give_way'],
+          'atm': ['atm'], 'art': ['artwork'], 'bikes': ['bicycle_rental'], 'charger': ['charging_station'], 'stand': ['information']}
+things = {k: [v for c in classes for g, _, _ in infra[c] for v in mid(g)] for k, classes in THINGS.items()}
+fountains = [[*mid(g), max(2, min(24, round(math.sqrt(flat(g).area / math.pi) * 2)))] for g, _, _ in infra['fountain']]
+metro = [[*mid(g), n] for g, _, n in infra['subway_station']]
 
-data = {'marks': marks, 'plates': plates, 'signals': signals, 'stops': stops, 'lat': LAT0, 'lon': LON0, 'names': names, 'roads': roads, 'buildings': buildings,
+# пешеходные дорожки: во дворах, парках и между домами. Вдоль улиц тротуар рисует сама игра, поэтому там их обрезаем
+road_tree = STRtree(small)
+paths = []
+for r in pq.read_table(SRC / 'segment.parquet', columns=['class', 'subclass', 'level_rules', 'road_flags', 'geometry']).to_pylist():
+    if r['class'] not in ('footway', 'path', 'pedestrian', 'steps') or r['subclass'] in ('sidewalk', 'crosswalk') or r['level_rules']:
+        continue
+    line = flat(wkb.loads(r['geometry'])).simplify(0.8)
+    near = [major[i].buffer(major_half[i] + 7) for i in tree.query(line.buffer(18))] + [small[i] for i in road_tree.query(line)]
+    if near:
+        line = line.difference(shapely.union_all(near))
+    for part in getattr(line, 'geoms', [line]):
+        if part.length > 5:
+            paths.append([3 if r['class'] == 'steps' else 4 if r['class'] == 'pedestrian' else 2, pack(part.coords)])
+
+data = {'marks': marks, 'plates': plates, 'signals': signals, 'stops': stops, 'stopNames': stop_names, 'crossings': crossings, 'bans': [v for pair in sorted(bans) for v in pair], 'raised': raised,
+        'things': things, 'fountains': fountains, 'metro': metro, 'paths': paths, 'lat': LAT0, 'lon': LON0, 'names': names, 'roads': roads, 'buildings': buildings,
         'parks': areas('land_use', lambda r: r['subtype'] in ('park', 'cemetery', 'golf') or r['class'] in ('park', 'garden')),
         'water': areas('water', lambda r: True),
         'trees': green(), 'fences': lines('infrastructure', of('fence', 'wall'), 70),
@@ -420,5 +485,6 @@ data = {'marks': marks, 'plates': plates, 'signals': signals, 'stops': stops, 'l
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
 print({k: len(data[k]) for k in ('trees', 'fences', 'parking', 'play', 'pitch')}, 'этажи', collections.Counter(b[0] for b in buildings).most_common(8), 'виды', collections.Counter(b[2] for b in buildings))
 print('plates', len(plates), 'жилые комплексы', {k: len(v) for k, v in homes.items()}, 'нет', [k for k in (*HOMES, *SCHOOLS, *LANDMARKS) if k not in {m[0] for m in marks}])
-print('marks', len(marks), 'signals', len(signals), 'stops', len(stops) // 2)
+print('marks', len(marks), 'signals', len(signals), 'stops', len(stops), 'crossings', len(crossings), 'bans', len(bans), 'raised', len(raised), 'paths', len(paths), {k: len(v) // 2 for k, v in things.items()})
+print('дороги по видам', collections.Counter(r[0] for r in roads))
 print('roads', len(roads), 'buildings', len(buildings), 'names', len(names), 'ru', sum(1 for n in names if n[1]), 'parks', len(data['parks']), 'water', len(data['water']), 'bytes', OUT.stat().st_size)

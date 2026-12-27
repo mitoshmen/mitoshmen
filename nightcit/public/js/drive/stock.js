@@ -82,8 +82,8 @@ export function fuse(node, seasonal = false) {
 
 export async function loadStock() {
   if (shapes.size) return;
-  const { scene } = await new GLTFLoader().loadAsync('models/street.glb');
-  for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
+  for (const { scene } of await Promise.all(['street', 'roadside'].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
+    for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
 }
 export const addShape = (name, geometry) => shapes.set(name, geometry);
 export const shape = (name) => shapes.get(name);

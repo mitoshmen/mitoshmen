@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prop } from '../props.js';
 import { TILE, sidewalk } from './city.js';
+import { HALF, PATH, arrows, lanesOf, without } from './joints.js';
 import { createLots, createSquares } from './lots.js';
 import { addShape, fuse, loadStock, pulse, shape, stockMaterial } from './stock.js';
 import { facadeMaterial, facadeTexture, footMaterial, light, raise } from './houses.js';
@@ -221,14 +222,14 @@ export async function createStreets(scene, city, signals, plain = false) {
   const adGeo = new THREE.PlaneGeometry(6, 3);
 
   // дальше этого расстояния мелочь не видно: незачем рисовать
-  const REACH = { aircon: 260, antenna: 420, vent: 420, balcony: 520, balcony_open: 420, bench: 210, bin: 160, porch: 280, fence: 260, fence_bars: 280, fence_sheet: 420, fence_brick: 420, park_lamp: 320, parked_a: 330, parked_b: 330, parked_c: 330, play_swing: 260, play_tower: 330, kiosk: 380, snow_drift: 260, guard_rail: 340, school_porch: 420, estate_stone: 300 };
-  const POSTS = { road_lamp: 0.16, traffic_light: 0.16, billboard: 0.24, kiosk: 1.5, park_lamp: 0.13, play_tower: 0.9 };
+  const REACH = { aircon: 260, antenna: 420, vent: 420, balcony: 520, balcony_open: 420, bench: 210, bin: 160, porch: 280, fence: 260, fence_bars: 280, fence_sheet: 420, fence_brick: 420, park_lamp: 320, parked_a: 330, parked_b: 330, parked_c: 330, play_swing: 260, play_tower: 330, kiosk: 380, sign_cross: 240, sign_yield: 240, sign_main: 200, sign_stop: 240, gate_open: 260, lift_base: 260, dumpster: 260, atm: 240, bikes: 260, charger: 220, stand: 220, art: 420, fountain_dry: 320, snow_drift: 260, guard_rail: 340, school_porch: 420, estate_stone: 300 };
+  const POSTS = { road_lamp: 0.16, traffic_light: 0.16, billboard: 0.24, kiosk: 1.5, park_lamp: 0.13, play_tower: 0.9, sign_stop: 0.05, dumpster: 1.4, atm: 0.6, charger: 0.4, art: 0.9 };
   const LOOSE = { fence_bars: 1.5, fence_sheet: 1.5, fence_brick: 1.5, fence: 1.5, bench: 0.9, bin: 0.3 }; // это сносится: половина ширины
   const gone = new THREE.Matrix4().makeScale(0, 0, 0);
   const lensGeo = new THREE.CircleGeometry(0.125, 18), lens = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false });
   const shine = new THREE.PointsMaterial({ map: pool.map, size: 1.9, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  // перекрёстки и остановки по кускам карты
-  const crossings = new Map(), stops = new Map();
+  // перекрёстки по кускам карты
+  const crossings = new Map();
   const put = (map, x, z, v) => {
     const k = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
     if (!map.has(k)) map.set(k, []);
@@ -237,7 +238,6 @@ export async function createStreets(scene, city, signals, plain = false) {
   const boards = new Map(); // вывески школ и камни с названиями жилых комплексов
   for (const b of city.data.plates ?? []) put(boards, b[0], b[1], b);
   for (const j of signals.junctions) put(crossings, j.x, j.z, j);
-  for (let i = 0; i < city.data.stops.length; i += 2) put(stops, city.data.stops[i], city.data.stops[i + 1], [city.data.stops[i], city.data.stops[i + 1]]);
 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 24, 24).rotateX(-Math.PI / 2), groundMaterial(snowMap));
   const guv = ground.geometry.attributes.uv;
@@ -286,6 +286,25 @@ export async function createStreets(scene, city, signals, plain = false) {
     }
     return titles.get(key);
   };
+
+  const stopGeo = new THREE.PlaneGeometry(1.15, 0.3), stopFront = new THREE.PlaneGeometry(3.5, 0.24), stopNames = new Map();
+  const named_ = (name) => {
+    if (!stopNames.has(name)) {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 512, height: 64 }), g = canvas.getContext('2d');
+      g.fillStyle = '#0f4f94';
+      g.fillRect(0, 0, 512, 64);
+      g.fillStyle = '#fff';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '600 38px system-ui, sans-serif';
+      g.fillText(name, 256, 34, 490);
+      const map = new THREE.CanvasTexture(canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      stopNames.set(name, new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.3 }));
+    }
+    return stopNames.get(name);
+  };
+  const ry0 = (s, go) => Math.atan2(s.ux * go, s.uz * go);
 
   function* build(t, rich) {
     const group = new THREE.Group();
@@ -356,49 +375,104 @@ export async function createStreets(scene, city, signals, plain = false) {
       const up = (b[1] - a[1]) * (c[0] - a[0]) > (b[0] - a[0]) * (c[1] - a[1]);
       quadOn(strips.road, up ? [a, d, c, b] : [a, b, c, d], 0.03);
     };
+    // чужие дороги рядом: свои соседи по перекрёстку уже учтены в скруглении
+    const rivals = (s) => {
+      const { road } = s, ends = [road.from, road.to], list = [];
+      for (const [, o] of city.around(ox + 1, oz + 1)) for (const r of o.roads) {
+        if (r.road === road || ends.includes(r.road.from) || ends.includes(r.road.to)) continue;
+        const reach = (s.len + r.len) / 2 + 24;
+        if (Math.abs(r.ax + r.bx - s.ax - s.bx) / 2 < reach && Math.abs(r.az + r.bz - s.az - s.bz) / 2 < reach) list.push(r);
+      }
+      return (x, z) => {
+        let gap = Infinity;
+        for (const r of list) {
+          const k = Math.max(0, Math.min(r.len, (x - r.ax) * r.ux + (z - r.az) * r.uz));
+          gap = Math.min(gap, Math.hypot(x - r.ax - r.ux * k, z - r.az - r.uz * k) - r.width / 2);
+        }
+        return gap;
+      };
+    };
+    // пешеходный переход на своём месте: зебра, островок, сходы с тротуара и знаки с двух сторон
+    const crossing = (s, q, w) => {
+      const d = q.d - s.s0, { road } = s, ry = Math.atan2(s.ux, s.uz);
+      if (!(q.flags & 4)) for (let o = -w / 2 + 0.45, i = 0; o < w / 2 - 0.2; o += q.flags & 8 ? 0.62 : 1, i++) strip(q.flags & 8 && i % 2 ? strips.yellow : strips.white, s, d - 2, d + 2, o, 0.5, 0.087);
+      if (q.flags & 2 && !road.one && w > 14) for (const k of [-1, 1]) {
+        const a = k > 0 ? 2.3 : -4.7;
+        strip(strips.paving, s, d + a, d + a + 2.4, 0, 1.3, 0.16);
+        for (const side of [-1, 1]) riser(strips.curb, s, d + a, d + a + 2.4, side * 0.65, 0.03, 0.16, -side);
+        put('sign_main', s.ax + s.ux * (d + a + 1.2), s.az + s.uz * (d + a + 1.2), ry + (k > 0 ? 0 : Math.PI));
+      }
+      if (s.level > 2) return;
+      for (const side of road.one ? [1, -1] : [-1, 1]) {
+        const x = s.ax + s.ux * d - s.uz * side * (w / 2 + 3.4), z = s.az + s.uz * d + s.ux * side * (w / 2 + 3.4);
+        if (city.roadAt(x, z, road).gap < 1.5 || city.blocked(x, z)) continue;
+        strip(strips.paving, { ax: s.ax + s.ux * d, az: s.az + s.uz * d, ux: -s.uz, uz: s.ux }, side > 0 ? w / 2 : -w / 2 - PATH - HALF, side > 0 ? w / 2 + PATH + HALF : -w / 2, 0, 3.6, 0.1);
+        // знак — справа по ходу, перед переходом
+        const back = road.one ? -1 : -side, px = s.ax + s.ux * (d + back * 2.7) - s.uz * side * (w / 2 + 0.95), pz = s.az + s.uz * (d + back * 2.7) + s.ux * side * (w / 2 + 0.95);
+        if (rich > 0.2 && city.roadAt(px, pz, road).gap > 0.5) put('sign_cross', px, pz, ry + (back < 0 ? Math.PI : 0));
+      }
+    };
     const pools = [], heads = [], named = new Set();
     for (const s of t.roads) {
       const { road, width: w, level, len } = s;
-      const cap = Math.min(w * 0.35, 5), lift = 0.012 - level * 0.002;
-      strip(strips.slush, s, -cap, len + cap, 0, w + (level < 3 ? 2.2 : 3), 0.012 + lift);
+      const cap = Math.min(w * 0.35, 5), lift = 0.012 - level * 0.002, [start, finish] = road.ends;
+      strip(strips.slush, s, -cap, len + cap, 0, w + (level === 4 ? 0.9 : level === 3 ? 2.2 : 3), 0.012 + lift);
       strip(strips.road, s, -cap * 0.8, len + cap * 0.8, 0, w, 0.05 + lift);
-      // у перекрёстков разметки нет
-      const from = Math.max(0, (road.crossA ? 11 : 0) - s.s0), till = Math.min(len, road.len - (road.crossB ? 11 : 0) - s.s0);
-      const lanes = Math.max(1, Math.floor((road.one ? w : w / 2) / 3.5));
-      if (level < 3 && !road.link) {
-        if (!road.one && level < 2) for (const o of [-0.16, 0.16]) strip(strips.yellow, s, from, till, o, 0.13, 0.085);
-        if (level < 2) for (const o of [-1, 1]) strip(strips.white, s, from, till, o * (w / 2 - 0.35), 0.13, 0.085);
+      // разметка кончается у перекрёстка и у перехода, а въезд во двор её не рвёт
+      const from = Math.max(0, start.m - s.s0), till = Math.min(len, road.len - finish.m - s.s0), whole = road.len - start.m - finish.m;
+      const zebras = road.zebras.filter((q) => q.d > s.s0 - 6 && q.d < s.s0 + len + 6), holes = zebras.map((q) => [q.d - s.s0 - 3, q.d - s.s0 + 3]);
+      const lanes = lanesOf(road), n0 = rivals(s);
+      if (level < 3 && !road.link && whole > 12) {
+        const line = (to, o, parts = without(from, till, holes)) => { for (const [a, b] of parts) strip(to, s, a, b, o, 0.13, 0.085); };
+        // у въезда во двор двойная осевая становится прерывистой: здесь можно повернуть
+        const doors = [...(start.soft ? [[-9, 7 - s.s0]] : []), ...(finish.soft ? [[road.len - s.s0 - 7, road.len - s.s0 + 9]] : [])];
+        if (!road.one && level < 2) for (const o of [-0.16, 0.16]) line(strips.yellow, o, without(from, till, [...holes, ...doors.filter(([a, b]) => b > 0 && a < len)]));
+        if (level < 2) for (const [o, key] of [[-1, 'L'], [1, 'R']]) line(strips.white, o * (w / 2 - 0.35), without(Math.max(from, start[key].k - s.s0), Math.min(till, road.len - finish[key].k - s.s0), holes));
         const rows = [];
         if (road.one) for (let i = 1; i < lanes; i++) rows.push((i - lanes / 2) * 3.5);
         else {
           if (level === 2) rows.push(0);
           for (let i = 1; i < lanes; i++) rows.push(w / 4 + (i - lanes / 2) * 3.5, -w / 4 - (i - lanes / 2) * 3.5);
         }
-        // штрихи считаются от начала дороги, поэтому на стыках не сбиваются
-        for (let d = 9 - ((s.s0 % 9) || 9); d < till; d += 9) for (const o of rows) strip(strips.white, s, Math.max(from, d), Math.min(till, d + 3), o, 0.13, 0.085);
+        // перед перекрёстком полосы разделяет сплошная; штрихи считаются от начала дороги, поэтому на стыках не сбиваются
+        const solid = (o) => [...(finish.big > 2 && o >= 0 ? [[road.len - finish.m - 18 - s.s0, till]] : []), ...(start.big > 2 && !road.one && o <= 0 ? [[from, start.m + 18 - s.s0]] : [])].filter(([a, b]) => b > 0 && a < len && b > a);
+        for (const o of rows) {
+          const thick = solid(o);
+          for (const [a, b] of thick) line(strips.white, o, without(Math.max(from, a), Math.min(till, b), holes));
+          for (let d = 9 - ((s.s0 % 9) || 9); d < till; d += 9) for (const [a, b] of without(Math.max(from, d), Math.min(till, d + 3), [...holes, ...thick])) if (b > a) strip(strips.white, s, a, b, o, 0.13, 0.085);
+        }
       }
+      for (const q of zebras) if (q.d >= s.s0 && q.d < s.s0 + len) crossing(s, q, w);
       const at = (d, o) => [s.ax + s.ux * d - s.uz * o, s.az + s.uz * d + s.ux * o];
       const ry = Math.atan2(s.ux, s.uz);
       if (level < 3 && !road.link) {
-        // бордюр, арык и тротуар — кусками по 12 м, чтобы не лезли на соседние дороги и в дома
-        for (const side of road.one ? [1] : [-1, 1]) for (let d = from; d < till - 0.5; d += 12) {
-          const e = Math.min(till, d + 12), m = (d + e) / 2, clear = (o) => (lots ? [0.3, 2.4, 4.5, 6, 7.5, 9.6, 11.7].map((v) => d + v) : [d + 0.3, m, e - 0.3]).every((v) => {
-            const [x, z] = at(v, side * o);
-            return city.roadAt(x, z, road).gap > 0.6 && !city.blocked(x, z) && !(lots && city.paved(x, z, 0.6));
-          });
-          if (!clear(w / 2 + 1)) continue;
-          strip(strips.curb, s, d, e, side * (w / 2 + 0.3), 0.28, 0.17);
-          riser(strips.curb, s, d, e, side * (w / 2 + 0.16), 0.03, 0.17, side);
-          if (level < 2 || dice(s.s0, side) < 0.7) if (clear(w / 2 + 2)) {
+        // бордюр, арык и тротуар идут до самого скругления угла; рядом с чужой дорогой и домом прерываются
+        for (const [side, key] of [[-1, 'L'], [1, 'R']]) {
+          const run = (edge, o, step, draw, dips = [], still = true) => {
+            const a = Math.max(0, start[key][edge] - s.s0), b = Math.min(len, road.len - finish[key][edge] - s.s0);
+            for (const [p, q] of without(a, b, dips)) for (let d = p; d < q - 0.05; d += step) {
+              const e = Math.min(q, d + step), free = [d + 0.2, (d + e) / 2, e - 0.2].every((v) => {
+                const [x, z] = at(v, side * o);
+                return n0(x, z) > 0.6 && (!still || !city.blocked(x, z)) && !(lots && city.paved(x, z, 0.6));
+              });
+              if (free) draw(d, e);
+            }
+          };
+          const dips = zebras.map((q) => [q.d - s.s0 - 2, q.d - s.s0 + 2]), median = road.one && side < 0;
+          run('k', w / 2 + 0.6, 6, (d, e) => {
+            strip(strips.curb, s, d, e, side * (w / 2 + 0.3), 0.28, 0.17);
+            riser(strips.curb, s, d, e, side * (w / 2 + 0.16), 0.03, 0.17, side);
+          }, dips, false);
+          if (median) continue; // слева от односторонней — разделительная полоса
+          if (level < 2 || dice(s.s0, side) < 0.7) run('g', w / 2 + 2, 6, (d, e) => {
             strip(strips.curb, s, d, e, side * (w / 2 + 1.55), 0.2, 0.13);
             strip(strips.ditch, s, d, e, side * (w / 2 + 1.95), 0.62, 0.06);
             strip(strips.curb, s, d, e, side * (w / 2 + 2.35), 0.2, 0.13);
-          }
-          const walk = sidewalk(w);
-          if (clear(walk)) {
-            strip(strips.paving, s, d, e, side * walk, 2.6, 0.13);
-            riser(strips.curb, s, d, e, side * (walk - 1.3), 0, 0.13, side);
-          }
+          }, dips);
+          run('p', w / 2 + PATH, 6, (d, e) => {
+            strip(strips.paving, s, d, e, side * (w / 2 + PATH), HALF * 2, 0.13);
+            riser(strips.curb, s, d, e, side * (w / 2 + PATH - HALF), 0, 0.13, side);
+          });
         }
         for (let d = 6; d < len; d += 9)
           for (const side of road.one ? [1] : [-1, 1]) {
@@ -423,7 +497,7 @@ export async function createStreets(scene, city, signals, plain = false) {
             for (const side of [-1, 1]) {
               const [x, z] = at(d, side * (w / 2 + 0.9));
               if (dice(x, z) < 0.55 || city.roadAt(x, z, road).gap < 1.5 || (lots && city.paved(x, z, 3))) continue;
-              put('snow_drift', x, z, ry + Math.PI / 2, 0.6 + dice(x, z, 2) * 0.4);
+              t.stops.every((q) => Math.hypot(q.x - x, q.z - z) > 13) && put('snow_drift', x, z, ry + Math.PI / 2, 0.6 + dice(x, z, 2) * 0.4);
             }
         // киоски и рекламные щиты
         const at0 = Math.floor(s.s0 / 90);
@@ -466,10 +540,54 @@ export async function createStreets(scene, city, signals, plain = false) {
       const fx = Math.sin(a.h), fz = Math.cos(a.h);
       strip(to, { ax: a.x + fx * along, az: a.z + fz * along, ux: fx, uz: fz }, 0, long, across, wide, 0.087);
     };
+    // стрелка на полосе: фигуры в метрах, x — вправо, y — вперёд
+    const arrow = (to, a, along, across, lane) => {
+      const fx = Math.sin(a.h), fz = Math.cos(a.h), spot = (x, y) => [a.x + fx * (along + y) - fz * (across + x), a.z + fz * (along + y) + fx * (across + x)];
+      const [mx, mz] = spot(0, 2);
+      if (city.roadAt(mx, mz).gap > -1.2) return;
+      const quad = (...p) => quadOn(to, p.map(([x, y]) => spot(x, y)).reverse(), 0.088);
+      const { left, straight, right } = lane;
+      if (!left && !straight && !right) return;
+      quad([-0.09, 0], [0.09, 0], [0.09, straight ? 3.6 : 2.5], [-0.09, straight ? 3.6 : 2.5]);
+      if (straight) quad([-0.36, 3.5], [0.36, 3.5], [0, 5], [0, 5]);
+      for (const k of [...(left ? [-1] : []), ...(right ? [1] : [])]) {
+        const p = [[0, 2.35], [0.62 * k, 2.95], [0.62 * k, 3.25], [0, 2.7]], q = [[0.6 * k, 2.55], [1.25 * k, 3.35], [0.6 * k, 3.7], [0.6 * k, 3.7]];
+        for (const f of [p, q]) quad(...(k > 0 ? f : [f[1], f[0], f[3], f[2]]));
+      }
+    };
+    // углы перекрёстков: асфальт до скругления и бордюр по дуге
+    for (const c of t.corners) {
+      const y = 0.0495 + 0.012 - c.level * 0.002, far = (q, r) => [c.c[0] + ((q[0] - c.c[0]) / c.r) * r, c.c[1] + ((q[1] - c.c[1]) / c.r) * r];
+      for (let i = 0; i + 1 < c.arc.length; i++) {
+        const [p, q] = [c.arc[i], c.arc[i + 1]], up = (p[1] - c.p[1]) * (q[0] - c.p[0]) > (p[0] - c.p[0]) * (q[1] - c.p[1]);
+        const tri = up ? [c.p, p, q] : [c.p, q, p];
+        for (const v of tri) {
+          strips.road.pos.push(v[0] - ox, y, v[1] - oz);
+          strips.road.uv.push((v[0] - ox) / 8, (v[1] - oz) / 8);
+        }
+        if (!c.curb || lots && city.paved(p[0], p[1], 1)) continue;
+        const [a, b] = up ? [p, q] : [q, p], ring = [far(a, c.r - 0.16), far(b, c.r - 0.16), far(b, c.r - 0.44), far(a, c.r - 0.44)];
+        for (const k of [0, 1, 2, 0, 2, 3]) {
+          strips.curb.pos.push(ring[k][0] - ox, 0.17, ring[k][1] - oz);
+          strips.curb.uv.push(0, 0);
+        }
+        const face = [[a, 0.03], [b, 0.03], [b, 0.17], [a, 0.17]].map(([v, h]) => [far(v, c.r - 0.16), h]);
+        for (const k of [0, 1, 2, 0, 2, 3]) {
+          strips.curb.pos.push(face[k][0][0] - ox, face[k][1], face[k][0][1] - oz);
+          strips.curb.uv.push(0, 0);
+        }
+      }
+    }
     for (const j of crossings.get(`${t.i},${t.j}`) ?? []) for (const a of j.approaches) {
       const w = a.width, half = a.road.one ? w : w / 2;
       patch(strips.white, a, -0.7, a.road.one ? 0 : w / 4, 0.45, half - 0.5);
-      for (let o = -w / 2 + 0.6; o < w / 2 - 0.3; o += 1.05) patch(strips.white, a, 1.4, o, 3, 0.5);
+      // перехода на карте нет ни на одном подъезде: рисуем обычный
+      if (j.approaches.every((v) => !v.crossed)) for (let o = -w / 2 + 0.6; o < w / 2 - 0.3; o += 1.05) patch(strips.white, a, 1.4, o, 3, 0.5);
+      const count = lanesOf(a.road);
+      if (a.level < 3 && !j.walkers) arrows(count, a.moves).forEach((lane, i) => {
+        const across = (a.road.one ? 0 : w / 4) + (i - (count - 1) / 2) * 3.5;
+        for (const back of [9, 34]) arrow(strips.white, a, -back, across, lane);
+      });
       const rx = -Math.cos(a.h), rz = Math.sin(a.h);
       for (const o of [w / 2 + 1.3, w / 2 + 2.4, w / 2 + 4]) {
         const x = a.x + rx * o - Math.sin(a.h) * 0.9, z = a.z + rz * o - Math.cos(a.h) * 0.9;
@@ -480,13 +598,83 @@ export async function createStreets(scene, city, signals, plain = false) {
         break;
       }
     }
-    for (const [sx, sz] of stops.get(`${t.i},${t.j}`) ?? []) {
-      const s = city.roadAt(sx, sz).segment;
-      if (!s || s.level > 2) continue;
-      const d = Math.max(3, Math.min(s.len - 3, (sx - s.ax) * s.ux + (sz - s.az) * s.uz)), side = (sx - s.ax) * -s.uz + (sz - s.az) * s.ux > 0 ? 1 : -1, o = side * (s.width / 2 + 3.6);
-      const x = s.ax + s.ux * d - s.uz * o, z = s.az + s.uz * d + s.ux * o;
-      if (city.roadAt(x, z).gap > 1.5 && !city.blocked(x, z)) put('bus_stop', x, z, Math.atan2(side * s.uz, -side * s.ux));
+    // остановки: место, название, павильон, лавка и урна — с карты
+    for (const stop of t.stops) {
+      const { segment: s } = city.roadAt(stop.x, stop.z);
+      if (!s || s.level > 3) continue;
+      const d = Math.max(2, Math.min(s.len - 2, (stop.x - s.ax) * s.ux + (stop.z - s.az) * s.uz)), side = (stop.x - s.ax) * -s.uz + (stop.z - s.az) * s.ux > 0 ? 1 : -1, w = s.width;
+      const at = (along, o) => [s.ax + s.ux * (d + along) - s.uz * side * o, s.az + s.uz * (d + along) + s.ux * side * o], face = Math.atan2(side * s.uz, -side * s.ux), go = s.road.one ? 1 : side;
+      const ok = (x, z, gap = 0.9) => city.roadAt(x, z).gap > gap && !city.blocked(x, z);
+      if (s.level < 3) {
+        for (let k = -9; k < 9; k += 3) { // площадка вдоль бордюра и жёлтый зигзаг, где нельзя стоять
+          if (ok(...at(k + 1.5, w / 2 + 2.4))) strip(strips.paving, s, d + k, d + k + 3, side * (w / 2 + 2.75), 4.7, 0.135);
+          const zig = (p, q) => {
+            const [ax, az] = at(...p), [bx, bz] = at(...q), len = Math.hypot(bx - ax, bz - az);
+            strip(strips.yellow, { ax, az, ux: (bx - ax) / len, uz: (bz - az) / len }, 0, len, 0, 0.13, 0.0875);
+          };
+          zig([k, w / 2 - 0.45], [k + 1.5, w / 2 - 2.3]);
+          zig([k + 1.5, w / 2 - 2.3], [k + 3, w / 2 - 0.45]);
+        }
+      }
+      const roof = stop.flags & 1 || !(stop.flags & 32) && s.level < 2, [x, z] = at(0, w / 2 + (s.level < 3 ? 3.6 : 2.2));
+      if (roof && ok(x, z, 1.3)) put('bus_stop', x, z, face);
+      else if (stop.flags & 2 && ok(x, z)) put('bench', x, z, face);
+      const [bx, bz] = at(go * -3.1, w / 2 + 3.4);
+      if ((stop.flags & 4 || roof) && ok(bx, bz)) put('bin', bx, bz);
+      const [px, pz] = at(go * 4.6, w / 2 + 1.1), r = ry0(s, go) + Math.PI; // знак виден тому, кто подъезжает
+      if (!ok(px, pz, 0.5)) continue;
+      put('sign_stop', px, pz, r);
+      if (stop.name) {
+        const text = new THREE.Mesh(stopGeo, named_(stop.name));
+        text.position.set(px - ox + Math.sin(r) * 0.03, 2.28, pz - oz + Math.cos(r) * 0.03);
+        text.rotation.y = r;
+        group.add(text);
+        if (roof && ok(x, z, 1.3)) {
+          const front = new THREE.Mesh(stopFront, named_(stop.name));
+          front.position.set(x - ox + Math.sin(face) * 0.89, 2.44, z - oz + Math.cos(face) * 0.89);
+          front.rotation.y = face;
+          group.add(front);
+        }
+      }
     }
+    // дорожки во дворах и парках
+    for (const p of t.paths) strip(strips.paving, p, -p.width * 0.3, p.len + p.width * 0.3, 0, p.width, 0.031);
+    // «уступи дорогу» там, где малая улица выходит на большую без светофора, и всё, что отмечено на карте
+    for (const s of t.roads) if (rich > 0.2 && (s.level === 2 || s.level === 3) && !s.road.link) for (const end of s.road.one ? [1] : [0, 1]) {
+      if (end ? s.s0 + s.len < s.road.len - 0.1 : s.s0 > 0.1) continue;
+      const arms = city.joints.nodes.get(end ? s.road.to : s.road.from), best = Math.min(...arms.map((v) => v.level));
+      if (best > 1 || arms.filter((v) => v.level === best).length < 2 || s.len < 14) continue;
+      const [nx, nz] = end ? [s.bx, s.bz] : [s.ax, s.az], go = end ? 1 : -1, stop = s.road.ends[end][end ? 'R' : 'L'].k + 1;
+      if (signals.near(nx, nz, 24).length || stop > s.len - 3) continue;
+      const lane = s.road.one ? 0 : s.width / 4, ux = s.ux * go, uz = s.uz * go, base = { ax: nx - ux * stop, az: nz - uz * stop };
+      const x = base.ax - ux - uz * (s.width / 2 + 1), z = base.az - uz + ux * (s.width / 2 + 1);
+      if (city.roadAt(x, z).gap > 0.5 && !city.blocked(x, z)) put('sign_yield', x, z, Math.atan2(ux, uz) + Math.PI);
+      const half = (s.road.one ? s.width : s.width / 2) / 2 - 0.4;
+      for (let o = lane - half; o < lane + half - 0.3; o += 0.9) { // линия из треугольников
+        const spot = (across, along) => [base.ax + ux * along - uz * across, base.az + uz * along + ux * across];
+        quadOn(strips.white, [spot(o, 0), spot(o + 0.55, 0), spot(o + 0.275, -0.75), spot(o + 0.275, -0.75)], 0.087);
+      }
+    }
+    const barriers = [];
+    for (const [name, x, z] of t.things) {
+      const near = city.roadAt(x, z), s = near.segment, on = s && near.gap < 0.2, turn = s ? Math.atan2(s.ux, s.uz) : 0;
+      if (name === 'lift_gate' || name === 'gate') {
+        if (!on || s.level < 3) continue; // калитки и рамки на больших улицах не ставим
+        const mid = (x - s.ax) * s.ux + (z - s.az) * s.uz, cx = s.ax + s.ux * mid, cz = s.az + s.uz * mid, o = s.width / 2 + 0.35;
+        if (name === 'gate') { if (!city.blocked(cx, cz)) put('gate_open', cx, cz, turn, s.width / 5.4); }
+        else {
+          const bx = cx - s.uz * o, bz = cz + s.ux * o;
+          put('lift_base', bx, bz, turn);
+          barriers.push({ x: bx, z: bz, r: turn, k: (o * 2) / 4.35, up: 0 });
+        }
+      } else if (name === 'yield') continue;
+      else {
+        if (rich < 0.3 && name !== 'lamp' && name !== 'dumpster' || near.gap < 0.4 || city.blocked(x, z)) continue;
+        const model = { bin: 'bin', bench: 'bench', lamp: 'park_lamp' }[name] ?? name, face = s ? Math.atan2(s.ax + s.ux * ((x - s.ax) * s.ux + (z - s.az) * s.uz) - x, s.az + s.uz * ((x - s.ax) * s.ux + (z - s.az) * s.uz) - z) : 0;
+        put(model, x, z, face, 1, name === 'bikes' ? 0x1f7fd0 : null);
+      }
+    }
+    for (const [x, z, r] of t.pools) if (city.roadAt(x, z).gap > r * 0.5 && !city.blocked(x, z)) put('fountain_dry', x, z, 0, r);
     for (const [x, z, face, kind, words] of boards.get(`${t.i},${t.j}`) ?? []) {
       put(kind ? 'estate_stone' : 'school_porch', x, z, face);
       const out = kind ? 0.36 : 3.95, text = new THREE.Mesh(titleGeo[kind], titled(kind, words));
@@ -547,6 +735,13 @@ export async function createStreets(scene, city, signals, plain = false) {
       if (LOOSE[name]) mesh.userData.loose = { list, half: LOOSE[name] };
     }
     group.userData.solids = solids;
+    if (barriers.length) {
+      const mesh = new THREE.InstancedMesh(shape('lift_arm'), stockMaterial, barriers.length);
+      group.userData.barriers = { mesh, list: barriers };
+      mesh.frustumCulled = false;
+      group.add(mesh);
+      lifts(group, null);
+    }
     if (woods.length) group.add(plant(woods));
     if (heads3.length) {
       const mesh = new THREE.InstancedMesh(lensGeo, lens, heads3.length * 3);
@@ -630,6 +825,26 @@ export async function createStreets(scene, city, signals, plain = false) {
     mesh.instanceColor.needsUpdate = at.needsUpdate = col.needsUpdate = true;
   }
 
+  // шлагбаумы поднимаются, когда подъезжает машина игрока
+  const arm = new THREE.Object3D();
+  arm.rotation.order = 'YXZ';
+  function lifts(group, me) {
+    const { mesh, list } = group.userData.barriers;
+    let moved = !me;
+    list.forEach((b, i) => {
+      const want = me && Math.hypot(me.x - b.x, me.z - b.z) < 17 ? 1 : 0;
+      if (me && b.up === want) return;
+      moved = true;
+      b.up = Math.max(0, Math.min(1, b.up + (want ? 0.035 : -0.02)));
+      arm.position.set(b.x - group.position.x, 0.95, b.z - group.position.z);
+      arm.rotation.set(0, b.r, b.up * 1.35);
+      arm.scale.set(b.k, 1, 1);
+      arm.updateMatrix();
+      mesh.setMatrixAt(i, arm.matrix);
+    });
+    if (moved) mesh.instanceMatrix.needsUpdate = true;
+  }
+
   const shown = new Map(), stale = new Set();
   let job = null;
   const own = new Set([smooth, raised, roofs, footMaterial, snow, asphalt, slush, white, yellow, paving, curb, ditch, court, rubber]);
@@ -651,6 +866,7 @@ export async function createStreets(scene, city, signals, plain = false) {
       ground.position.set(Math.round(x / 8) * 8, 0, Math.round(z / 8) * 8);
       for (const group of shown.values()) {
         const away = Math.hypot(Math.max(0, Math.abs(group.position.x + TILE / 2 - x) - TILE / 2), Math.max(0, Math.abs(group.position.z + TILE / 2 - z) - TILE / 2));
+        if (group.userData.barriers && away < 30) lifts(group, { x, z });
         for (const o of group.children) if (o.userData.reach) o.visible = away < o.userData.reach * (0.45 + rich * 0.55);
       }
       const want = new Map(city.around(x, z, see));

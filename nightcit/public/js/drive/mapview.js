@@ -3,12 +3,12 @@ import { spotOf } from './venues.js';
 import { color as heat, jam } from './jams.js';
 
 // днём карта светлая, вечером тёмная
-const NIGHT = { ground: '#141b2c', park: '#1d4a38', water: '#1d4c78', house: '#232d45', road: ['#ffc061', '#eef1f8', '#9aa8c8', '#4d5a7a'], text: '#fff', pin: '#ffe2b0', edge: '#0b1020', way: '#2f8bff', other: '#8fa3cc' };
-const DAY = { ground: '#e4e8ee', park: '#bfe0b4', water: '#9fcdf0', house: '#d0d5de', road: ['#ffc247', '#ffffff', '#ffffff', '#f7f8fa'], text: '#1d2638', pin: '#7a2d00', edge: '#ffffff', way: '#1f6bff', other: '#8493b0' };
+const NIGHT = { ground: '#141b2c', park: '#1d4a38', water: '#1d4c78', house: '#232d45', road: ['#ffc061', '#eef1f8', '#9aa8c8', '#4d5a7a', '#36415c'], text: '#fff', pin: '#ffe2b0', edge: '#0b1020', way: '#2f8bff', other: '#8fa3cc' };
+const DAY = { ground: '#e4e8ee', park: '#bfe0b4', water: '#9fcdf0', house: '#d0d5de', road: ['#ffc247', '#ffffff', '#ffffff', '#f7f8fa', '#f1f3f6'], text: '#1d2638', pin: '#7a2d00', edge: '#ffffff', way: '#1f6bff', other: '#8493b0' };
 const LEVEL = [null, '#ffb01c', '#ff3d32'];
 
 export function createMapView(city) {
-  const wide = [[], [], [], []]; // улицы по классам — для большой карты
+  const wide = [[], [], [], [], []]; // улицы по классам — для большой карты
   for (const r of city.roads) wide[r.level].push(r);
 
   // o: x, z — центр, span — сколько метров по ширине, turn — поворот, route/from — путь, hour — для пробок
@@ -50,9 +50,9 @@ export function createMapView(city) {
       }
     }
     g.lineCap = g.lineJoin = 'round';
-    for (const n of [3, 2, 1, 0]) {
-      if (o.span > 5000 && n === 3) continue;
-      g.lineWidth = far ? Math.max([3, 2, 1.1, 0.7][n] / k, [15, 11, 8, 5][n]) : [17, 13, 10, 7][n];
+    for (const n of [4, 3, 2, 1, 0]) {
+      if (o.span > 5000 && n > 2 || n === 4 && o.span > 1300) continue;
+      g.lineWidth = far ? Math.max([3, 2, 1.1, 0.7, 0.5][n] / k, [15, 11, 8, 5, 3][n]) : [17, 13, 10, 7, 4][n];
       const lines = new Map(); // цвет → путь: одним махом быстрее
       for (const r of wide[n]) {
         if (outside(r.pts)) continue;

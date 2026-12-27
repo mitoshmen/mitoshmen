@@ -13,10 +13,24 @@ export function createSignals(city, list = city.data.signals ?? []) {
         if (s.level > 2 || s.road.link) continue;
         for (const back of s.road.one ? [false] : [false, true]) {
           const hit = back ? enter(j, s.bx, s.bz, s.ax, s.az) : enter(j, s.ax, s.az, s.bx, s.bz);
-          if (hit) j.approaches.push({ ...hit, road: s.road, width: s.road.width, level: s.level, id: j.approaches.length });
+          if (hit) j.approaches.push({ ...hit, end: back ? 0 : 1, road: s.road, width: s.road.width, level: s.level, id: j.approaches.length });
         }
       }
     if (!j.approaches.length) continue;
+    // стоп-линия — перед настоящим переходом, если он тут есть; иначе на границе перекрёстка
+    for (const a of j.approaches) {
+      const sin = Math.sin(a.h), cos = Math.cos(a.h);
+      let first = null;
+      for (const [, t] of city.around(a.x, a.z)) for (const v of t.zebras) {
+        const dx = v.x - a.x, dz = v.z - a.z, along = dx * sin + dz * cos;
+        if (along > -16 && along < j.r * 0.8 && Math.abs(dx * cos - dz * sin) < a.width / 2 + 1 && Math.abs(v.ux * sin + v.uz * cos) > 0.8 && (first === null || along < first)) first = along;
+      }
+      a.crossed = first !== null;
+      a.back = first === null ? 0 : -(first - 3.4); // на сколько метров раньше границы стоит линия
+      a.x -= sin * a.back;
+      a.z -= cos * a.back;
+      a.moves = city.joints.moves(a.road, a.end);
+    }
     // две очереди: главная улица и та, что её пересекает
     const main = j.approaches.reduce((a, b) => (b.level < a.level ? b : a)).h;
     for (const a of j.approaches) a.group = Math.abs(Math.sin(a.h - main)) < 0.707 ? 0 : 1;
@@ -67,7 +81,7 @@ export function createSignals(city, list = city.data.signals ?? []) {
         const hit = enter(j, pts[i], pts[i + 1], pts[i + 2], pts[i + 3]);
         if (!hit) continue;
         const best = j.approaches.reduce((a, b) => (Math.abs(wrap(b.h - hit.h)) < Math.abs(wrap(a.h - hit.h)) ? b : a));
-        if (Math.abs(wrap(best.h - hit.h)) < 0.6) stops.push({ s: at[i / 2] + hit.s, j, group: best.group });
+        if (Math.abs(wrap(best.h - hit.h)) < 0.6) stops.push({ s: Math.max(0, at[i / 2] + hit.s - best.back), j, group: best.group });
       }
     }
     return stops.sort((a, b) => a.s - b.s);
@@ -75,10 +89,10 @@ export function createSignals(city, list = city.data.signals ?? []) {
 
   // проехала ли машина стоп-линию на красный между двумя кадрами
   function ran(before, now, heading, time) {
-    for (const j of near(now.x, now.z, 10)) {
-      if (Math.hypot(before.x - j.x, before.z - j.z) < j.r || Math.hypot(now.x - j.x, now.z - j.z) >= j.r) continue;
-      const a = j.approaches.find((v) => Math.abs(wrap(v.h - heading)) < 0.7 && Math.hypot(v.x - now.x, v.z - now.z) < v.width / 2 + 3);
-      if (a && state(j, a.group, time) === 'red') return j;
+    for (const j of near(now.x, now.z, 20)) for (const a of j.approaches) {
+      if (Math.abs(wrap(a.h - heading)) > 0.7) continue;
+      const sin = Math.sin(a.h), cos = Math.cos(a.h), past = (p) => (p.x - a.x) * sin + (p.z - a.z) * cos, side = (now.x - a.x) * cos - (now.z - a.z) * sin;
+      if (past(before) < 0 && past(now) >= 0 && Math.abs(side) < a.width / 2 + 3 && state(j, a.group, time) === 'red') return j;
     }
     return null;
   }

@@ -1,8 +1,9 @@
 // Город Алматы без графики: дороги, дома, где асфальт, куда можно ехать. Работает и в Node.
+import { createJoints } from './joints.js';
 import { VENUES, localOf, parkedAt, paved, spotOf } from './venues.js';
 
 export const TILE = 200;
-export const WIDTH = [21, 15.5, 11, 7], ONEWAY = [11.5, 10.5, 7.5, 5.5]; // полная ширина: в обе стороны и односторонняя
+export const WIDTH = [21, 15.5, 11, 7, 5], ONEWAY = [11.5, 10.5, 7.5, 5.5, 4]; // полная ширина: в обе стороны и односторонняя
 export const LANE = 3.5;
 export const sidewalk = (width) => width / 2 + 6.4; // середина тротуара от оси улицы: асфальт, арык, деревья, тротуар
 const key = (i, j) => `${i},${j}`;
@@ -27,26 +28,23 @@ const within = (v, x, z) => {
 
 export function createCity(data, venues = VENUES) {
   const names = data.names.map((n) => n[0]);
-  const tiles = new Map(), segments = [], degree = new Map();
+  const tiles = new Map(), segments = [];
   const tile = (x, z) => {
     const k = key(cell(x), cell(z));
-    if (!tiles.has(k)) tiles.set(k, { i: cell(x), j: cell(z), roads: [], houses: [], trees: [], fences: [], parking: [], play: [], pitch: [] });
+    if (!tiles.has(k)) tiles.set(k, { i: cell(x), j: cell(z), roads: [], houses: [], trees: [], paths: [], things: [], stops: [], corners: [], zebras: [], pools: [], fences: [], parking: [], play: [], pitch: [] });
     return tiles.get(k);
   };
   const node = (x, z) => `${x},${z}`;
 
-  const roads = data.roads.map(([level, name, flags, packed]) => {
+  const roads = data.roads.map(([level, name, flags, packed], id) => {
     const pts = unpack(packed), one = !!(flags & 1), link = !!(flags & 2);
-    const road = { level, name, one, link, pts, width: (one ? (link ? 5.5 : ONEWAY[level]) : WIDTH[level]) };
+    const road = { id, level, name, one, link, pts, width: flags & 4 ? 5.5 : one ? (link ? 5.5 : ONEWAY[level]) : WIDTH[level] };
     road.from = node(pts[0], pts[1]);
     road.to = node(pts.at(-2), pts.at(-1));
-    for (const end of [road.from, road.to]) degree.set(end, (degree.get(end) ?? 0) + 1);
     return road;
   });
   for (const road of roads) {
     const p = road.pts;
-    road.crossA = degree.get(road.from) > 2;
-    road.crossB = degree.get(road.to) > 2;
     let s0 = 0;
     for (let i = 0; i + 3 < p.length; i += 2) {
       // длинные участки режем, чтобы кусок карты находил их по середине
@@ -113,6 +111,17 @@ export function createCity(data, venues = VENUES) {
       const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => spotOf(v, x + (a * w) / 2, z + (b * d) / 2));
       const xs = c.map((p) => p.x), zs = c.map((p) => p.z), mid = spotOf(v, x, z);
       tile(mid.x, mid.z).houses.push({ h: 0, venue: true, pts: c.flatMap((p) => [p.x, p.z]), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], area: w * d, x: mid.x, z: mid.z });
+    }
+  }
+
+  for (const [k, list] of Object.entries(data.things ?? {})) for (let i = 0; i < list.length; i += 2) tile(list[i] / 2, list[i + 1] / 2).things.push([k, list[i] / 2, list[i + 1] / 2]);
+  for (const [x, z, r] of data.fountains ?? []) tile(x / 2, z / 2).pools.push([x / 2, z / 2, r / 2]);
+  for (const [x, z, name, flags] of data.stops) tile(x / 2, z / 2).stops.push({ x: x / 2, z: z / 2, name: data.stopNames?.[name] ?? '', flags });
+  for (const [width, packed] of data.paths ?? []) {
+    const p = unpack(packed);
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const len = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
+      if (len > 0.5) tile((p[i] + p[i + 2]) / 2, (p[i + 1] + p[i + 3]) / 2).paths.push({ ax: p[i], az: p[i + 1], ux: (p[i + 2] - p[i]) / len, uz: (p[i + 3] - p[i + 1]) / len, len, width });
     }
   }
 
@@ -195,5 +204,9 @@ export function createCity(data, venues = VENUES) {
     const [a, b] = localOf(v, x, z);
     return Math.abs(a) < v.w / 2 + 4 && b > -v.d / 2 - 3 && b < v.edge - 5;
   });
-  return { data, names, roads, segments, venues, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
+  const city = { data, names, roads, segments, venues, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
+  city.joints = createJoints(city);
+  for (const c of city.joints.corners) tile(c.x, c.z).corners.push(c);
+  for (const c of city.joints.zebras) tile(c.x, c.z).zebras.push(c);
+  return city;
 }

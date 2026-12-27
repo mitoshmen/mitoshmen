@@ -1,6 +1,6 @@
 // Камеры «Сергек»: где стоят, какая скорость разрешена, кто превысил. Без графики.
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-export const limitOf = (road) => (road.link ? 40 : [80, 60, 60, 40][road.level]);
+export const limitOf = (road) => (road.link ? 40 : [80, 60, 60, 40, 20][road.level]);
 export const MERCY = 10; // до +10 км/ч камера прощает
 
 export function createSergek(city, signals) {
