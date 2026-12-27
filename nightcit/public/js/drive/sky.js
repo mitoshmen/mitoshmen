@@ -73,7 +73,11 @@ void main() {
     skyline.setMatrixAt(i, block.matrix);
     skyline.setColorAt(i, tone.setScalar(0.45 + ((i * 29) % 13) / 13));
   }
-  mirror.add(copy, asphalt, skyline);
+  // рядом с машиной дорога, за ней снег: на борту появляется светлая полоса, как на настоящем лаке
+  const road = new THREE.Mesh(new THREE.CircleGeometry(13, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
+  const verge = new THREE.Mesh(new THREE.RingGeometry(13, 150, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
+  road.position.y = verge.position.y = -1.3;
+  mirror.add(copy, asphalt, skyline, road, verge);
   scene.environmentIntensity = 0.85;
   let reflected = -1, env = null;
 
@@ -111,6 +115,8 @@ void main() {
       if (Math.abs(day - reflected) > 0.04) {
         reflected = day;
         asphalt.material.color.copy(low).multiplyScalar(0.3);
+        road.material.color.copy(low).multiplyScalar(0.13);
+        verge.material.color.copy(low).multiplyScalar(0.35 + day * 0.75);
         skyline.material.color.copy(low).multiplyScalar(0.34).lerp(c(0xffc27a), (1 - day) * 0.3);
         const old = env;
         env = pmrem.fromScene(mirror, 0, 1, 6000);

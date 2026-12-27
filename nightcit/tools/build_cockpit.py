@@ -268,7 +268,7 @@ for s, x0 in ((1, 0.53), (-1, -1.29)):
     rbox('trim_silver', (0.012, 0.1, 0.018), (x0 - s * 0.028, -0.52, -0.42), 0.005, 3)
     lathe('button', [(0.075, 0.0), (0.075, 0.008), (0.068, 0.011), (0.0, 0.006)], (x0 - s * 0.012, -0.72, -0.7), 26, rot=(0, -s * math.radians(90), 0))
     lathe('trim_silver', [(0.034, 0.0), (0.034, 0.012), (0.026, 0.016), (0.0, 0.012)], (x0 - s * 0.012, -0.76, -0.3), 22, rot=(0, -s * math.radians(90), 0))
-    # стойка: широкая, с обивкой, и боковое зеркало за стеклом
+    # стойка: широкая, с обивкой
     foot, head = Vector((x0 - s * 0.01, -0.99, -0.29)), Vector((x0 - s * 0.16, -0.3, 0.29))
     rows = []
     for i in range(9):
@@ -278,10 +278,6 @@ for s, x0 in ((1, 0.53), (-1, -1.29)):
     loft('lining', rows)
     tube('under', [foot + Vector((s * 0.034, 0.05, 0)), foot.lerp(head, 0.5) + Vector((s * 0.034, 0.05, 0.03)), head + Vector((s * 0.034, 0.05, 0))], 0.008, 6, 5)
     tube('lining', [head, head + Vector((s * 0.02, 0.4, 0.035)), head + Vector((s * 0.02, 0.9, 0.02))], 0.05, 10, 5)
-    mx = x0 + s * 0.2
-    rbox('piano', (0.21, 0.11, 0.135), (mx, -0.76, -0.225), 0.05, 5, rot=(0, 0, s * 0.18))
-    rbox('chrome', (0.18, 0.006, 0.105), (mx - s * 0.008, -0.703, -0.225), 0.002, 2, rot=(0, 0, s * 0.18))
-    tube('piano', [(x0 + s * 0.02, -0.77, -0.285), (x0 + s * 0.13, -0.76, -0.27)], 0.022, 8, 2)
 
 # ---------- потолок: обшивка, козырьки, плафон, зеркало ----------
 rows = []
@@ -296,9 +292,6 @@ rbox('lining', (0.17, 0.2, 0.03), (MID, -0.26, 0.335), 0.014, 3)
 for k in range(4):
     rbox('button', (0.022, 0.03, 0.008), (MID + (k - 1.5) * 0.03, -0.25, 0.319), 0.003, 2)
 rbox('mark', (0.05, 0.04, 0.006), (MID, -0.19, 0.32), 0.003, 2)
-tube('button', [(MID, -0.4, 0.33), (MID, -0.42, 0.28), (MID + 0.004, -0.405, 0.225)], (0.018, 0.012), 10, 4)
-rbox('button', (0.255, 0.034, 0.078), (MID + 0.004, -0.39, 0.19), 0.03, 5, rot=(0.1, 0, 0.16))
-rbox('chrome', (0.232, 0.004, 0.058), (MID + 0.001, -0.3735, 0.1885), 0.002, 2, rot=(0.1, 0, 0.16))
 
 # пол и педали
 rbox('dash_low', (1.86, 1.7, 0.03), (MID, -0.4, -1.02), 0.01)
@@ -311,6 +304,37 @@ for k in range(5):
 for x in (0.3, -0.42):
     tube('button', [(x, -1.28, -0.262), (x - 0.3, -1.25, -0.248), (x - 0.58, -1.2, -0.24)], (0.007, 0.005), 6, 4)
 cars.finish('cockpit')
+
+# ---------- зеркала: каждое отдельно, начало координат в середине стекла; отражение рисует игра (материал mirror_glass) ----------
+mat('mirror_glass', (120, 130, 140), 0.05)
+for s, name in ((1, 'mirror_left'), (-1, 'mirror_right')):
+    # корпус: обтекаемая чаша, толще к двери
+    rows = []
+    for depth, k in ((0.004, 1.0), (-0.012, 1.045), (-0.04, 1.03), (-0.07, 0.93), (-0.095, 0.74), (-0.11, 0.45), (-0.115, 0.04)):
+        ring = []
+        for i in range(36):
+            a = i / 36 * 2 * math.pi
+            c, q = math.cos(a), math.sin(a)
+            ring.append((math.copysign(abs(c) ** 0.55, c) * 0.112 * k - s * 0.012 * (1 - k), depth, math.copysign(abs(q) ** 0.6, q) * (0.071 - 0.006 * s * c) * k))
+        rows.append(ring)
+    loft('piano', rows, True)
+    bezel = []
+    for depth, k in ((0.004, 1.0), (0.007, 0.985), (0.006, 0.945), (-0.003, 0.93)):
+        bezel.append([(math.copysign(abs(math.cos(a)) ** 0.55, math.cos(a)) * 0.112 * k, depth, math.copysign(abs(math.sin(a)) ** 0.6, math.sin(a)) * (0.071 - 0.006 * s * math.cos(a)) * k) for a in (i / 36 * 2 * math.pi for i in range(36))])
+    loft('button', bezel, True)
+    plane('mirror_glass', (0.212, 0.134), (0, 0.0, 0), 0)
+    tube('button', [(-s * 0.06, -0.05, -0.058), (-s * 0.12, -0.055, -0.085), (-s * 0.2, -0.06, -0.1)], (0.03, 0.024), 12, 5)
+    rbox('trim_silver', (0.1, 0.004, 0.007), (s * 0.05, -0.099, 0.012), 0.002, 2, rot=(0, 0, s * 0.35))
+    cars.finish(name)
+rows = []
+for depth, k in ((0.004, 1.0), (-0.008, 1.03), (-0.022, 0.98), (-0.032, 0.7), (-0.034, 0.05)):
+    rows.append([(math.copysign(abs(math.cos(a)) ** 0.4, math.cos(a)) * (0.134 - 0.012 * (1 - k)), depth, math.copysign(abs(math.sin(a)) ** 0.6, math.sin(a)) * 0.037 * k) for a in (i / 40 * 2 * math.pi for i in range(40))])
+loft('button', rows, True)
+loft('piano', [[(math.copysign(abs(math.cos(a)) ** 0.4, math.cos(a)) * (0.134 - 0.005 * k), d, math.copysign(abs(math.sin(a)) ** 0.6, math.sin(a)) * (0.037 - 0.0035 * k)) for a in (i / 40 * 2 * math.pi for i in range(40))] for d, k in ((0.004, 0), (0.0055, 0.5), (0.001, 1))], True)
+plane('mirror_glass', (0.258, 0.069), (0, 0.0, 0), 0)
+tube('button', [(0, -0.03, 0.01), (0, -0.045, 0.06), (0, -0.03, 0.15)], (0.016, 0.011), 10, 4)
+rbox('button', (0.022, 0.012, 0.01), (0, -0.005, -0.042), 0.004, 2)
+cars.finish('mirror_mid')
 
 # ---------- руль: крутится вокруг оси Y ----------
 R = 0.183

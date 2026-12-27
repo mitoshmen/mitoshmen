@@ -4,6 +4,9 @@ import { astanaClock, daylight, now } from '../astana.js';
 import { prop } from '../props.js';
 import { label } from '../kit.js';
 import { CARS, createCar, post, slide, step } from './physics.js';
+import { createFriends } from './friends.js';
+import { autoFull, canFull, goFull, hintOnce, isApp, isFull, release, switchFull } from '../screen.js';
+import { blindSpot, createMirrors } from './mirrors.js';
 import { createPace } from './pace.js';
 import { createCity } from './city.js';
 import { createStreets } from './streets.js';
@@ -16,7 +19,7 @@ import { createTraffic } from './traffic.js';
 import { getJson, watch } from '../patient.js';
 import { ON, PERIOD } from './clicks.js';
 import { beat } from './lamps.js';
-import { createWheels, makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
+import { createWheels, RISE, makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
 import { createSignals, CYCLE } from './signals.js';
 import { createDrift } from './drift.js';
 import { createSound } from './sound.js';
@@ -26,7 +29,7 @@ import { CHANGE, REGIONS, parsePlate, platePrice, randomPlate } from './plates.j
 import { createSky } from './sky.js';
 import { createFx } from './fx.js';
 import { createDash } from './dash.js';
-import { loadSettings, saveSettings, guess, LEVELS, QUALITY } from './settings.js';
+import { loadSettings, saveSettings, guess, LEVELS, QUALITY, recall, remember } from './settings.js';
 import { createMapView } from './mapview.js';
 import { busy } from './jams.js';
 import { createNavigator } from './navigator.js';
@@ -38,6 +41,7 @@ import { HILL } from '../koktobe/plan.js';
 const $ = (id) => document.getElementById(id);
 const STREETS = ['Әл-Фараби даңғылы', 'Төле би көшесі', 'Рысқұлов даңғылы', 'Розыбакиев көшесі', 'Абай даңғылы', 'Достық даңғылы', 'Саин көшесі', 'Райымбек даңғылы', 'Назарбаев даңғылы', 'Сейфуллин даңғылы', 'Жандосов көшесі', 'Тимирязев көшесі'];
 const COLORS = ['#1d4fa8', '#e9ecf2', '#0a0a0c', '#b3121f', '#9a9da3', '#2a9d8f', '#e08a1e'];
+const LOW = 0.045; // панель чуть ниже глаз, чем в модели: над ней виден капот
 const VIEWS = ['сзади', 'из салона', 'с капота', 'сверху'];
 const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
   let n = i * 7919 + 13; // номера ботов у всех игроков одинаковые
@@ -51,7 +55,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const camera = new THREE.PerspectiveCamera(62, 1, 0.12, 9000);
   const settings = loadSettings();
   const touch = matchMedia('(pointer: coarse)').matches;
-  let level = guess(touch, navigator);
+  let level = recall() ?? guess(touch, navigator);
 
   let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, headlights, view2d, guide, sergek, people, pressed = 0;
   let eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
@@ -113,7 +117,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const wish = LEVELS[LEVELS.indexOf(start0) - next.down];
     sharp = next.scale;
     if (wish !== level) {
-      level = wish;
+      remember(level = wish);
       streets.rebuild();
       if (rig.full && quality().lite) setCar();
     }
@@ -121,6 +125,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   }
 
   let hill = null, tower = null, tyres = null;
+  const mirrors = createMirrors(renderer, scene);
   function scenery() {
     hill = createHill(scene, city, streets.snow, tower);
   }
@@ -143,11 +148,13 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     put(!simple && hasCar(kind));
     sound.motor(CARS[kind]);
     try {
-      const [, made] = await Promise.all([simple || rig.full ? null : loadCar(kind), makeCockpit(kind, dialsTexture, mapTexture)]);
+      const [, made] = await Promise.all([simple || rig.full ? null : loadCar(kind), makeCockpit(kind, dialsTexture, mapTexture, mirrors)]);
       if (mine !== pressed) return;
       cockpit = made.root;
       wheelView = made.wheel;
       cockpit.position.set(...FIT[kind].eye);
+      cockpit.position.y += RISE - LOW;
+      renderer.compileAsync(cockpit, camera, scene).catch(() => {});
       put(!simple);
     } catch (e) {
       console.error(e); // нет сети: едем на простой модели
@@ -157,8 +164,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   function view(n) {
     cam = n % VIEWS.length;
     if (cockpit) cockpit.visible = cam === 1;
-    rig.inner(cam === 1 || cam === 2);
+    rig.inner(cam === 1 || cam === 2, cam === 1);
     $('d-cam').ariaLabel = `Камера: ${VIEWS[cam]}`;
+    mirrors.reset();
+    document.body.classList.toggle('cabin', cam === 1);
     $('d-gauge').classList.toggle('inside', cam === 1); // в салоне смотрим на настоящий щиток
   }
 
@@ -252,6 +261,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   let warming = false;
   async function start() {
     if (loading) return;
+    autoFull(settings.screen === 'land');
     if (active) { // сменили машину, не выходя с улицы
       Object.assign(me, createCar(choice.kind, me.x, me.z, me.heading), { y: me.y });
       $('garage').hidden = true;
@@ -351,6 +361,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     sound.ignite();
     radio.resume();
     money(tenge, plate);
+    if (!keep && hintOnce()) howTo(true);
     if (settings.drift === 'on') note('Дрифт включён: входите в поворот под газом');
   }
 
@@ -382,9 +393,9 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     honking = false;
     drift.drop();
     send({ t: 'drive', off: true });
-    for (const id of ['drive', 'citymap', 'setup', 'radio', 'garage']) $(id).hidden = true;
-    document.body.classList.remove('driving', 'turned', 'tall');
-    if (document.fullscreenElement) document.exitFullscreen();
+    for (const id of ['drive', 'citymap', 'setup', 'radio', 'friends', 'garage']) $(id).hidden = true;
+    document.body.classList.remove('driving', 'turned', 'tall', 'cabin');
+    release(); // полный экран остаётся, а повернуть телефон в заведении можно
     renderer.setPixelRatio(town.ratio);
     renderer.toneMapping = town.tone;
     renderer.toneMappingExposure = town.exposure;
@@ -500,7 +511,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   // ---------- карта ----------
   const toggle = (id, open) => {
     const panel = $(id), show = open ?? panel.hidden;
-    for (const other of ['citymap', 'setup', 'radio']) $(other).hidden = other !== id || !show;
+    for (const other of ['citymap', 'setup', 'radio', 'friends']) $(other).hidden = other !== id || !show;
     return show;
   };
   const places = () => [
@@ -512,6 +523,32 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   ];
   $('d-map').onclick = $('minimap').onclick = () => toggle('citymap') && guide.open();
   $('map-close').onclick = () => toggle('citymap', false);
+
+  // ---------- друзья и полный экран ----------
+  const everyone = others;
+  const friends = createFriends({ me: () => me, players: everyone, plate: () => plate, cars: CARS, note, jump: (x, z) => (toggle('friends', false), teleport(x, z)), route: (place) => (toggle('friends', false), toggle('citymap', true), guide.open(), guide.choose(place)) });
+  $('d-plate').onclick = $('d-friends').onclick = () => toggle('friends') && friends.show();
+  $('friends-close').onclick = () => toggle('friends', false);
+  $('friends-invite').onclick = () => friends.invite();
+  $('friends-chat').onsubmit = (e) => {
+    e.preventDefault();
+    const text = $('friends-msg').value.trim();
+    if (text) send({ t: 'chat', text });
+    $('friends-msg').value = '';
+    $('friends-msg').blur();
+    toggle('friends', false);
+  };
+  for (const b of $('friends-quick').children) b.onclick = () => {
+    send({ t: 'chat', text: b.textContent });
+    toggle('friends', false);
+  };
+  $('d-full').hidden = isApp();
+  const howTo = (open) => ($('apple').hidden = !open);
+  $('apple-close').onclick = () => howTo(false);
+  $('d-full').onclick = async () => (canFull ? await switchFull(settings.screen === 'land') : howTo(true));
+  const fullNow = () => ($('d-full').ariaPressed = String(isFull()));
+  document.addEventListener('fullscreenchange', fullNow);
+  document.addEventListener('webkitfullscreenchange', fullNow);
 
   // ---------- «Сергек»: столбы с камерами рядом с машиной и карточка нарушения ----------
   const masts = [];
@@ -594,7 +631,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     saveSettings(settings);
     showSettings();
     if (key === 'quality') {
-      if (settings.quality === 'auto') level = guess(touch, navigator);
+      if (settings.quality === 'auto') {
+        remember(null);
+        level = guess(touch, navigator);
+      }
       pace = null;
       sharp = 1;
       streets.rebuild();
@@ -602,8 +642,9 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     if (key === 'screen' && settings.screen === 'land') {
       // где телефон разрешает, поворачиваем сам экран, иначе — картинку
-      document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+      goFull(true);
     }
+    if (key === 'screen' && settings.screen === 'free') release();
     if (key === 'voice') guide?.hello();
     if (key === 'drift') drift.drop();
     held.clear();
@@ -1054,15 +1095,20 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       camera.position.set(me.x - Math.sin(angle) * reel + cos * sx, me.y + lift + sy, me.z - Math.cos(angle) * reel - sin * sx);
       camera.lookAt(target.set(me.x + Math.sin(chase) * lead, me.y + (camera.aspect < 1 ? 0 : -0.1) + eyes * 2.2 + Math.min(1, Math.abs(around)) * 0.5 - Math.min(0, pitch) * 26, me.z + Math.cos(chase) * lead));
     } else {
-      const [ex, ey, ez] = cam === 1 ? fitted.eye : [0, fitted.lampY + 0.62, fitted.nose - 1.35];
+      const [ex, ey, ez] = cam === 1 ? [fitted.eye[0], fitted.eye[1] + RISE, fitted.eye[2]] : [0, fitted.lampY + 0.66, Math.max(fitted.nose - 1.75, fitted.cowl + 0.05)];
       if (!grabbed && performance.now() > orbitTill) {
         orbit -= orbit * Math.min(1, dt * 4);
         pitch -= pitch * Math.min(1, dt * 4);
       }
-      const turn = me.heading + (behind ? Math.PI : orbit), shake = Math.sin(t * 37) * Math.min(1, Math.abs(me.speed) / 30) * (offroad ? 0.012 : 0.0015);
+      const wide = camera.aspect > 1;
+      // лёжа взгляд чуть правее: водитель сидит слева, так видны оба зеркала
+      const turn = me.heading + (behind ? Math.PI : orbit - (cam === 1 && wide ? 0.085 : 0)), shake = Math.sin(t * 37) * Math.min(1, Math.abs(me.speed) / 30) * (offroad ? 0.012 : 0.0015);
       camera.position.set(me.x + ex * cos + ez * sin, me.y + ey + shake, me.z - ex * sin + ez * cos);
       camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, me.y + ey + Math.sin(climb) * 30 - (cam === 1 ? 4.6 : 1.8) - pitch * 26, camera.position.z + Math.cos(turn) * 30));
-      if (cam === 1) camera.fov = camera.aspect < 1 ? 86 : 66;
+      if (cam === 1) {
+        camera.fov = wide ? 73 : 86;
+        mirrors.arrange(!wide);
+      }
     }
     // в тоннеле камера держится под потолком и между стенами
     under = city.decks.inside(me.x, me.z, me.y);
@@ -1098,7 +1144,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       checked = t;
       const name = lotHere ? venueNear(VENUES, me.x, me.z)?.title ?? 'Парковка' : road.name || 'Двор';
       if (name !== street) $('d-street').textContent = street = name;
-      $('d-online').textContent = drivers.size ? `${drivers.size + 1} онлайн` : 'онлайн';
+      const online = everyone().length + 1;
+      $('d-online').textContent = `${online} онлайн`;
+      $('d-count').textContent = online > 1 ? online : '';
+      if (!$('friends').hidden) friends.show();
+      friends.arrive(t);
       const eye = sergek.ahead(me.x, me.z, me.course);
       limit = eye ? eye.cam.limit : road.gap < 1 ? limitOf(road.segment.road) : 0;
       guide.update(t, { eye, limit });
@@ -1131,6 +1181,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     guide.frame(t);
     renderer.render(scene, camera);
+    if (cam === 1 && cockpit) mirrors.update(camera, me, fitted, rig, q.mirror, blindSpot(me, [...drivers.values()].map(({ p }) => p.drive).concat([...cars.values()].map(({ bot }) => bot))));
     if (ticket) {
       showTicket(ticket);
       ticket = null;

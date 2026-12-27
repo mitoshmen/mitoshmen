@@ -1,8 +1,8 @@
 /* Езда по Алматы. Цвета: ночной асфальт, янтарь дорожных фонарей */
 #icons { position: absolute; width: 0; height: 0; }
 body.driving #hud, body.driving #actions { display: none; }
-#drive, #garage, #setup, #citymap, #radio { --glass: #10151fb8; --amber: #ffb347; }
-#garage, #citymap, #setup, #radio { z-index: 5; background: #10151ff2; }
+#drive, #garage, #setup, #citymap, #radio, #friends, #apple { --glass: #10151fb8; --amber: #ffb347; }
+#garage, #citymap, #setup, #radio, #friends, #apple { z-index: 5; background: #10151ff2; }
 #garage { width: min(94vw, 640px); }
 #garage-cars { display: grid; grid-template-columns: repeat(auto-fit, minmax(136px, 1fr)); gap: 8px; }
 #garage-cars button { display: grid; justify-items: start; gap: 2px; padding: 8px 12px 10px; text-align: left; background: linear-gradient(#36425a, #1a2130); }
@@ -37,7 +37,7 @@ body.driving #hud, body.driving #actions { display: none; }
 #map-places button { display: grid; align-content: start; gap: 1px; padding: 0 0 8px; text-align: left; overflow: hidden; background: #ffffff12; } #map-places img { width: 100%; height: auto; } #map-places :is(b, small) { padding: 0 9px; font-size: 13px; line-height: 1.25; } #map-places small { opacity: .7; font-size: 12px; }
 #map-streets { display: flex; flex-wrap: wrap; gap: 6px; } #map-streets button { font-size: 13px; }
 
-#drive { --k: 1; --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(10px, env(safe-area-inset-top)); --d: max(14px, env(safe-area-inset-bottom)); --map: 96px; --dial: calc(116px * var(--k)); --tops: 284px;
+#drive { --k: 1; --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(10px, env(safe-area-inset-top)); --d: max(14px, env(safe-area-inset-bottom)); --map: 96px; --dial: calc(116px * var(--k)); --tops: 380px;
   position: fixed; inset: 0; z-index: 3; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #drive button { pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0; background: var(--glass); border: 1px solid #ffffff30; -webkit-tap-highlight-color: transparent; }
 #drive [hidden] { display: none; }
@@ -117,11 +117,11 @@ body.tall #radio-video { top: calc(var(--t) + var(--map) + 76px); width: 160px; 
 body.touch:not(.tall) #nav-foot { gap: 5px; } body.touch:not(.tall) #drive #nav-foot button { min-width: 32px; padding: 0 4px; } body.touch:not(.tall) #nav-eta { font-size: 11px; }
 @media (max-width: 660px) { body.touch:not(.tall):not(.turned) #d-strip { bottom: calc(var(--d) + 108px * var(--k)); } }
 /* низкий экран: телефон лёжа */
-@media (max-height: 420px) { #garage { gap: 6px; top: 8px; max-height: calc(100dvh - 16px); } #garage-cars { grid-template-columns: repeat(4, 1fr); } #garage-cars small { display: none; } #garage-cars button { padding: 4px 8px; } #garage-cars img { height: 64px; object-fit: contain; } #garage-colors button { width: 36px; height: 36px; min-height: 0; } #map-frame { height: 66dvh; } #citymap.picked:not(.finding) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 46%); align-items: start; width: min(96dvmax, 820px); } #citymap.picked:not(.finding) > * { grid-column: 1 / -1; } #citymap.picked:not(.finding) > #map-frame { grid-column: 1; } #citymap.picked:not(.finding) > #map-choice { grid-column: 2; padding: 8px; gap: 7px; } #citymap.picked #map-head img { width: 64px; } }
+@media (max-height: 420px) { #garage { gap: 6px; top: 8px; max-height: calc(100dvh - 16px); } #garage-cars { grid-template-columns: repeat(5, 1fr); } #garage-cars small { display: none; } #garage-cars button { padding: 4px 8px; } #garage-cars img { height: 64px; object-fit: contain; } #garage-colors button { width: 36px; height: 36px; min-height: 0; } #map-frame { height: 66dvh; } #citymap.picked:not(.finding) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 46%); align-items: start; width: min(96dvmax, 820px); } #citymap.picked:not(.finding) > * { grid-column: 1 / -1; } #citymap.picked:not(.finding) > #map-frame { grid-column: 1; } #citymap.picked:not(.finding) > #map-choice { grid-column: 2; padding: 8px; gap: 7px; } #citymap.picked #map-head img { width: 64px; } }
 /* телефон держат лёжа, но поворот экрана запрещён: поворачиваем картинку сами */
 body.turned #c, body.turned #drive { position: fixed; inset: auto; left: 100vw; top: 0; width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: rotate(90deg); }
 body.turned #drive { --l: max(14px, env(safe-area-inset-top)); --r: max(14px, env(safe-area-inset-bottom)); --t: max(10px, env(safe-area-inset-right)); --d: max(12px, env(safe-area-inset-left)); }
-body.turned :is(#setup, #citymap, #radio) { left: 50%; top: 50%; translate: -50% -50%; rotate: 90deg; width: min(94dvh, 720px); max-height: 94dvw; } body.turned #map-frame { height: 62dvw; }
+body.turned :is(#setup, #citymap, #radio, #friends, #apple) { left: 50%; top: 50%; translate: -50% -50%; rotate: 90deg; width: min(94dvh, 720px); max-height: 94dvw; } body.turned #map-frame { height: 62dvw; }
 /* вход в заведение: появляется, когда машина стоит у здания */
 #drive #d-enter { position: absolute; left: 50%; bottom: 84px; translate: -50% 0; display: grid; justify-items: center; gap: 1px; width: max-content; height: auto; max-width: min(80vw, 320px); padding: 9px 28px 10px; border: 1px solid #ffffff55; border-radius: 18px; background: linear-gradient(#ff5fb0, #c22a7d); color: #fff; font-size: 18px; box-shadow: 0 6px 22px #c22a7d66; z-index: 2; }
 #drive #d-enter[hidden] { display: none; }
@@ -135,3 +135,17 @@ body.picking #c, body.picking #hud, body.picking #garage-close { visibility: hid
 body.picking { background: #0c1322 url(../img/start.webp) center / cover; }
 /* повёрнутая карта: варианты пути рядом с картой */
 body.turned #citymap.picked:not(.finding) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 46%); align-items: start; width: min(96dvmax, 820px); } body.turned #citymap.picked:not(.finding) > * { grid-column: 1 / -1; } body.turned #citymap.picked:not(.finding) > #map-frame { grid-column: 1; } body.turned #citymap.picked:not(.finding) > #map-choice { grid-column: 2; padding: 8px; gap: 7px; } body.turned #citymap.picked #map-head img { width: 64px; }
+
+/* салон лёжа: справа видно зеркало, знак скорости уходит к кнопкам */
+body.cabin:not(.tall) #d-gauge.inside :is(#d-limit, #d-eye) { right: calc(150px * var(--k)); }
+
+/* друзья, чат за рулём, полный экран */
+#d-plate { pointer-events: auto; cursor: pointer; }
+#d-friends { position: relative; } #d-count { position: absolute; right: -4px; top: -5px; min-width: 17px; padding: 0 4px; border-radius: 9px; background: #1fa463; color: #fff; font-size: 11px; line-height: 17px; } #d-count:empty { display: none; }
+#drive #d-full[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); }
+#friends-list li { display: flex; align-items: center; gap: 8px; } #friends-list li > div { flex: 1; min-width: 0; display: grid; } #friends-list b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #friends-list small { opacity: .75; font-size: 12px; }
+#friends-list button { flex: none; } #friends-quick { flex-wrap: wrap; } #friends-msg, #friends-link { flex: 1; min-width: 0; }
+#apple ol { padding-left: 20px; display: grid; gap: 8px; line-height: 1.35; }
+body.driving #log { left: calc(max(12px, env(safe-area-inset-left)) + 110px); top: calc(max(10px, env(safe-area-inset-top)) + 92px); bottom: auto; width: min(46vw, 300px); font-size: 14px; }
+body.driving.tall #log { left: 14px; top: calc(max(10px, env(safe-area-inset-top)) + 122px); width: 66vw; }
+body.driving.turned #log { display: none; }

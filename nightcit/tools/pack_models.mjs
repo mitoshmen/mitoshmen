@@ -31,7 +31,7 @@ async function pack(files, target, tight = false) {
   // развёртка нужна только номерам, окнам и тому, что рисует игра
   for (const mesh of doc.getRoot().listMeshes()) for (const p of mesh.listPrimitives()) {
     const name = p.getMaterial()?.getName() ?? '';
-    if (!/^(plate_|lm_window|lm_curtain|lm_bronze|screen_|map_)/.test(name)) p.setAttribute('TEXCOORD_0', null);
+    if (!/^(plate_|lm_window|lm_curtain|lm_bronze|screen_|map_|mirror_glass)/.test(name)) p.setAttribute('TEXCOORD_0', null);
   }
   await doc.transform(dedup(), weld(), tight ? meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 15, quantizeNormal: 8, quantizeTexcoord: 14 }) : quantize({ quantizePosition: 16, quantizeNormal: 12, quantizeTexcoord: 14, quantizeColor: 8 }), prune({ keepAttributes: true }), unpartition());
   await io.write(target, doc);

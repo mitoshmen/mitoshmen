@@ -8,14 +8,15 @@ import { glowTexture } from './streets.js';
 
 export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32; // огни одним числом: так они уходят по сети
 export const FIT = {
-  sultan: { x: 0.83, front: 1.7, rear: -1.47, wheel: 1.05, tyre: 'wheel_blade', eye: [0.38, 1.17, -0.3], nose: 2.6, tail: -2.6, lampY: 0.7, lampX: 0.72, backY: 0.9, backX: 0.75, pipe: 0.62 },
-  altai: { x: 0.89, front: 1.72, rear: -1.35, wheel: 1.225, tyre: 'wheel_mono', eye: [0.41, 1.62, 0], nose: 2.69, tail: -2.69, lampY: 1.04, lampX: 0.82, backY: 1.05, backX: 0.9, pipe: 0.66 },
-  dauyl: { x: 0.845, front: 1.41, rear: -1.37, wheel: 1.02, tyre: 'wheel_six', eye: [0.38, 1.07, -0.34], nose: 2.345, tail: -2.345, lampY: 0.64, lampX: 0.72, backY: 0.8, backX: 0.75, pipe: 0.5 },
-  barys: { x: 0.8, front: 1.5, rear: -1.45, wheel: 1, tyre: 'wheel_sport', eye: [0.38, 1.1, 0.12], nose: 2.42, tail: -2.42, lampY: 0.63, lampX: 0.66, backY: 0.84, backX: 0.72 },
-  tulpar: { x: 0.84, front: 1.46, rear: -1.42, wheel: 1.12, tyre: 'wheel_suv', eye: [0.4, 1.5, 0.1], nose: 2.42, tail: -2.42, lampY: 0.92, lampX: 0.79, backY: 1.03, backX: 0.84 },
-  sunqar: { x: 0.725, front: 1.38, rear: -1.32, wheel: 0.935, tyre: 'wheel_classic', eye: [0.35, 1.08, 0.08], nose: 2.3, tail: -2.3, lampY: 0.645, lampX: 0.66, backY: 0.77, backX: 0.66 },
-  samal: { x: 0.75, front: 1.25, rear: -1.22, wheel: 0.935, tyre: 'wheel_sport', eye: [0.35, 1.18, 0.1], nose: 2.0, tail: -1.98, lampY: 0.69, lampX: 0.66, backY: 0.93, backX: 0.62 },
-  qyran: { x: 0.975, front: 1.486, rear: -1.314, wheel: 1.09, tyre: 'wheel_qyran', eye: [0.38, 0.98, 0.05], nose: 2.42, tail: -1.94, lampY: 0.655, lampX: 0.66, backY: 0.96, backX: 0.5 },
+  arlan: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_wing', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, lampX: 0.7, backY: 0.9, backX: 0.72, pipe: 0.6 },
+  sultan: { cowl: 0.98, x: 0.83, front: 1.7, rear: -1.47, wheel: 1.05, tyre: 'wheel_blade', eye: [0.38, 1.17, -0.3], nose: 2.6, tail: -2.6, lampY: 0.7, lampX: 0.72, backY: 0.9, backX: 0.75, pipe: 0.62 },
+  altai: { cowl: 1.38, x: 0.89, front: 1.72, rear: -1.35, wheel: 1.225, tyre: 'wheel_mono', eye: [0.41, 1.62, 0], nose: 2.69, tail: -2.69, lampY: 1.04, lampX: 0.82, backY: 1.05, backX: 0.9, pipe: 0.66 },
+  dauyl: { cowl: 0.58, x: 0.845, front: 1.41, rear: -1.37, wheel: 1.02, tyre: 'wheel_six', eye: [0.38, 1.07, -0.34], nose: 2.345, tail: -2.345, lampY: 0.64, lampX: 0.72, backY: 0.8, backX: 0.75, pipe: 0.5 },
+  barys: { cowl: 0.98, x: 0.8, front: 1.5, rear: -1.45, wheel: 1, tyre: 'wheel_sport', eye: [0.38, 1.1, 0.12], nose: 2.42, tail: -2.42, lampY: 0.63, lampX: 0.66, backY: 0.84, backX: 0.72 },
+  tulpar: { cowl: 0.98, x: 0.84, front: 1.46, rear: -1.42, wheel: 1.12, tyre: 'wheel_suv', eye: [0.4, 1.5, 0.1], nose: 2.42, tail: -2.42, lampY: 0.92, lampX: 0.79, backY: 1.03, backX: 0.84 },
+  sunqar: { cowl: 0.78, x: 0.725, front: 1.38, rear: -1.32, wheel: 0.935, tyre: 'wheel_classic', eye: [0.35, 1.08, 0.08], nose: 2.3, tail: -2.3, lampY: 0.645, lampX: 0.66, backY: 0.77, backX: 0.66 },
+  samal: { cowl: 0.98, x: 0.75, front: 1.25, rear: -1.22, wheel: 0.935, tyre: 'wheel_sport', eye: [0.35, 1.18, 0.1], nose: 2.0, tail: -1.98, lampY: 0.69, lampX: 0.66, backY: 0.93, backX: 0.62 },
+  qyran: { cowl: 1.72, x: 0.975, front: 1.486, rear: -1.314, wheel: 1.09, tyre: 'wheel_qyran', eye: [0.38, 0.98, 0.05], nose: 2.42, tail: -1.94, lampY: 0.655, lampX: 0.66, backY: 0.96, backX: 0.5 },
 };
 
 const GLOW = { headlight: [HEAD, 0xf4f8ff, 2.4], taillight: [BRAKE, 0xff0a04, 1.9], indicator_l: [LEFT, 0xff8a14, 3], indicator_r: [RIGHT, 0xff8a14, 3], reverse_light: [BACK, 0xffffff, 2] };
@@ -41,8 +42,8 @@ function wink(source, kind, mine) {
 function paintMaterial(color, rich) {
   const k = `paint:${color}:${rich}`;
   if (!cache.has(k)) {
-    const look = { color: new THREE.Color(color), vertexColors: true, metalness: 0.5, roughness: rich ? 0.42 : 0.26, envMapIntensity: 1.25 };
-    cache.set(k, rich ? new THREE.MeshPhysicalMaterial({ ...look, clearcoat: 1, clearcoatRoughness: 0.03 }) : new THREE.MeshStandardMaterial(look));
+    const look = { color: new THREE.Color(color), vertexColors: true, metalness: 0.5, roughness: rich ? 0.2 : 0.18, envMapIntensity: 1.35 };
+    cache.set(k, rich ? new THREE.MeshPhysicalMaterial({ ...look, clearcoat: 1, clearcoatRoughness: 0.015 }) : new THREE.MeshStandardMaterial(look));
   }
   return cache.get(k);
 }
@@ -122,8 +123,8 @@ export const loadCar = (kind) => load(kind); // подробная модель 
 export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind].tyre);
 
 // салон: приборы и карта — живые холсты, цвет кожи — как у машины
-const HIDES = { sultan: 0xa8733f, dauyl: 0x7d1015, altai: 0x17171a, qyran: 0x1b1b1f, barys: 0x1c1c20, tulpar: 0x4a4038, sunqar: 0x3b3b40, samal: 0x2b3038 };
-export async function makeCockpit(kind, dials, map) {
+const HIDES = { arlan: 0x8a5a34, sultan: 0xa8733f, dauyl: 0x7d1015, altai: 0x17171a, qyran: 0x1b1b1f, barys: 0x1c1c20, tulpar: 0x4a4038, sunqar: 0x3b3b40, samal: 0x2b3038 };
+export async function makeCockpit(kind, dials, map, mirrors) {
   await load('cockpit');
   const root = new THREE.Group(), wheel = new THREE.Group(), tilt = new THREE.Group();
   root.add(kits.get('cockpit').clone());
@@ -143,7 +144,75 @@ export async function makeCockpit(kind, dials, map) {
     if (name === 'screen_dash') o.material = new THREE.MeshBasicMaterial({ map: dials, toneMapped: false });
     if (name === 'screen_map') o.material = new THREE.MeshBasicMaterial({ map, toneMapped: false });
   });
+  mirrors.hang(root, { left: kits.get('mirror_left').clone(), right: kits.get('mirror_right').clone(), mid: kits.get('mirror_mid').clone() });
   return { root, wheel };
+}
+
+// Вид из салона: от кузова остаётся то, что перед стеклом, — капот, крылья, кромки, эмблемы. Срез ровный, под ним тёмный желоб.
+const SKIRT = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.9, side: THREE.DoubleSide });
+function bonnet(body, fit, paint, cut, lean) {
+  const root = new THREE.Group(), away = new THREE.Matrix4(), tops = new Map();
+  body.updateWorldMatrix(true, true);
+  away.copy(body.matrixWorld).invert();
+  body.traverse((o) => {
+    const name = o.isMesh && !o.isInstancedMesh ? o.material.name : '';
+    if (!o.isMesh || o.userData.cut || GLOW[name] || /glass|lens|cabin|leather|plate/.test(name) || !o.geometry.index || !o.geometry.attributes.normal) return;
+    const m = new THREE.Matrix4().multiplyMatrices(away, o.matrixWorld), turn = new THREE.Matrix3().getNormalMatrix(m), a = o.geometry.attributes, idx = o.geometry.index;
+    const v = new THREE.Vector3(), all = [], out = [], own = o.material === paint;
+    for (let i = 0; i < a.position.count; i++) {
+      v.fromBufferAttribute(a.position, i).applyMatrix4(m);
+      const row = [v.x, v.y, v.z];
+      v.fromBufferAttribute(a.normal, i).applyMatrix3(turn).normalize();
+      row.push(v.x, v.y, v.z, a.color?.getX(i) ?? 1, a.color?.getY(i) ?? 1, a.color?.getZ(i) ?? 1);
+      all.push(row);
+    }
+    for (let t = 0; t < idx.count; t += 3) {
+      const tri = [all[idx.getX(t)], all[idx.getX(t + 1)], all[idx.getX(t + 2)]];
+      if (Math.max(...tri.map((q) => q[2])) <= cut || tri.some((q) => Math.abs(q[0]) > fit.x + 0.17)) continue; // зеркала снаружи не нужны
+      const kept = []; // отрезаем по линии стекла
+      for (let i = 0; i < 3; i++) {
+        const p = tri[i], q = tri[(i + 1) % 3];
+        if (p[2] > cut) kept.push(p);
+        if (p[2] > cut !== q[2] > cut) kept.push(p.map((k, c) => k + ((q[c] - k) * (cut - p[2])) / (q[2] - p[2])));
+      }
+      for (let i = 2; i < kept.length; i++) out.push(kept[0], kept[i - 1], kept[i]);
+    }
+    if (!out.length) return;
+    const geo = new THREE.BufferGeometry(), take = (from) => new THREE.BufferAttribute(new Float32Array(out.flatMap((q) => [q[from], q[from + 1], q[from + 2]])), 3);
+    geo.setAttribute('position', take(0));
+    geo.setAttribute('normal', take(3));
+    geo.setAttribute('color', take(6));
+    if (own) for (const q of out) if (q[2] < cut + 0.12) {
+      const k = Math.round(q[0] / 0.05);
+      tops.set(k, Math.max(tops.get(k) ?? 0, q[1]));
+    }
+    // краску приглушаем: вскользь лак отражает одно небо, и капот кажется прозрачным
+    root.add(new THREE.Mesh(geo, own ? Object.assign(o.material.clone(), { envMapIntensity: 0.95, clearcoatRoughness: 0.3 }) : o.material));
+  });
+  const cols = [...tops].sort((a, b) => a[0] - b[0]), wall = [];
+  for (let i = 1; i < cols.length; i++) {
+    const [[k0, y0], [k1, y1]] = [cols[i - 1], cols[i]], x0 = k0 * 0.05, x1 = k1 * 0.05;
+    for (const [ya, yb, z0, z1] of [[0.002, -0.05, cut, cut - 0.09], [-0.05, -0.6, cut - 0.09, cut - 0.09]])
+      wall.push(x0, y0 + ya, z0, x1, y1 + ya, z0, x1, y1 + yb, z1, x0, y0 + ya, z0, x1, y1 + yb, z1, x0, y0 + yb, z1);
+  }
+  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(wall), 3));
+  geo.computeVertexNormals();
+  for (const o of root.children) o.userData.cut = true;
+  if (!lean) return root;
+  root.add(new THREE.Mesh(geo, SKIRT));
+  // С места водителя капот виден почти с ребра. Чуть наклоняем его: дальний край выше, ближний у самой панели
+  const mid = (at) => Math.max(...cols.filter(([k]) => Math.abs(k * 0.05 - fit.eye[0]) < 0.12).map((c) => c[1]), 0) || at;
+  const eye = fit.eye[1] + RISE, near = mid(eye - 0.3), far = fit.nose - 0.2, slope = (z, a) => eye - Math.tan(a) * (z - fit.eye[2]);
+  const tip = peak(root, far, fit.eye[0]), low = Math.min(0, slope(cut, 0.243) - near), high = Math.max(0, slope(far, 0.142) - tip), k = (high - low) / (far - cut);
+  root.matrix.set(1, 0, 0, 0, 0, 1, k, low - k * cut, 0, 0, 1, 0, 0, 0, 0, 1);
+  root.matrixAutoUpdate = false;
+  return root;
+}
+export const RISE = 0.06; // глаза в игре чуть выше, чем в настоящей машине
+function peak(root, z, x) { // высота капота в этом месте
+  let top = 0;
+  for (const { geometry: { attributes: { position: p } } } of root.children) for (let i = 0; i < p.count; i++) if (Math.abs(p.getZ(i) - z) < 0.12 && Math.abs(p.getX(i) - x) < 0.12) top = Math.max(top, p.getY(i));
+  return top;
 }
 // для потока: всё, что не краска, огни и номер, сливается в два куска — матовый и глянцевый
 function melt(node) {
@@ -233,6 +302,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
   const root = new THREE.Group(), body = new THREE.Group(), fit = FIT[kind], use = common();
   const kit = full ? CARS[kind].model : `${CARS[kind].model}_lo`, lit = plan(kit, kits.get(kit));
   body.add(kits.get(kit).clone());
+  const front = {};
   const lamps = [], signs = [], skin = [], rest = [], glowing = new THREE.Group();
   body.add(glowing);
   body.traverse((o) => {
@@ -286,11 +356,22 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
 
   return {
     root, body, wheels, kind, plate: sign, full,
-    // из салона и с капота видна только краска: капот перед стеклом
-    inner(on) {
+    // из салона и с капота виден только капот
+    inner(on, seat = true) {
+      const which = seat ? 'seat' : 'hood';
+      // из салона срез — не ближе дальнего края панели, с капота — у самого стекла
+      if (on && !front[which]) body.add((front[which] = bonnet(body, fit, skin[0]?.material, seat ? Math.max(fit.cowl, fit.eye[2] + 1.16) : fit.cowl, seat)));
+      for (const k in front) front[k].visible = on && k === which;
       for (const o of rest) o.visible = !on;
+      for (const o of skin) o.visible = !on;
       glowing.visible = !on;
       for (const w of wheels) w.hub.visible = !on;
+    },
+    // для бокового зеркала: только свой борт с окнами, без салона, колёс и огней
+    flank(on) {
+      for (const o of skin) o.visible = on;
+      for (const o of rest) if (o.material.name === 'car_glass') o.visible = on;
+      if (front.seat) front.seat.visible = !on;
     },
     // mask — что включено; мигание идёт само (lamps.js), blink нужен только пятну света на дороге
     lights(mask, night, blink = false) {

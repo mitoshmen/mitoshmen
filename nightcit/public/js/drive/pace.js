@@ -36,10 +36,13 @@ export function createPace(levels) {
       }
       if (mean > SLOW) {
         fine = 0;
-        if (++slow < 2) return null;
+        // совсем тяжело (меньше 26 кадров): не ждём и сразу берём картинку проще
+        const heavy = mean > 0.038 && down < levels;
+        if (++slow < 2 && !heavy) return null;
         const from = [scale, down];
         before = mean;
-        if (scale < SCALES.length - 1) change(scale + 1, down);
+        if (heavy) change(1, down + 1);
+        else if (scale < SCALES.length - 1) change(scale + 1, down);
         else if (down < levels) change(1, down + 1);
         else return null;
         tried = { from, was: before };

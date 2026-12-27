@@ -4,7 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>NightCit</title>
-<link rel="icon" href="data:,">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="img/icon-192.png">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NightCit">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0e16">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="drive.css">
 <script type="importmap">{ "imports": { "three": "/vendor/build/three.module.js", "three/addons/": "/vendor/examples/jsm/" } }</script>
@@ -23,7 +30,6 @@
   <div id="top"><span id="coins"></span><span id="online"></span><span id="clock"></span><button id="daily" type="button" aria-label="Задания дня">🔥</button><button id="music" type="button">🎵</button><button id="view" type="button">👁 Вид</button></div>
   <div id="tamada" hidden></div>
   <div id="note" hidden></div>
-  <div id="log"></div>
   <div id="stick"><i></i></div>
   <div id="actions">
     <button id="act" type="button" hidden></button>
@@ -50,6 +56,7 @@
   <button id="ride-hold" type="button" hidden></button>
   <button id="ride-off" type="button" hidden></button>
 </section>
+<div id="log" role="log" aria-label="Чат"></div>
 <div id="scope" aria-hidden="true" hidden><i></i><div id="scope-names"></div></div>
 <div id="lift-veil" aria-hidden="true"></div>
 <div id="hill-load" role="status" hidden><b>Көк-Төбе</b><span>Канатка подходит…</span></div>
@@ -108,6 +115,8 @@
   <symbol id="i-gear" viewBox="0 0 48 48"><path d="M8 13h20M36 13h4M32 8v10M8 24h4M20 24h20M16 19v10M8 35h18M34 35h6M30 30v10"/></symbol>
   <symbol id="i-sound" viewBox="0 0 48 48"><path d="M6 18h9l13-10v32L15 30H6ZM36 16c5 5 5 11 0 16"/></symbol>
   <symbol id="i-garage" viewBox="0 0 48 48"><path d="M5 43V19L24 6l19 13v24M13 43V26h22v17M13 32h22M13 38h22"/></symbol>
+  <symbol id="i-full" viewBox="0 0 48 48"><path d="M6 17V6h12M30 6h12v11M42 31v11H30M18 42H6V31"/></symbol>
+  <symbol id="i-friends" viewBox="0 0 48 48"><path d="M17 23a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM3 41c0-9 6-13 14-13s14 4 14 13M32 8a7.500 7.500 0 0 1 0 14M37 29c5 2 8 6 8 12"/></symbol>
   <symbol id="i-radio" viewBox="0 0 48 48"><path d="M6 17h36v23H6ZM12 17 34 6M16 35a6 6 0 1 0 0-12 6 6 0 0 0 0 12M28 25h8M28 32h8"/></symbol>
   <symbol id="i-drift" viewBox="0 0 48 48"><path d="M17 5h14l4 9v13H13V14ZM13 19h22M15 32c-1 5 5 6 1 12M29 32c-1 5 5 6 1 12"/></symbol>
 </svg>
@@ -129,7 +138,7 @@
   <div id="d-head">
     <canvas id="minimap" width="220" height="220" role="button" aria-label="Открыть карту"></canvas>
     <div id="d-where">
-      <div id="d-plate"><b id="d-street">Алматы</b><small id="d-online">онлайн</small></div>
+      <div id="d-plate" role="button" aria-label="Улица. Кто онлайн"><b id="d-street">Алматы</b><small id="d-online">онлайн</small></div>
       <div id="d-info"><b id="d-money">0 ₸</b><div id="d-light" hidden><i></i><i></i><i></i><b></b></div><span id="d-tune"></span></div>
     </div>
     <div id="d-nav" role="group" aria-label="Навигатор" hidden>
@@ -138,7 +147,7 @@
       <div id="nav-foot"><b id="nav-clock"></b><small id="nav-eta"></small><button id="nav-voice" type="button">РУС</button><button id="nav-list" type="button" aria-label="Весь маршрут"><svg><use href="#i-map"/></svg></button><button id="nav-stop" type="button" aria-label="Убрать маршрут">✕</button></div>
     </div>
   </div>
-  <div id="d-top"><button id="d-cam" type="button" aria-label="Камера"><svg><use href="#i-cam"/></svg></button><button id="d-map" type="button" aria-label="Карта"><svg><use href="#i-map"/></svg></button><button id="d-radio" type="button" aria-label="Радио" aria-pressed="false"><svg><use href="#i-radio"/></svg></button><button id="d-setup" type="button" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button><button id="d-sound" type="button" aria-label="Звук машины" aria-pressed="true"><svg><use href="#i-sound"/></svg></button><button id="d-exit" type="button" aria-label="Гараж: сменить машину"><svg><use href="#i-garage"/></svg></button></div>
+  <div id="d-top"><button id="d-full" type="button" aria-label="Полный экран" aria-pressed="false"><svg><use href="#i-full"/></svg></button><button id="d-friends" type="button" aria-label="Игроки онлайн"><svg><use href="#i-friends"/></svg><b id="d-count"></b></button><button id="d-cam" type="button" aria-label="Камера"><svg><use href="#i-cam"/></svg></button><button id="d-map" type="button" aria-label="Карта"><svg><use href="#i-map"/></svg></button><button id="d-radio" type="button" aria-label="Радио" aria-pressed="false"><svg><use href="#i-radio"/></svg></button><button id="d-setup" type="button" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button><button id="d-sound" type="button" aria-label="Звук машины" aria-pressed="true"><svg><use href="#i-sound"/></svg></button><button id="d-exit" type="button" aria-label="Гараж: сменить машину"><svg><use href="#i-garage"/></svg></button></div>
   <output id="d-score" hidden></output>
   <div id="radio-video" hidden></div>
   <div id="d-steer">
@@ -180,6 +189,20 @@
   <h3><label for="set-size">Размер кнопок</label></h3>
   <input id="set-size" type="range" min="80" max="140" step="5">
   <p>Казахский голос навигатора: KazakhTTS, ISSAI, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Карта: © OpenStreetMap, Overture Maps. «Қыран» сделан на основе модели Car Concept, © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, с изменениями. Радиостанции: каталог <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a>.</p>
+</section>
+<section id="friends" class="sheet" aria-label="Игроки онлайн" hidden>
+  <header><h2>Игроки онлайн</h2><button id="friends-close" type="button" aria-label="Закрыть">✕</button></header>
+  <button id="friends-invite" class="main" type="button">Позвать друга</button>
+  <input id="friends-link" readonly aria-label="Ссылка для друга" hidden>
+  <ul id="friends-list"></ul>
+  <h3>Написать всем</h3>
+  <div id="friends-quick" class="row"><button type="button">Салем! 👋</button><button type="button">Поехали со мной</button><button type="button">Кто дрифтить?</button><button type="button">Рахмет!</button></div>
+  <form id="friends-chat" class="row"><input id="friends-msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button type="submit" aria-label="Отправить">➤</button></form>
+</section>
+<section id="apple" class="sheet" aria-label="Полный экран на iPhone" hidden>
+  <header><h2>Полный экран на iPhone</h2><button id="apple-close" type="button" aria-label="Закрыть">✕</button></header>
+  <ol><li>Откройте игру в Safari и нажмите «Поделиться» (квадрат со стрелкой вверх).</li><li>Выберите «На экран „Домой“», потом «Добавить».</li><li>Запускайте NightCit со значка: полос браузера не будет.</li></ol>
+  <p>В игре со значка кошелёк свой, тенге из Safari туда не переходят.</p>
 </section>
 <section id="radio" class="sheet" aria-label="Радио" hidden>
   <header><h2>Радио</h2><button id="radio-close" type="button" aria-label="Закрыть">✕</button></header>

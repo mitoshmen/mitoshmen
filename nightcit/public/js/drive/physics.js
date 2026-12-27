@@ -3,6 +3,7 @@
 // engine: цилиндры, турбина, насколько громкий выхлоп
 export const CARS = {
   sultan: { title: 'Сұлтан', about: 'представительский седан', model: 'car_sultan', power: 8.8, top: 250, idle: 650, redline: 6600, ratios: [5.2, 3.2, 2.1, 1.7, 1.28, 1, 0.82], final: 3.3, wheelbase: 3.17, color: 0x0a0a0c, engine: { cyl: 8, turbo: 0.3, loud: 0.75 } },
+  arlan: { title: 'Арлан', about: 'городской бизнес-седан', model: 'car_arlan', power: 6.9, top: 215, idle: 700, redline: 6600, ratios: [5.2, 3.0, 1.95, 1.45, 1.22, 1, 0.8], final: 3.6, wheelbase: 2.825, color: 0xf1f2f4, engine: { cyl: 4, turbo: 0, loud: 0.65 } },
   altai: { title: 'Алтай', about: 'большой внедорожник', model: 'car_altai', power: 7.4, top: 215, idle: 620, redline: 5900, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 3.9, wheelbase: 3.07, color: 0x0a0a0c, snow: 2.1, engine: { cyl: 8, turbo: 0, loud: 0.95 } },
   dauyl: { title: 'Дауыл', about: 'купе с антикрылом', model: 'car_dauyl', power: 12.4, top: 300, idle: 950, redline: 7600, ratios: [4.1, 2.35, 1.65, 1.25, 1, 0.8], final: 3.75, wheelbase: 2.78, color: 0x9a9da3, engine: { cyl: 6, turbo: 1, loud: 1.15 } },
   barys: { title: 'Барыс', about: 'спортивный седан', model: 'car_barys', power: 9.5, top: 250, idle: 800, redline: 7200, ratios: [4.7, 3.1, 2.1, 1.67, 1.29, 1], final: 3.9, wheelbase: 2.95, color: 0x1d4fa8, engine: { cyl: 6, turbo: 0.7, loud: 0.95 } },

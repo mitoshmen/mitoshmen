@@ -7,6 +7,7 @@ import { createVoice } from './voice.js';
 import { createDaily } from './daily.js';
 import { createFeed } from './feed.js';
 import { createDrive } from './drive/index.js';
+import { autoFull } from './screen.js';
 import { createDrunk } from './drunk.js';
 import { VENUES, inRoom } from './drive/venues.js';
 import { createHill } from './koktobe/index.js';
@@ -348,7 +349,9 @@ setInterval(() => !document.hidden && send({ t: 'here' }), 4 * 60000); // пок
 
 $('start').onsubmit = (e) => {
   e.preventDefault();
-  if (!$('enter').disabled) connect();
+  if ($('enter').disabled) return;
+  autoFull();
+  connect();
 };
 
 // --- управление ---

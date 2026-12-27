@@ -28,7 +28,7 @@ h1 { font-size: 30px; letter-spacing: 1px; text-align: center; } h1 b { color: #
 #tamada, #note { position: fixed; left: 50%; translate: -50% 0; width: min(92vw, 560px); padding: 10px 16px; border-radius: 14px; text-align: center; }
 #tamada { top: 70px; background: #7a1f2bee; border: 1px solid #ffc54d; }
 #note { top: 150px; z-index: 6; background: #000c; }
-#log { position: fixed; left: 10px; bottom: 210px; width: min(70vw, 340px); pointer-events: none; text-shadow: 0 1px 3px #000; overflow-wrap: anywhere; }
+#log { position: fixed; z-index: 3; left: 10px; bottom: 210px; width: min(70vw, 340px); pointer-events: none; text-shadow: 0 1px 3px #000; overflow-wrap: anywhere; }
 #log b { color: #ffc54d; }
 #actions { position: fixed; right: 10px; bottom: calc(66px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 #chat { position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }

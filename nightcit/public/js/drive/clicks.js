@@ -63,4 +63,4 @@ export function hornLoop(notes) {
 }
 
 // два тона на каждую машину: у внедорожника и автобуса ниже, у старого седана один рожок
-export const HORNS = { sultan: [400, 500], altai: [350, 440], barys: [420, 525], dauyl: [440, 554], qyran: [466, 587], tulpar: [370, 466], sunqar: [415], samal: [480, 600], bus: [294, 370] };
+export const HORNS = { arlan: [410, 510], sultan: [400, 500], altai: [350, 440], barys: [420, 525], dauyl: [440, 554], qyran: [466, 587], tulpar: [370, 466], sunqar: [415], samal: [480, 600], bus: [294, 370] };
