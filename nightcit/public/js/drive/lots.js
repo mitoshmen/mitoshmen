@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { bake, fuse, stockMaterial } from './stock.js';
+import { festive, now } from '../astana.js';
 import { plant } from './trees.js';
 import { ENTRY, lot, parkedAt } from './venues.js';
 
@@ -44,6 +45,7 @@ export async function createLots(scene, city, asphaltMap) {
       for (let k = 0; k < 3; k++) items.push(['tree_spruce', s * (half + 3.4 + (k % 2) * 1.4), v.d / 2 + 4 - k * 11, k * 2, 0.75 + (k % 2) * 0.3]);
       items.push(['bush', s * 5, to + 3.6, s, 1.2]);
     }
+    if (festive(now())) items.push(['ny_tree', half * 0.62, (v.d / 2 + from) / 2, 0, Math.min(0.62, (from - v.d / 2) / 8)]);
     if (v.id === 'park') for (let k = 0; k < 14; k++) items.push([k % 3 ? 'tree_spruce' : 'tree_birch', -38 + k * 5.9, -28 - (k % 2) * 4, k, 0.9 + (k % 3) * 0.15], ...(k % 2 ? [['tree_elm', (k < 7 ? -1 : 1) * (42 + (k % 4)), -24 + (k % 7) * 7, k, 0.8]] : []));
     place(g, items);
     scene.add(g);
@@ -102,12 +104,17 @@ export function createSquares(city) {
     floor.position.y = 0.025;
     floor.receiveShadow = true;
     const items = [], line = spread(ring, 9.4);
-    let run = 0;
+    let run = 0, tree = !festive(now()) || !['akimat', 'opera', 'palace', 'auezov', 'residence', 'nbank', 'tvstudio', 'kazakhstan'].includes(name);
     line.forEach((a, i) => {
       const b = line[(i + 1) % line.length], len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
       for (let d = 3; d < len - 2; d += 6.5) {
         const px = a[0] + ux * d, pz = a[1] + uz * d;
         if (city.roadAt(x + px, z + pz).gap < 2.5 || city.blocked(x + px, z + pz)) continue;
+        if (!tree && d > len * 0.3 && city.roadAt(x + px, z + pz).gap > 5) {
+          items.push(['ny_tree', px, pz, 0, 0.62]);
+          tree = true;
+          continue;
+        }
         const face = Math.atan2(uz, -ux), kind = ['park_lamp', 'bush', 'bench', 'tree_spruce', 'park_lamp', 'bush', 'bench', 'tree_birch'][run++ % 8];
         items.push([kind, px, pz, kind === 'bench' ? face + Math.PI : run, kind.startsWith('tree') ? 0.62 : 1]);
       }

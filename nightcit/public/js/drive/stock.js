@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
+import { festive, now } from '../astana.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const pulse = { night: { value: 0 }, time: { value: 0 }, skyTone: { value: new THREE.Color(0x9fc4ee) } };
@@ -40,11 +41,12 @@ if (extra.z != 0.0) {
 }
 #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShine; varying vec3 vPlace, vSide; uniform float night; uniform vec3 skyTone;')
+      .replace('#include <common>', '#include <common>\nvarying float vShine; varying vec3 vPlace, vSide; uniform float night, time; uniform vec3 skyTone;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 if (vShine < -2.5) diffuseColor.a = vShine < -3.5 ? 0.6 : 0.3;
 if (vShine > 2.5) diffuseColor.rgb *= 0.2;`)
-      .replace('#include <emissivemap_fragment>', `if (vShine > 2.5) totalEmissiveRadiance += vColor.rgb * (vShine > 3.5 ? 2.2 : 0.62);
+      .replace('#include <emissivemap_fragment>', `if (vShine > 4.5) totalEmissiveRadiance += vColor.rgb * (0.35 + 1.5 * smoothstep(-0.2, 0.5, sin(time * 2.6 + vShine * 1.26)));
+else if (vShine > 2.5) totalEmissiveRadiance += vColor.rgb * (vShine > 3.5 ? 2.2 : 0.62);
 else if (vShine > 0.0) totalEmissiveRadiance += vColor.rgb * vShine * (0.15 + night * 1.5);
 else if (vShine < -0.5) {
   vec3 ray = normalize(cameraPosition - vPlace), n = normalize(vSide);
@@ -57,7 +59,7 @@ else if (vShine < -0.5) {
 };
 export const stockMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: true })); // прозрачное стекло — через сглаживание, без сортировки
 
-const SHINE = [[/^glow_/, 1], [/^dim_/, 0.42], [/^lit_lamp/, 4], [/^lit_/, 3], [/^glass/, -1], [/^cabin_/, -2], [/^pane_frost/, -4], [/^pane_/, -3]];
+const SHINE = [[/^glow_/, 1], [/^blink_red/, 5], [/^blink_gold/, 6], [/^blink_blue/, 7], [/^blink_green/, 8], [/^blink_/, 9], [/^dim_/, 0.42], [/^lit_lamp/, 4], [/^lit_/, 3], [/^glass/, -1], [/^cabin_/, -2], [/^pane_frost/, -4], [/^pane_/, -3]];
 
 // узел модели → одна геометрия
 export function fuse(node, seasonal = false) {
@@ -113,7 +115,7 @@ export function plainOf(name) {
 export async function loadStock() {
   if (shapes.size) return;
   await MeshoptSimplifier.ready;
-  for (const { scene } of await Promise.all(['street', 'roadside', 'details'].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
+  for (const { scene } of await Promise.all(['street', 'roadside', 'details', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
     for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
 }
 export const addShape = (name, geometry) => shapes.set(name, geometry);

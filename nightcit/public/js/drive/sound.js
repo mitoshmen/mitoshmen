@@ -1,9 +1,9 @@
 // Звуки машины: мотор, выхлоп, турбина, шины, ветер, сигнал, реле поворотника, удар. Всё синтезируется, файлов нет.
-import { HORNS, PERIOD, RATE as FINE, hornLoop, relayLoop, sirenLoop } from './clicks.js';
+import { HORNS, PERIOD, RATE as FINE, boomLoop, hornLoop, relayLoop, sirenLoop } from './clicks.js';
 import { BANDS, RATE, engineLoop, mix } from './engine.js';
 
 export function createSound() {
-  let ctx = null, out, main, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, idle = 0, load = 0;
+  let ctx = null, out, main, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, idle = 0, load = 0, flying = 0;
   const records = new Map(); // готовые записи гудков
 
   function noise(seconds = 2) {
@@ -247,6 +247,25 @@ export function createSound() {
 
   return {
     get ctx() { return ctx; },
+    // разрыв салюта: звук приходит позже вспышки, издалека — глухой раскат
+    boom(far, side, size, crackle) {
+      if (!ctx || muted || flying > 14) return;
+      const src = ctx.createBufferSource(), low = ctx.createBiquadFilter(), gain = ctx.createGain(), pan = ctx.createStereoPanner?.(), at = ctx.currentTime + far / 343;
+      const k = crackle ? 2 : Math.random() < 0.5 ? 0 : 1;
+      src.buffer = record(`boom${k}`, () => boomLoop(k), 22050);
+      src.playbackRate.value = (1.25 - size * 0.3) * (0.92 + Math.random() * 0.16);
+      low.type = 'lowpass';
+      low.frequency.value = 600 + 9000 / (1 + (far / 130) ** 2);
+      gain.gain.value = Math.min(0.75, 0.9 / (1 + (far / 190) ** 1.5));
+      src.connect(low).connect(gain);
+      if (pan) {
+        pan.pan.value = side * 0.8;
+        gain.connect(pan).connect(out);
+      } else gain.connect(out);
+      flying++;
+      src.onended = () => flying--;
+      src.start(at);
+    },
     get output() { return out; },
     get muted() { return muted; },
     set muted(v) {
@@ -291,7 +310,7 @@ export function createSound() {
       setTimeout(() => pop(0.5), 540);
     },
     // смотрит, сбросили ли газ: true — из трубы хлопнуло, пора пустить дымок
-    drive({ rpm, redline, gas, gear, speed, slip, steer = 0, offroad, inside, tunnel = false, near = 0 }) {
+    drive({ rpm, redline, gas, gear, speed, slip, spin = 0, ice = 0, steer = 0, offroad, inside, tunnel = false, near = 0 }) {
       if (!ctx) return false;
       const at = ctx.currentTime, v = Math.abs(speed), on = muted ? 0 : 1, { turbo: blower = 0, loud = 1, electric } = spec?.engine ?? {};
       const hum = electric ? Math.min(1, v / 4) * (0.45 + gas * 0.55) : 1; // электромобиль на месте молчит
@@ -329,10 +348,10 @@ export function createSound() {
       if (gas) popAt = 0;
       before = { gas, gear, k };
       // на снегу шины не визжат, а шуршат
-      const slide = v > 4 ? Math.max(0, Math.min(1, (Math.abs(slip) - 0.1) * 3)) : 0;
+      const slide = v > 4 ? Math.max(0, Math.min(1, (Math.abs(slip) - 0.1) * 3)) : 0, snowy = Math.max(slide, spin * 0.9);
       skid.filter.frequency.setTargetAtTime(offroad ? 420 : 780 + v * 9, at, 0.1);
-      skid.gain.gain.setTargetAtTime(on * slide * 0.42, at, 0.06);
-      crunch.gain.gain.setTargetAtTime(on * Math.min(0.1, v * (offroad ? 0.012 : 0.0016) + slide * 0.07 + Math.abs(steer) * Math.min(v, 14) * 0.003) * (inside ? 0.5 : 1), at, 0.1);
+      skid.gain.gain.setTargetAtTime(on * slide * 0.42 * (1 - ice * 0.75), at, 0.06);
+      crunch.gain.gain.setTargetAtTime(on * Math.min(0.13, v * (offroad ? 0.012 : 0.0016) + snowy * (0.05 + ice * 0.08) + Math.abs(steer) * Math.min(v, 14) * 0.003) * (inside ? 0.5 : 1), at, 0.1);
       road.filter.frequency.setTargetAtTime(inside ? 260 : 480 + v * 9, at, 0.2);
       road.gain.gain.setTargetAtTime(on * (offroad ? 0.3 : 1) * Math.min(0.15, v * 0.0042) * (inside ? 1.5 : 1), at, 0.15);
       wind.filter.frequency.setTargetAtTime(220 + v * 16, at, 0.2);

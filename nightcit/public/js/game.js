@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import './grade.js';
-import { buildWorld, colliders, benches, HALL, SPOTS, onRink, CINEMA, floorAt, ceilingAt, poolTable, CLUB, serve } from './world.js';
+import { buildWorld, colliders, indoorAt, benches, HALL, SPOTS, onRink, CINEMA, floorAt, ceilingAt, poolTable, CLUB, serve } from './world.js';
 import { createGames } from './games/ui.js';
 import { SPOTS as TABLES, tableNear } from './games/spots.js';
 import { createVoice } from './voice.js';
@@ -9,6 +9,7 @@ import { createFeed } from './feed.js';
 import { createDrive } from './drive/index.js';
 import { autoFull } from './screen.js';
 import { createDrunk } from './drunk.js';
+import { createTownNight } from './townnight.js';
 import { VENUES, inRoom } from './drive/venues.js';
 import { createHill } from './koktobe/index.js';
 import { HILL, X0 } from './koktobe/plan.js';
@@ -32,6 +33,7 @@ const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1600);
 // мягкие отражения на золоте, стекле и лаке
 await loadProps(new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture);
 const world = buildWorld(scene);
+const townNight = createTownNight(scene, renderer, { indoors: indoorAt, light: world.flash });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
@@ -808,6 +810,7 @@ function frame() {
   }
   if (hill.active) hill.after();
   drunk.apply(camera, t);
+  townNight.update(camera, Boolean(avatar));
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(frame);

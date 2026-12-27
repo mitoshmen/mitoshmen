@@ -112,3 +112,23 @@ test('по снегу вне дороги быстро не разогнатьс
   const car = run(createCar('barys'), { gas: 1 }, 10, { offroad: true });
   assert.ok(kmh(car) < 50);
 });
+
+test('зимняя дорога: тормозной путь длиннее, в повороте сносит, но машина слушается', () => {
+  const run = (ice) => {
+    const c = createCar('arlan', 0, 0, 0);
+    while (c.speed < 50 / 3.6) step(c, { gas: 1 }, 1 / 60, { ice });
+    const from = c.z;
+    while (c.speed > 0.3) step(c, { brake: 1 }, 1 / 60, { ice });
+    const stop = c.z - from, turn = createCar('arlan', 0, 0, 0);
+    let slip = 0;
+    for (let i = 0; i < 300; i++) {
+      step(turn, { gas: 0.6, steer: i > 90 ? 1 : 0 }, 1 / 60, { ice });
+      slip = Math.max(slip, Math.abs(turn.slip));
+    }
+    return { stop, slip, heading: Math.abs(turn.heading) };
+  };
+  const dry = run(0), snow = run(0.75);
+  assert.ok(snow.stop > dry.stop * 1.3 && snow.stop < dry.stop * 2.2);
+  assert.ok(snow.slip > dry.slip * 1.6 && snow.slip < 0.36);
+  assert.ok(snow.heading > dry.heading * 0.6);
+});

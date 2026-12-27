@@ -1,6 +1,7 @@
 // Снег в воздухе, снежные брызги из-под колёс, дым из трубы и следы шин
 import * as THREE from 'three';
 import { GRADE } from '../grade.js';
+import { createFlakes } from './shine.js';
 
 function softDot() {
   const canvas = Object.assign(document.createElement('canvas'), { width: 32, height: 32 });
@@ -66,13 +67,7 @@ const rnd = (v = 1) => (Math.random() - 0.5) * 2 * v;
 
 export function createFx(scene) {
   const map = softDot();
-  const BOX = 44, TALL = 16;
-  const flakes = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(1400 * 3), 3)),
-    new THREE.PointsMaterial({ map, color: 0xffffff, size: 0.13, transparent: true, opacity: 0.9, depthWrite: false }));
-  flakes.frustumCulled = false;
-  scene.add(flakes);
-  const f = flakes.geometry.attributes.position.array;
-  for (let i = 0; i < f.length; i += 3) [f[i], f[i + 1], f[i + 2]] = [Math.random() * BOX, Math.random() * TALL, Math.random() * BOX];
+  const flakes = createFlakes(scene);
   const snow = cloud(scene, 520, map), smoke = cloud(scene, 150, map);
   let much = 1;
 
@@ -107,7 +102,7 @@ export function createFx(scene) {
 
   return {
     setFlakes(n, puffs = 1) {
-      flakes.geometry.setDrawRange(0, n);
+      flakes.count(n);
       much = puffs;
     },
     // ночью снег и дым не светятся сами
@@ -116,6 +111,12 @@ export function createFx(scene) {
         c.uniforms.light.value.setRGB(0.3 + day * 0.7, 0.33 + day * 0.67, 0.42 + day * 0.58);
         c.uniforms.tall.value = tall;
       }
+      flakes.uniforms.air.value.setRGB(0.2 + day * 0.8, 0.21 + day * 0.79, 0.26 + day * 0.74);
+    },
+    // фары: откуда и куда светят, сила; в луче снежинки вспыхивают
+    beam(x, y, z, heading, power) {
+      flakes.uniforms.nose.value.set(x, y + 0.7, z);
+      flakes.uniforms.beam.value.set(Math.sin(heading), Math.cos(heading), power, 0);
     },
     floor(y) { base = snow.base = smoke.base = y; }, // высота дороги под машиной
     break: () => last.fill(null), // машину переставили: следы не тянем через весь город
@@ -128,24 +129,14 @@ export function createFx(scene) {
       for (let i = 0; i < 5; i++) smoke.add(x, 0.3, z, -Math.sin(heading) * (1 + Math.random() * 2), 0.2, -Math.cos(heading) * (1 + Math.random() * 2), { life: 1.1, size: 0.16, grow: 1.1, alpha: 0.32, fall: -0.3, shade: 0.42, drag: 2 });
     },
     // wheels: передние левое и правое, задние левое и правое
-    update(dt, eye, wheels, { speed, heading, steer = 0, slip = 0, gas = 0, offroad, sliding, under = false, snowy = false }) {
-      flakes.visible = !under; // в тоннеле снег не идёт
-      for (let i = 0; i < flakes.geometry.drawRange.count * 3 && i < f.length; i += 3) {
-        f[i + 1] -= dt * (1.1 + (i % 5) * 0.22);
-        f[i] += dt * 0.6 * (0.5 + (i % 7) / 7);
-        // снег остаётся на месте, когда едем: коробка со снежинками просто переносится вслед
-        f[i] = eye.x - BOX / 2 + ((((f[i] - eye.x + BOX / 2) % BOX) + BOX) % BOX);
-        f[i + 2] = eye.z - BOX / 2 + ((((f[i + 2] - eye.z + BOX / 2) % BOX) + BOX) % BOX);
-        if (f[i + 1] < base) f[i + 1] += TALL;
-        else if (f[i + 1] > base + TALL) f[i + 1] -= TALL;
-      }
-      flakes.geometry.attributes.position.needsUpdate = true;
+    update(dt, eye, wheels, { speed, heading, steer = 0, slip = 0, gas = 0, spin = 0, offroad, sliding, under = false, snowy = false, gust = 0.6 }) {
+      flakes.update(dt, eye, base, gust, under); // в тоннеле снег не идёт
 
       const v = Math.abs(speed);
       if (v > 1.5 && !under) {
         const fast = Math.min(1, v / 16), turn = Math.abs(steer), away = -Math.sign(steer || 1); // поворот направо — снег летит влево
         for (const w of wheels.slice(0, 2)) spray(w, heading, speed, away, turn > 0.15 ? turn * fast * (offroad ? 1 : 0.75) : offroad ? fast * 0.35 : fast * 0.05, dt);
-        for (const [i, w] of wheels.slice(2).entries()) spray(w, heading, speed, sliding ? Math.sign(slip) : (i ? 1 : -1) * 0.3, sliding ? 1 : turn > 0.3 ? turn * fast * 0.6 : offroad ? 0.5 * fast + gas * 0.3 : fast * 0.12, dt);
+        for (const [i, w] of wheels.slice(2).entries()) spray(w, heading, speed, sliding ? Math.sign(slip) : (i ? 1 : -1) * 0.3, sliding ? 1 : turn > 0.3 ? turn * fast * 0.6 : Math.max(spin, offroad ? 0.5 * fast + gas * 0.3 : fast * 0.12), dt);
       }
       snow.update(dt);
       smoke.update(dt);

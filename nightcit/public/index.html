@@ -135,6 +135,7 @@
   <button id="garage-go" class="main" type="button">Поехали</button>
   <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, дрифт F, радио R, камера C, взгляд назад B, сигнал H, карта M. Подходит и геймпад.</p>
 </section>
+<div id="d-newyear" role="status" hidden></div>
 <section id="drive" aria-label="Езда по Алматы" hidden>
   <div id="d-head">
     <canvas id="minimap" width="220" height="220" role="button" aria-label="Открыть карту"></canvas>
@@ -181,6 +182,8 @@
   <div class="row" data-set="steer" role="radiogroup" aria-label="Руль"><button type="button" role="radio" data-value="stick">Плавно под палец</button><button type="button" role="radio" data-value="tilt">Наклон телефона</button><button type="button" role="radio" data-value="buttons">Стрелки</button><button type="button" role="radio" data-value="wheel">Колесо</button></div>
   <h3>Дрифт</h3>
   <div class="row" data-set="drift" role="radiogroup" aria-label="Дрифт"><button type="button" role="radio" data-value="off">Выключен</button><button type="button" role="radio" data-value="on">Включён, за занос платят</button></div>
+  <h3>Дорога</h3>
+  <div class="row" data-set="ice" role="radiogroup" aria-label="Дорога"><button type="button" role="radio" data-value="on">Скользкая, как зимой</button><button type="button" role="radio" data-value="off">Сухая</button></div>
   <h3>Полиция</h3>
   <div class="row" data-set="police" role="radiogroup" aria-label="Полиция"><button type="button" role="radio" data-value="on">Следит и догоняет</button><button type="button" role="radio" data-value="off">Нет</button></div>
   <h3>Графика</h3>
@@ -191,6 +194,7 @@
   <div class="row" data-set="bots" role="radiogroup" aria-label="Машины на дорогах"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>
   <h3>Снегопад</h3>
   <div class="row" data-set="snow" role="radiogroup" aria-label="Снегопад"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>
+  <button id="salute" class="main" type="button">Запустить салют</button>
   <h3><label for="set-size">Размер кнопок</label></h3>
   <input id="set-size" type="range" min="80" max="140" step="5">
   <p>Русский голос навигатора и патруля: синтез речи Supertonic 3, Supertone Inc. Казахский: KazakhTTS, ISSAI, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Карта: © OpenStreetMap, Overture Maps. «Қыран» сделан на основе модели Car Concept, © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, с изменениями. Радиостанции: каталог <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a>.</p>

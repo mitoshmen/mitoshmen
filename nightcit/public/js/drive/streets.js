@@ -1,9 +1,11 @@
 // Улицы Алматы: асфальт, арыки, тротуары, дома с фасадами из Blender, деревья, парки, фонари, машины во дворах.
 // Куски по 200 м строятся на ходу вокруг машины.
 import * as THREE from 'three';
+import { festive, now } from '../astana.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prop } from '../props.js';
+import { RED, awakeAt, beamMaterial, beams, haloMaterial, halos, sheen } from './shine.js';
 import { TILE, sidewalk } from './city.js';
 import { FLOOR, OPEN, topOf } from './decks.js';
 import { HALF, PATH, arrows, lanesOf, without } from './joints.js';
@@ -192,9 +194,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
   const roofs = untile(new THREE.MeshLambertMaterial({ map: snowMap, vertexColors: true, side: THREE.DoubleSide }), 0.8);
   const slush = untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0x9a9894, ...DUG }), 0.8);
   const paint = paintMaterial(asphaltMap, packedMap), lines = createLines(city);
-  const pool = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xffd6a8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const halo = new THREE.PointsMaterial({ map: pool.map, color: 0xffcf8a, size: 2.3, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  const poolGeo = new THREE.PlaneGeometry(34, 34).rotateX(-Math.PI / 2);
+  const halo = haloMaterial(), beam = beamMaterial();
   for (const name of ['road_lamp', 'guard_rail', 'snow_drift', 'traffic_light']) {
     const holder = new THREE.Group();
     prop(holder, name, 0, 0, 0);
@@ -237,7 +237,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
   const LOOSE = { fence_bars: 1.5, fence_sheet: 1.5, fence_brick: 1.5, fence: 1.5, bench: 0.9, bin: 0.3 }; // это сносится: половина ширины
   const gone = new THREE.Matrix4().makeScale(0, 0, 0);
   const lensGeo = new THREE.CircleGeometry(0.125, 18), lens = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false });
-  const shine = new THREE.PointsMaterial({ map: pool.map, size: 1.9, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const shine = new THREE.PointsMaterial({ map: glowTexture(), size: 1.9, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   shine.onBeforeCompile = (shader) => { // сияние светофора видно только спереди
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 look;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvColor *= smoothstep(0.05, 0.35, dot(look, normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz)));');
@@ -367,6 +367,10 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     const put = (name, x, z, r = 0, k = 1, color = null, y = 0, pitch = 0) => { // k — размер, один или по трём осям
       if (!y && (POSTS[name] || /^(sign_|parked|bin|bench|snow_drift|bus_stop|stop_)/.test(name)) && city.decks.pit(x, z)) return;
       (items[name] ??= []).push([x, z, r, k, color, y, pitch]);
+      if (name === 'park_lamp') {
+        lights.push([x, z, 9, 6, 0.85]);
+        heads.push([x - ox, y + (shape(name)?.boundingBox?.max.y ?? 3.4) - 0.35, z - oz, 6]);
+      }
       if (name.startsWith('parked')) for (const d of [-1.3, 1.3]) solids.push([x + Math.sin(r) * d, z + Math.cos(r) * d, 0.86]);
       else if (POSTS[name]) solids.push([x, z, POSTS[name], y]);
     };
@@ -552,15 +556,18 @@ export async function createStreets(scene, city, signals, plain = false, ready =
           if (s.level < 3 && part % 3 === 0) {
             const [x, z] = at(c, side * (w / 2 + 1.5));
             if (city.roadAt(x, z, s.road).gap < 0.6 || city.blocked(x, z) || city.decks.pit(x, z)) continue;
-            put('road_lamp', x, z, ry + (side > 0 ? -Math.PI / 2 : Math.PI / 2));
-            pools.push([...at(c, side * (w / 2 - 1.5)), 0, 1, undefined, mid]);
-            const [hx, hz] = at(c, side * (w / 2 - 0.4));
-            heads.push(hx - ox, 7.85, hz - oz);
+            put('road_lamp', x, z, ry + (side > 0 ? Math.PI / 2 : -Math.PI / 2));
+            lamp([...at(c, side * (w / 2 - 1.5)), mid], at(c, side * (w / 2 - 0.4)), s.level < 2 ? 0 : 1);
           }
         }
       }
     };
-    const pools = [], heads = [], named = new Set();
+    // лампа: где светлое место на земле [x, z, высота земли], где сама голова фонаря и какой свет
+    const lights = [], heads = [], named = new Set(), merry = festive(now());
+    const lamp = ([x, z, y], [hx, hz], tone) => {
+      if (y > -1 && y < 2) lights.push([x, z, 19, tone, 1]);
+      heads.push([hx - ox, 7.85 + y, hz - oz, tone]);
+    };
     let made = 0;
     for (const s of t.roads) {
       if (++made % 4 === 0) yield;
@@ -581,17 +588,15 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       }
       for (const q of zebras) if (q.d >= s.s0 && q.d < s.s0 + len) crossing(s, q, w);
       const at = (d, o) => [s.ax + s.ux * d - s.uz * o, s.az + s.uz * d + s.ux * o];
-      const ry = Math.atan2(s.ux, s.uz);
+      const ry = Math.atan2(s.ux, s.uz), tone = level < 2 ? 0 : 1; // на проспектах белые светодиоды, в переулках рыжий свет
       const tall = Math.max(s.h0, s.h1) > 0.35;
       if (tall) deck(s, w, at);
       if (sunk) cut(s, w, at, cap);
       if (tall && level < 3) for (let d = 6; d < len; d += 9) for (const side of road.one ? [1] : [-1, 1]) {
         const n = Math.floor((s.s0 + d) / 9), [x, z] = at(d, side * (w / 2 + 0.25)), y = topOf(s, d);
         if (n % 4 || city.roadAt(x, z, road, y).gap < 0.4) continue;
-        put('road_lamp', x, z, ry + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 1, null, y);
-        pools.push([...at(d, side * (w / 2 - 1.5)), 0, 1, undefined, y]);
-        const [hx, hz] = at(d, side * (w / 2 - 1.6));
-        heads.push(hx - ox, 7.85 + y, hz - oz);
+        put('road_lamp', x, z, ry + (side > 0 ? Math.PI / 2 : -Math.PI / 2), 1, null, y);
+        lamp([...at(d, side * (w / 2 - 1.5)), y], at(d, side * (w / 2 - 1.6)), tone);
       }
       if (level < 3 && !road.link && !tall && !sunk) {
         // бордюр, арык и тротуар идут до самого скругления угла; рядом с чужой дорогой и домом прерываются
@@ -627,11 +632,12 @@ export async function createStreets(scene, city, signals, plain = false, ready =
             const n = Math.floor((s.s0 + d) / 9), [x, z] = at(d, side * (w / 2 + (n % 4 ? 3.8 : 1.3)));
             if (!free(x, z, 1)) continue;
             if (n % 4 === 0) {
-              put('road_lamp', x, z, ry + (side > 0 ? -Math.PI / 2 : Math.PI / 2));
+              put('road_lamp', x, z, ry + (side > 0 ? Math.PI / 2 : -Math.PI / 2));
               const [px, pz] = at(d, side * (w / 2 - 1.5));
-              pools.push([px, pz, 0, 1]);
-              const [hx, hz] = at(d, side * (w / 2 - 0.55));
-              heads.push(hx - ox, 7.85, hz - oz);
+              lamp([px, pz, 0], at(d, side * (w / 2 - 0.55)), tone);
+              // к Новому году: снежинки на столбах и гирлянды поперёк улицы
+              if (merry && rich > 0.3 && level < 3 && n % 8 === 0) put('ny_flake', ...at(d, side * (w / 2 + 0.05)), side > 0 ? ry : ry + Math.PI, 1, null, 5.1);
+              if (merry && rich > 0.3 && side > 0 && level < 2 && w < 26 && n % 16 === 4) put('ny_string', ...at(d + 4, 0), ry, [w + 2, 1, 1], null, 8.6);
             } else if (rich > 0.6 || n % 2) tree(x, z);
             if (rich > 0.35 && n % 7 === 3) {
               const [bx, bz] = at(d + 2, side * (sidewalk(w) - 1.7)), face = ry + (side > 0 ? Math.PI / 2 : -Math.PI / 2);
@@ -864,7 +870,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     if (cables.length) group.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cables, 3)), wireMaterial));
     yield;
 
-    const shell = yield* raise(t, { city, rich, put, tree, free, yard });
+    const shell = yield* raise(t, { city, rich, put, tree, free, yard, shine: (...v) => lights.push(v), beacon: (x, y, z) => heads.push([x - ox, y, z - oz, RED]) });
     if (shell) {
       group.add(Object.assign(new THREE.Mesh(shell.walls, walls), { castShadow: true, receiveShadow: true }));
       group.add(new THREE.Mesh(shell.roofs, roofs));
@@ -905,7 +911,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
         else if (tinted) mesh.setColorAt(i, tint3.setHex(0xffffff));
       });
       mesh.computeBoundingSphere();
-      mesh.castShadow = material !== pool;
+      mesh.castShadow = true;
       group.add(mesh);
       return mesh;
     };
@@ -943,12 +949,9 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       group.add(mesh, dots);
       group.userData.lamps = { mesh, dots, heads: heads3 };
     }
-    if (pools.length) {
-      many(poolGeo, pool, pools, 0.11).userData.night = true;
-      const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(heads, 3)), halo);
-      dots.userData.night = true;
-      group.add(dots);
-    }
+    group.userData.shines = lights;
+    if (heads.length) group.add(Object.assign(halos(heads, halo), { userData: { night: true } }));
+    if (heads.length && rich > 0.3) group.add(Object.assign(beams(heads, beam), { userData: { night: true } }));
     return group;
   }
 
@@ -1055,7 +1058,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
   }
 
   const shown = new Map(), stale = new Set();
-  let job = null;
+  let job = null, builds = 0;
   const hidden = new Map(); // части новых кусков, которые ещё не показаны
   function reveal(all) {
     let n = all ? Infinity : 3;
@@ -1115,6 +1118,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
           if (shown.has(job.k)) forget(shown.get(job.k));
           stale.delete(job.k);
           shown.set(job.k, value);
+          builds++;
           value.updateMatrixWorld(true);
           value.traverse((o) => (o.matrixAutoUpdate = false)); // дома никуда не едут
           scene.add(value);
@@ -1154,6 +1158,13 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     snow: snowMap,
     // рельеф с тенями на фасадах — только там, где телефон потянет
     relief(on) { walls = on ? raised : smooth; for (const group of shown.values()) for (const o of group.children) if (o.material === smooth || o.material === raised) o.material = walls; },
+    // все огни вокруг: [x, z, радиус, цвет, сила]
+    *shines() { for (const group of shown.values()) yield* group.userData.shines; },
+    get stamp() { return builds; },
+    hour(h, eve, festive) {
+      light.awake.value = awakeAt(h, eve);
+      light.festive.value = festive ? 1 : 0;
+    },
     rebuild() {
       // старые куски стоят, пока не готова замена: иначе дорога на миг исчезнет
       for (const k of shown.keys()) stale.add(k);
@@ -1162,8 +1173,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     setNight(k) {
       light.night.value = pulse.night.value = k;
       for (const m of ads) m.emissiveIntensity = 0.12 + k * 0.6;
-      pool.opacity = k * 0.42;
-      halo.opacity = k * 0.8;
+      sheen.power.value = k;
       for (const group of shown.values()) for (const o of group.children) if (o.userData.night) o.visible = k > 0.05;
     },
   };

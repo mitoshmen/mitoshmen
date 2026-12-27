@@ -90,7 +90,7 @@ export function createPolice(city, random = Math.random) {
     const gap = time - looked;
     if (gap < 0.25) return;
     looked = time;
-    const kmh = Math.abs(me.speed) * 3.6, over = limit ? kmh - limit : 0, slide = Math.abs(me.slip) > 0.28 && Math.abs(me.speed) > 7;
+    const kmh = Math.abs(me.speed) * 3.6, over = limit ? kmh - limit : 0, slide = Math.abs(me.slip) > 0.36 + (me.ice ?? 0) * 0.45 && /* на льду сносит и невольно */ Math.abs(me.speed) > 7;
     busy.speed = over > 15 ? busy.speed + gap : 0;
     busy.drift = slide ? busy.drift + gap : Math.max(0, busy.drift - gap * 0.5);
     if (busy.speed > 0.7) deed('speed', time, me, { patrols, over });

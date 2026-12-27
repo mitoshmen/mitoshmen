@@ -65,6 +65,32 @@ export function hornLoop(notes) {
 // два тона на каждую машину: у внедорожника и автобуса ниже, у старого седана один рожок
 export const HORNS = { kuzet: [400, 505], qaisar: [340, 430], jorga: [415, 520], naizagai: [430, 545], tarlan: [392, 466], arlan: [410, 510], sultan: [400, 500], altai: [350, 440], barys: [420, 525], dauyl: [440, 554], qyran: [466, 587], tulpar: [370, 466], sunqar: [415], samal: [480, 600], bus: [294, 370] };
 
+// салют: 0 и 1 — удар с раскатом по дворам, 2 — разрыв с треском
+export function boomLoop(k, rate = 22050) {
+  const n = Math.round(rate * (k === 2 ? 2.6 : 2.2)), out = new Float32Array(n);
+  let seed = 77 + k * 1301, deep = 0, mid = 0, snap = 0;
+  const noise = () => ((seed = (seed * 16807) % 2147483647) / 1073741823.5 - 1);
+  for (let i = 0; i < n; i++) {
+    const t = i / rate, w = noise();
+    deep += (w - deep) * 0.018;
+    mid += (w - mid) * 0.16;
+    const f = 46 + 58 * Math.exp(-t / 0.045);
+    let v = Math.sin(2 * Math.PI * f * t) * Math.exp(-t / 0.16) * 0.9 + mid * Math.exp(-t / 0.05) * 1.5 + deep * (Math.exp(-t / 0.55) * 3.2);
+    // отражения от домов
+    if (k === 2 && t > 0.35) {
+      if (noise() > 0.9975) snap = 0.75 * Math.exp(-(t - 0.35) / 0.9);
+      v += (w - mid) * snap;
+      snap *= 0.985;
+    }
+    out[i] = v * Math.min(1, i / 12);
+  }
+  for (const [late, part] of [[0.19 + k * 0.05, 0.32], [0.43 + k * 0.07, 0.2], [0.81, 0.1]]) for (let i = n - 1, d = Math.round(late * rate); i >= d; i--) out[i] += out[i - d] * part;
+  let top = 0;
+  for (const v of out) top = Math.max(top, Math.abs(v));
+  for (let i = 0; i < n; i++) out[i] = Math.tanh((out[i] / top) * 1.6) * Math.min(1, (n - i) / (rate * 0.2));
+  return out;
+}
+
 // сирена: два протяжных завывания и частая трель, запись на 22 кГц без стыка
 export function sirenLoop(rate = 22050) {
   const long = 7, n = rate * long, out = new Float32Array(n);

@@ -19,10 +19,24 @@ export function daylight(date) {
   return t * t * (3 - 2 * t);
 }
 
-// Для проверки: ?hour=14 показывает город в 14:00 по Астане
+// Сколько миллисекунд до ближайшего Нового года по Астане; после полуночи — сколько прошло, со знаком минус (до 12 часов)
+export function toNewYear(date) {
+  const d = local(date), y = d.getUTCFullYear(), at = (year) => Date.UTC(year, 0, 1) - d.getTime();
+  return at(y) > -12 * 3600e3 ? at(y) : at(y + 1);
+}
+export const newYearOf = (date) => local(new Date(date.getTime() + 12 * 3600e3)).getUTCFullYear(); // какой год встречаем
+// гирлянды и ёлки в городе — с 1 декабря по 14 января
+export const festive = (date) => { const d = local(date), m = d.getUTCMonth(); return m === 11 || (m === 0 && d.getUTCDate() <= 14); };
+// новогодняя ночь: с 22:00 до 04:00
+export const eve = (date) => { const left = toNewYear(date); return left < 2 * 3600e3 && left > -4 * 3600e3; };
+
+// Для проверки: ?hour=14 показывает город в 14:00 по Астане, ?ny=30 — за 30 секунд до Нового года, и часы идут дальше
+const born = Date.now();
 export function now(search = globalThis.location?.search ?? '') {
   const date = new Date();
-  const hour = Number.parseFloat(new URLSearchParams(search).get('hour'));
+  const params = new URLSearchParams(search), ny = Number.parseFloat(params.get('ny'));
+  if (Number.isFinite(ny)) return new Date(Date.UTC(local(date).getUTCFullYear() + 1, 0, 1) - UTC_OFFSET * 3600e3 - ny * 1000 + (date.getTime() - born));
+  const hour = Number.parseFloat(params.get('hour'));
   if (hour >= 0 && hour < 24) {
     const d = local(date);
     d.setUTCHours(Math.floor(hour), Math.round((hour % 1) * 60), 0, 0);

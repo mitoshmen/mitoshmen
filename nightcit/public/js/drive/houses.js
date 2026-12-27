@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { L, dice, styleOf } from './style.js';
 import { TILE } from './city.js';
 
-export const light = { night: { value: 0 }, sky: { value: new THREE.Color(0x9fc4ee) }, sun: { value: new THREE.Vector3(0.4, 0.6, 0.6) }, day: { value: 1 } }; // общие для всех материалов
+export const light = { night: { value: 0 }, sky: { value: new THREE.Color(0x9fc4ee) }, sun: { value: new THREE.Vector3(0.4, 0.6, 0.6) }, day: { value: 1 }, awake: { value: 0.6 }, festive: { value: 0 }, clock: { value: 0 } }; // общие для всех материалов
 const COATS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7d1a22, 0x1d3f7a, 0xc9c2b2, 0x2f4d42, 0x5a6470]; // краска машин во дворах
 const PANELS = [0xc4785a, 0x7896b0, 0xcec6b4, 0x96a88c, 0xe3dfd6, 0x8a5a46]; // цвет балконов
 const RENEWED = 0xb4684a;
@@ -45,13 +45,13 @@ export function facadeMaterial(facade, relief) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.customProgramCacheKey = () => `facade-${relief}`;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { facade: { value: facade.color }, relief: { value: facade.relief }, night: light.night, skyTone: light.sky, sunWay: light.sun });
+    Object.assign(shader.uniforms, { facade: { value: facade.color }, relief: { value: facade.relief }, night: light.night, skyTone: light.sky, sunWay: light.sun, awakeNow: light.awake, festive: light.festive, clock: light.clock });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 wall; varying vec4 vWall; varying vec3 vSpot; varying vec3 vOut;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = wall; vSpot = (modelMatrix * vec4(position, 1.0)).xyz; vOut = normal;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform highp sampler2DArray facade; uniform highp sampler2DArray relief; uniform float night; uniform vec3 skyTone, sunWay;
+uniform highp sampler2DArray facade; uniform highp sampler2DArray relief; uniform float night, awakeNow, festive, clock; uniform vec3 skyTone, sunWay;
 varying vec4 vWall; varying vec3 vSpot; varying vec3 vOut;
 float roll(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -84,11 +84,44 @@ ${relief ? `
   }
 }` : ''}`)
       .replace('#include <emissivemap_fragment>', `
-vec2 room = floor(vWall.xy * 4.0) + floor(vWall.w * 97.0);
+vec2 room = floor(vWall.xy * 4.0) + floor(fract(vWall.w) * 97.0);
 bool street = (layer > 6.5 && layer < 9.5) || (layer > 10.5 && layer < 11.5);
-float awake = street ? 1.0 : step(0.56, roll(room));
-vec3 lamp = mix(vec3(1.0, 0.68, 0.32), vec3(0.78, 0.88, 1.0), step(0.8, roll(room + 3.7)));
-totalEmissiveRadiance += lamp * glass * awake * night * (0.35 + 0.65 * roll(room + 1.3)) * (0.35 + tex.r * 1.6);
+// в каждой квартире своя жизнь: свет загорается и гаснет в свой час, лампы разные, где-то работает телевизор
+float own = roll(room + 0.5), awake = street ? 1.0 : smoothstep(-0.004, 0.004, awakeNow - own), kindOf = roll(room + 3.7);
+vec3 lamp = kindOf < 0.62 ? mix(vec3(1.0, 0.56, 0.2), vec3(1.0, 0.72, 0.4), roll(room + 6.1)) : kindOf < 0.93 ? vec3(1.0, 0.86, 0.66) : vec3(0.72, 0.85, 1.0);
+float tv = street ? 0.0 : step(0.93, roll(room + 11.3));
+lamp = mix(lamp, vec3(0.3, 0.5, 1.0) * (0.55 + 0.45 * soft(vec2(clock * 3.1 + own * 50.0, own * 9.0))), tv);
+vec2 cell = fract(vWall.xy * 4.0);
+float bright = (0.45 + 0.6 * roll(room + 1.3)) * (0.62 + 0.38 * night), near = 1.0 - smoothstep(45.0, 85.0, distance(cameraPosition, vSpot));
+vec3 inside = vec3(0.72 + 0.4 * tex.r);
+if (near > 0.0 && awake > 0.0 && !street) {
+  // за стеклом настоящая комната: луч доходит до стены, пола или потолка
+  vec3 n0 = normalize(vOut), look = normalize(vSpot - cameraPosition), ray = vec3(dot(look, vec3(n0.z, 0.0, -n0.x)), look.y, max(0.05, -dot(look, n0)));
+  vec3 from = vec3(cell * 3.0, 0.0), wide = vec3(3.0, 3.0, 3.6), t = vec3(((ray.x > 0.0 ? wide.x : 0.0) - from.x) / (abs(ray.x) < 1e-3 ? 1e-3 : ray.x), ((ray.y > 0.0 ? wide.y : 0.0) - from.y) / (abs(ray.y) < 1e-3 ? 1e-3 : ray.y), wide.z / ray.z);
+  float reach = min(t.x, min(t.y, t.z));
+  vec3 hit = from + ray * reach, wallpaper = mix(vec3(0.9, 0.78, 0.6), vec3(0.75, 0.82, 0.78), roll(room + 8.8)), tone;
+  if (reach == t.z) tone = wallpaper * (hit.y < 1.1 + 0.5 * roll(room + 2.2) && abs(hit.x - 1.5) < 0.9 ? 0.4 : 1.0); // у дальней стены шкаф или диван
+  else if (reach == t.y) tone = ray.y > 0.0 ? vec3(1.05) : vec3(0.42, 0.3, 0.2);
+  else tone = wallpaper * 0.8;
+  inside = tone * (0.35 + 1.3 / (1.0 + 0.8 * dot(hit - vec3(1.5, 2.6, 1.8), hit - vec3(1.5, 2.6, 1.8))));
+  float chandelier = length(cross(ray, vec3(1.5, 2.45, 1.7) - from)) / length(ray);
+  inside += smoothstep(0.24, 0.14, chandelier) * 1.6 * step(0.35, roll(room + 4.9));
+  // шторы по бокам, у некоторых задёрнуты совсем
+  float shut = roll(room + 13.1), half0 = shut > 0.72 ? 0.5 : 0.12 + 0.2 * shut, drape = smoothstep(half0, half0 - 0.02, min(cell.x, 1.0 - cell.x));
+  vec3 cloth = mix(vec3(0.95, 0.8, 0.55), mix(vec3(0.85, 0.45, 0.35), vec3(0.6, 0.72, 0.6), roll(room + 15.0)), step(0.5, roll(room + 14.0)));
+  inside = mix(inside, cloth * (0.5 + 0.12 * sin(cell.x * 95.0)), drape * 0.92);
+  inside = mix(vec3(0.72 + 0.4 * tex.r), inside, near);
+}
+totalEmissiveRadiance += lamp * inside * glass * awake * bright * (street ? 1.0 : 1.15);
+// перед Новым годом в окнах мигают гирлянды
+if (festive > 0.5 && !street) {
+  float mine = step(0.8, roll(room + 21.0)), wave = 0.86 - 0.05 * abs(sin(cell.x * 9.42)), bulb = fract(cell.x * 9.0);
+  float beadNear = smoothstep(0.34, 0.1, length(vec2(bulb - 0.5, (cell.y - wave) * 9.0))), order0 = floor(cell.x * 9.0);
+  vec3 hue = 0.5 + 0.5 * cos(6.283 * (order0 * 0.25 + vec3(0.0, 0.33, 0.67)));
+  totalEmissiveRadiance += hue * mine * glass * mix(0.12, beadNear * 2.2, near) * (0.35 + 0.65 * step(0.5, fract(clock * 0.8 + order0 * 0.5 + own))) * (0.15 + 0.85 * night);
+}
+// светящаяся линия по карнизу новых домов
+if (vWall.w > 5.0) totalEmissiveRadiance += (vWall.w > 15.0 ? vec3(0.75, 0.88, 1.0) : vec3(1.0, 0.7, 0.36)) * (0.05 + night * 1.5);
 // в стёклах — небо с облаками, а ниже дома напротив; каждое окно чуть повёрнуто по-своему
 vec3 toEye = normalize(cameraPosition - vSpot), face = normalize(vOut);
 vec3 back = reflect(-toEye, normalize(face + (vec3(roll(room + 5.1), roll(room + 7.7), roll(room + 9.3)) - 0.5) * 0.05));
@@ -103,7 +136,7 @@ totalEmissiveRadiance += skyTone * glass * mix(0.05, 0.55 + 0.4 * puffs, skyward
 // тень у подножия стен: дома стоят на земле, а не висят над ней
 export const footMaterial = new THREE.MeshBasicMaterial({ color: 0x0a0d14, vertexColors: true, transparent: true, depthWrite: false });
 
-export function* raise(t, { city, rich, put, tree, free, yard }) {
+export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) {
   const ox = t.i * TILE, oz = t.j * TILE;
   const W = { pos: [], nor: [], wall: [], col: [] }, R = { pos: [], nor: [], uv: [], col: [] }, F = { pos: [], col: [] };
   // с улицы стена b→a идёт слева направо: так вывески читаются
@@ -133,6 +166,8 @@ export function* raise(t, { city, rich, put, tree, free, yard }) {
     const r = dice(house.x, house.z), style = styleOf(house), small = style === L.cottage, shed = house.kind === 5 && h < 8;
     const storey = style === L.stalin ? 4 : 3, block = dice(Math.floor(house.x / 280), Math.floor(house.z / 280), 8), soft = 0.9 + dice(house.x, house.z, 4) * 0.12;
     const tint = (style === L.renewed || style === L.stalin || small ? [[1, 1, 1], [1, 0.93, 0.86], [0.9, 0.98, 0.93], [0.93, 0.97, 1.05], [1.02, 0.96, 0.8]][Math.floor((small ? r : block) * 5)] : [1, 0.985, 0.96]).map((v) => v * soft);
+    const own = dice(house.x, house.z, 17);
+    if (h > 42) beacon(house.x, h + 3.2, house.z);
     const base = small || shed ? 0 : TOP, gap = city.roadAt(house.x, house.z).gap;
     const shop = !small && gap < 30 && (house.kind === 3 || r > 0.3);
     const ground = style === L.glass || style === L.office ? L.lobby : shop ? (r * 53 % 1 > 0.5 ? L.shops : L.shops2) : L.entrance;
@@ -165,7 +200,19 @@ export function* raise(t, { city, rich, put, tree, free, yard }) {
       const c = [ax - tx * e + nx * out, az - tz * e + nz * out, bx + tx * e + nx * out, bz + tz * e + nz * out];
       quad(...c, top - (pitched ? 0.2 : 0.45), top + (pitched ? 0.05 : 0.65), 0.03, 0.002, 0.02, L.renewed, r, tint.map((v) => v * 0.9));
       if (!pitched) for (const [x, z] of [[c[0], c[1]], [ax - nx * 0.3, az - nz * 0.3], [bx - nx * 0.3, bz - nz * 0.3], [c[0], c[1]], [bx - nx * 0.3, bz - nz * 0.3], [c[2], c[3]]]) roof(x, top + 0.65, z);
+      // подсветка новых домов: линия по карнизу, а у высоких ещё и по углам
+      const modern = [L.dark, L.clinker, L.white, L.loft, L.glass, L.stone, L.ribs].includes(style) && h > 17 && own < 0.7;
+      if (modern) {
+        const seed = r + (own < 0.28 ? 20 : 10), o = out + 0.03, edge = [ax + nx * o, az + nz * o, bx + nx * o, bz + nz * o];
+        quad(...edge, top - 0.62, top - 0.47, 0.01, 0, 0.01, L.renewed, seed, tint);
+        if (h > 34 && len > 6) for (const k of [0.004, 0.996]) {
+          const px = bx + (ax - bx) * k + nx * 0.06, pz = bz + (az - bz) * k + nz * 0.06;
+          quad(px + tx * 0.09, pz + tz * 0.09, px - tx * 0.09, pz - tz * 0.09, base + 0.4, top - 0.5, 0.01, 0, 0.01, L.renewed, seed, tint);
+        }
+      }
       if (len < 6) return;
+      // витрины освещают тротуар, над подъездами горят лампы
+      if (shop || ground === L.lobby) for (let d = 5; d < len - 2; d += 11) shine(bx - tx * d + nx * 2.6, bz - tz * d + nz * 2.6, 9, 2, 0.75);
       const face = Math.atan2(nx, nz), whole = Math.max(1, Math.round(len / 3)), spotAt = (k, o) => [bx - tx * (len * k) / whole + nx * o, bz - tz * (len * k) / whole + nz * o];
       // двор: проезд вдоль подъездов, машины, деревья и изгородь под окнами
       if (len > 14 && gap < 90) {
@@ -202,7 +249,10 @@ export function* raise(t, { city, rich, put, tree, free, yard }) {
         put('aircon_far', x, z, face, 1, null, base + Math.floor(m * 97 % floors) * storey + 0.75);
       }
       const [mx, mz] = spotAt(whole / 2, 5.4);
-      if (ground === L.entrance && !end && whole > 3 && city.roadAt(mx, mz).gap > 0.5) for (let k = 1; k < whole; k += 4) put('porch', ...spotAt(k + 0.52, 0), face);
+      if (ground === L.entrance && !end && whole > 3 && city.roadAt(mx, mz).gap > 0.5) for (let k = 1; k < whole; k += 4) {
+        put('porch', ...spotAt(k + 0.52, 0), face);
+        shine(...spotAt(k + 0.52, 2.4), 7, 3, 0.8);
+      }
     });
     if (pitched) {
       // скатная крыша с коньком вдоль длинной стороны; снизу железо, выше снег

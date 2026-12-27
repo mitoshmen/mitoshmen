@@ -4,7 +4,7 @@ import { prop } from '../props.js';
 import { GRADE } from '../grade.js';
 import { light } from './streets.js';
 
-const DAY = { top: 0x3f7cc4, low: 0xd3dbe2 }, DUSK = { top: 0x3b4a86, low: 0xf0a878 }, NIGHT = { top: 0x050818, low: 0x34355a };
+const DAY = { top: 0x3f7cc4, low: 0xd3dbe2 }, DUSK = { top: 0x3b4a86, low: 0xf0a878 }, NIGHT = { top: 0x0b1020, low: 0x393a48 }; // зимой ночное небо над городом рыжее: облака подсвечены снизу
 const c = (hex) => new THREE.Color(hex);
 
 export function createSky(scene, renderer) {
@@ -23,9 +23,10 @@ void main() {
   float s = max(dot(d, sun), 0.0);
   col += vec3(1.0, 0.85, 0.6) * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.18) * day;
   float clouds = smoothstep(0.42, 0.85, fbm(d.xz / (h + 0.16) * 1.1 + time * 0.004)) * smoothstep(0.0, 0.18, h);
-  col = mix(col, mix(low * 1.25, vec3(1.0), 0.35 * day), clouds * 0.65);
+  col = mix(col, mix(low * mix(0.62, 1.25, day), vec3(1.0), 0.35 * day), clouds * mix(0.8, 0.65, day));
+  col += vec3(0.17, 0.115, 0.075) * (1.0 - day) * exp(-h * 6.0) * 0.45; // зарево у горизонта
   vec2 cell = floor(d.xz / (d.y + 0.35) * 130.0);
-  col += step(0.9965, hash(cell)) * (1.0 - clouds) * (1.0 - day) * smoothstep(0.05, 0.3, h) * 0.8;
+  col += step(0.9965, hash(cell)) * (1.0 - clouds) * (1.0 - day) * smoothstep(0.15, 0.5, h) * 0.35;
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -62,7 +63,18 @@ void main() {
   const asphalt = new THREE.Mesh(new THREE.CircleGeometry(5000, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
   asphalt.position.y = -160;
   // дома на горизонте: без них краска отражает пустое небо и выглядит пластмассовой
-  const skyline = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 46);
+  const skyline = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.ShaderMaterial({
+    uniforms: { wall: { value: c(0) }, day: uniforms.day },
+    vertexShader: `varying vec2 at; varying float own, tint; void main() {
+  vec3 size = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+  at = uv * vec2(floor(size.x / 3.4), floor(size.y / 3.0)); own = instanceMatrix[3].x + instanceMatrix[3].z * 3.0 + normal.x * 7.0; tint = instanceColor.r;
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
+    // окна: ночью часть светится, днём тёмные стёкла — на борту машины видны дома, а не пустота
+    fragmentShader: `varying vec2 at; varying float own, tint; uniform vec3 wall; uniform float day; void main() {
+  vec2 f = fract(at), i = floor(at); float pane = step(0.18, f.x) * step(f.x, 0.82) * step(0.22, f.y) * step(f.y, 0.8), dice = fract(sin(dot(i + own, vec2(12.9898, 78.233))) * 43758.5453);
+  vec3 lamp = mix(vec3(1.0, 0.62, 0.28), vec3(0.95, 0.9, 0.8), step(0.8, fract(dice * 7.0)));
+  gl_FragColor = vec4(wall * tint * (1.0 - 0.6 * pane) + lamp * pane * step(0.5, dice) * (1.0 - day) * 6.0, 1.0); }`,
+  }), 46);
   const block = new THREE.Object3D(), tone = new THREE.Color();
   for (let i = 0; i < 46; i++) {
     const a = (i / 46) * Math.PI * 2 + Math.sin(i * 7.1) * 0.05, r = 120 + ((i * 53) % 90), h = 16 + ((i * 37) % 11) * 6;
@@ -77,7 +89,10 @@ void main() {
   const road = new THREE.Mesh(new THREE.CircleGeometry(13, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
   const verge = new THREE.Mesh(new THREE.RingGeometry(13, 150, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial());
   road.position.y = verge.position.y = -1.3;
-  mirror.add(copy, asphalt, skyline, road, verge);
+  // вереница фонарей вдоль улицы: ночью они бегут бликами по крыше и капоту
+  const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.75, 8, 6), new THREE.MeshBasicMaterial(), 14);
+  for (let i = 0; i < 14; i++) lamps.setMatrixAt(i, block.matrix.makeTranslation(i % 2 ? 10 : -10, 7, (Math.floor(i / 2) - 3) * 24 + (i % 2) * 12));
+  mirror.add(copy, asphalt, skyline, road, verge, lamps);
   scene.environmentIntensity = 0.85;
   let reflected = -1, env = null;
 
@@ -106,7 +121,7 @@ void main() {
       light.sun.value.copy(uniforms.sun.value);
       sun.color.copy(c(0x8ea6e8)).lerp(c(0xffe3bd), day).lerp(c(0xffa05c), dusk * 0.7);
       sun.intensity = 0.35 + day * 3.1;
-      hemi.color.copy(top).lerp(c(0xffffff), 0.45 + day * 0.35);
+      hemi.color.copy(top).lerp(c(0xf6e6d8).lerp(c(0xffffff), day), 0.45 + day * 0.35);
       hemi.groundColor.copy(low).multiplyScalar(0.62);
       hemi.intensity = 1.4 - day * 0.28;
       scene.fog.color.copy(low);
@@ -117,7 +132,8 @@ void main() {
         asphalt.material.color.copy(low).multiplyScalar(0.3);
         road.material.color.copy(low).multiplyScalar(0.13);
         verge.material.color.copy(low).multiplyScalar(0.35 + day * 0.75);
-        skyline.material.color.copy(low).multiplyScalar(0.34).lerp(c(0xffc27a), (1 - day) * 0.3);
+        skyline.material.uniforms.wall.value.copy(low).multiplyScalar(0.34 + (1 - day) * 0.5);
+        lamps.material.color.setRGB(26, 19, 12).multiplyScalar(1 - day);
         const old = env;
         env = pmrem.fromScene(mirror, 0, 1, 6000);
         scene.environment = env.texture;

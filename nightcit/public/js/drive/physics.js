@@ -28,7 +28,8 @@ export function createCar(kind, x = 0, z = 0, heading = 0) {
 // насколько круто машина держит поворот, м/с²: шины с шипами на чищеном асфальте
 const HOLD = 15, LOCK = 0.62;
 
-export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false, fine = false } = {}, dt, { offroad = false } = {}) {
+export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false, fine = false } = {}, dt, { offroad = false, ice = 0 } = {}) {
+  // ice — насколько скользко, 0…1: длиннее тормозной путь, на старте буксуют колёса, в повороте сносит
   const spec = CARS[car.kind], top = spec.top / 3.6, pace = Math.abs(car.speed);
   // руль. Кнопка: короткое нажатие — чуть подправить, держишь — выворачивает до конца. Палец, геймпад и наклон (fine) — сколько отклонили, столько и повернёт
   const back = Math.abs(steer) < Math.abs(car.steer) || steer * car.steer < 0;
@@ -48,7 +49,11 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = fal
   } else {
     // снизу подхватывает бодрее, к потолку тяга уходит
     accel += gas * spec.power * (1 + 0.35 * Math.max(0, 1 - pace / 14)) * Math.max(0, 1 - (Math.max(0, car.speed) / top) ** 2);
-    if (car.speed > 0) accel -= brake * 17;
+    if (car.speed > 0) accel -= brake * 17 * (1 - 0.42 * ice);
+    // сцепления хватает не на всю мощность: лишнее уходит в пробуксовку
+    const bite = 9.5 - 5 * ice + pace * 0.15;
+    car.spin = ice && gas > 0.7 && pace < 17 ? Math.max(0, Math.min(1, (accel - bite) / 5)) * (1 - pace / 17) : 0;
+    if (ice && !brake) accel = Math.min(accel, bite + (accel - bite) * 0.25);
   }
   if (hand && car.speed) accel -= Math.sign(car.speed) * (drift ? 4 : 6.5);
   const drag = offroad ? (3.5 + pace * 0.55) / (spec.snow ?? 1) : 0.35 + pace * pace * 0.00045 + (gas || reversing && brake ? 0 : 1.3);
@@ -68,7 +73,7 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = fal
     while (car.gear > 1 && rpmIn(car.gear) < spec.redline * 0.36) car.gear--;
   }
   const { electric } = spec.engine;
-  const target = Math.min(spec.redline, Math.max(electric ? 0 : spec.idle + gas * 1100 * (Math.abs(car.speed) < 3 ? 1 : 0), rpmIn(car.gear)));
+  const target = Math.min(spec.redline, Math.max(electric ? 0 : spec.idle + gas * 1100 * (Math.abs(car.speed) < 3 ? 1 : 0), rpmIn(car.gear) + (car.spin ?? 0) * 2200));
   // сколько мощности сейчас берёт мотор, 0–1: у электромобиля это показывает прибор
   car.load = (car.load ?? 0) + (Math.abs(accel) * (gas || reversing ? 1 : 0) / spec.power * Math.min(1, 0.12 + Math.abs(car.speed) / 20) - (car.load ?? 0)) * Math.min(1, dt * 6);
   car.rpm += (target - car.rpm) * Math.min(1, dt * 12);
@@ -76,13 +81,13 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = fal
   // дрифт включён: под газом в повороте или с ручником задние колёса срываются и скользят
   const v = Math.abs(car.speed), loose = drift && v > 6 && !reversing && (hand || (gas > 0 && Math.abs(car.steer) > 0.35) || Math.abs(car.slip) > 0.2);
   // колёса поворачиваются ровно настолько, насколько машина удержится на этой скорости
-  const hold = HOLD * (hand && v > 4 ? 1.9 : loose ? 1.45 : 1) * (offroad ? 0.75 : 1);
+  const hold = HOLD * (hand && v > 4 ? 1.9 : loose ? 1.45 : 1) * (offroad ? 0.75 : 1) * (1 - 0.24 * ice);
   const angle = car.steer * Math.min(LOCK, Math.atan((hold * spec.wheelbase) / Math.max(1, v * v)));
   car.heading -= (car.speed / spec.wheelbase) * Math.tan(angle) * dt;
   // машину чуть несёт: направление движения догоняет направление носа, на снегу и с ручником — медленнее
   car.course ??= car.heading;
   const gap = Math.atan2(Math.sin(car.heading - car.course), Math.cos(car.heading - car.course));
-  const grip = loose ? (hand ? 1.2 : 1.9) : hand ? 2.2 : offroad ? 4 : drift ? 9 : 12, limit = loose ? 0.95 : 0.75;
+  const grip = loose ? (hand ? 1.2 : 1.9) : hand ? 2.2 : offroad ? 4 : drift ? 9 - 4 * ice : 12 - Math.sqrt(ice) * (gas > 0.8 && Math.abs(car.steer) > 0.5 ? 10.6 : 9.4), limit = loose ? 0.95 : 0.75;
   car.slip = Math.max(-limit, Math.min(limit, gap * (1 - Math.min(1, dt * grip))));
   if (v < 2) car.slip = 0;
   if (loose) car.speed -= Math.sign(car.speed) * Math.abs(car.slip) * 5.5 * dt; // боком едут медленнее

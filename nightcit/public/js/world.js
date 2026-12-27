@@ -244,5 +244,8 @@ export function buildWorld(scene) {
     flakes.needsUpdate = true;
   }
 
-  return { setTime, update, away };
+  // вспышка салюта подсвечивает снег и крыши
+  const plain = new THREE.Color();
+  const flash = (color) => sun.color.lerp(plain.copy(color).multiplyScalar(1 / Math.max(0.001, color.r, color.g, color.b)), Math.min(0.5, Math.max(color.r, color.g, color.b) * 0.4));
+  return { setTime, update, away, flash };
 }
