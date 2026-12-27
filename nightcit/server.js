@@ -80,7 +80,7 @@ let timers = [];
 const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
 const broadcast = (msg) => sockets.forEach((ws) => send(ws, msg));
 const wallet = new Wallet();
-const coins = (id) => sockets.has(id) && send(sockets.get(id), { t: 'coins', coins: room.players.get(id).coins, plate: room.players.get(id).plate, wallet: wallet.save(room.players.get(id)) });
+const coins = (id) => sockets.has(id) && send(sockets.get(id), { t: 'coins', coins: room.players.get(id).coins, plate: room.players.get(id).plate, owned: room.players.get(id).owned, wallet: wallet.save(room.players.get(id)) });
 
 const moments = new Moments(); // живут, пока работает сервер
 const GAMES = { pool, cards, togyz, durak, chess, draughts, domino, asyk };
@@ -184,6 +184,10 @@ wss.on('connection', (ws, req) => {
       if (!paid) return;
       coins(me.id);
       send(ws, { t: 'drift', tenge: paid });
+    } else if (m.t === 'tune' && every('tune', 250)) {
+      const done = room.tune(me.id, m);
+      if (!done.error) coins(me.id);
+      send(ws, { t: 'tune', slot: m.slot, item: m.item, ...done });
     } else if (m.t === 'job') {
       const done = room.job(me.id, m);
       if (m.cmd === 'done' && done) coins(me.id);

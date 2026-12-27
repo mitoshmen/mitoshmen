@@ -1,5 +1,6 @@
 import { isCar } from '../public/js/drive/physics.js';
 import { createJudge } from '../public/js/drive/drift.js';
+import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
 import { createShift } from '../public/js/drive/orders.js';
 import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/plates.js';
 // Состояние города и правила. Сервер доверяет только этому модулю.
@@ -62,6 +63,7 @@ export class Room {
     p.plate ??= this.#freePlate();
     Object.defineProperty(p, 'judge', { value: createJudge() });
     Object.defineProperty(p, 'shift', { value: createShift() });
+    Object.defineProperty(p, 'owned', { value: cleanOwned(saved && !twin ? saved.owned : null), writable: true });
     Object.defineProperty(p, 'moved', { value: 0, writable: true });
     Object.defineProperty(p, 'shots', { value: [], writable: true });
     this.players.set(p.id, p);
@@ -126,6 +128,17 @@ export class Room {
     return { list, full, sum, early: early === true, paid: this.fine(id, sum) };
   }
 
+  // тюнинг: купить деталь. Возвращает { price } или { error }
+  tune(id, { slot, item } = {}) {
+    const p = this.players.get(id);
+    if (!p) return { error: 'Сначала войдите в город' };
+    const done = buy(p.owned, p.coins, slot, item);
+    if (done.error) return done;
+    p.coins -= done.price;
+    p.owned = done.owned;
+    return { price: done.price };
+  }
+
   // работа: взять заказ, забрать, сдать. Возвращает { sum, tips } за сданный, true за остальное, null — не получилось
   job(id, m = {}, now = Date.now()) {
     const p = this.players.get(id);
@@ -154,7 +167,7 @@ export class Room {
   }
 
   // Езда по Алматы: где машина и какая. null — гость снова в городе. Возвращает тенге за законченный дрифт.
-  drive(id, { x, z, h, car, color, l, d, off, cops, f, j } = {}, now = Date.now()) {
+  drive(id, { x, z, h, car, color, l, d, off, cops, f, j, u } = {}, now = Date.now()) {
     const p = this.players.get(id);
     if (!p) return 0;
     if (off) return (p.drive = null), 0;
@@ -166,6 +179,8 @@ export class Room {
     p.moved = now;
     // вышел из машины: где он сам и куда смотрит
     if (Array.isArray(f) && [0, 1, 2].every((i) => Number.isFinite(f[i]))) p.drive.f = [limit(f[0]), limit(f[1]), f[2]];
+    const build = u && fitted(u, p.owned);
+    if (build) p.drive.u = build; // тюнинг: только купленное
     if (j === 1 || j === 2) p.drive.j = j; // на работе: фонарь такси или сумка курьера
     // кто за ним гонится: другие игроки тоже видят погоню
     if (Array.isArray(cops) && cops.length) p.drive.cops = cops.slice(0, 3).filter((c) => Array.isArray(c) && [0, 1, 2].every((i) => Number.isFinite(c[i])) && Math.hypot(c[0] - x, c[1] - z) < 400).map((c) => [limit(c[0]), limit(c[1]), c[2]]);

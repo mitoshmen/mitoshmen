@@ -196,7 +196,7 @@ export function createJobs({ scene, city, car, fit, here, walking, man, floor, g
   function show() {
     $('d-work').ariaPressed = String(!!on);
     $('d-work').hidden = !!job;
-    $('d-work').lastElementChild.textContent = on ? 'Ждём заказ' : 'Работа';
+    $('d-work').lastElementChild.textContent = on ? 'Ждём заказ' : 'Дела';
     $('d-job').hidden = !job;
     $('d-job').dataset.kind = on ?? '';
   }

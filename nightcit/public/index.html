@@ -135,7 +135,7 @@
     <div class="row"><button id="plate-take" type="button">Взять</button><button id="plate-random" type="button">Случайный</button></div>
     <p id="plate-note" role="status">Обычный номер 100 ₸, красивый (777, 001, AAA) от 500 ₸. Тенге дают за дрифт.</p>
   </details>
-  <button id="garage-go" class="main" type="button">Поехали</button>
+  <div id="garage-end"><button id="garage-tune" type="button">Тюнинг</button><button id="garage-go" class="main" type="button">Поехали</button></div>
   <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, дрифт F, радио R, камера C, взгляд назад B, сигнал H, карта M. Подходит и геймпад.</p>
 </section>
 <div id="d-newyear" role="status" hidden></div>
@@ -144,7 +144,7 @@
     <canvas id="minimap" width="220" height="220" role="button" aria-label="Открыть карту"></canvas>
     <div id="d-where">
       <div id="d-plate" role="button" aria-label="Улица. Кто онлайн"><b id="d-street">Алматы</b><small id="d-online">онлайн</small></div>
-      <div id="d-info"><b id="d-money">0 ₸</b><button id="d-work" type="button"><svg><use href="#i-work"/></svg><b>Работа</b></button><div id="d-light" hidden><i></i><i></i><i></i><b></b></div><div id="d-chase" role="status" hidden><span id="chase-stars" aria-hidden="true"></span><b id="chase-text"></b></div><span id="d-tune"></span></div>
+      <div id="d-info"><b id="d-money">0 ₸</b><button id="d-work" type="button"><svg><use href="#i-work"/></svg><b>Дела</b></button><div id="d-light" hidden><i></i><i></i><i></i><b></b></div><div id="d-chase" role="status" hidden><span id="chase-stars" aria-hidden="true"></span><b id="chase-text"></b></div><span id="d-tune"></span></div>
       <div id="d-job" role="status" hidden><div><b id="job-title"></b><span id="job-info"></span></div><button id="job-drop" type="button" aria-label="Отменить заказ">✕</button></div>
     </div>
     <div id="d-nav" role="group" aria-label="Навигатор" hidden>
@@ -218,12 +218,19 @@
   <div id="friends-quick" class="row"><button type="button">Салем! 👋</button><button type="button">Поехали со мной</button><button type="button">Кто дрифтить?</button><button type="button">Рахмет!</button></div>
   <form id="friends-chat" class="row"><input id="friends-msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button type="submit" aria-label="Отправить">➤</button></form>
 </section>
-<section id="work" class="sheet" aria-label="Работа" hidden>
-  <header><h2>Работа</h2><button id="work-close" type="button" aria-label="Закрыть">✕</button></header>
+<section id="work" class="sheet" aria-label="Дела" hidden>
+  <header><h2>Чем заняться</h2><button id="work-close" type="button" aria-label="Закрыть">✕</button></header>
   <div id="work-kinds">
     <button id="work-taxi" type="button" aria-pressed="false"><img src="img/work/taxi.webp" alt="" width="480" height="270"><b>Такси</b><small></small><span>Выйти на линию</span></button>
     <button id="work-food" type="button" aria-pressed="false"><img src="img/work/food.webp" alt="" width="480" height="270"><b>Доставка</b><small></small><span>Выйти на линию</span></button>
+    <button id="work-tune" type="button"><img src="img/work/tune.webp" alt="" width="480" height="270"><b>Тюнинг</b><small>Диски, неон, выхлоп, плёнка. Примерить можно бесплатно</small><span>Открыть</span></button>
   </div>
+</section>
+<section id="tune" aria-label="Тюнинг" hidden>
+  <header><h2>Тюнинг</h2><b id="tune-money">0 ₸</b><button id="tune-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="tune-tabs" role="tablist"></div>
+  <div id="tune-items" role="radiogroup"></div>
+  <button id="tune-buy" type="button" hidden></button>
 </section>
 <section id="arrest" class="sheet" role="alertdialog" aria-label="Протокол" hidden>
   <header><h2>Патрульная полиция</h2></header>

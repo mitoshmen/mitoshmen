@@ -47,10 +47,11 @@ import { HILL } from '../koktobe/plan.js';
 import { BAG, avatarsReady, makeAvatar, stride, wear } from '../avatar.js';
 import { REACH, createWalk, doors, nearCar } from './walk.js';
 import { createJobs } from './jobs.js';
+import { createTuner } from './tuner.js';
+import { COLORS } from './tuning.js';
 
 const $ = (id) => document.getElementById(id);
 const STREETS = ['Әл-Фараби даңғылы', 'Төле би көшесі', 'Рысқұлов даңғылы', 'Розыбакиев көшесі', 'Абай даңғылы', 'Достық даңғылы', 'Саин көшесі', 'Райымбек даңғылы', 'Назарбаев даңғылы', 'Сейфуллин даңғылы', 'Жандосов көшесі', 'Тимирязев көшесі'];
-const COLORS = ['#1d4fa8', '#e9ecf2', '#0a0a0c', '#b3121f', '#9a9da3', '#2a9d8f', '#e08a1e'];
 const LOW = 0.045; // панель чуть ниже глаз, чем в модели: над ней виден капот
 const VIEWS = ['сзади', 'из салона', 'с капота', 'сверху'];
 const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
@@ -70,13 +71,24 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, headlights, view2d, guide, sergek, people, pressed = 0;
   let police = null, patrols = null, voice = null, lean = 0, walls = 0, above = 0, lampMap = null, sky2 = null, party = null, gust = 0.6, clockNow = 0;
   const walk = createWalk(), here = () => (walk.on ? walk.body : me); // где сам игрок: в машине или пешком
-  let man = null, leaving = false, wide = false, jobs = null;
+  let man = null, leaving = false, wide = false, jobs = null, seatWas = 0;
   const chasers = [], feet = { gas: 0, brake: 0 };
   let eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
   let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
   const choice = { kind: 'sultan', color: CARS.sultan.color };
   const sound = createSound(), radio = createRadio(sound, $('radio-video')), drift = createDrift();
+  const tuner = createTuner({
+    send, note, sound, choice, rig: () => rig, fit: () => FIT[choice.kind], money: () => tenge,
+    ready: () => !walk.on && !leaving && Math.abs(me.speed) < 0.6 && !jobs.busy && !police.units.length,
+    motor: () => sound.motor(tuner.voiced(CARS[choice.kind])),
+    aim: () => { orbit = pitch = 0; },
+    blocked: (x, z) => city.blocked(x, z) || posts(x, z, me.y).some((p) => Math.hypot(p.x - x, p.z - z) < p.r + 0.7),
+    stage: (on) => {
+      if (on) seatWas = cam;
+      view(on ? 0 : seatWas);
+    },
+  });
   const seconds = () => clock() / 1000 - 1.75e9; // общее время: по нему едут боты и горят светофоры
   // время суток в Алматы в часах; ?hour= в адресе сдвигает его вместе с солнцем
   const realHours = (time) => (time + 1.75e9) / 3600 + 5;
@@ -157,12 +169,13 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       rig.root.position.set(me.x, me.y, me.z);
       rig.root.rotation.set(0, me.heading, 0, 'YXZ');
       if (cockpit) rig.root.add(cockpit);
+      rig.dress(tuner.build(kind))?.then?.(() => rig?.kind === kind && view(cam));
       scene.add(rig.root);
       view(cam);
     };
     cockpit = wheelView = null;
     put(!simple && hasCar(kind));
-    sound.motor(CARS[kind]);
+    sound.motor(tuner.voiced(CARS[kind]));
     try {
       const [, made] = await Promise.all([simple || rig.full ? null : loadCar(kind), makeCockpit(kind, dialsTexture, mapTexture, mirrors)]);
       if (mine !== pressed) return;
@@ -410,11 +423,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   let warming = false;
   async function start() {
     if (loading) return;
+    tuner.remember();
     autoFull(settings.screen === 'land');
     if (active) { // сменили машину, не выходя с улицы
       Object.assign(me, createCar(choice.kind, me.x, me.z, me.heading), { y: me.y });
       $('garage').hidden = true;
-      sound.motor(CARS[choice.kind]);
       return setCar();
     }
     loading = true;
@@ -519,7 +532,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     $('drive').hidden = false;
     fit();
     sound.on();
-    sound.motor(CARS[choice.kind]);
+    sound.motor(tuner.voiced(CARS[choice.kind]));
     if (!walk.on) {
       sound.ignite();
       radio.resume();
@@ -567,6 +580,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     sky2.stop();
     party.stop();
     honking = leaving = false;
+    tuner.close();
     jobs.stop();
     drift.drop();
     send({ t: 'drive', off: true });
@@ -699,6 +713,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   // ---------- карта ----------
   const toggle = (id, open) => {
     const panel = $(id), show = open ?? panel.hidden;
+    if (show) tuner.close();
     for (const other of ['citymap', 'setup', 'radio', 'friends', 'work']) $(other).hidden = other !== id || !show;
     return show;
   };
@@ -712,6 +727,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   $('d-map').onclick = $('minimap').onclick = () => toggle('citymap') && guide.open();
   $('map-close').onclick = () => toggle('citymap', false);
   $('d-work').onclick = () => toggle('work') && jobs.sheet();
+  $('work-tune').onclick = () => {
+    toggle('work', false);
+    tuner.show();
+  };
+  $('garage-tune').onclick = () => start().then(() => active && setTimeout(tuner.show, 300));
   $('work-close').onclick = () => toggle('work', false);
   $('work').addEventListener('click', (e) => e.target.closest('#work-taxi, #work-food') && toggle('work', false));
 
@@ -788,10 +808,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const b = Object.assign(document.createElement('button'), { type: 'button', role: 'radio' });
     b.append(Object.assign(document.createElement('img'), { src: `img/cars/${kind}.png`, alt: '', width: 320, height: 165 }), Object.assign(document.createElement('b'), { textContent: car.title }));
     b.onclick = () => {
-      Object.assign(choice, { kind, color: car.color });
+      Object.assign(choice, { kind, color: tuner.hue(kind, car.color) });
       $('garage-about').textContent = `${car.title}: ${car.about}, до ${car.top} км/ч`;
       pick($('garage-cars'), b);
-      pick($('garage-colors'), [...$('garage-colors').children].find((c) => c.dataset.color === `#${car.color.toString(16).padStart(6, '0')}`));
+      pick($('garage-colors'), [...$('garage-colors').children].find((c) => c.dataset.color === `#${choice.color.toString(16).padStart(6, '0')}`));
     };
     return b;
   }));
@@ -805,7 +825,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     };
     return b;
   }));
-  $('garage-cars').firstChild.click();
+  $('garage-cars').children[Math.max(0, Object.keys(CARS).indexOf(tuner.last))].click();
   $('garage-go').onclick = start;
   $('garage-close').onclick = () => ($('garage').hidden = true);
 
@@ -1141,6 +1161,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       const turn = wrap(d.h - root.rotation.y);
       root.rotation.y += turn * k;
       t.car.roll((root.position.x - ox) * Math.sin(d.h) + (root.position.z - oz) * Math.cos(d.h), -turn * 2);
+      if (t.build !== d.u) t.car.dress((t.build = d.u));
       t.car.lights(d.l ?? 0, night, blink);
       const away = Math.hypot(d.x - eye.x, d.z - eye.z);
       root.visible = away < 700;
@@ -1499,7 +1520,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (t - sent <= 0.1) return;
     sent = t;
     const cm = (v) => Math.round(v * 100) / 100, p = walk.body;
-    send({ t: 'drive', x: me.x, z: me.z, h: me.heading, car: me.kind, color: choice.color, l: mask, ...(jobs.on && { j: jobs.code }), d: settings.drift === 'on' && !walk.on ? 1 : 0, ...(walk.on && { f: [cm(p.x), cm(p.z), cm(p.heading)] }), ...(police.units.length && { cops: police.units.slice(0, 3).map((u) => [cm(u.x), cm(u.z), Math.round(u.heading * 1000) / 1000]) }) });
+    send({ t: 'drive', x: me.x, z: me.z, h: me.heading, car: me.kind, color: choice.color, l: mask, ...(tuner.shown && { u: tuner.shown }), ...(jobs.on && { j: jobs.code }), d: settings.drift === 'on' && !walk.on ? 1 : 0, ...(walk.on && { f: [cm(p.x), cm(p.z), cm(p.heading)] }), ...(police.units.length && { cops: police.units.slice(0, 3).map((u) => [cm(u.x), cm(u.z), Math.round(u.heading * 1000) / 1000]) }) });
   }
 
   const target = new THREE.Vector3();
@@ -1518,7 +1539,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     feet.gas = on('gas') ? Math.min(1, Math.max(0.45, feet.gas) + dt * 2.4) : 0;
     feet.brake = on('brake') ? Math.min(1, Math.max(0.4, feet.brake) + dt * 3.2) : 0;
     if (leaving && me.speed < 0.3 && me.speed > -1.5) return stepOut();
-    const input = { gas: leaving ? 0 : feet.gas || (!stopped && stick?.gas) || 0, brake: stopped || leaving ? +(me.speed > 0.2) : feet.brake || stick?.brake || 0, steer, hand: on('hand') || (!stopped && stick?.hand) || 0, drift: settings.drift === 'on', fine: free !== false && free !== null };
+    const input = tuner.open ? { gas: 0, brake: 0, steer: 0, hand: 1, drift: false } : { gas: leaving ? 0 : feet.gas || (!stopped && stick?.gas) || 0, brake: stopped || leaving ? +(me.speed > 0.2) : feet.brake || stick?.brake || 0, steer, hand: on('hand') || (!stopped && stick?.hand) || 0, drift: settings.drift === 'on', fine: free !== false && free !== null };
     const before = { x: me.x, z: me.z, speed: me.speed, heading: me.heading };
     const road = city.roadAt(me.x, me.z, null, me.y ?? 0), lotHere = city.paved(me.x, me.z), offroad = road.gap > 0.3 && !lotHere;
     // зимой скользко: проспекты чистят и солят, в переулках укатанный снег, во дворах почти каток; в тоннеле сухо
@@ -1622,7 +1643,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       orbit = wrap(orbit - stick.look * dt * 3);
       orbitTill = performance.now() + 700;
     }
-    if (cam === 0 || cam === 3) {
+    if (tuner.open) tuner.view(camera, target, me, orbit, pitch, dt);
+    else if (cam === 0 || cam === 3) {
       // на разгоне камера отстаёт, на торможении догоняет; в заносе смотрит туда, куда едем, а не куда нос
       tow += (lastAccel * 0.11 - tow) * Math.min(1, dt * 3);
       const back = (cam === 3 ? 13 : camera.aspect < 1 ? 7.4 : 6.3) + tow + rush * 0.9, up = cam === 3 ? 9 : 2.35;
@@ -1685,8 +1707,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       fx.exhaust(bot.x + Math.sin(bot.h) * b.tail - Math.cos(bot.h) * 0.5, bot.z + Math.cos(bot.h) * b.tail + Math.sin(bot.h) * 0.5, bot.h, bot.v, 0.22, dt);
     }
 
-    if (sound.drive({ rpm: me.rpm, redline: CARS[me.kind].redline, gas: input.gas, gear: me.gear, speed: me.speed, slip: me.slip, spin: me.spin, ice, steer: me.steer, offroad, inside: cam === 1, tunnel: under, near: walls }))
+    if (sound.drive({ rpm: me.rpm, redline: CARS[me.kind].redline, gas: input.gas, gear: me.gear, speed: me.speed, slip: me.slip, spin: me.spin, ice, steer: me.steer, offroad, inside: cam === 1, tunnel: under, near: walls })) {
       for (const p of pipes) fx.puff(p.x, p.z, me.heading);
+      rig.flame();
+    }
     if (now4(t, q)) showLight(time);
     if (t - checked > 0.2) {
       checked = t;
@@ -1744,7 +1768,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     teleport,
     visit,
     frame,
-    money, paid, plated, fined, job: (m) => jobs?.answer(m),
+    money, paid, plated, fined, job: (m) => jobs?.answer(m), tuned: (m) => tuner.answer(m), owned: (v) => tuner.own(v), get tuner() { return tuner; },
     get jobs() { return jobs; },
     get signals() { return signals; },
     get radio() { return radio; },

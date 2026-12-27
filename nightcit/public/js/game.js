@@ -289,12 +289,14 @@ const handlers = {
     Object.assign(me, { coins: m.coins, plate: m.plate });
     $('coins').textContent = `${m.coins} ₸`;
     try { localStorage.setItem('nightcit-wallet', m.wallet); } catch {}
+    drive.owned(m.owned);
     drive.money(m.coins, m.plate);
   },
   drift(m) { drive.paid(m.tenge); },
   plate(m) { drive.plated(m); },
   fine(m) { drive.fined(m); },
   job(m) { drive.job(m); },
+  tune(m) { drive.tuned(m); },
   note(m) { note(m.text); },
   dance(m) { const a = avatarOf(m.id); if (a) a.danceUntil = now() + 6; },
   shashu(m) { const a = avatarOf(m.id); if (a) shashu(a.root.position.x, a.root.position.z); },
