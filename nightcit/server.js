@@ -184,6 +184,10 @@ wss.on('connection', (ws, req) => {
       if (!paid) return;
       coins(me.id);
       send(ws, { t: 'drift', tenge: paid });
+    } else if (m.t === 'job') {
+      const done = room.job(me.id, m);
+      if (m.cmd === 'done' && done) coins(me.id);
+      if (m.cmd !== 'drop') send(ws, { t: 'job', cmd: m.cmd, ok: !!done, ...(done?.sum && done) });
     } else if (m.t === 'plate' && every('plate', 400)) {
       const done = room.plate(me.id, m);
       if (done.error) return send(ws, { t: 'plate', error: done.error });

@@ -309,6 +309,27 @@ export function createWheels(scene, limit = 240) {
   };
 }
 
+// высота крыши над водителем: сюда ставится фонарь такси
+const roofs = new Map();
+export function roofOf(kind) {
+  if (!roofs.has(kind)) {
+    const z = FIT[kind].eye[2] - 0.3, v = new THREE.Vector3();
+    let top = 1.2;
+    const kit = kits.get(`${CARS[kind].model}_lo`);
+    kit.updateMatrixWorld(true);
+    kit.traverse((o) => {
+      if (!o.isMesh) return;
+      const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        if (Math.abs(v.x) < 0.5 && Math.abs(v.z - z) < 0.5) top = Math.max(top, v.y);
+      }
+    });
+    roofs.set(kind, [top, z]);
+  }
+  return roofs.get(kind);
+}
+
 export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich = full, pooled = false } = {}) {
   const root = new THREE.Group(), body = new THREE.Group(), fit = FIT[kind], use = common();
   const kit = full ? CARS[kind].model : `${CARS[kind].model}_lo`, lit = plan(kit, kits.get(kit));

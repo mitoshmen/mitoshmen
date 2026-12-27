@@ -1,8 +1,8 @@
 /* Езда по Алматы. Цвета: ночной асфальт, янтарь дорожных фонарей */
 #icons { position: absolute; width: 0; height: 0; }
 body.driving #hud, body.driving #actions { display: none; }
-#drive, #garage, #setup, #citymap, #radio, #friends, #apple, #arrest { --glass: #10151fb8; --amber: #ffb347; }
-#garage, #citymap, #setup, #radio, #friends, #apple, #arrest { z-index: 5; background: #10151ff2; }
+#drive, #garage, #setup, #citymap, #radio, #friends, #work, #apple, #arrest { --glass: #10151fb8; --amber: #ffb347; }
+#garage, #citymap, #setup, #radio, #friends, #work, #apple, #arrest { z-index: 5; background: #10151ff2; }
 #garage { width: min(94vw, 720px); }
 #garage-cars { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 6px; }
 #garage-cars button { display: grid; justify-items: center; gap: 0; min-width: 0; padding: 5px 5px 7px; background: linear-gradient(#36425a, #1a2130); }
@@ -136,6 +136,27 @@ body.touch:not(.tall) #nav-foot { gap: 5px; } body.touch:not(.tall) #drive #nav-
 body.turned #c, body.turned #drive { position: fixed; inset: auto; left: 100vw; top: 0; width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: rotate(90deg); }
 body.turned #drive { --l: max(14px, env(safe-area-inset-top)); --r: max(14px, env(safe-area-inset-bottom)); --t: max(10px, env(safe-area-inset-right)); --d: max(12px, env(safe-area-inset-left)); }
 body.turned :is(#setup, #citymap, #radio, #friends, #apple, #arrest) { left: 50%; top: 50%; translate: -50% -50%; rotate: 90deg; width: min(94dvh, 720px); max-height: 94dvw; } body.turned #map-frame { height: 62dvw; }
+/* пешком: джойстик слева, бег и дверь справа */
+#f-stick, #drive #f-run { display: none; }
+#f-stick { position: absolute; left: var(--l); bottom: var(--d); width: calc(138px * var(--k)); height: calc(138px * var(--k)); border-radius: 50%; background: var(--glass); border: 1px solid #ffffff30; pointer-events: auto; touch-action: none; }
+#f-stick i { position: absolute; left: 50%; top: 50%; width: 44%; height: 44%; margin: -22%; border-radius: 50%; background: radial-gradient(circle at 50% 32%, #fff, #b9c4d8 70%, #8c98b0); box-shadow: 0 4px 12px #0009; pointer-events: none; }
+#drive #f-run { position: absolute; right: var(--r); bottom: var(--d); width: calc(84px * var(--k)); height: calc(84px * var(--k)); border-radius: 50%; }
+#drive #d-door { position: absolute; right: var(--r); bottom: calc(var(--d) + 136px * var(--k) + var(--dial)); display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 12px; border-radius: 14px; font-size: 15px; } #drive #d-door svg { width: 24px; height: 24px; } #drive #d-door[hidden] { display: none; }
+body.touch:not(.tall) #drive #d-door { right: calc(var(--r) + var(--dial) + 74px * var(--k)); bottom: calc(var(--d) + 112px * var(--k)); }
+body.afoot :is(#d-steer, #d-strip, #d-gauge, #d-hand, #d-pedals, #d-exit, #d-radio, #d-light) { display: none !important; } body.afoot.touch #f-stick { display: block; } body.afoot.touch #drive #f-run { display: flex; }
+body.afoot #drive #d-door, body.afoot.touch:not(.tall) #drive #d-door { right: var(--r); bottom: calc(var(--d) + 98px * var(--k)); height: 52px; background: var(--amber); color: #1c1204; font-size: 17px; }
+/* работа: кнопка у денег, карточка заказа, строка заказа, реплика пассажира */
+#drive #d-work { gap: 5px; height: 28px; padding: 0 10px 0 8px; border-radius: 9px; font-size: 13px; } #drive #d-work svg { width: 17px; height: 17px; } #drive #d-work[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); } #drive #d-work[hidden] { display: none; }
+#d-job { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 5px 5px 5px 11px; border-radius: 11px; background: #0d1220ee; border-left: 4px solid #ffc42e; } #d-job[data-kind="food"] { border-color: #17a08a; }
+#d-job div { display: grid; min-width: 0; } #job-title { font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #job-info { font-size: 13px; color: #ffd98a; font-variant-numeric: tabular-nums; letter-spacing: .3px; } #drive #d-job button { flex: none; width: 34px; height: 34px; border: 0; border-radius: 9px; background: #ffffff14; }
+#d-offer { position: absolute; right: var(--r); top: calc(var(--t) + 50px); z-index: 2; width: min(372px, calc(100% - var(--l) - var(--r))); display: flex; align-items: center; gap: 8px; padding: 9px 9px 11px 13px; border-radius: 15px; background: #0d1220f5; box-shadow: 0 6px 22px #0008; overflow: hidden; animation: d-ticket .25s ease-out; }
+#d-offer div { flex: 1; min-width: 0; display: grid; gap: 2px; } #offer-title { font-size: 16px; color: #ffd98a; } #offer-text { font-size: 12.5px; line-height: 1.25; } #d-offer i { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--amber); transform-origin: 0 50%; }
+#drive #d-offer button { flex: none; height: 46px; min-width: 42px; border-radius: 12px; } #drive #offer-yes { padding: 0 15px; background: var(--amber); color: #1c1204; font-weight: 700; }
+#d-say { position: absolute; left: 50%; bottom: calc(var(--d) + 58px); translate: -50% 0; width: max-content; max-width: min(56vw, 420px); padding: 6px 13px; border-radius: 12px; background: #0b0e16cc; font-size: 14px; text-align: center; text-wrap: balance; }
+#drive #d-act { position: absolute; left: 50%; bottom: calc(var(--d) + 112px); translate: -50% 0; padding: 0 28px; height: 54px; border: 0; border-radius: 18px; background: #17a08a; color: #fff; font-size: 18px; font-weight: 700; box-shadow: 0 6px 22px #0c5c4f99; z-index: 2; } #drive #d-act[hidden] { display: none; }
+body.tall #d-offer { top: auto; bottom: calc(var(--d) + 330px * var(--k)); right: auto; left: var(--l); } body.tall #d-say { max-width: 88vw; bottom: calc(var(--d) + 398px * var(--k)); } body.tall #drive #d-act { bottom: calc(var(--d) + 240px * var(--k)); }
+body.tall.afoot #d-offer { bottom: calc(var(--d) + 170px * var(--k)); } body.tall.afoot #d-say { bottom: calc(var(--d) + 310px * var(--k)); }
+#work { width: min(94vw, 560px); } #work-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } #work-kinds button { display: grid; align-content: start; gap: 4px; padding: 0 0 10px; text-align: left; overflow: hidden; background: #ffffff12; border: 0; } #work-kinds img { width: 100%; height: auto; max-height: 24vh; object-fit: cover; } #work-kinds :is(b, small, span) { margin: 0 11px; } #work-kinds b { font-size: 17px; } #work-kinds small { font-size: 12.5px; line-height: 1.3; opacity: .8; min-height: 2.6em; } #work-kinds span { padding: 9px 6px; border-radius: 11px; text-align: center; font-weight: 700; background: var(--amber); color: #1c1204; } #work-kinds [aria-pressed="true"] span { background: #ffffff24; color: #fff; }
 /* вход в заведение: появляется, когда машина стоит у здания */
 #drive #d-enter { position: absolute; left: 50%; bottom: 84px; translate: -50% 0; display: grid; justify-items: center; gap: 1px; width: max-content; height: auto; max-width: min(80vw, 320px); padding: 9px 28px 10px; border: 1px solid #ffffff55; border-radius: 18px; background: linear-gradient(#ff5fb0, #c22a7d); color: #fff; font-size: 18px; box-shadow: 0 6px 22px #c22a7d66; z-index: 2; }
 #drive #d-enter[hidden] { display: none; }

@@ -1,5 +1,6 @@
 import { isCar } from '../public/js/drive/physics.js';
 import { createJudge } from '../public/js/drive/drift.js';
+import { createShift } from '../public/js/drive/orders.js';
 import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/plates.js';
 // Состояние города и правила. Сервер доверяет только этому модулю.
 export const BOUND = 60;
@@ -60,6 +61,8 @@ export class Room {
     } else Object.defineProperty(p, 'wallet', { value: undefined, writable: true });
     p.plate ??= this.#freePlate();
     Object.defineProperty(p, 'judge', { value: createJudge() });
+    Object.defineProperty(p, 'shift', { value: createShift() });
+    Object.defineProperty(p, 'moved', { value: 0, writable: true });
     Object.defineProperty(p, 'shots', { value: [], writable: true });
     this.players.set(p.id, p);
     return p;
@@ -123,6 +126,23 @@ export class Room {
     return { list, full, sum, early: early === true, paid: this.fine(id, sum) };
   }
 
+  // работа: взять заказ, забрать, сдать. Возвращает { sum, tips } за сданный, true за остальное, null — не получилось
+  job(id, m = {}, now = Date.now()) {
+    const p = this.players.get(id);
+    if (!p?.drive) return null;
+    const { drive: d, shift } = p, foot = d.f && [d.f[0], d.f[1]];
+    if (m.cmd === 'drop') return shift.drop(), true;
+    if (m.cmd === 'take') return shift.take(m, now) || null;
+    // таксист в машине, курьер подходит пешком
+    const where = shift.job?.kind === 'food' ? foot : foot ? null : [d.x, d.z];
+    if (m.cmd === 'pick') return shift.pick(where, now) || null;
+    if (m.cmd !== 'done') return null;
+    const pay = shift.done(where, m, now);
+    if (!pay) return null;
+    p.coins += pay.sum + pay.tips;
+    return pay;
+  }
+
   leave(id) {
     this.players.delete(id);
   }
@@ -134,16 +154,22 @@ export class Room {
   }
 
   // Езда по Алматы: где машина и какая. null — гость снова в городе. Возвращает тенге за законченный дрифт.
-  drive(id, { x, z, h, car, color, l, d, off, cops } = {}, now = Date.now()) {
+  drive(id, { x, z, h, car, color, l, d, off, cops, f, j } = {}, now = Date.now()) {
     const p = this.players.get(id);
     if (!p) return 0;
     if (off) return (p.drive = null), 0;
+    const was = p.drive;
     if (![x, z, h].every(Number.isFinite) || !isCar(car)) return 0;
     const limit = (v) => Math.max(-9000, Math.min(9000, v));
     p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 63 : 0 };
+    if (was) p.shift.moved([was.x, was.z], [p.drive.x, p.drive.z], now - p.moved);
+    p.moved = now;
+    // вышел из машины: где он сам и куда смотрит
+    if (Array.isArray(f) && [0, 1, 2].every((i) => Number.isFinite(f[i]))) p.drive.f = [limit(f[0]), limit(f[1]), f[2]];
+    if (j === 1 || j === 2) p.drive.j = j; // на работе: фонарь такси или сумка курьера
     // кто за ним гонится: другие игроки тоже видят погоню
     if (Array.isArray(cops) && cops.length) p.drive.cops = cops.slice(0, 3).filter((c) => Array.isArray(c) && [0, 1, 2].every((i) => Number.isFinite(c[i])) && Math.hypot(c[0] - x, c[1] - z) < 400).map((c) => [limit(c[0]), limit(c[1]), c[2]]);
-    const paid = p.judge(p.drive, d === 1, now);
+    const paid = p.judge(p.drive, d === 1 && !p.drive.f, now);
     p.coins += paid;
     return paid;
   }

@@ -149,9 +149,11 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
   function go(place, r = nav.route(position(), place, slow)) {
     if (!r) return note('До этого места не доехать по дорогам'), false;
     begin(place, r, [startKey(minutes(r))]);
-    remember(place);
+    if (!place.job) remember(place);
     return true;
   }
+  // сколько метров по дорогам; Infinity — не проехать
+  const reach = (from, to) => nav.route(from, to, slow)?.len ?? Infinity;
   function stop() {
     route = target = sign = null;
     erase();
@@ -196,7 +198,7 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
       const place = target;
       stop();
       voice.say([place.venue ? 'park' : 'arrive']);
-      note(place.venue ? `Вы приехали: ${place.title}. Заезжайте на парковку у входа` : `Вы приехали: ${place.title}`);
+      if (!place.job) note(place.venue ? `Вы приехали: ${place.title}. Заезжайте на парковку у входа` : `Вы приехали: ${place.title}`);
       return onArrive?.(place);
     }
     // съехали с пути — строим новый
@@ -489,6 +491,7 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
   })));
 
   return {
+    reach,
     go, stop, update, frame, open, draw, choose, hello,
     get options() { return options; },
     get route() { return route; },

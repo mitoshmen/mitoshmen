@@ -15,23 +15,25 @@ export const byPlate = (players, plate) => (key(plate) ? players.find((p) => key
 export function createFriends({ me, players, plate, cars, note, jump, route, search = location.search }) {
   let target = key(new URLSearchParams(search).get('to')), till = 0, told = false, drawn = '';
 
+  const spot = ({ drive: d }) => (d?.f ? { x: d.f[0], z: d.f[1] } : d);
   function row(p) {
-    const away = p.drive && Math.hypot(p.drive.x - me().x, p.drive.z - me().z);
-    const info = p.drive ? `${cars[p.drive.car]?.title ?? 'Машина'} · ${far(away)}` : 'Сейчас не за рулём';
+    const at = spot(p), away = at && Math.hypot(at.x - me().x, at.z - me().z);
+    const info = at ? `${p.drive.f ? 'Гуляет пешком' : cars[p.drive.car]?.title ?? 'Машина'} · ${far(away)}` : 'Сейчас не за рулём';
     const li = make('li', {}, make('div', {}, make('b', { textContent: p.name }), make('small', { textContent: info })));
     if (p.drive) li.append(
-      make('button', { type: 'button', textContent: 'Маршрут', onclick: () => route({ x: p.drive.x, z: p.drive.z, title: p.name, about: 'Где сейчас ваш друг' }) }),
+      make('button', { type: 'button', textContent: 'Маршрут', onclick: () => route({ ...spot(p), title: p.name, about: 'Где сейчас ваш друг' }) }),
       make('button', { type: 'button', className: 'main', textContent: 'Рядом', onclick: () => join(p) }));
     return li;
   }
   function join(p) {
-    jump(p.drive.x, p.drive.z);
+    const at = spot(p);
+    jump(at.x, at.z);
     note(`Вы рядом: ${p.name}`);
   }
   return {
     show() {
       const all = players();
-      const now = all.map((p) => [p.id, p.name, p.drive?.car, p.drive && Math.round(Math.hypot(p.drive.x - me().x, p.drive.z - me().z) / 50)].join()).join(';');
+      const now = all.map((p) => [p.id, p.name, p.drive?.car, !!p.drive?.f, p.drive && Math.round(Math.hypot(spot(p).x - me().x, spot(p).z - me().z) / 50)].join()).join(';');
       if (now === drawn && $('friends-list').children.length) return; // список не прыгает под пальцем
       drawn = now;
       $('friends-list').replaceChildren(...(all.length ? all.map(row) : [make('li', { textContent: 'Пока вы один в городе. Позовите друга: он появится рядом с вами.' })]));

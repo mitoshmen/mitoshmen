@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { label } from './world.js';
 import { dress } from './textures.js';
@@ -24,7 +25,7 @@ export const OPTIONS = [
 const models = [];
 export const avatarsReady = () => models.length === 2;
 export async function loadModels() {
-  const loader = new GLTFLoader();
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const files = await Promise.all(['male', 'female'].map((g) => loader.loadAsync(`models/${g}.glb`)));
   models.push(...files);
 }
@@ -35,8 +36,11 @@ const HAIRSTYLE = [
   [['hair_short'], ['hair_long', 'hair_long_back'], ['hair_bun', 'hair_bun_ball']],
   [['hair_f', 'hair_flow'], ['hair_f', 'braids', 'braid_ties'], ['hair_f', 'bun_high', 'hair_wisps']],
 ];
-function outfit(look) {
+const PUFFER = ['puffer', 'puffer_collar', 'puffer_zip'], BEANIE = ['beanie', 'beanie_cuff', 'beanie_pompon'];
+export const BAG = ['bag', 'bag_lid', 'bag_band', 'bag_strap_l', 'bag_strap_r'], PARCEL = ['parcel', 'parcel_tape'];
+function outfit(look, street) {
   const female = look.g === 1;
+  if (street && look.outfit !== 2) return [...PUFFER, 'pants']; // на улицу Алматы зимой — в пуховике
   if (look.outfit === 0) return ['tee', 'skin_forearm', 'pants'];
   if (look.outfit === 1) return ['jacket', 'collar', 'pants'];
   return female
@@ -51,6 +55,8 @@ function paint(look, part, material) {
   if (material === 'skin' || material === 'face') return new THREE.Color(SKIN[look.skin]);
   if (material === 'hair') return new THREE.Color(HAIR[look.hairColor]);
   if (material === 'cloth') return main;
+  if (material === 'puff') return main.clone().lerp(new THREE.Color(0x2a2f3a), 0.28); // плащёвка не такая яркая
+  if (material === 'knit') return main.clone().lerp(new THREE.Color(0x20242f), 0.72);
   if (material === 'cloth2') {
     if (part === 'hat') return dark;
     return look.outfit === 1 ? dark : new THREE.Color(0x2b3150);
@@ -59,23 +65,30 @@ function paint(look, part, material) {
   return null;
 }
 
-export function makeAvatar(name, look) {
+// street — для улиц Алматы: рост как у людей рядом с машинами, зимняя одежда
+export function makeAvatar(name, look, { street = false } = {}) {
   const source = models[look.g] ?? models[0];
   const root = new THREE.Group();
   const model = clone(source.scene);
-  model.scale.setScalar(1.3);
+  model.scale.setScalar(street ? 1.03 : 1.3);
   root.add(model);
 
   const hat = look.hat ? ['hat', 'hat_band', ...(look.g ? ['uki'] : [])] : [];
-  const shown = new Set([...COMMON, ...outfit(look), ...HAIRSTYLE[look.g][look.hair], ...hat]);
-  if (look.hat) for (const bun of ['hair_bun_ball', 'bun_high']) shown.delete(bun);
+  const shown = new Set([...COMMON, ...outfit(look, street), ...HAIRSTYLE[look.g][look.hair], ...hat, ...(street && !look.hat ? BEANIE : [])]);
+  if (look.hat || street) for (const bun of ['hair_bun_ball', 'bun_high']) shown.delete(bun);
   const rig = model.getObjectByName('rig') ?? model;
-  for (const part of rig.children) {
+  for (const part of [...rig.children]) {
     if (part.isBone) continue;
     part.visible = shown.has(part.name);
+    // лишние вещи не держим: сумка и коробка бывают только на улице
+    if (!part.visible && (street ? !BAG.includes(part.name) && !PARCEL.includes(part.name) : [...PUFFER, ...BEANIE, ...BAG, ...PARCEL].includes(part.name))) {
+      rig.remove(part);
+      continue;
+    }
     part.traverse((mesh) => {
       if (!mesh.isMesh) return;
       mesh.frustumCulled = false;
+      mesh.castShadow = street;
       mesh.material = mesh.material.clone();
       const color = paint(look, part.name, mesh.material.name);
       if (color) mesh.material.color.copy(color);
@@ -89,13 +102,13 @@ export function makeAvatar(name, look) {
 
   if (name) {
     const tag = label(name, 0.4);
-    tag.position.y = 2.65;
+    tag.position.y = street ? 2.12 : 2.65;
     root.add(tag);
   }
   const pick = (names) => names.flatMap((n) => ['l', 'r'].map((side) => rig.getObjectByName(`${n}_${side}`))).filter(Boolean);
   const skates = pick(['skate_boot', 'skate_trim', 'skate_sole', 'skate_blade']);
   const shoes = pick(['shoes']);
-  return { root, mixer, actions, skates, shoes, skating: false, current: 'idle', danceUntil: 0 };
+  return { root, rig, mixer, actions, skates, shoes, skating: false, current: 'idle', danceUntil: 0 };
 }
 
 export function animate(a, t, dt, moving, sitting, skating = false) {
@@ -104,12 +117,31 @@ export function animate(a, t, dt, moving, sitting, skating = false) {
     for (const s of a.skates) s.visible = skating;
     for (const s of a.shoes) s.visible = !skating;
   }
-  const next = sitting ? 'sit' : moving && skating ? 'skate' : moving ? 'walk' : t < a.danceUntil ? 'dance' : 'idle';
-  if (next !== a.current) {
+  act(a, sitting ? 'sit' : moving && skating ? 'skate' : moving ? 'walk' : t < a.danceUntil ? 'dance' : 'idle', dt, 1.5);
+}
+
+// играть движение name; rate — во сколько раз быстрее записанного
+export function act(a, name, dt, rate = 1) {
+  if (name !== a.current) {
     a.actions[a.current].fadeOut(0.2);
-    a.actions[next].reset().fadeIn(0.2).play();
-    a.current = next;
+    a.actions[name].reset().fadeIn(0.2).play();
+    a.current = name;
   }
-  a.actions.walk.timeScale = 1.5;
+  a.actions[name].timeScale = rate;
   a.mixer.update(dt);
+}
+// надеть или снять вещи: сумку курьера, коробку в руках
+export function wear(a, parts, on) {
+  for (const name of parts) {
+    const part = a.rig.getObjectByName(name);
+    if (part) part.visible = on;
+  }
+}
+// идёт, бежит или стоит — по скорости; load — в руках коробка
+export function stride(a, speed, dt, load = false) {
+  const v = Math.abs(speed);
+  if (v < 0.25) act(a, load ? 'hold' : 'idle', dt);
+  else if (load) act(a, 'carry', dt, v / 1.75);
+  else if (v < 3.6) act(a, 'walk', dt, v / 1.75);
+  else act(a, 'run', dt, v / 5);
 }

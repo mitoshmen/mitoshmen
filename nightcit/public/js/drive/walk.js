@@ -1,0 +1,193 @@
+// Пешком по Алматы: выйти из машины, идти, бежать, обойти дома, столбы и машины, вернуться за руль.
+// Здесь только движение и камера; что нажато и что показать, решает index.js
+import { localOf, spotOf } from './venues.js';
+
+export const WALK = 2.6, RUN = 6.2, RADIUS = 0.32, REACH = 3.4; // шаг и бег, м/с; плечи; с какого расстояния садятся
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const at = (car) => ({ x: car.x, z: car.z, h: car.heading ?? car.h });
+// точка рядом с машиной: a — влево, b — вперёд
+export const beside = (car, a, b) => spotOf(at(car), a, b);
+export const inside = (car, x, z) => localOf(at(car), x, z);
+
+// вытолкнуть круг из прямоугольника машины
+export function offCar(p, car, { half, nose, tail }, r = RADIUS) {
+  const [a, b] = inside(car, p.x, p.z), ca = Math.max(-half, Math.min(half, a)), cb = Math.max(tail, Math.min(nose, b)), da = a - ca, db = b - cb, d = Math.hypot(da, db);
+  if (d >= r) return false;
+  let na = a, nb = b;
+  if (d > 1e-4) [na, nb] = [ca + (da / d) * r, cb + (db / d) * r];
+  else { // центр уже внутри: выходим через ближайший борт
+    const out = [[half - a, half + r, b], [a + half, -half - r, b], [nose - b, a, nose + r], [b - tail, a, tail - r]].sort((p, q) => p[0] - q[0])[0];
+    [, na, nb] = out;
+  }
+  const to = beside(car, na, nb);
+  [p.x, p.z] = [to.x, to.z];
+  return true;
+}
+// вытолкнуть круг из круга: столб, дерево
+export function offPost(p, { x, z, r }) {
+  const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), need = r + RADIUS;
+  if (d >= need) return false;
+  const k = d > 1e-4 ? need / d : 0;
+  [p.x, p.z] = k ? [x + dx * k, z + dz * k] : [x + need, z];
+  return true;
+}
+
+// шаг человека. want — { x, z } желаемая скорость в мире, world — { push(x, z, y), posts, cars, floor(x, z, y) }
+export function pace(p, want, dt, world) {
+  const k = Math.min(1, dt * 9);
+  p.vx += (want.x - p.vx) * k;
+  p.vz += (want.z - p.vz) * k;
+  const from = { x: p.x, z: p.z }, y = p.y;
+  p.x += p.vx * dt;
+  p.z += p.vz * dt;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const [ox, oz] of [[0, 0], [RADIUS, 0], [-RADIUS, 0], [0, RADIUS], [0, -RADIUS]]) {
+      const out = world.push(p.x + ox, p.z + oz, y);
+      if (out && out.depth > 0) {
+        p.x += out.x * (out.depth + 0.01);
+        p.z += out.z * (out.depth + 0.01);
+      }
+    }
+    for (const o of world.posts) offPost(p, o);
+    for (const c of world.cars) if (Math.abs((c.y ?? 0) - y) < 2) offCar(p, c, c.box);
+  }
+  // стена не пускает дальше шага: в углу не выкидывает через весь дом
+  const dx = p.x - from.x, dz = p.z - from.z, far = Math.hypot(dx, dz), most = Math.max(RUN * dt * 2.5, 0.35);
+  if (far > most) [p.x, p.z] = [from.x + (dx / far) * most, from.z + (dz / far) * most];
+  const vx = (p.x - from.x) / dt, vz = (p.z - from.z) / dt;
+  p.speed = Math.min(Math.hypot(vx, vz), Math.hypot(p.vx, p.vz));
+  if (Math.hypot(p.vx, p.vz) > 0.3 && Math.hypot(want.x, want.z) > 0.1) p.heading += wrap(Math.atan2(p.vx, p.vz) - p.heading) * Math.min(1, dt * 11);
+  p.course = p.heading;
+  p.y += (world.floor(p.x, p.z, p.y) - p.y) * Math.min(1, dt * 12);
+  return p;
+}
+
+// куда можно выйти: дверь водителя, пассажира, за багажником; free(x, z) — свободно ли там
+export function doors(car, fit) {
+  const side = fit.x + 0.95;
+  return [[side, 0.15], [-side, 0.15], [side, -1.2], [0, fit.tail - 0.8], [0, fit.nose + 0.8]].map(([a, b]) => ({ a, b, ...beside(car, a, b) }));
+}
+// путь к двери: door 1 — водителя, −1 — пассажира; если стоим с другой стороны, обходим машину спереди или сзади
+export function wayIn(car, fit, x, z, door = 1, along = 0.15) {
+  const [a, b] = inside(car, x, z), own = a * door, side = fit.x + 0.85, out = [];
+  if (own < fit.x) {
+    const end = Math.abs(b - fit.nose) < Math.abs(b - fit.tail) ? fit.nose + 0.75 : fit.tail - 0.75;
+    if (own < -fit.x + 0.1 && b < fit.nose && b > fit.tail) out.push([-side * door, end]);
+    out.push([side * door, end]);
+  }
+  out.push([side * door, along]);
+  return out;
+}
+export const nearCar = (car, fit, x, z) => {
+  const [a, b] = inside(car, x, z);
+  return Math.hypot(Math.max(0, Math.abs(a) - fit.x), Math.max(0, b - fit.nose, fit.tail - b));
+};
+
+export function createWalk() {
+  const body = { x: 0, y: 0, z: 0, heading: 0, course: 0, speed: 0, slip: 0, steer: 0, vx: 0, vz: 0, foot: true };
+  let mode = 'off', t0 = 0, path = [], look = 0, pitch = 0.12, free = 0, steps = 0, reach = 3.2;
+  return {
+    body,
+    get on() { return mode !== 'off'; },
+    get mode() { return mode; }, // off — за рулём, out — выходит, foot — гуляет, in — садится
+    get busy() { return mode === 'out' || mode === 'in'; },
+    get yaw() { return look; },
+    // выйти из машины через дверь spot
+    leave(car, spot, y) {
+      mode = 'out';
+      t0 = 0;
+      const seat = beside(car, 0.37 * Math.sign(spot.a || 1), 0);
+      Object.assign(body, { from: seat, to: spot, x: seat.x, z: seat.z, y, vx: 0, vz: 0, speed: 0, heading: Math.atan2(spot.x - seat.x, spot.z - seat.z) });
+      look = car.heading;
+      pitch = 0.12;
+      reach = 5.5;
+    },
+    // поставить на улицу без выхода: из заведения или после перезахода
+    stand(x, z, heading, y = 0) {
+      mode = 'foot';
+      Object.assign(body, { x, z, y, heading, course: heading, vx: 0, vz: 0, speed: 0 });
+      look = heading;
+    },
+    enter(car, fit) {
+      if (mode !== 'foot') return false;
+      mode = 'in';
+      t0 = 0;
+      path = wayIn(car, fit, body.x, body.z);
+      return true;
+    },
+    stop() { mode = 'off'; },
+    cancel() { if (mode === 'in' && path.length) mode = 'foot'; },
+    // осмотр пальцем или мышью
+    turn(dx, dy, now) {
+      look = wrap(look - dx);
+      pitch = Math.max(-0.5, Math.min(1.05, pitch + dy));
+      free = now + 1.6;
+    },
+    // input — { x: вправо, y: вперёд, run }; возвращает 'out' | 'in', когда дверь закрылась
+    update(dt, now, input, car, fit, world) {
+      t0 += dt;
+      if (mode === 'out') {
+        const k = Math.min(1, t0 / 0.75), s = k * k * (3 - 2 * k);
+        body.x = body.from.x + (body.to.x - body.from.x) * s;
+        body.z = body.from.z + (body.to.z - body.from.z) * s;
+        body.speed = k < 1 ? 1.3 : 0;
+        if (k < 1) return null;
+        mode = 'foot';
+        return 'out';
+      }
+      if (mode === 'in') {
+        if (input.x || input.y) return this.cancel(), null; // передумал
+        if (path.length) {
+          const [a, b] = path[0], to = beside(car, a, b), dx = to.x - body.x, dz = to.z - body.z, d = Math.hypot(dx, dz);
+          if (d < 0.35 || t0 > 5) {
+            path.shift();
+            if (!path.length) {
+              t0 = 0;
+              Object.assign(body, { x: to.x, z: to.z, vx: 0, vz: 0, from: to, to: beside(car, 0.37, 0) });
+            }
+            return null;
+          }
+          pace(body, { x: (dx / d) * 3.2, z: (dz / d) * 3.2 }, dt, world);
+          return null;
+        }
+        const k = Math.min(1, t0 / 0.7);
+        body.x = body.from.x + (body.to.x - body.from.x) * k;
+        body.z = body.from.z + (body.to.z - body.from.z) * k;
+        body.heading += wrap(Math.atan2(body.to.x - body.from.x, body.to.z - body.from.z) - body.heading) * Math.min(1, dt * 10);
+        body.speed = 1.2;
+        if (k < 1) return null;
+        mode = 'off';
+        return 'in';
+      }
+      const much = Math.min(1, Math.hypot(input.x, input.y)), fast = (input.run ? RUN : WALK) * much, a = look + Math.atan2(-input.x, input.y);
+      pace(body, { x: Math.sin(a) * fast, z: Math.cos(a) * fast }, dt, world);
+      // камера сама заходит за спину, если её не трогают и идём не на неё
+      if (now > free && body.speed > 0.8 && input.y > -0.4) look = wrap(look + Math.max(-1.5, Math.min(1.5, wrap(body.heading - look))) * Math.min(1, dt * 1.3));
+      return null;
+    },
+    // след и шаг: true, когда нога опустилась; далее — какая
+    footfall(dt) {
+      if (body.speed < 0.6) return 0;
+      const before = Math.floor(steps);
+      steps += (dt * body.speed) / (body.speed > 3.6 ? 1.55 : 0.88);
+      return Math.floor(steps) === before ? 0 : Math.floor(steps) % 2 ? 1 : -1;
+    },
+    // камера: first — из глаз, иначе из-за плеча; blocked(x, z) — там дом
+    view(camera, target, dt, { first, tall, blocked, up = 0 }) {
+      const sin = Math.sin(look), cos = Math.cos(look), rise = Math.sin(pitch), flat = Math.cos(pitch);
+      if (first && mode === 'foot') {
+        camera.position.set(body.x + sin * 0.12, body.y + 1.62, body.z + cos * 0.12);
+        camera.lookAt(target.set(camera.position.x + sin * flat * 10, camera.position.y - rise * 10, camera.position.z + cos * flat * 10));
+        return 72;
+      }
+      const want = tall ? 3.9 : 3.3, shoulder = tall ? 0 : -0.45; // лёжа герой чуть левее середины
+      let far = want;
+      while (far > 0.9 && blocked(body.x - sin * far, body.z - cos * far)) far -= 0.3;
+      reach += (far - reach) * Math.min(1, dt * (far < reach ? 14 : 3.5));
+      const x = body.x + cos * shoulder, z = body.z - sin * shoulder;
+      camera.position.set(x - sin * flat * reach, body.y + Math.max(0.35, 1.55 + rise * reach), z - cos * flat * reach);
+      camera.lookAt(target.set(x + sin * 2.5 * flat, body.y + 1.42 - rise * 1.2 + up * 1.6, z + cos * 2.5 * flat));
+      return tall ? 66 : 56;
+    },
+  };
+}

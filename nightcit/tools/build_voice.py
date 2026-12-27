@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'public' / 'voice'
 SPEAKER = {'ru': 2, 'kk': 4}  # навигатор
 PATROL = {'ru': 6, 'kk': 1}   # громкоговоритель патруля
+WOMAN, MAN = {'ru': 0, 'kk': 2}, {'ru': 8, 'kk': 0}  # пассажиры и клиенты
 TAKES = 4
 CLEAN = 'silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.03,areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse,highpass=f=80,alimiter=limit=0.9:level=0'
 
@@ -85,7 +86,7 @@ def record(job):
         text = text if text[-1] in '.!' else text + '.'
         best = None
         for _ in range(TAKES if hear else 1):
-            sound = say(text, (PATROL if key.startswith('police-') else SPEAKER)[lang])
+            sound = say(text, (PATROL if key.startswith('police-') else WOMAN if key.startswith('pf-') else MAN if key.startswith('pm-') else SPEAKER)[lang])
             err = miss(letters(text), letters(hear(sound))) if hear else 0
             if best is None or err < best[0]:
                 best = (err, sound)

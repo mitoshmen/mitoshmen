@@ -110,8 +110,30 @@ export function createVoice({ sound, radio, settings, streets }) {
     src.start();
   }
 
+  // человек в машине или рядом: чистый голос, навигатор и радио на время тише
+  async function tell(key) {
+    const lang = settings.voice === 'kk' ? 'kk' : 'ru', { ctx } = sound, text = lines[lang][key];
+    if (ctx && !sound.muted && settings.voice !== 'off' && performance.now() > shouted) {
+      shouted = performance.now() + 3000;
+      const buffer = await clip(key, lang).catch(() => null);
+      if (buffer && !sound.muted) {
+        const src = ctx.createBufferSource(), gain = ctx.createGain();
+        const wait = Math.max(0, busy - performance.now()) / 1000; // навигатор договорит первым
+        if (wait < 3.5) {
+          shouted = performance.now() + (wait + buffer.duration) * 1000 + 500;
+          src.buffer = buffer;
+          gain.gain.value = 1.05;
+          src.connect(gain).connect(ctx.destination);
+          src.start(ctx.currentTime + wait);
+        }
+      }
+    }
+    return text;
+  }
+
   return {
-    say, hush, words, shout,
+    say, hush, words, shout, tell,
+    line: (key) => lines[settings.voice === 'kk' ? 'kk' : 'ru'][key],
     get last() { return last; },
     get talking() { return performance.now() < busy; },
     // заранее загрузить то, что скоро понадобится

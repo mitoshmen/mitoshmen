@@ -11,7 +11,7 @@ import bpy, bmesh
 from mathutils import Vector, Matrix
 
 DATA = Path(sys.argv[-1]) / 'src/mpfb/data'
-OUT = Path(__file__).resolve().parent.parent / 'public/models'
+OUT = Path(__import__('os').environ.get('OUT', Path(__file__).resolve().parent.parent / 'public/models'))
 
 
 def conv(x, y, z):  # MakeHuman (дм, Y вверх) -> Blender (м, Z вверх, лицом в -Y)
@@ -102,6 +102,8 @@ def build(gender):
         'orn': material('orn', (255, 255, 255), 0.5), 'vest': material('vest', (60, 24, 40), 0.6),
         'pupil': material('pupil', (8, 6, 6), 0.1), 'glint': material('glint', (255, 255, 255), 0.05),
         'feather': material('feather', (244, 240, 232), 0.9), 'steel': material('steel', (225, 232, 240), 0.2), 'boot': material('boot', (250, 250, 252), 0.4), 'boot_trim': material('boot_trim', (196, 34, 58), 0.45),
+        'puff': material('puff', (58, 130, 220), 0.5), 'knit': material('knit', (40, 46, 72), 0.95), 'bag': material('bag', (18, 122, 104), 0.6),
+        'reflect': material('reflect', (232, 236, 240), 0.25), 'zip': material('zip', (30, 32, 38), 0.35), 'carton': material('carton', (176, 128, 78), 0.85),
     }
 
     # --- скелет ---
@@ -359,6 +361,118 @@ def build(gender):
     edge = lambda c: (abs(c.x) - 0.028 - max(0.0, c.z - (neck.z - 0.3)) * 0.22)
     cloth('vest_orn', parts['torso'] + parts['hips'], 'orn', 0.0385, 12,
           keep=lambda c: min(vest_cut(c), 0.028 - edge(c), mid_y - c.y), uvf=lambda c: (c.z * 14, edge(c) / 0.028))
+
+    # --- зимняя одежда для улиц Алматы: стёганый пуховик, вязаная шапка, термосумка, коробка ---
+    def quilt(ob, pitch, depth):
+        """Стёжка: сетка вдвое гуще, между швами ткань надута, по швам утянута."""
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True, smooth=0.6)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+        bm.normal_update()
+        deform = bm.verts.layers.deform.active
+        names = {g.index: g.name for g in ob.vertex_groups}
+        moves = []
+        for v in bm.verts:
+            w = {names[k]: x for k, x in v[deform].items()}
+            sleeve = sum(x for n, x in w.items() if n.startswith(('upperarm', 'lowerarm', 'hand')))
+            side = 'l' if v.co.x > 0 else 'r'
+            top, low = arm.bones[f'upperarm_{side}'].head_local, arm.bones[f'hand_{side}'].head_local
+            s = (v.co - top).dot((low - top).normalized()) if sleeve > 0.5 else v.co.z
+            k = abs(math.sin(math.pi * s / pitch))
+            moves.append((v, v.normal * depth * (k ** 0.45 - 0.35)))
+        for v, d in moves:
+            v.co += d
+        bm.to_mesh(ob.data)
+        bm.free()
+        for p in ob.data.polygons:
+            p.use_smooth = True
+
+    puffer = cloth('puffer', shoulders + parts['forearm'], 'puff', 0.043, 14, keep=top_cut(hips - 0.07))
+    quilt(puffer, 0.062, 0.017)
+
+    def rings(name, path, mat, w, n=28, close=False):
+        # path: (центр, полуширина X, полудлина Y) снизу вверх; наклон — четвёртое число
+        vl, fl = [], []
+        for c, rx, ry, tip in path:
+            vl += [Vector((c.x + math.cos(a) * rx, c.y + math.sin(a) * ry, c.z + math.sin(a) * tip)) for a in (i / n * 2 * math.pi for i in range(n))]
+        for r in range(len(path) - 1):
+            fl += [[r * n + i, r * n + (i + 1) % n, (r + 1) * n + (i + 1) % n, (r + 1) * n + i] for i in range(n)]
+        if close:
+            fl += [list(range(n))[::-1], [(len(path) - 1) * n + i for i in range(n)]]
+        return make(name, vl, fl, [w] * len(vl), lambda _n: mat)
+
+    # высокий ворот-труба: снаружи вверх, внутрь и вниз
+    nk = Vector((0, neck.y - 0.006, neck.z))
+    up = lambda dz, dy=0.0: nk + Vector((0, dy, dz))
+    rings('puffer_collar', [(up(-0.03), 0.098, 0.098, 0.02), (up(0.004), 0.103, 0.104, 0.02), (up(0.018), 0.092, 0.094, 0.016), (up(0.036), 0.099, 0.1, 0.014),
+                            (up(0.05, -0.004), 0.09, 0.093, 0.012), (up(0.048, -0.004), 0.078, 0.081, 0.012), (up(0.0), 0.074, 0.076, 0.01)], 'puff', {'neck_01': 0.4, 'spine_03': 0.6})
+    # молния
+    cloth('puffer_zip', parts['torso'] + parts['hips'], 'zip', 0.0605 if gender == 'male' else 0.068, 14, keep=lambda c: min(0.0065 - abs(c.x), neckline(c) - 0.01, c.z - hips + 0.065, neck.y - c.y))
+
+    # шапка с отворотом
+    female_look = gender == 'female'
+    lift = 0.026 if female_look else 0.015
+    rim = eye_z + 0.036
+    crown = [f for f in parts['head'] if center(f).z > rim - 0.075]
+    slope = lambda c: rim - 0.05 * max(0.0, min(1.0, (c.y - eye_y - 0.03) / 0.12))  # сзади шапка ниже и закрывает уши
+    crest = max(co[i].z for f in parts['head'] for i in f)
+    dome = lambda c: lift + 0.03 * max(0.0, 1 - (crest - c.z) / 0.07) ** 1.5  # макушка чуть вытянута
+    cloth('beanie', crown, 'knit', dome, 5, keep=lambda c: c.z - slope(c))
+    cloth('beanie_cuff', crown, 'knit', lambda c: lift + 0.007, 5, keep=lambda c: min(c.z - slope(c) + 0.003, slope(c) + 0.042 - c.z))
+    vl, fl, n = [], [], 12
+    for r in range(9):  # помпон
+        a = math.pi * r / 8
+        vl += [Vector((math.sin(a) * math.cos(b) * 0.031, eye_y + 0.095 + math.sin(a) * math.sin(b) * 0.031, crest + 0.058 + math.cos(a) * 0.029)) * 1.0 for b in (k / n * 2 * math.pi for k in range(n))]
+    fl = [[r * n + k, r * n + (k + 1) % n, (r + 1) * n + (k + 1) % n, (r + 1) * n + k] for r in range(8) for k in range(n)]
+    make('beanie_pompon', vl, fl, [{'head': 1.0}] * len(vl), lambda _n: 'feather')
+
+    def block(name, mid, size, mat, w, bevel=0.018, tilt=0.0):
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1)
+        for v in bm.verts:
+            v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+        if bevel:
+            bmesh.ops.bevel(bm, geom=bm.edges[:], offset=bevel, segments=3, profile=0.6, affect='EDGES')
+        turn = Matrix.Rotation(tilt, 3, 'X')
+        vl = [turn @ v.co + mid for v in bm.verts]
+        bm.verts.index_update()
+        fl = [[v.index for v in f.verts] for f in bm.faces]
+        bm.free()
+        return make(name, vl, fl, [w] * len(vl), lambda _n: mat)
+
+    # термосумка курьера за спиной
+    chest = arm.bones['spine_03'].head_local
+    back = max(co[i].y for f in parts['torso'] for i in f if abs(co[i].z - chest.z) < 0.12) + 0.055
+    hold = {'spine_03': 1.0}
+    front_y = lambda z: min(co[i].y for f in parts['torso'] for i in f if abs(co[i].z - z) < 0.03 and 0.09 < abs(co[i].x) < 0.15)
+    block('bag', Vector((0, back + 0.15, chest.z + 0.03)), (0.4, 0.3, 0.44), 'bag', hold, 0.03)
+    block('bag_lid', Vector((0, back + 0.152, chest.z + 0.262)), (0.415, 0.315, 0.03), 'zip', hold, 0.012)
+    block('bag_band', Vector((0, back + 0.152, chest.z - 0.07)), (0.406, 0.306, 0.035), 'reflect', hold, 0.006)
+    for side, sign in (('l', 1), ('r', -1)):
+        vl, fl, n = [], [], 8
+        path = [Vector((sign * 0.1, back + 0.02, chest.z + 0.2)), Vector((sign * 0.105, mid_y, neck.z + 0.028)), Vector((sign * 0.108, mid_y - 0.115, neck.z - 0.03)),
+                Vector((sign * 0.12, front_y(chest.z + 0.03) - 0.066, chest.z + 0.03)), Vector((sign * 0.168, mid_y - 0.1, chest.z - 0.1)), Vector((sign * 0.17, back + 0.0, chest.z - 0.13))]
+        pts = []
+        for k in range(len(path) - 1):  # плавная линия через точки
+            p0, p1, p2, p3 = path[max(0, k - 1)], path[k], path[k + 1], path[min(len(path) - 1, k + 2)]
+            for q in range(6):
+                t = q / 6
+                pts.append(0.5 * ((2 * p1) + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
+        pts.append(path[-1])
+        for k, p in enumerate(pts):
+            ahead = (pts[min(len(pts) - 1, k + 1)] - pts[max(0, k - 1)]).normalized()
+            wide = Vector((1, 0, 0))
+            wide = (wide - ahead * wide.dot(ahead)).normalized()
+            out = ahead.cross(wide)
+            vl += [p + wide * a + out * b for a, b in ((-0.022, -0.005), (0.022, -0.005), (0.022, 0.005), (-0.022, 0.005))]
+        fl = [[k * 4 + i, k * 4 + (i + 1) % 4, k * 4 + 4 + (i + 1) % 4, k * 4 + 4 + i] for k in range(len(pts) - 1) for i in range(4)]
+        make(f'bag_strap_{side}', vl, fl, [hold] * len(vl), lambda _n: 'zip')
+
+    # коробка с заказом в руках
+    front = min(co[i].y for f in parts['torso'] for i in f if abs(co[i].z - (chest.z - 0.05)) < 0.1) - 0.05
+    block('parcel', Vector((0, front - 0.15, chest.z - 0.055)), (0.34, 0.26, 0.17), 'carton', hold, 0.006)
+    block('parcel_tape', Vector((0, front - 0.15, chest.z - 0.055)), (0.05, 0.264, 0.174), 'reflect', hold, 0.004)
 
     # Обувь: стопа, сглаженная в цельный ботинок
     for side, sign in (('l', 1), ('r', -1)):
@@ -841,6 +955,34 @@ def animate(rig_ob, gender):
     sit = {'thigh_l': [('X', -86)], 'thigh_r': [('X', -86)], 'calf_l': [('X', 86)], 'calf_r': [('X', 86)],
            **arms([('X', -22)], [('X', -22)]), 'lowerarm_l': [('X', -35)], 'lowerarm_r': [('X', -35)]}
     action('sit', [(1, sit, 0.40), (30, sit, 0.40)])
+
+    # Бег: колено высоко, корпус вперёд, локти согнуты
+    run = []
+    for i in range(9):
+        a = math.sin(i / 8 * 2 * math.pi)
+        c = math.cos(i / 8 * 2 * math.pi)
+        run.append((1 + i * 2, {
+            'spine_01': [('X', 7)], 'spine_03': [('X', 5), ('Z', 9 * a)], 'head': [('X', -9), ('Z', -7 * a)],
+            'thigh_l': [('X', -12 - 38 * a)], 'thigh_r': [('X', -12 + 38 * a)],
+            'calf_l': [('X', 22 + 74 * max(0, c) + 18 * max(0, -a))], 'calf_r': [('X', 22 + 74 * max(0, -c) + 18 * max(0, a))],
+            'foot_l': [('X', 16 * max(0, -a))], 'foot_r': [('X', 16 * max(0, a))],
+            **arms([('X', 46 * a)], [('X', -46 * a)]),
+            'lowerarm_l': [('X', -78)], 'lowerarm_r': [('X', -78)]}, 0.05 - 0.05 * abs(a)))
+    action('run', run)
+
+    # Ловит такси: правая рука поднята и машет
+    wave = []
+    for i in range(9):
+        a = math.sin(i / 8 * 4 * math.pi)
+        wave.append((1 + i * 4, {**arms(), 'upperarm_r': [('Y', 78 + 5 * a), ('X', -12)], 'lowerarm_r': [('Y', 38 + 22 * a), ('X', -10)],
+                                 'lowerarm_l': [('X', -10)], 'spine_03': [('Y', -3)], 'head': [('Z', 6)]}, 0.0))
+    action('wave', wave)
+
+    # Несёт коробку: руки держат, ноги идут; hold — стоит с коробкой
+    grip = {'upperarm_l': [('Y', down + 2), ('X', -16)], 'upperarm_r': [('Y', -down - 2), ('X', -16)],
+            'lowerarm_l': [('Y', 14), ('X', -58), ('Z', -30)], 'lowerarm_r': [('Y', -14), ('X', -58), ('Z', 30)]}
+    action('carry', [(f, {**{k: v for k, v in rots.items() if 'arm' not in k}, 'spine_01': [('X', -3)], **grip}, drop) for f, rots, drop in walk])
+    action('hold', [(1, {**grip}), (30, {**grip, 'spine_02': [('X', 1.5)], 'head': [('Z', 4)]}), (60, {**grip})])
 
     # Коньки: наклон вперёд, толчок ногой в сторону и назад
     skate = []

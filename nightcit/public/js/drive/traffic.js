@@ -176,7 +176,11 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
           const dx = p.x - bot.x, dz = p.z - bot.z, f = dx * fx + dz * fz;
           return Math.abs((p.y ?? 0) - bot.y) < 2.5 && f > 0.5 && f < reach && Math.abs(dx * fz - dz * fx) < side;
         };
-        block = others.some((p) => sees(p, 1.9));
+        // брошенную машину объезжают слева, живого человека и едущих — ждут
+        const parked = others.some((p) => p.parked && sees(p, 1.9)), round = time < (bot.round ?? 0);
+        if (parked && !round && bot.wait > 2) bot.round = time + 9;
+        bot.wait = parked && !round ? (bot.wait ?? 0) + dt : 0;
+        block = others.some((p) => !(p.parked && round) && sees(p, p.foot ? 1.5 : 1.9));
         if (!block && time > bot.free)
           for (const o of list) {
             if (o === bot || o.x === null || !sees(o, 1.8)) continue;
@@ -192,7 +196,7 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
         const dx = p.x - bot.x, dz = p.z - bot.z, f = dx * Math.sin(bot.h) + dz * Math.cos(bot.h);
         return f < 4 && f > -48 && Math.abs(dx * Math.cos(bot.h) - dz * Math.sin(bot.h)) < 9 && Math.cos(p.heading - bot.h) > 0.4;
       });
-      bot.aside = (bot.aside ?? 0) + ((urgent ? 0.5 : 0) - (bot.aside ?? 0)) * Math.min(1, dt * 1.6);
+      bot.aside = (bot.aside ?? 0) + ((urgent ? 0.5 : time < (bot.round ?? 0) - 2 ? -0.85 : 0) - (bot.aside ?? 0)) * Math.min(1, dt * 1.6);
       const pace = paceOf(route, time) * (urgent ? 0.55 : 1);
       let want = block ? 0 : pace * (bot.delay > 1 ? 1.3 : 1);
       bot.blocked = block;
@@ -223,7 +227,7 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
       if (bot.stuck > 5) [bot.free, bot.stuck] = [time + 3, 0];
       const s = (((along(route, bot.n, time) - bot.delay) % route.len) + route.len) % route.len;
       bot.s = s;
-      const lane = bot.lane === null ? null : bot.lane + (bot.aside > 0.01 ? bot.aside : 0);
+      const lane = Math.abs(bot.aside) < 0.01 ? bot.lane : (bot.lane ?? route.lanes - 1) + bot.aside;
       pointOn(route, s, lane, spot);
       pointOn(route, Math.min(route.len, s + 22), lane, ahead);
       const bend = Math.atan2(Math.sin(ahead.h - spot.h), Math.cos(ahead.h - spot.h));

@@ -144,6 +144,10 @@ export function createMapView(city) {
       dot(c.x, c.z, '#fff', c.hot ? 8 : 5);
       dot(c.x, c.z, c.hot && performance.now() % 500 < 250 ? '#ff2a1c' : '#1f4dff', c.hot ? 6 : 3.6);
     }
+    if (o.car) { // своя машина, пока гуляем
+      dot(o.car.x, o.car.z, '#fff', far ? 9 : 8);
+      dot(o.car.x, o.car.z, '#ff2f7a', far ? 7 : 6);
+    }
     for (const c of o.drivers ?? []) dot(c.x, c.z, '#46e08a', far ? 7 : 5);
     g.setTransform(1, 0, 0, 1, 0, 0);
     // значки и подписи не крутятся вместе с картой

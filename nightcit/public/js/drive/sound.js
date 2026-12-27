@@ -290,6 +290,18 @@ export function createSound() {
     },
     horn, siren, around,
     blinker,
+    order() { [880, 1174, 880, 1174].forEach((f, i) => setTimeout(() => tone(f, 0.12, 0.16, 'triangle'), i * 130)); }, // пришёл заказ
+    // шаг: по снегу хрустит, по асфальту глухо
+    step(force, snowy) {
+      if (snowy) {
+        click(2600 + Math.random() * 900, 0.1 * force, 0.07, 0.9);
+        setTimeout(() => click(1500 + Math.random() * 500, 0.12 * force, 0.09, 0.8), 45);
+      } else click(420 + Math.random() * 120, 0.13 * force, 0.05, 1);
+    },
+    door() {
+      click(900, 0.25, 0.03, 2);
+      setTimeout(() => (click(150, 0.9, 0.14, 0.8), click(1700, 0.2, 0.04, 1)), 330);
+    },
     lever() { click(1300, 0.3, 0.03, 3); },
     crash(force) {
       click(240, 0.9 * force, 0.32, 0.6);
@@ -310,9 +322,9 @@ export function createSound() {
       setTimeout(() => pop(0.5), 540);
     },
     // смотрит, сбросили ли газ: true — из трубы хлопнуло, пора пустить дымок
-    drive({ rpm, redline, gas, gear, speed, slip, spin = 0, ice = 0, steer = 0, offroad, inside, tunnel = false, near = 0 }) {
+    drive({ rpm, redline, gas, gear, speed, slip, spin = 0, ice = 0, steer = 0, offroad, inside, tunnel = false, near = 0, off = false }) {
       if (!ctx) return false;
-      const at = ctx.currentTime, v = Math.abs(speed), on = muted ? 0 : 1, { turbo: blower = 0, loud = 1, electric } = spec?.engine ?? {};
+      const at = ctx.currentTime, v = Math.abs(speed), on = muted || off ? 0 : 1, { turbo: blower = 0, loud = 1, electric } = spec?.engine ?? {};
       const hum = electric ? Math.min(1, v / 4) * (0.45 + gas * 0.55) : 1; // электромобиль на месте молчит
       const shift = gear !== before.gear && gear > 1 && v > 4;
       // живой мотор не стоит на ровных оборотах: на холостых чуть гуляет, при переключении на миг проседает

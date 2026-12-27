@@ -125,6 +125,15 @@ export function createFx(scene) {
       for (let i = some(rate * dt * 26); i > 0; i--) smoke.add(x + rnd(0.04), y, z + rnd(0.04), Math.sin(heading) * (speed * 0.35 - 1.3) + rnd(0.25), 0.15 + Math.random() * 0.25, Math.cos(heading) * (speed * 0.35 - 1.3) + rnd(0.25),
         { life: 0.9 + Math.random() * 0.9, size: 0.12, grow: 0.75, alpha: 0.16 + rate * 0.14, fall: -0.28, shade: 0.9 - rate * 0.12, drag: 1.5 });
     },
+    // след ботинка на снегу и пар изо рта
+    print(x, y, z, h) {
+      const fx = Math.sin(h) * 0.15, fz = Math.cos(h) * 0.15, rx = Math.cos(h) * 0.055, rz = -Math.sin(h) * 0.055, pos = tracks.geometry.attributes.position, top = y + 0.02;
+      pos.array.set([x + fx + rx, top, z + fz + rz, x - fx + rx, top, z - fz + rz, x - fx - rx, top, z - fz - rz, x + fx + rx, top, z + fz + rz, x - fx - rx, top, z - fz - rz, x + fx - rx, top, z + fz - rz], (mark++ % MARKS) * 18);
+      pos.needsUpdate = true;
+    },
+    breath(x, y, z, h, speed) {
+      for (let i = 0; i < 3; i++) smoke.add(x, y, z, Math.sin(h) * (0.5 + speed + rnd(0.15)), 0.08, Math.cos(h) * (0.5 + speed + rnd(0.15)), { life: 0.9, size: 0.07, grow: 0.32, alpha: 0.2, fall: -0.15, shade: 0.95, drag: 2.4 });
+    },
     puff(x, z, heading) {
       for (let i = 0; i < 5; i++) smoke.add(x, 0.3, z, -Math.sin(heading) * (1 + Math.random() * 2), 0.2, -Math.cos(heading) * (1 + Math.random() * 2), { life: 1.1, size: 0.16, grow: 1.1, alpha: 0.32, fall: -0.3, shade: 0.42, drag: 2 });
     },

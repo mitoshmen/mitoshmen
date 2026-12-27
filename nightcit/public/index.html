@@ -110,6 +110,9 @@
   <symbol id="i-hazard" viewBox="0 0 48 48"><path d="M24 6 44 40H4ZM24 17l11 18H13Z"/></symbol>
   <symbol id="i-lights" viewBox="0 0 48 48"><path d="M26 10c12 0 18 6 18 14s-6 14-18 14c3-9 3-19 0-28ZM4 12l14 3M4 21h14M4 30l14-3M4 39l14-5"/></symbol>
   <symbol id="i-horn" viewBox="0 0 48 48"><path d="M6 19h9l15-10v30L15 29H6ZM36 17c4 4 4 10 0 14M41 11c7 7 7 19 0 26"/></symbol>
+  <symbol id="i-door" viewBox="0 0 48 48"><path d="M8 26 20 8h20v32H8ZM8 26h32M30 32h5"/></symbol>
+  <symbol id="i-work" viewBox="0 0 48 48"><path d="M5 15h38v26H5ZM17 15V8h14v7M5 27h38M24 24v6"/></symbol>
+  <symbol id="i-run" viewBox="0 0 48 48"><path d="M29 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM13 20l8-6 8 3-6 12 8 6-2 10M22 28l-4 8H8M29 18l4 6h7"/></symbol>
   <symbol id="i-cam" viewBox="0 0 48 48"><path d="M4 15h9l4-6h14l4 6h9v24H4ZM24 34a8 8 0 1 0 0-16 8 8 0 0 0 0 16"/></symbol>
   <symbol id="i-map" viewBox="0 0 48 48"><path d="m4 11 13-5 14 5 13-5v31l-13 5-14-5-13 5ZM17 6v31M31 11v31"/></symbol>
   <symbol id="i-gear" viewBox="0 0 48 48"><path d="M8 13h20M36 13h4M32 8v10M8 24h4M20 24h20M16 19v10M8 35h18M34 35h6M30 30v10"/></symbol>
@@ -141,7 +144,8 @@
     <canvas id="minimap" width="220" height="220" role="button" aria-label="Открыть карту"></canvas>
     <div id="d-where">
       <div id="d-plate" role="button" aria-label="Улица. Кто онлайн"><b id="d-street">Алматы</b><small id="d-online">онлайн</small></div>
-      <div id="d-info"><b id="d-money">0 ₸</b><div id="d-light" hidden><i></i><i></i><i></i><b></b></div><div id="d-chase" role="status" hidden><span id="chase-stars" aria-hidden="true"></span><b id="chase-text"></b></div><span id="d-tune"></span></div>
+      <div id="d-info"><b id="d-money">0 ₸</b><button id="d-work" type="button"><svg><use href="#i-work"/></svg><b>Работа</b></button><div id="d-light" hidden><i></i><i></i><i></i><b></b></div><div id="d-chase" role="status" hidden><span id="chase-stars" aria-hidden="true"></span><b id="chase-text"></b></div><span id="d-tune"></span></div>
+      <div id="d-job" role="status" hidden><div><b id="job-title"></b><span id="job-info"></span></div><button id="job-drop" type="button" aria-label="Отменить заказ">✕</button></div>
     </div>
     <div id="d-nav" role="group" aria-label="Навигатор" hidden>
       <div id="nav-main"><svg viewBox="0 0 48 48" aria-hidden="true"><path id="nav-arrow" d=""/></svg><div><b id="nav-left"></b><span id="nav-text"></span></div><div id="nav-lanes" aria-hidden="true" hidden></div><div id="nav-then" hidden></div></div>
@@ -168,6 +172,12 @@
   <div id="d-gauge"><canvas id="dash" role="img" aria-label="Спидометр"></canvas><div id="d-limit" role="img" aria-label="Ограничение скорости" hidden><b></b></div><div id="d-eye" hidden><svg><use href="#i-cam"/></svg><span>Сергек</span><b></b></div></div>
   <div id="d-hand"><button type="button" data-key="hand" aria-label="Ручник"><img src="img/controls/hand.webp" alt="" draggable="false"></button></div>
   <div id="d-pedals"><button type="button" data-key="brake" aria-label="Тормоз и задний ход"><img src="img/controls/brake.webp" alt="" draggable="false"></button><button type="button" data-key="gas" aria-label="Газ"><img src="img/controls/gas.webp" alt="" draggable="false"></button></div>
+  <div id="f-stick" role="slider" aria-label="Ходьба: ведите пальцем" aria-valuenow="0"><i></i></div>
+  <button id="f-run" type="button" aria-label="Бежать"><svg><use href="#i-run"/></svg></button>
+  <button id="d-door" type="button" hidden><svg><use href="#i-door"/></svg><b></b></button>
+  <div id="d-offer" role="alert" hidden><div><b id="offer-title"></b><span id="offer-text"></span></div><button id="offer-yes" type="button">Взять</button><button id="offer-no" type="button" aria-label="Пропустить">✕</button><i id="offer-bar"></i></div>
+  <div id="d-say" role="status" hidden></div>
+  <button id="d-act" type="button" hidden></button>
   <button id="d-enter" type="button" hidden><span>Войти</span><b id="enter-name"></b><small id="enter-info"></small></button>
   <div id="d-flash" aria-hidden="true"></div>
   <div id="d-siren" aria-hidden="true" hidden></div>
@@ -207,6 +217,13 @@
   <h3>Написать всем</h3>
   <div id="friends-quick" class="row"><button type="button">Салем! 👋</button><button type="button">Поехали со мной</button><button type="button">Кто дрифтить?</button><button type="button">Рахмет!</button></div>
   <form id="friends-chat" class="row"><input id="friends-msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button type="submit" aria-label="Отправить">➤</button></form>
+</section>
+<section id="work" class="sheet" aria-label="Работа" hidden>
+  <header><h2>Работа</h2><button id="work-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="work-kinds">
+    <button id="work-taxi" type="button" aria-pressed="false"><img src="img/work/taxi.webp" alt="" width="480" height="270"><b>Такси</b><small></small><span>Выйти на линию</span></button>
+    <button id="work-food" type="button" aria-pressed="false"><img src="img/work/food.webp" alt="" width="480" height="270"><b>Доставка</b><small></small><span>Выйти на линию</span></button>
+  </div>
 </section>
 <section id="arrest" class="sheet" role="alertdialog" aria-label="Протокол" hidden>
   <header><h2>Патрульная полиция</h2></header>

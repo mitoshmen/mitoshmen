@@ -294,6 +294,7 @@ const handlers = {
   drift(m) { drive.paid(m.tenge); },
   plate(m) { drive.plated(m); },
   fine(m) { drive.fined(m); },
+  job(m) { drive.job(m); },
   note(m) { note(m.text); },
   dance(m) { const a = avatarOf(m.id); if (a) a.danceUntil = now() + 6; },
   shashu(m) { const a = avatarOf(m.id); if (a) shashu(a.root.position.x, a.root.position.z); },
@@ -468,6 +469,7 @@ const drive = createDrive({
   },
   others: () => [...others.values()].map((o) => o.p),
   clock: () => Date.now() + serverAhead,
+  who: () => me,
 });
 const hill = createHill({
   scene, camera, renderer, note, self, keys, stick, sparks: burst, avatar: () => avatar, world, did: (id) => daily.did(id), exit: () => leave(), refit: resize,
