@@ -3,6 +3,8 @@ const LAT = 51.17, LON = 71.43, UTC_OFFSET = 5;
 const rad = (d) => (d * Math.PI) / 180;
 
 const local = (date) => new Date(date.getTime() + UTC_OFFSET * 3600e3);
+// день, который не меняется: свет под землёй
+export const noon = () => new Date(Date.UTC(2026, 5, 15, 13 - UTC_OFFSET));
 export const astanaClock = (date) => local(date).toISOString().slice(11, 16);
 
 export function sunElevation(date) {

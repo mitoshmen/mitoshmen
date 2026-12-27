@@ -196,6 +196,10 @@ wss.on('connection', (ws, req) => {
       if (!paid) return;
       coins(me.id);
       send(ws, { t: 'drift', tenge: paid });
+    } else if (m.t === 'metro' && every('metro', 300)) {
+      if (room.descend(me.id, m.i) && room.fare(me.id)) coins(me.id);
+    } else if (m.t === 'ride' && every('ride', 1500)) {
+      if (room.fare(me.id)) coins(me.id);
     } else if (m.t === 'tune' && every('tune', 250)) {
       const done = room.tune(me.id, m);
       if (!done.error) coins(me.id);

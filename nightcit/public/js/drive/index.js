@@ -11,6 +11,7 @@ import { createPace } from './pace.js';
 import { createCity } from './city.js';
 import { createStreets } from './streets.js';
 import { createPeople } from './people.js';
+import { createRails } from './rails.js';
 import { pulse, shape, stockMaterial } from './stock.js';
 import { BUS, makeBus } from './bus.js';
 import { createHill } from './hill.js';
@@ -76,6 +77,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   let homes = null, service = null;
   let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, cabinLive, headlights, view2d, guide, sergek, people, pressed = 0;
   let police = null, patrols = null, voice = null, lean = 0, walls = 0, above = 0, lampMap = null, sky2 = null, party = null, gust = 0.6, clockNow = 0;
+  let rails = null, ride = null; // трамвай и поездка в нём: { n — номер трамвая, at — место, want — просит выйти }
   const walk = createWalk(), here = () => (walk.on ? walk.body : me); // где сам игрок: в машине или пешком
   let man = null, leaving = false, wide = false, jobs = null, seatWas = 0, racer = null, gridding = false;
   const chasers = [], feet = { gas: 0, brake: 0 };
@@ -216,10 +218,12 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (spot) settle(spot);
   }
   function settle(spot) {
+    document.body.classList.remove('onrail');
     if (walk.on) { // перенеслись на карте: сразу за рулём
       walk.stop();
       seated();
     }
+    ride = null;
     leaving = false;
     if (!gridding) racer?.quit('Вы сошли с гонки');
     if (jobs?.busy) jobs.drop('Вы перенеслись по карте, заказ отменён');
@@ -245,13 +249,13 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   // высота под ногами: тротуар и двор на бордюр выше дороги
   const floor = (x, z, y) => {
     const deck = city.decks.at(x, z, y);
-    return deck + (Math.abs(deck) < 0.3 && city.roadAt(x, z).gap > 0.15 && !city.paved(x, z) ? 0.14 : 0);
+    return Math.max(deck + (Math.abs(deck) < 0.3 && city.roadAt(x, z).gap > 0.15 && !city.paved(x, z) ? 0.14 : 0), deck > -1 ? rails?.floor(x, z) ?? 0 : -99);
   };
-  const barrier = (x, z, y) => (y > -2 && city.push(x, z)) || city.decks.wall(x, z, y) || hill.push(x, z);
+  const barrier = (x, z, y) => (y > -2 && (city.push(x, z) || rails?.push(x, z, true))) || city.decks.wall(x, z, y) || hill.push(x, z);
   function posts(x, z, y) {
     const list = [];
     streets.touch({ x, z, y, heading: 0, speed: 0 }, { x: 0.3, nose: 0.3, tail: -0.3 }, (p) => list.push(p));
-    return list;
+    return y > -2 && rails ? list.concat(rails.posts(x, z)) : list;
   }
   const person = (name, look) => {
     const a = makeAvatar(name, look, { street: true });
@@ -295,7 +299,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   function door() {
     if (!active || warming) return;
     if (walk.on) {
-      if (walk.busy) return;
+      if (walk.busy || ride) return;
       const far = nearCar(me, FIT[me.kind], walk.body.x, walk.body.z);
       if (far < REACH) return void walk.enter(me, FIT[me.kind]);
       return void (far > 40 && fetchCar());
@@ -347,12 +351,74 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const b = $('d-door');
     let text = '';
     if (!walk.on) text = !police.stars && (leaving || Math.abs(me.speed) < 7) ? (leaving ? 'Тормозим…' : 'Выйти') : '';
-    else if (walk.mode === 'foot') {
+    else if (walk.mode === 'foot' && !ride) {
       const far = nearCar(me, FIT[me.kind], walk.body.x, walk.body.z);
       text = far < REACH ? 'Сесть' : far > 40 ? 'Подать машину' : '';
     }
     if (b.hidden !== !text) b.hidden = !text;
     if (text && b.lastElementChild.textContent !== text) b.lastElementChild.textContent = text;
+  }
+
+  // вышли из метро: стоим у входа этой станции, машина осталась там, где её оставили
+  function emerge(i) {
+    const [name, , , x, z, h] = city.transit.metro[i], out = 7.4;
+    if (!self()) return teleport(x, z);
+    const at = { x: x + Math.sin(h) * out, z: z + Math.cos(h) * out };
+    walk.stand(at.x, at.z, h, floor(at.x, at.z, 0));
+    afoot();
+    showDoor();
+    const far = Math.hypot(me.x - at.x, me.z - at.z);
+    note(far > 160 ? `Вы у станции «${name}». Машину можно подать кнопкой справа` : `Вы у станции «${name}»`, 5000);
+  }
+
+  // ---------- трамвай ----------
+  const TRAMBOX = { half: 1.36, nose: 5.35, tail: -5.35 }, FARE = 5;
+  function board({ tram, dir, wait, end }) {
+    if (end) return note('Это конечная: сядьте на другой стороне');
+    if (!tram) return note(`Трамвай придёт через ${Math.ceil(wait)} с. Подождите на перроне`);
+    if (jobs.busy) return note('Сначала закончите заказ');
+    const seats = [[-0.35, 1.9], [0.35, 3.1], [0.3, -1.9], [-0.35, -3.1], [0, 0.4]];
+    ride = { n: tram.n, at: seats[Math.floor(Math.random() * seats.length)], from: tram.stop, want: false, h: null, dir, next: null };
+    send({ t: 'ride' });
+    walk.stand(walk.body.x, walk.body.z, rails.seat(tram.n, seconds(), [0, 0]).h, 0.35);
+    walk.spin(dir ? -0.75 : 0.75); // вид наискосок: виден весь трамвай
+    document.body.classList.add('onrail');
+    sound.door();
+    sound.chime();
+    note(who()?.coins >= FARE ? `Проезд ${FARE} ₸. Осматривайтесь, кнопка камеры меняет вид` : 'Сегодня везём бесплатно', 3500);
+  }
+  function askStop() {
+    ride.want = !ride.want;
+    sound.lever();
+    asked = 0;
+  }
+  function seatInfo() {
+    const { t } = ride, name = (i) => rails.line.stops[i].name, halt = t.stop >= 0;
+    return { ride: true, title: halt && t.stop !== ride.from ? `Остановка «${name(t.stop)}»` : t.next >= 0 ? `Дальше «${name(t.next)}»` : 'Конечная', about: ride.want ? 'двери откроются — выйдете' : halt ? `отправление через ${Math.ceil(t.left)} с` : `${Math.round(Math.abs(t.v) * 3.6)} км/ч, осталось ${Math.ceil(t.left)} с` };
+  }
+  // едем: место считается от трамвая, а он — по общим часам
+  function roll() {
+    const p = walk.body, { t, x, z, y, h } = rails.seat(ride.n, seconds(), ride.at, ride);
+    if (ride.h0 !== undefined) walk.spin(wrap(h - ride.h0));
+    ride.h0 = h;
+    Object.assign(p, { x, z, y, heading: h, course: h, vx: 0, vz: 0, speed: 0 });
+    sound.tram(Math.abs(t.v));
+    if (t.stop < 0 && t.next !== ride.next) {
+      ride.next = t.next;
+      ride.from = -1;
+      sound.chime();
+      if (t.next >= 0) note(`Келесі аялдама: ${rails.line.stops[t.next].name}`, 3500);
+    }
+    const last = t.stop >= 0 && t.stop === (t.dir ? 0 : rails.line.stops.length - 1);
+    if (!t.open || t.stop === ride.from || !(ride.want || last)) return null;
+    const out = rails.exit(t);
+    walk.stand(out.x, out.z, out.heading, out.y);
+    document.body.classList.remove('onrail');
+    ride = null;
+    sound.tram(0);
+    sound.door();
+    note(last ? 'Конечная, приехали' : `Вы вышли: «${rails.line.stops[t.stop].name}»`);
+    return null;
   }
 
   // подъехать к зданию: ближайшая улица, откуда его видно целиком, носом в его сторону
@@ -457,7 +523,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         const loaded = createCity(data);
         quiet = watch((k) => (go.textContent = `Загружаем улицы… ${Math.round(k * 100)}%`));
         signals = createSignals(loaded);
-        [streets, , tower] = await Promise.all([createStreets(scene, loaded, signals, touch || quality().lite, (group) => renderer.compileAsync(group, camera, scene)), loadCars(), createTower(0.13)]);
+        [streets, , tower, rails] = await Promise.all([createStreets(scene, loaded, signals, touch || quality().lite, (group) => renderer.compileAsync(group, camera, scene)), loadCars(), createTower(0.13), createRails(scene, loaded).catch((e) => (console.error(e), null))]);
         city = loaded;
         traffic = createTraffic(city, seconds, signals, hours);
         sergek = createSergek(city, signals);
@@ -480,6 +546,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
             const v = [...VENUES, ...PUMPS].find((o) => o.id === id);
             if (v) park(v);
             else if (PLACES[id]) visit(id);
+            else if (/^(metro|lrt)-/.test(id ?? '')) teleport(x, z, null, 4);
             else teleport(x, z);
           }, onOpen: (open) => {
             toggle('citymap', open);
@@ -601,7 +668,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (t - asked < 0.25) return;
     asked = t;
     const p = here();
-    near = walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? (walk.on ? null : venueNear(PUMPS, p.x, p.z)) ?? cableStation() ?? homes.doorAt(p, walk.on) : null;
+    if (ride) near = seatInfo();
+    else near = (walk.on && rails?.waiting(p, seconds())) || (walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? (walk.on ? null : venueNear(PUMPS, p.x, p.z)) ?? rails?.gateAt(p, walk.on, seconds()) ?? cableStation() ?? homes.doorAt(p, walk.on) : null);
     if (near?.venue && walk.on) { // пешком — только у самых дверей
       const [a, b] = localOf(near, p.x, p.z);
       if (Math.abs(a) > 9 || b > near.d / 2 + 7) near = null;
@@ -612,7 +680,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (!near) return;
     onNear(near);
     const n = near.room ? inside(near) : 0;
-    $('d-enter').firstElementChild.textContent = near.station ? 'Обслужить' : 'Войти';
+    $('d-enter').firstElementChild.textContent = near.ride ? (ride.want ? 'Едем до остановки' : 'Выйти') : near.rail ? (near.tram ? 'Сесть' : 'Ждём') : near.station ? 'Обслужить' : 'Войти';
     $('enter-name').textContent = near.title;
     $('enter-info').textContent = n ? `внутри ${n} чел.` : near.about;
   }
@@ -629,13 +697,14 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     sky2.stop();
     party.stop();
     honking = leaving = false;
+    ride = null;
     tuner.close();
     racer.quit();
     jobs.stop();
     drift.drop();
     send({ t: 'drive', off: true });
     for (const id of ['drive', 'citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats', 'service']) $(id).hidden = true;
-    document.body.classList.remove('driving', 'turned', 'tall', 'cabin', 'afoot');
+    document.body.classList.remove('driving', 'turned', 'tall', 'cabin', 'afoot', 'onrail');
     release(); // полный экран остаётся, а повернуть телефон в заведении можно
     renderer.setPixelRatio(town.ratio);
     renderer.toneMapping = town.tone;
@@ -775,6 +844,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       const [, x, z] = city.data.marks.find((m) => m[0] === id);
       return { id, title, x, z, group: groupOf(id) };
     }),
+    ...city.transit.metro.map(([name, , , x, z], i) => ({ id: `metro-${i}`, img: 'metro', title: name, about: 'станция метро', x, z, group: 'Метро', tint: '#ff5a4a', small: true })),
+    ...city.transit.stops.map(({ i, s, name }) => ({ id: `lrt-${i}`, img: 'lrt', title: `ЛРТ ${name}`, about: 'остановка трамвая', x: city.transit.on(s).x, z: city.transit.on(s).z, group: 'ЛРТ', tint: '#19c0c8', small: true })),
   ];
   $('d-map').onclick = $('minimap').onclick = () => toggle('citymap') && guide.open();
   $('map-close').onclick = () => toggle('citymap', false);
@@ -986,7 +1057,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       held.clear();
       $('garage').hidden = !$('garage').hidden;
     },
-    'd-enter': () => near && (near.station ? toggle('service', true) && service.sheet() : near.door ? homes.use(near) : exit(near)),
+    'd-enter': () => near && (near.ride ? askStop() : near.rail ? board(near) : near.station ? toggle('service', true) && service.sheet() : near.door ? homes.use(near) : exit(near)),
     'd-sound': () => {
       sound.muted = !sound.muted;
       press('d-sound', !sound.muted);
@@ -1185,7 +1256,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     list.length = 0;
     me.parked = walk.on;
     list.push(me, ...police.units);
-    if (walk.on) list.push(walk.body);
+    if (walk.on && !ride) list.push(walk.body);
+    if (rails) list.push(...rails.points());
     const seen = new Set(), foreign = [];
     for (const p of others()) {
       const d = p.drive;
@@ -1317,6 +1389,27 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
 
   // удар о машину: каждая — два круга, спереди и сзади
   function bump(t) {
+    if (rails && me.y > -2) for (const { bodies, v, dir } of rails.trams) for (const b of bodies) {
+      if (Math.hypot(b.x - me.x, b.z - me.z) > 9) continue;
+      const sin = Math.sin(b.h), cos = Math.cos(b.h);
+      for (const a of [-1.3, 1.3]) {
+        const dx = me.x + Math.sin(me.heading) * a - b.x, dz = me.z + Math.cos(me.heading) * a - b.z, side = dx * cos - dz * sin, along = dx * sin + dz * cos;
+        const deep = 2.25 - Math.abs(side), end = 6.1 - Math.abs(along);
+        if (deep <= 0 || end <= 0) continue;
+        const [ox, oz] = end < deep ? [sin * Math.sign(along) * end, cos * Math.sign(along) * end] : [cos * Math.sign(side) * deep, -sin * Math.sign(side) * deep];
+        if (!city.blocked(me.x + ox, me.z + oz)) [me.x, me.z] = [me.x + ox, me.z + oz];
+        if (t - crashed < 0.6) continue;
+        const force = Math.abs(me.speed * Math.cos(me.heading - b.h) - v) * (end < deep ? 1 : 0.35);
+        crashed = t;
+        if (force < 1) continue;
+        sound.crash(Math.min(1, 0.3 + force / 18));
+        sound.bell();
+        drift.drop();
+        jolt = Math.max(jolt, Math.min(1, force / 14));
+        service.hit(force);
+        me.speed *= 0.3;
+      }
+    }
     const near = [...[...cars.values()].map((c) => ({ x: c.bot.x, z: c.bot.z, h: c.bot.h, y: c.bot.y, bot: c.bot })), ...[...drivers.values()].map((d) => ({ x: d.car.root.position.x, z: d.car.root.position.z, h: d.car.root.rotation.y, y: d.car.root.position.y })), ...police.units.map((u) => ({ x: u.x, z: u.z, h: u.heading, y: u.y, unit: u }))];
     for (const o of near) {
       if (Math.hypot(o.x - me.x, o.z - me.z) > (o.bot?.bus ? 9 : 6) || Math.abs(o.y - me.y) > 2) continue;
@@ -1350,6 +1443,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     night = 1 - day;
     sky.set(day, h + m / 60, Math.round(quality().see));
     streets.setNight(night);
+    rails?.night(night);
     streets.hour(h + m / 60, eve(date), festive(date));
     lampMap.power(0.1 + night * 1.6);
     sheen.tall.value = renderer.domElement.height;
@@ -1479,6 +1573,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   function town1(dt, t, q, blink) {
     const p = here();
     hill.update(seconds(), p.x, p.z);
+    rails?.update(seconds(), p.x, p.z, { tiny: 2, low: 4 }[settings.quality === 'auto' ? level : settings.quality] ?? 8);
     tower.light(night, hour(), t);
     streets.update(p.x, p.z, Math.round(q.see), q.rich);
     pulse.time.value = sheen.time.value = t;
@@ -1523,7 +1618,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     for (const { bot } of cars.values()) if (closeTo(bot)) solid.push({ x: bot.x, z: bot.z, y: bot.y, h: bot.h, box: bot.bus ? BUSBOX : box(bot.kind) });
     for (const { car } of drivers.values()) if (closeTo(car.root.position)) solid.push({ x: car.root.position.x, z: car.root.position.z, y: car.root.position.y, h: car.root.rotation.y, box: box(car.kind) });
     for (const u of police.units) if (closeTo(u)) solid.push({ x: u.x, z: u.z, y: u.y, h: u.heading, box: box('kuzet') });
-    const done = walk.update(Math.min(dt, 0.1), t, input, me, FIT[me.kind], { push: barrier, posts: posts(p.x, p.z, p.y), cars: solid, floor });
+    if (rails && !ride) for (const { bodies } of rails.trams) for (const b of bodies) if (closeTo(b)) solid.push({ ...b, y: 0, box: TRAMBOX });
+    const done = ride ? roll(dt) : walk.update(Math.min(dt, 0.1), t, input, me, FIT[me.kind], { push: barrier, posts: posts(p.x, p.z, p.y), cars: solid, floor });
     if (done === 'in') {
       seated();
       return;
@@ -1535,7 +1631,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       man.root.rotation.y = p.heading;
       stride(man, p.speed, dt, jobs.loaded);
     }
-    const step = walk.footfall(dt);
+    const step = ride ? 0 : walk.footfall(dt);
     if (step) {
       const road = city.roadAt(p.x, p.z, null, p.y), snowy = road.gap > 0 || (road.segment?.level ?? 4) > 1;
       sound.step(p.speed > 3.6 ? 1 : 0.6, snowy);
@@ -1552,14 +1648,14 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     town1(dt, t, q, blink);
     if (police.units.length) chased(dt, t); // патруль уезжает
     celebrate(dt);
-    camera.fov = walk.view(camera, target, dt, { first, tall: camera.aspect < 1, blocked: p.y > -2 ? city.blocked : () => false, up: cheer });
+    camera.fov = walk.view(camera, target, dt, { first, tall: camera.aspect < 1, blocked: p.y > -2 ? city.blocked : () => false, up: cheer, far: ride ? 15 : 0 });
     under = city.decks.inside(p.x, p.z, p.y);
     camera.updateProjectionMatrix();
     sky.follow(p.x, p.z, t);
     fx.update(dt, camera.position, [], { speed: 0, heading: p.heading, under, gust });
     if (t - breathAt > 3.4) {
       breathAt = t - Math.random();
-      if (!under && walk.mode === 'foot') fx.breath(p.x + Math.sin(p.heading) * 0.2, p.y + 1.58, p.z + Math.cos(p.heading) * 0.2, p.heading, p.speed);
+      if (!under && !ride && walk.mode === 'foot') fx.breath(p.x + Math.sin(p.heading) * 0.2, p.y + 1.58, p.z + Math.cos(p.heading) * 0.2, p.heading, p.speed);
     }
     sound.drive({ rpm: CARS[me.kind].idle, redline: CARS[me.kind].redline, gas: 0, gear: 1, speed: 0, slip: 0, off: true });
     now4(t, q);
@@ -1615,10 +1711,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       if (Math.abs(off) < 0.22) me.heading += off * Math.min(1, dt * 1.6);
     }
     // стена дома: скользим вдоль неё
-    let hit = slide(me, [[fitted.x, fitted.nose], [0, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, 0], [-fitted.x, 0], [fitted.x, fitted.tail], [0, fitted.tail], [-fitted.x, fitted.tail]], me.y < -2 ? () => null : city.push);
+    let hit = slide(me, [[fitted.x, fitted.nose], [0, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, 0], [-fitted.x, 0], [fitted.x, fitted.tail], [0, fitted.tail], [-fitted.x, fitted.tail]], me.y < -2 ? () => null : (x, z) => city.push(x, z) ?? rails?.push(x, z));
     // перила эстакады и стенка насыпи
     hit = Math.max(hit, slide(me, [[fitted.x, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, fitted.tail], [-fitted.x, fitted.tail]], (x, z) => city.decks.wall(x, z, me.y) ?? hill.push(x, z)));
     // деревья, столбы и стоящие машины держат, заборы и скамейки разлетаются
+    if (me.y > -2) for (const p of rails?.posts(me.x, me.z) ?? []) hit = Math.max(hit, post(me, fitted, p));
     streets.touch(me, fitted, (p) => (hit = Math.max(hit, post(me, fitted, p))), (x, z) => {
       me.speed *= 0.88;
       jolt = Math.max(jolt, 0.35);
@@ -1835,7 +1932,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       $('garage').hidden = false;
       prepare();
     },
-    back: start, // из помещения снова к машине
+    back: (gate = null) => start().then(() => gate !== null && active && emerge(gate)), // из помещения снова к машине, а из метро — на улицу у входа
+    get muted() { return sound.muted; },
     park: (id) => park(VENUES.find((v) => v.id === id)),
     teleport,
     visit,

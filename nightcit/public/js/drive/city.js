@@ -1,6 +1,7 @@
 // Город Алматы без графики: дороги, дома, где асфальт, куда можно ехать. Работает и в Node.
 import { createDecks, topOf } from './decks.js';
 import { createJoints } from './joints.js';
+import { createTransit } from './transit.js';
 import { ISLANDS, STATIONS, VENUES, localOf, parkedAt, paved, spotOf } from './venues.js';
 
 export const TILE = 200;
@@ -115,6 +116,12 @@ export function createCity(data, venues = [...VENUES, ...STATIONS]) {
     }
   }
 
+  // входы в метро: сквозь них не пройти, заходят спереди
+  for (const [, , , x, z, h] of data.transit?.metro ?? []) {
+    const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => spotOf({ x, z, h }, a * 2.6, b * 5.5)), xs = c.map((p) => p.x), zs = c.map((p) => p.z);
+    tile(x, z).houses.push({ h: 0, venue: true, pts: c.flatMap((p) => [p.x, p.z]), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], area: 57, x, z });
+  }
+
   for (const [k, list] of Object.entries(data.things ?? {})) for (let i = 0; i < list.length; i += 2) tile(list[i] / 2, list[i + 1] / 2).things.push([k, list[i] / 2, list[i + 1] / 2]);
   for (const [x, z, r] of data.fountains ?? []) tile(x / 2, z / 2).pools.push([x / 2, z / 2, r / 2]);
   for (const [x, z, name, flags] of data.stops) tile(x / 2, z / 2).stops.push({ x: x / 2, z: z / 2, name: data.stopNames?.[name] ?? '', flags });
@@ -205,12 +212,14 @@ export function createCity(data, venues = [...VENUES, ...STATIONS]) {
   }
 
   const pavedAt = (x, z, more) => venues.some((v) => Math.abs(v.x - x) < 90 && Math.abs(v.z - z) < 90 && paved(v, x, z, more));
-  // весь участок до проезда: здесь не растут чужие деревья
-  const claimed = (x, z) => venues.some((v) => {
+  // весь участок заведения и полотно трамвая: здесь не растут чужие деревья
+  const transit = data.transit ? createTransit(data.transit.lrt) : null;
+  if (transit) transit.metro = data.transit.metro;
+  const claimed = (x, z) => transit?.claimed(x, z, 0.6) || data.transit?.metro.some(([, , , a, b]) => Math.hypot(a - x, b - z) < 7.5) || venues.some((v) => {
     const [a, b] = localOf(v, x, z);
     return Math.abs(a) < v.w / 2 + 4 && b > -v.d / 2 - 3 && b < v.edge + (v.station ? 1 : -5); // у заправки вывеску видно с дороги
   });
-  const city = { tile, tileAt: (x, z) => tiles.get(key(cell(x), cell(z))), data, names, roads, segments, venues, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
+  const city = { tile, tileAt: (x, z) => tiles.get(key(cell(x), cell(z))), data, names, roads, segments, venues, transit, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
   city.joints = createJoints(city);
   city.decks = createDecks(city);
   // переход под мостом на плоской карте мог попасть на сам мост: оттуда его убираем

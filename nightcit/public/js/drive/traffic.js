@@ -20,13 +20,19 @@ const dense = (p) => {
   return out;
 };
 
+// идёт ли улица вдоль трамвая хотя бы частью
+const beside = (rail, road) => {
+  for (let i = 0; i < road.pts.length; i += 2) if (rail.off(road.pts[i], road.pts[i + 1], 20)) return true;
+  return false;
+};
+
 // Маршруты: дороги склеиваются в длинные пути по ходу движения, каждая полоса используется один раз
-export function buildRoutes(roads, allowed = () => true, topAt = () => 0) {
+export function buildRoutes(roads, allowed = () => true, topAt = () => 0, rail = null) {
   const edges = [], out = new Map();
   for (const road of roads) {
     if (road.level > 2 || road.len < 4) continue;
     for (const back of road.one ? [false] : [false, true]) {
-      const p = road.steep ? dense(road.pts) : road.pts, n = p.length;
+      const p = road.steep || (rail && beside(rail, road)) ? dense(road.pts) : road.pts, n = p.length;
       const pts = back ? Array.from({ length: n }, (_, i) => p[n - 2 - (i & ~1) + (i & 1)]) : p;
       const e = { road, pts, from: back ? road.to : road.from, to: back ? road.from : road.to,
         a: Math.atan2(pts[2] - pts[0], pts[3] - pts[1]), b: Math.atan2(pts[n - 2] - pts[n - 4], pts[n - 1] - pts[n - 3]), used: false, back };
@@ -72,8 +78,13 @@ export function buildRoutes(roads, allowed = () => true, topAt = () => 0) {
       box[2] = Math.max(box[2], pts[i]);
       box[3] = Math.max(box[3], pts[i + 1]);
     }
+    // вдоль трамвая машины держатся правее рельсов и перронов
+    const keep = rail && parts.some((r) => beside(rail, r)) ? parts.map((r, i) => {
+      const a = Math.max(0, i - 1) * 2, b = Math.min(parts.length - 1, i + 1) * 2, dx = pts[b] - pts[a], dz = pts[b + 1] - pts[a + 1], d = Math.hypot(dx, dz) || 1;
+      return rail.lane(pts[i * 2], pts[i * 2 + 1], dx / d, dz / d, r.width / 2);
+    }) : null;
     const { level, one, width } = start.road;
-    routes.push({ id: routes.length, pts, half, tops, parts, level, at, box, len: at.at(-1), pace: PACE[level] * (0.92 + ((routes.length * 7) % 10) / 60), lanes: Math.max(1, Math.floor((one ? width : width / 2) / LANE)), share: share(start.road), count: Math.floor(len / (SPACING[level] + (DENSE[level] - SPACING[level]) * share(start.road))), calm: 0 });
+    routes.push({ id: routes.length, pts, half, keep, tops, parts, level, at, box, len: at.at(-1), pace: PACE[level] * (0.92 + ((routes.length * 7) % 10) / 60), lanes: Math.max(1, Math.floor((one ? width : width / 2) / LANE)), share: share(start.road), count: Math.floor(len / (SPACING[level] + (DENSE[level] - SPACING[level]) * share(start.road))), calm: 0 });
     const route = routes.at(-1);
     route.calm = Math.min(1, len / SPACING[level] / Math.max(1, route.count)); // какая доля машин едет ночью
   }
@@ -108,7 +119,12 @@ export function pointOn(route, s, lane, out = {}) {
   const k = (s - at[lo]) / (at[hi] - at[lo] || 1), i = lo * 2, j = hi * 2;
   const dx = pts[j] - pts[i], dz = pts[j + 1] - pts[i + 1], len = Math.hypot(dx, dz) || 1;
   // lane null — вплотную к правому бордюру
-  const off = lane === null ? route.parts[lo].width / 2 - 1.9 : half[lo] + (half[hi] - half[lo]) * k + (lane - (route.lanes - 1) / 2) * LANE;
+  let off = lane === null ? route.parts[lo].width / 2 - 1.9 : half[lo] + (half[hi] - half[lo]) * k + (lane - (route.lanes - 1) / 2) * LANE;
+  const a = route.keep?.[lo], b = route.keep?.[hi];
+  if (a || b) {
+    const kept = (r) => (r ? Math.max(r[0], Math.min(r[1], off)) : off);
+    off = kept(a) + (kept(b) - kept(a)) * k;
+  }
   out.x = pts[i] + dx * k - (dz / len) * off;
   out.z = pts[i + 1] + dz * k + (dx / len) * off;
   out.h = Math.atan2(dx, dz);
@@ -119,7 +135,7 @@ export function pointOn(route, s, lane, out = {}) {
 
 // hours(секунды) — время суток в часах без сброса в полночь
 export function createTraffic(city, clock, signals = null, hours = (time) => time / 3600) {
-  const routes = buildRoutes(city.roads, city.joints.allowed, city.decks.along);
+  const routes = buildRoutes(city.roads, city.joints.allowed, city.decks.along, city.transit);
   const near = new Map(), away = new Map(); // машины рядом с игроком; патрули, которые сейчас в погоне
   let scanned = -1, places = null;
   const placed = () => (places ??= city.data.stops.map(([hx, hz]) => ({ x: hx / 2, z: hz / 2, road: city.roadAt(hx / 2, hz / 2).segment?.road })));

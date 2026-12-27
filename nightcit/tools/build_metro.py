@@ -1,0 +1,644 @@
+"""Метро изнутри: зал с островной платформой, два убранства, вагон, лобовая часть, створка, тоннель и панно для одиннадцати станций. Нужен bpy.
+  python tools/build_metro.py куда.glb [папка для снимков] ; потом node pack_models.mjs куда.glb public/models/metro.glb
+Размеры — в единицах игры (гости выше настоящих людей). x поперёк, y вдоль пути, пол платформы и вагона z = 0, путь на x = ±7,12.
+Материалы *_t красит игра в цвета станции (public/js/metro/plan.js)."""
+import math
+import random
+import sys
+from pathlib import Path
+
+import bpy
+import bmesh
+from mathutils import Matrix, Vector
+
+from kit3d import MATS, PARTS, ball, finish, horns, lathe, mat, obj_from, rbox, ribbon, tube
+
+OUT = Path(sys.argv[1])
+random.seed(9)
+for name, color, *more in (
+    ('wall_t', (226, 220, 208), 0.8), ('panel_t', (180, 200, 206), 0.5), ('floor_t', (206, 202, 196), 0.25), ('accent_t', (196, 150, 74), 0.35, 0.5), ('glow_t', (255, 236, 206), 0.5),
+    ('granite', (58, 60, 66), 0.35), ('steel', (178, 182, 190), 0.3, 0.8), ('steel_dark', (72, 76, 84), 0.45, 0.6), ('black', (18, 19, 22), 0.8), ('rubber', (30, 32, 36), 0.9), ('concrete', (112, 110, 108), 0.95), ('gravel', (62, 58, 56), 1.0),
+    ('yellow', (236, 186, 40), 0.6), ('wood', (164, 108, 62), 0.5), ('white', (238, 240, 242), 0.4), ('teal', (20, 126, 132), 0.35), ('gold', (222, 176, 88), 0.3, 0.7), ('inside', (222, 226, 230), 0.6), ('car_floor', (88, 92, 100), 0.7), ('seat', (30, 96, 128), 0.8), ('seat_gold', (206, 150, 50), 0.8),
+    ('glass', (170, 200, 212), 0.05, 0, 0, 0.16), ('glass_dark', (20, 26, 34), 0.08), ('glow_lamp', (255, 250, 238), 0.5), ('glow_led', (255, 176, 60), 0.5), ('glow_red', (255, 50, 36), 0.5), ('glow_day', (214, 230, 255), 0.5),
+    ('a_night', (22, 34, 74), 0.6), ('a_blue', (44, 96, 168), 0.6), ('a_sky', (120, 178, 216), 0.6), ('a_teal', (24, 136, 142), 0.6), ('a_foam', (200, 232, 232), 0.6), ('a_white', (240, 240, 236), 0.6), ('a_sand', (222, 186, 126), 0.7), ('a_dune', (196, 146, 84), 0.7), ('a_brown', (112, 68, 40), 0.7),
+    ('a_sun', (246, 184, 60), 0.4, 0.3), ('a_red', (186, 34, 36), 0.5), ('a_wine', (110, 20, 34), 0.6), ('a_green', (58, 128, 66), 0.6), ('a_leaf', (112, 168, 72), 0.6), ('a_dark', (30, 56, 46), 0.6), ('a_stone', (128, 138, 160), 0.7), ('a_black', (24, 24, 30), 0.6), ('a_cream', (238, 224, 196), 0.7)):
+    mat(name, color, *more)
+
+
+def bx(m, x0, x1, y0, y1, z0, z1, r=0.015):
+    return rbox(m, (abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)), ((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), r)
+
+
+def slab(m, x0, x1, y0, y1, z, step=3.0):
+    """Ровный пол из клеток: мягкой тени нужны точки, на которые лечь."""
+    bm = bmesh.new()
+    nx, ny = max(1, round(abs(x1 - x0) / step)), max(1, round((y1 - y0) / step))
+    v = [[bm.verts.new((x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * k / ny, z)) for i in range(nx + 1)] for k in range(ny + 1)]
+    for k in range(ny):
+        for i in range(nx):
+            bm.faces.new((v[k][i], v[k][i + 1], v[k + 1][i + 1], v[k + 1][i]))
+    return up(bm, m, (0, 0, 1))
+
+
+def up(bm, m, to):
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.dot(Vector(to)) < 0:
+            f.normal_flip()
+    me = bpy.data.meshes.new('m')
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(MATS[m])
+    o = bpy.data.objects.new('o', me)
+    bpy.context.collection.objects.link(o)
+    PARTS.append(o)
+    return o
+
+
+HALF, WALL, SPRING, RISE, BED = 31.0, 9.4, 3.3, 4.4, -1.15
+TRACK, HP = 7.12, 5.5
+
+
+def vault(x):
+    return SPRING + RISE * (1 - (abs(x) / WALL) ** 2.3) ** 0.62
+
+
+def sheet(m, holes, y, to):
+    """Торцевая стена под сводом с проёмами: плоская кривая сама режет дырки."""
+    curve = bpy.data.curves.new('w', 'CURVE')
+    curve.dimensions, curve.fill_mode = '2D', 'BOTH'
+    top = [(WALL * math.sin(math.radians(a)), 0) for a in range(-90, 91, 6)]
+    outline = [(-WALL, BED), *[(x, vault(x)) for x, _ in top], (WALL, BED)]
+    for ring in [outline, *holes]:
+        sp = curve.splines.new('POLY')
+        sp.points.add(len(ring) - 1)
+        for p, (x, z) in zip(sp.points, ring):
+            p.co = (x, z, 0, 1)
+        sp.use_cyclic_u = True
+    o = bpy.data.objects.new('w', curve)
+    bpy.context.collection.objects.link(o)
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(o)
+    me.transform(Matrix.Translation((0, y, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'X'))
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    return up(bm, m, (0, to, 0))
+
+
+def arch(x0, x1, z0, z1, n=10):
+    mid, r = (x0 + x1) / 2, (x1 - x0) / 2
+    return [(x0, z0), *[(mid - math.cos(math.pi * i / n) * r, z1 - r * 0.45 + math.sin(math.pi * i / n) * r * 0.45) for i in range(n + 1)], (x1, z0)]
+
+
+def hall():
+    slab('floor_t', -HP + 0.6, HP - 0.6, -HALF, HALF, 0, 1.55)
+    for s in (-1, 1):
+        slab('granite', s * (HP - 0.6), s * HP, -HALF, HALF, 0.002, 1.55)
+        bx('yellow', s * (HP - 0.86), s * (HP - 0.62), -HALF, HALF, -0.02, 0.014, 0.004)
+        bx('granite', s * (HP - 0.12), s * HP, -HALF, HALF, BED, 0.0, 0.01)
+        slab('gravel', s * HP, s * WALL, -HALF, HALF, BED, 2)
+        for k in (-0.78, 0.78):
+            bx('steel', s * TRACK + k - 0.04, s * TRACK + k + 0.04, -HALF, HALF, BED, BED + 0.16, 0.01)
+        for k in range(52):
+            y = -HALF + 0.6 + k * 1.2
+            bx('concrete', s * TRACK - 1.15, s * TRACK + 1.15, y - 0.13, y + 0.13, BED, BED + 0.07, 0.01)
+        # стена за путём: цоколь, панели, полоса с названием, карниз со светом
+        bx('granite', s * (WALL - 0.12), s * WALL, -HALF, HALF, BED, 0.1, 0.01)
+        n = 20
+        for k in range(n):
+            y0 = -HALF + 2 * HALF * k / n
+            bx('panel_t', s * (WALL - 0.06), s * WALL, y0 + 0.02, y0 + 2 * HALF / n - 0.02, 0.12, 2.98, 0.02)
+        bx('accent_t', s * (WALL - 0.1), s * WALL, -HALF, HALF, 2.98, 3.06, 0.01)
+        bx('wall_t', s * (WALL - 0.36), s * WALL, -HALF, HALF, 3.06, SPRING, 0.02)
+        bx('glow_t', s * (WALL - 0.34), s * (WALL - 0.2), -HALF, HALF, SPRING, SPRING + 0.05, 0.01)
+    # орнамент по оси пола
+    for k in range(20):
+        y = -HALF + 1.55 + k * 3.1
+        for line in horns(1.7):
+            ribbon('accent_t', [(p, q + y - 0.85) for p, q in line], 0.1, 0.004, 0.0, lambda p, q, h: (p, q, h), (0, 0, 1))
+    for x in (-1.5, 1.5):
+        slab('accent_t', x - 0.05, x + 0.05, -HALF, HALF, 0.004, 3.1)
+    # свод с нервюрами
+    bm = bmesh.new()
+    xs = [WALL * math.sin(math.radians(a)) for a in range(-90, 91, 9)]
+    ys = [-HALF + 2 * HALF * k / 20 for k in range(21)]
+    v = [[bm.verts.new((x, y, vault(x))) for x in xs] for y in ys]
+    for a, b in zip(v, v[1:]):
+        for i in range(len(xs) - 1):
+            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    o = up(bm, 'wall_t', (0, 0, -1))
+    for p in o.data.polygons:
+        p.use_smooth = True
+    for k in range(11):
+        y = -HALF + k * 6.2
+        for i in range(len(xs) - 1):
+            a, b = xs[i], xs[i + 1]
+            bm = bmesh.new()
+            q = [(a, vault(a)), (b, vault(b)), (b * 0.978, vault(b) - 0.2), (a * 0.978, vault(a) - 0.2)]
+            f = [[bm.verts.new((x, y + s * 0.16, z)) for x, z in q] for s in (-1, 1)]
+            bm.faces.new(f[0]), bm.faces.new(f[1]), bm.faces.new((f[0][3], f[0][2], f[1][2], f[1][3]))
+            obj_from(bm, 'accent_t' if k % 2 else 'wall_t', False)
+    # торцы: в дальнем — панно, в ближнем — подъём к эскалаторам; у путей порталы тоннелей
+    ports = [arch(s * TRACK - 1.95, s * TRACK + 1.95, BED, 3.75) for s in (-1, 1)]
+    sheet('wall_t', ports, -HALF, 1)
+    gate = arch(-3.4, 3.4, 0.0, 4.3)
+    sheet('wall_t', [*ports, gate], HALF, -1)
+    for y, d in ((-HALF, 1), (HALF, -1)):
+        for ring in [*ports, *([gate] if d < 0 else [])]:
+            tube('accent_t', [(x, y + d * 0.03, z) for x, z in ring], 0.09, 6, 1)
+        bx('granite', -HP, HP, y - 0.1, y + 0.1, 0, 0.35, 0.02) if d > 0 else [bx('granite', s * 3.4, s * HP, y - 0.1, y + 0.1, 0, 0.35, 0.02) for s in (-1, 1)]
+        for s in (-1, 1):
+            bx('steel_dark', s * (HP - 1.0), s * (HP - 0.1), y - d * 0.0 - 0.03, y + 0.03, 0.0, 2.1, 0.02)
+            bx('glow_red', s * (HP - 0.6), s * (HP - 0.5), y + d * 0.03, y + d * 0.05, 2.2, 2.3, 0.01)
+    # шахта эскалаторов: 30°, наверху дневной свет
+    run, tall = 15.0, 8.2
+    for s in (-1, 1):
+        bm = bmesh.new()
+        ring = [(HALF, 0), (HALF + run, tall), (HALF + run, tall + 4.3), (HALF, 4.3)]
+        bm.faces.new([bm.verts.new((s * 3.4, y, z)) for y, z in ring])
+        up(bm, 'wall_t', (-s, 0, 0))
+        for k in range(5):
+            t = 0.1 + k * 0.19
+            rbox('glow_t', (0.05, 0.5, 0.9), (s * 3.36, HALF + run * t, tall * t + 2.3), 0.02)
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new(p) for p in ((-3.4, HALF, 4.2), (3.4, HALF, 4.2), (3.4, HALF + run, tall + 4.2), (-3.4, HALF + run, tall + 4.2))])
+    up(bm, 'wall_t', (0, 0, -1))
+    bx('glow_day', -3.4, 3.4, HALF + run, HALF + run + 0.05, tall - 0.2, tall + 4.3)
+    for x in (-2.15, 0, 2.15):
+        for k in range(30):
+            y, z = HALF + 0.4 + k * 0.49, k * 0.268
+            bx('steel_dark', x - 0.62, x + 0.62, y, y + 0.49, z - 0.25, z + 0.02, 0.01)
+            bx('yellow', x - 0.62, x + 0.62, y - 0.004, y + 0.03, z + 0.0, z + 0.024, 0.004)
+    for x in (-3.0, -1.3, -0.85, 0.85, 1.3, 3.0):
+        for m, r, dz in (('steel', 0.05, 0.62), ('rubber', 0.055, 1.0)):
+            tube(m, [(x, HALF - 0.5, dz), (x, HALF + 0.3, dz + 0.02), (x, HALF + run, tall + dz)], r, 6, 2)
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new(p) for p in ((x, HALF - 0.5, 0), (x, HALF - 0.5, 0.95), (x, HALF + 0.3, 0.97), (x, HALF + run, tall + 0.95), (x, HALF + run, tall - 0.1), (x, HALF + 0.3, 0))])
+        obj_from(bm, 'steel_dark', False)
+    # лавки, указатели, часы
+    for y in (-19, -7, 7, 19):
+        bx('granite', -0.55, 0.55, y - 1.6, y + 1.6, 0, 0.44, 0.05)
+        for s in (-1, 1):
+            for k in range(3):
+                bx('wood', s * (0.12 + k * 0.17), s * (0.26 + k * 0.17), y - 1.7, y + 1.7, 0.44, 0.52, 0.015)
+        bx('granite', -0.09, 0.09, y - 1.6, y + 1.6, 0.44, 1.0, 0.03)
+        bx('accent_t', -0.1, 0.1, y - 1.62, y + 1.62, 1.0, 1.04, 0.01)
+    for y in (-13, 13):
+        for x in (-1.7, 1.7):
+            tube('steel_dark', [(x, y, 3.95), (x, y, 6.9)], 0.03, 6, 1)
+        bx('black', -2.3, 2.3, y - 0.12, y + 0.12, 3.05, 3.95, 0.04)
+        bx('accent_t', -2.34, 2.34, y - 0.14, y + 0.14, 3.95, 4.02, 0.02)
+
+
+def hall_rings():
+    """Современное убранство: светящиеся кольца под сводом."""
+    for k in range(6):
+        y, r = -26 + k * 10.4, 1.9 if k % 2 else 2.5
+        pts = [(math.cos(a) * r, y + math.sin(a) * r, 5.9) for a in (i * math.pi / 12 for i in range(25))]
+        tube('glow_t', pts, 0.085, 8, 1)
+        tube('steel_dark', [(x * 1.02, y + (q - y) * 1.02, z + 0.12) for x, q, z in pts], 0.06, 6, 1)
+        for a in (0.8, 2.4, 4.0, 5.5):
+            tube('steel_dark', [(math.cos(a) * r, y + math.sin(a) * r, 6.0), (math.cos(a) * r, y + math.sin(a) * r, vault(r) - 0.05)], 0.012, 5, 1)
+    for s in (-1, 1):  # линии света у края платформы
+        for k in range(10):
+            y = -HALF + 3.1 + k * 6.2
+            tube('glow_t', [(s * 4.5, y - 2, vault(4.5) - 0.3), (s * 4.5, y + 2, vault(4.5) - 0.3)], 0.05, 6, 1)
+
+
+def hall_columns():
+    """Торжественное убранство: колонны с капителями и люстры."""
+    for s in (-1, 1):
+        for k in range(8):
+            y = -27.1 + k * 7.75
+            top = vault(3.3)
+            bx('granite', s * 3.3 - 0.5, s * 3.3 + 0.5, y - 0.5, y + 0.5, 0, 0.3, 0.03)
+            lathe('panel_t', [(0.46, 0.3), (0.4, 0.42), (0.37, 0.9), (0.35, 4.3)], (s * 3.3, y, 0), 16)
+            lathe('accent_t', [(0.42, 0.3), (0.47, 0.38), (0.42, 0.46)], (s * 3.3, y, 0), 16)
+            lathe('accent_t', [(0.37, 4.2), (0.44, 4.3), (0.4, 4.42), (0.62, 4.85), (0.66, 5.0), (0.6, 5.05)], (s * 3.3, y, 0), 16)
+            bx('wall_t', s * 3.3 - 0.62, s * 3.3 + 0.62, y - 0.62, y + 0.62, 5.05, top + 0.1, 0.03)
+            for d in (-1, 1):  # бра
+                lathe('glow_t', [(0.05, 0), (0.13, 0.1), (0.15, 0.34), (0.1, 0.36)], (s * 3.3, y + d * 0.52, 2.5), 10)
+                tube('accent_t', [(s * 3.3, y + d * 0.34, 2.35), (s * 3.3, y + d * 0.52, 2.4), (s * 3.3, y + d * 0.52, 2.5)], 0.025, 6, 2)
+        bx('wall_t', s * 3.3 - 0.3, s * 3.3 + 0.3, -HALF, HALF, 5.1, 5.5, 0.03)
+    for k in range(4):
+        y = -23.25 + k * 15.5
+        tube('accent_t', [(0, y, 5.2), (0, y, 7.6)], 0.035, 6, 1)
+        for r, z, n in ((1.25, 5.25, 12), (0.75, 5.75, 8)):
+            tube('accent_t', [(math.cos(a) * r, y + math.sin(a) * r, z) for a in (i * math.pi / 12 for i in range(25))], 0.045, 6, 1)
+            for i in range(n):
+                a = i / n * 2 * math.pi
+                lathe('glow_t', [(0.03, 0), (0.075, 0.08), (0.06, 0.26), (0.01, 0.34)], (math.cos(a) * r, y + math.sin(a) * r, z + 0.05), 8)
+            for i in range(4):
+                a = i * math.pi / 2
+                tube('accent_t', [(math.cos(a) * r, y + math.sin(a) * r, z), (0, y, z + 0.7)], 0.018, 5, 1)
+
+
+# ---------- вагон 19,6 × 3 м: двери на ±2,45 и ±7,35, проём 1,5 ----------
+DOORS, OPEN, CW, CL = (-7.35, -2.45, 2.45, 7.35), 0.75, 1.5, 9.8
+
+
+def metro_car():
+    for s in (-1, 1):
+        edge = [-CL, *[d + k * OPEN for d in DOORS for k in (-1, 1)], CL]
+        for a, b in zip(edge[::2], edge[1::2]):
+            long = b - a
+            bx('white', s * (CW - 0.07), s * CW, a, b, -0.55, 0.95, 0.02)
+            bx('teal', s * (CW - 0.02), s * (CW + 0.008), a, b, -0.5, 0.18, 0.006)
+            bx('gold', s * (CW - 0.02), s * (CW + 0.01), a, b, 0.2, 0.25, 0.004)
+            bx('inside', s * (CW - 0.1), s * (CW - 0.07), a, b, 0, 1.05, 0.004)
+            bx('glass_dark', s * (CW - 0.066), s * (CW - 0.05), a, a + 0.22, 0.95, 2.25, 0.003)
+            bx('glass_dark', s * (CW - 0.066), s * (CW - 0.05), b - 0.22, b, 0.95, 2.25, 0.003)
+            for y in (a + 0.22, b - 0.22):
+                bx('white', s * (CW - 0.09), s * CW, y - 0.05, y + 0.05, 0.95, 2.25, 0.015)
+            bx('glass', s * (CW - 0.05), s * (CW - 0.035), a + 0.22, b - 0.22, 0.95, 2.25, 0.002)
+            n = max(1, round(long / 1.7))
+            for k in range(n):
+                y = a + long * (k + 0.5) / n
+                for line in horns(0.5):
+                    ribbon('gold', [(p + y, q - 0.42) for p, q in line], 0.035, s * (CW + 0.012), 0.0, lambda p, q, x: (x, p, q), (s, 0, 0))
+            # диван вдоль борта
+            if long > 2:
+                rbox('seat', (0.5, long - 0.5, 0.12), (s * (CW - 0.36), (a + b) / 2, 0.5), 0.05, 2)
+                rbox('seat', (0.1, long - 0.5, 0.52), (s * (CW - 0.16), (a + b) / 2, 0.82), 0.04, 2)
+                bx('steel_dark', s * (CW - 0.45), s * (CW - 0.12), a + 0.4, b - 0.4, 0.05, 0.42, 0.02)
+                for k in range(1, 6):
+                    y = a + 0.25 + (long - 0.5) * k / 6
+                    bx('seat_gold', s * (CW - 0.6), s * (CW - 0.12), y - 0.012, y + 0.012, 0.555, 0.565, 0.002)
+                for y in (a + 0.18, b - 0.18):
+                    tube('steel', [(s * (CW - 0.1), y, 1.35), (s * (CW - 0.62), y, 1.3), (s * (CW - 0.62), y, 0.5)], 0.022, 8, 3)
+                    tube('steel', [(s * (CW - 0.62), y, 1.3), (s * (CW - 0.62), y, 2.62)], 0.022, 8, 1)
+                    bx('glass', s * (CW - 0.6), s * (CW - 0.1), y - 0.01, y + 0.01, 0.55, 1.28, 0.002)
+        bx('white', s * (CW - 0.07), s * CW, -CL, CL, 2.25, 3.0, 0.02)
+        bx('inside', s * (CW - 0.12), s * (CW - 0.07), -CL, CL, 2.3, 2.75, 0.01)
+        for d in DOORS:
+            bx('steel_dark', s * (CW - 0.14), s * (CW + 0.02), d - OPEN, d + OPEN, -0.06, 0.0, 0.01)
+            bx('yellow', s * (CW - 0.16), s * (CW - 0.02), d - OPEN, d + OPEN, 0.0, 0.008, 0.002)
+            bx('black', s * (CW - 0.15), s * (CW - 0.12), d - 0.62, d + 0.62, 2.36, 2.62, 0.01)  # табло над дверью
+        bx('glow_lamp', s * 0.62, s * 0.82, -CL + 0.1, CL - 0.1, 2.76, 2.785, 0.005)
+        tube('steel', [(s * 0.86, -CL + 0.2, 2.55), (s * 0.86, CL - 0.2, 2.55)], 0.02, 8, 1)
+        for k in range(24):
+            y = -CL + 0.7 + k * 0.8
+            if min(abs(y - d) for d in DOORS) < 0.5:
+                continue
+            tube('black', [(s * 0.86, y, 2.54), (s * 0.86, y, 2.3)], 0.012, 5, 1)
+            tube('gold', [(s * 0.86, y - 0.075, 2.17), (s * 0.86, y, 2.3), (s * 0.86, y + 0.075, 2.17), (s * 0.86, y - 0.075, 2.17)], 0.014, 5, 1)
+    slab('car_floor', -CW + 0.1, CW - 0.1, -CL, CL, 0.003, 0.7)
+    slab('teal', -0.28, 0.28, -CL, CL, 0.007, 1.2)
+    for d in DOORS:
+        tube('steel', [(0, d, 0), (0, d, 2.74)], 0.026, 8, 1)
+    bx('inside', -CW + 0.08, CW - 0.08, -CL, CL, 2.78, 2.84, 0.01)
+    bx('steel_dark', -CW + 0.08, CW - 0.08, -CL, CL, -0.6, -0.04, 0.02)
+    bm = bmesh.new()
+    arc = [(-CW, 2.98), (-CW + 0.05, 3.12), (-CW + 0.3, 3.28), (-0.6, 3.36), (0.6, 3.36), (CW - 0.3, 3.28), (CW - 0.05, 3.12), (CW, 2.98)]
+    rows = [[bm.verts.new((x, y, z)) for x, z in arc] for y in (-CL, CL)]
+    for i in range(len(arc) - 1):
+        bm.faces.new((rows[0][i], rows[0][i + 1], rows[1][i + 1], rows[1][i]))
+    for r in rows:
+        bm.faces.new(r)
+    obj_from(bm, 'steel')
+    for y in (-6.6, 6.6):
+        bx('black', -1.2, 1.2, y - 1.3, y + 1.3, -1.0, -0.6, 0.06)
+        for s in (-1, 1):
+            for k in (-0.8, 0.8):
+                lathe('steel_dark', [(0.4, -0.06), (0.4, 0.06)], (s * 0.8, y + k, -0.62), 16, rot=(0, math.pi / 2, 0))
+    # торцы: широкий проход между вагонами
+    for e in (-1, 1):
+        for s in (-1, 1):
+            bx('inside', s * 0.8, s * (CW - 0.08), e * (CL - 0.06), e * CL, 0, 2.78, 0.01)
+            bx('rubber', s * 0.78, s * 1.1, e * CL, e * (CL + 0.2), 0, 2.4, 0.03)
+        bx('inside', -0.8, 0.8, e * (CL - 0.06), e * CL, 2.35, 2.78, 0.01)
+        bx('rubber', -1.1, 1.1, e * CL, e * (CL + 0.2), 2.35, 2.6, 0.03)
+        bx('steel_dark', -0.8, 0.8, e * CL, e * (CL + 0.2), -0.05, 0.004, 0.005)
+
+
+def metro_nose():
+    """Кабина на концах поезда, смотрит в -Y; стенка закрывает проход."""
+    rows = [(-0.6, 0.75, 1.46), (0.2, 0.95, 1.5), (0.9, 0.98, 1.5), (0.95, 0.97, 1.5), (1.7, 0.84, 1.49), (2.4, 0.6, 1.47), (2.45, 0.58, 1.47), (2.95, 0.34, 1.42), (3.3, 0.06, 1.2)]
+    n = 18
+    def at(i, z, d, w):
+        a = -math.pi / 2 + math.pi * i / n
+        return (math.copysign(abs(math.sin(a)) ** 0.5, math.sin(a)) * w, -max(0.0, math.cos(a)) ** 0.5 * d, z)
+    for m, part in (('white', rows[:4]), ('glass_dark', rows[3:6]), ('white', rows[5:])):
+        bm = bmesh.new()
+        for (z0, d0, w0), (z1, d1, w1) in zip(part, part[1:]):
+            for i in range(n):
+                bm.faces.new([bm.verts.new(p) for p in (at(i, z0, d0, w0), at(i + 1, z0, d0, w0), at(i + 1, z1, d1, w1), at(i, z1, d1, w1))])
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+        obj_from(bm, m)
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new(at(i, 3.3, 0.06, 1.2)) for i in range(n + 1)])
+    obj_from(bm, 'white')
+    for s in (-1, 1):
+        rbox('glow_lamp', (0.34, 0.06, 0.12), (s * 1.0, -0.93, 0.6), 0.03, 2, (0, 0, s * 0.35))
+        rbox('teal', (0.6, 0.03, 0.5), (s * 0.98, -0.93, 0.0), 0.03, 2, (0, 0, s * 0.3))
+    for line in horns(0.8):
+        ribbon('gold', [(p, q - 0.2) for p, q in line], 0.055, -0.985, 0.0)
+    bx('black', -0.7, 0.7, -0.62, -0.5, 2.5, 2.8, 0.03)
+    bx('inside', -CW + 0.08, CW - 0.08, 0.0, 0.05, 0, 2.8, 0.01)
+    bx('steel_dark', -0.45, 0.45, 0.05, 0.07, 0, 2.1, 0.02)
+
+
+def metro_leaf():
+    """Створка 0,75 × 2,3, наружу +X."""
+    w = 0.375
+    bx('white', -0.025, 0.025, -w, w, -0.04, 0.98, 0.01)
+    bx('teal', 0.02, 0.032, -w, w, -0.04, 0.3, 0.004)
+    for s in (-1, 1):
+        bx('white', -0.025, 0.025, s * w, s * (w - 0.09), 0.98, 2.28, 0.01)
+    bx('white', -0.025, 0.025, -w, w, 2.08, 2.3, 0.01)
+    bx('glass', -0.008, 0.008, -w + 0.09, w - 0.09, 0.98, 2.08, 0.002)
+    bx('rubber', -0.02, 0.02, w - 0.012, w + 0.004, -0.04, 2.28, 0.003)
+
+
+def tunnel():
+    """Шесть метров тоннеля вокруг пути."""
+    ring = [(-1.95, BED), (-1.95, 1.9), (-1.75, 2.8), (-1.2, 3.45), (-0.4, 3.75), (0.4, 3.75), (1.2, 3.45), (1.75, 2.8), (1.95, 1.9), (1.95, BED)]
+    bm = bmesh.new()
+    v = [[bm.verts.new((x, y, z)) for x, z in ring] for y in (-3, 0, 3)]
+    for a, b in zip(v, v[1:]):
+        for i in range(len(ring) - 1):
+            bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    bm.normal_update()
+    for f in bm.faces:
+        c = f.calc_center_median()
+        if f.normal.dot(Vector((0, c.y, 1.2)) - c) < 0:
+            f.normal_flip()
+    me = bpy.data.meshes.new('m')
+    bm.to_mesh(me)
+    me.materials.append(MATS['concrete'])
+    o = bpy.data.objects.new('o', me)
+    bpy.context.collection.objects.link(o)
+    PARTS.append(o)
+    for y in (-2.9, -0.0):
+        for (x0, z0), (x1, z1) in zip(ring, ring[1:]):
+            tube('steel_dark', [(x0 * 0.985, y, z0), (x1 * 0.985, y, z1)], 0.05, 4, 1)
+    slab('gravel', -1.95, 1.95, -3, 3, BED, 1.5)
+    for k in (-0.78, 0.78):
+        bx('steel', k - 0.04, k + 0.04, -3, 3, BED, BED + 0.16, 0.01)
+    for k in range(5):
+        bx('concrete', -1.15, 1.15, -2.5 + k * 1.2 - 0.13, -2.5 + k * 1.2 + 0.13, BED, BED + 0.07, 0.01)
+    for s in (-1, 1):
+        for z in (0.4, 0.6, 0.8):
+            tube('black', [(s * 1.88, -3, z), (s * 1.88, 3, z)], 0.03, 5, 1)
+        rbox('glow_lamp', (0.06, 0.8, 0.14), (s * 1.86, 0, 1.75), 0.02)
+
+
+# ---------- панно 4,8 × 2,4: слои рельефа, смотрит в -Y ----------
+def cut(m, pts, layer=1, thick=0.05):
+    bm = bmesh.new()
+    face = bm.faces.new([bm.verts.new((x, 0, z)) for x, z in pts])
+    bm.normal_update()
+    if face.normal.y > 0:
+        face.normal_flip()
+    ext = bmesh.ops.extrude_face_region(bm, geom=[face])
+    bmesh.ops.translate(bm, vec=(0, -thick, 0), verts=[g for g in ext['geom'] if isinstance(g, bmesh.types.BMVert)])
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bmesh.ops.translate(bm, vec=(0, -0.03 - layer * 0.035, 0), verts=bm.verts)
+    return obj_from(bm, m, False)
+
+
+def disc(m, x, z, r, layer=1, n=20, rz=None, a0=0, a1=360):
+    whole = a1 - a0 >= 360
+    return cut(m, [(x + math.cos(math.radians(a0 + (a1 - a0) * i / n)) * r, z + math.sin(math.radians(a0 + (a1 - a0) * i / n)) * (rz or r)) for i in range(n + (0 if whole else 1))], layer)
+
+
+def star(m, x, z, r, n=5, inner=0.4, layer=1, turn=90):
+    return cut(m, [(x + math.cos(math.radians(turn + 180 * i / n)) * r * (inner if i % 2 else 1), z + math.sin(math.radians(turn + 180 * i / n)) * r * (inner if i % 2 else 1)) for i in range(2 * n)], layer)
+
+
+def line(m, pts, width, layer=2):
+    return ribbon(m, pts, width, -0.045 - layer * 0.035, 0.0)
+
+
+def ridge(m, tops, layer, low=-1.2):
+    return cut(m, [(-2.4, low), *tops, (2.4, low)], layer)
+
+
+def wave(m, z, amp, n, layer, phase=0.0, low=-1.2):
+    pts = [(-2.4 + 4.8 * i / 48, z + amp * math.sin(i / 48 * n * 2 * math.pi + phase)) for i in range(49)]
+    return cut(m, [(-2.4, low), *pts, (2.4, low)], layer)
+
+
+def sun(x, z, r, layer=1, rays=16, m='a_sun'):
+    disc(m, x, z, r, layer)
+    for i in range(rays):
+        a = i / rays * 2 * math.pi
+        c, s = math.cos(a), math.sin(a)
+        q = 0.05
+        cut(m, [(x + c * r * 1.18 - s * q, z + s * r * 1.18 + c * q), (x + c * r * 1.18 + s * q, z + s * r * 1.18 - c * q), (x + c * r * 1.7, z + s * r * 1.7)], layer)
+
+
+def base(m):
+    bx(m, -2.4, 2.4, -0.045, 0, -1.2, 1.2, 0.01)
+    for s in (-1, 1):
+        bx('accent_t', -2.46, 2.46, -0.2, 0, s * 1.2, s * 1.27, 0.015)
+        bx('accent_t', s * 2.4, s * 2.47, -0.2, 0, -1.2, 1.2, 0.015)
+
+
+def art_0():  # Бауыржан Момышұлы: звезда, лучи, лавр
+    base('a_dark')
+    for i in range(24):
+        a, b = math.radians(i * 15), math.radians(i * 15 + 6)
+        far = lambda t: min(2.36 / max(1e-3, abs(math.cos(t))), 1.16 / max(1e-3, abs(math.sin(t))))
+        cut('a_green', [(math.cos(a) * 0.6, math.sin(a) * 0.6), (math.cos(b) * 0.6, math.sin(b) * 0.6), (math.cos(b) * far(b), math.sin(b) * far(b)), (math.cos(a) * far(a), math.sin(a) * far(a))], 0, 0.02)
+    star('a_sun', 0, 0.02, 0.95, layer=1)
+    star('a_red', 0, 0.02, 0.72, layer=2)
+    for s in (-1, 1):
+        line('a_sun', [(s * (0.3 + 0.95 * math.sin(t * 0.25)), -1.05 + 1.75 * (t / 6)) for t in range(7)], 0.05, 2)
+        for k in range(7):
+            x, z = s * (0.42 + 0.92 * math.sin(k * 0.25)), -0.98 + 0.26 * k
+            for d in (-1, 1):
+                cut('a_sun', [(x, z), (x + d * 0.1 + s * 0.04, z + 0.12), (x + d * 0.12, z + 0.3), (x + d * 0.01, z + 0.16)], 2)
+
+
+def art_1():  # Сарыарқа: степь, солнце, ковыль
+    base('a_sky')
+    sun(0.9, 0.35, 0.36, 0, 18)
+    ridge('a_sand', [(-2.4, 0.0), (-1.5, 0.18), (-0.4, -0.05), (0.8, 0.12), (1.7, 0.0), (2.4, 0.1)], 1)
+    ridge('a_dune', [(-2.4, -0.4), (-1.2, -0.25), (0.2, -0.5), (1.4, -0.32), (2.4, -0.45)], 2)
+    for k in range(20):
+        x = -2.25 + k * 0.235
+        h, lean = 0.75 + 0.45 * abs(math.sin(k * 2.7)), 0.24
+        pts = [(x, -1.18), (x + lean * 0.25, -1.18 + h * 0.55), (x + lean * 0.7, -1.18 + h * 0.9), (x + lean * 1.4, -1.18 + h)]
+        line('a_sun', pts, 0.035, 4)
+        cut('a_cream', [(pts[2][0] - 0.03, pts[2][1] - 0.12), (pts[3][0] + 0.12, pts[3][1] - 0.02), (pts[2][0] + 0.03, pts[2][1] + 0.05)], 4)
+    for x, z in ((-1.5, 0.75), (-1.1, 0.88), (-0.75, 0.7)):
+        line('a_night', [(x - 0.17, z + 0.06), (x - 0.06, z + 0.09), (x, z), (x + 0.06, z + 0.09), (x + 0.17, z + 0.06)], 0.03, 2)
+
+
+def art_2():  # Мәскеу: купола и башня
+    base('a_wine')
+    for k in range(9):
+        star('a_sun', -2.1 + k * 0.53, 0.98 - (k % 2) * 0.16, 0.07, 4, 0.35, 1)
+    def tower(x, w, h, m, cap, top):
+        cut(m, [(x - w, -1.2), (x - w, h), (x + w, h), (x + w, -1.2)], 1 + (w > 0.3))
+        if cap == 'onion':
+            pts = [(x + s * w * r, h + t * w * 2.2) for s, prof in ((1, ((0.7, 0), (1.15, 0.28), (1.2, 0.5), (0.8, 0.82), (0.25, 1.05), (0.03, 1.4))), (-1, ((0.03, 1.4), (0.25, 1.05), (0.8, 0.82), (1.2, 0.5), (1.15, 0.28), (0.7, 0)))) for r, t in prof]
+            cut(top, pts, 3)
+        else:
+            cut(top, [(x - w * 1.1, h), (x, h + w * 4.2), (x + w * 1.1, h)], 3)
+            star('a_red', x, h + w * 4.5, 0.12, layer=4)
+        for k in range(1):
+            disc('a_wine', x, h - 0.22 - k * 0.34, w * 0.35, 3, 10, w * 0.5)
+    tower(-1.55, 0.26, -0.15, 'a_white', 'onion', 'a_blue')
+    tower(-0.85, 0.32, 0.12, 'a_cream', 'onion', 'a_sun')
+    tower(-0.15, 0.24, -0.2, 'a_white', 'onion', 'a_green')
+    tower(1.2, 0.27, 0.05, 'a_red', 'spire', 'a_dark')
+    ridge('a_red', [(-2.4, -0.75), (2.4, -0.75)], 3)
+    for k in range(16):
+        cut('a_red', [(-2.35 + k * 0.3, -0.76), (-2.35 + k * 0.3, -0.6), (-2.2 + k * 0.3, -0.66), (-2.17 + k * 0.3, -0.6), (-2.17 + k * 0.3, -0.76)], 3)
+
+
+def art_3():  # Сайран: вода, парус, чайки
+    base('a_sky')
+    disc('a_sun', -1.45, 0.62, 0.32, 0)
+    ridge('a_stone', [(-2.4, 0.1), (-1.7, 0.4), (-1.2, 0.15), (-0.4, 0.55), (0.3, 0.2), (1.1, 0.48), (1.8, 0.2), (2.4, 0.42)], 1)
+    for i, m in enumerate(('a_blue', 'a_teal', 'a_foam', 'a_teal', 'a_blue')):
+        wave(m, -0.08 - i * 0.22, 0.07, 5 + i % 2, 2 + i, i * 1.3)
+    cut('a_white', [(0.86, -0.12), (0.86, 0.98), (1.55, -0.12)], 3)
+    cut('a_red', [(0.8, -0.12), (0.8, 0.8), (0.36, -0.12)], 3)
+    cut('a_brown', [(0.2, -0.17), (1.66, -0.17), (1.4, -0.38), (0.45, -0.38)], 4)
+    for x, z in ((-0.4, 0.85), (0.0, 0.98), (1.9, 0.8)):
+        line('a_white', [(x - 0.2, z + 0.06), (x - 0.07, z + 0.1), (x, z), (x + 0.07, z + 0.1), (x + 0.2, z + 0.06)], 0.04, 2)
+
+
+def art_4():  # Алатау: хребты, снег, ели
+    base('a_blue')
+    disc('a_cream', 1.35, 0.72, 0.28, 0)
+    peaks = [(-2.4, 0.1), (-1.85, 0.55), (-1.45, 0.25), (-0.7, 0.98), (-0.1, 0.4), (0.4, 0.7), (0.95, 0.2), (1.6, 0.5), (2.4, 0.05)]
+    ridge('a_stone', peaks, 1)
+    for x, z, w in ((-1.85, 0.55, 0.26), (-0.7, 0.98, 0.42), (0.4, 0.7, 0.3), (1.6, 0.5, 0.24)):
+        cut('a_white', [(x, z), (x + w * 0.62, z - w * 0.62), (x + w * 0.3, z - w * 0.5), (x + w * 0.08, z - w * 0.85), (x - w * 0.2, z - w * 0.55), (x - w * 0.62, z - w * 0.66)], 2)
+    ridge('a_teal', [(-2.4, -0.2), (-1.4, 0.1), (-0.5, -0.25), (0.6, 0.05), (1.5, -0.3), (2.4, -0.05)], 3)
+    ridge('a_dark', [(-2.4, -0.7), (-1.0, -0.5), (0.5, -0.75), (1.6, -0.52), (2.4, -0.7)], 4)
+    for k in range(9):
+        x, h = -2.15 + k * 0.53, 0.55 + 0.25 * abs(math.sin(k * 1.9))
+        for i in range(3):
+            w = 0.21 - i * 0.05
+            cut('a_green' if k % 2 else 'a_dark', [(x - w, -0.95 + i * h * 0.27), (x, -0.95 + i * h * 0.27 + h * 0.46), (x + w, -0.95 + i * h * 0.27)], 5)
+
+
+def art_5():  # Театр Ауэзова: занавес и маски
+    base('a_wine')
+    for s in (-1, 1):
+        for k in range(6):
+            x = s * (2.3 - k * 0.17)
+            cut('a_red' if k % 2 else 'a_wine', [(x - 0.1, -1.2), (x + s * 0.02 - 0.1, 1.2), (x + s * 0.02 + 0.1, 1.2), (x + 0.1, -1.2)], 1 + k % 2)
+    for k in range(7):
+        x = -1.95 + k * 0.65
+        disc('a_red', x, 1.2, 0.36, 3, 12, 0.34, 180, 360)
+        line('a_sun', [(x - 0.35, 1.18), (x - 0.2, 0.92), (x, 0.84), (x + 0.2, 0.92), (x + 0.35, 1.18)], 0.045, 4)
+    def mask(x, z, tilt, joy, m):
+        c, s = math.cos(tilt), math.sin(tilt)
+        t = lambda p: (x + p[0] * c - p[1] * s, z + p[0] * s + p[1] * c)
+        cut(m, [t(p) for p in ((-0.46, 0.42), (0, 0.5), (0.46, 0.42), (0.44, -0.05), (0.27, -0.42), (0, -0.58), (-0.27, -0.42), (-0.44, -0.05))], 3)
+        for k in (-1, 1):
+            eye = [(k * 0.2 + math.cos(a) * 0.12, 0.13 + math.sin(a) * 0.07 + (0.03 if joy else -0.03) * k * math.cos(a)) for a in (i * math.pi / 5 for i in range(10))]
+            cut('a_black', [t(p) for p in eye], 4)
+        bend = -1 if joy else 1
+        mouth = [(-0.24, -0.2 - bend * 0.06), (-0.1, -0.24 + bend * 0.03), (0.1, -0.24 + bend * 0.03), (0.24, -0.2 - bend * 0.06), (0.1, -0.24 + bend * (0.03 + 0.12 * bend * bend) - (0.0 if joy else 0.0) - (0.18 if joy else 0.06)), (-0.1, -0.24 + bend * 0.15 - (0.18 if joy else 0.06))]
+        cut('a_black', [t(p) for p in mouth], 4)
+    mask(-0.52, 0.02, 0.2, True, 'a_sun')
+    mask(0.55, -0.22, -0.2, False, 'a_cream')
+
+
+def art_6():  # Байқоңыр: ракета, планеты, звёзды
+    base('a_night')
+    for k in range(26):
+        star('a_white', -2.25 + (k * 0.618 % 1) * 4.5, -1.05 + (k * 0.377 % 1) * 2.1, 0.035 + 0.03 * (k % 3), 4, 0.3, 0)
+    disc('a_blue', -1.2, -1.35, 1.12, 1, 30, None, 9, 171)
+    disc('a_foam', 1.65, 0.62, 0.3, 1)
+    line('a_sun', [(1.15 + 0.5 * (1 - math.cos(a)), 0.62 + math.sin(a) * 0.12 - 0.14 * math.cos(a)) for a in (i * math.pi / 10 for i in range(21))], 0.05, 2)
+    line('a_sun', [(-2.3 + 3.2 * t, -0.65 + 1.5 * t ** 1.6) for t in (i / 12 for i in range(13))], 0.035, 1)
+    c, s = math.cos(-0.62), math.sin(-0.62)
+    t = lambda p: (0.25 + p[0] * c - p[1] * s, 0.12 + p[0] * s + p[1] * c)
+    for m, pts, layer in (('a_red', [(-0.2, -0.55), (-0.48, -0.92), (-0.16, -0.8)], 2), ('a_red', [(0.2, -0.55), (0.48, -0.92), (0.16, -0.8)], 2), ('a_white', [(-0.2, -0.8), (-0.22, 0.25), (-0.14, 0.6), (0, 0.9), (0.14, 0.6), (0.22, 0.25), (0.2, -0.8)], 3),
+                          ('a_red', [(-0.145, 0.58), (0, 0.9), (0.145, 0.58)], 4), ('a_blue', [(-0.2, -0.45), (-0.2, -0.33), (0.2, -0.33), (0.2, -0.45)], 4), ('a_sun', [(-0.16, -0.84), (0, -1.45), (0.16, -0.84)], 2), ('a_red', [(-0.08, -0.84), (0, -1.15), (0.08, -0.84)], 3)):
+        cut(m, [t(p) for p in pts], layer)
+    x, z = t((0, 0.2))
+    disc('a_sky', x, z, 0.1, 5)
+
+
+def art_7():  # Абай: книга, перо, домбыра
+    base('a_cream')
+    sun(0, 0.35, 0.3, 0, 22, 'a_sand')
+    for s in (-1, 1):
+        cut('a_brown', [(0, -0.98), (s * 1.42, -0.8), (s * 1.42, 0.12), (0, -0.06)], 1)
+        cut('a_white', [(0, -0.9), (s * 0.7, -0.66), (s * 1.34, -0.72), (s * 1.34, 0.22), (s * 0.7, 0.3), (0, 0.04)], 2)
+        for k in range(5):
+            line('a_stone', [(s * 0.16, -0.1 - k * 0.15), (s * 0.7, 0.13 - k * 0.15), (s * 1.2, 0.08 - k * 0.15)], 0.03, 3)
+    cut('a_blue', [(0.05, -0.42), (0.55, 0.45), (0.95, 0.98), (0.98, 0.6), (0.7, 0.1), (0.2, -0.32)], 4)
+    line('a_cream', [(0.03, -0.46), (0.5, 0.25), (0.92, 0.88)], 0.03, 6)
+    x = -1.95
+    cut('a_dune', [(x, -0.95), (x + 0.26, -0.8), (x + 0.28, -0.45), (x + 0.1, -0.05), (x - 0.1, -0.05), (x - 0.28, -0.45), (x - 0.26, -0.8)], 2)
+    cut('a_brown', [(x - 0.045, -0.05), (x - 0.045, 0.98), (x + 0.045, 0.98), (x + 0.045, -0.05)], 2)
+    disc('a_brown', x, -0.45, 0.07, 3, 12)
+    for d in (-0.018, 0.018):
+        line('a_white', [(x + d, -0.75), (x + d, 0.95)], 0.012, 4)
+    for line_ in horns(0.8):
+        line('a_sun', [(p + 1.95, q - 0.4) for p, q in line_], 0.055, 1)
+
+
+def art_8():  # Алмалы: ветка с яблоками
+    base('a_leaf')
+    line('a_brown', [(-2.3, 0.7), (-1.4, 0.42), (-0.4, 0.55), (0.6, 0.36), (1.5, 0.6), (2.3, 0.45)], 0.13, 1)
+    def apple(x, z, r, m):
+        pts = [(0, 0.8), (0.35, 0.95), (0.8, 0.75), (0.98, 0.2), (0.85, -0.45), (0.5, -0.92), (0.18, -0.98), (0, -0.88)]
+        cut(m, [(x + p * r, z + q * r) for p, q in pts] + [(x - p * r, z + q * r) for p, q in pts[-2:0:-1]], 3, 0.1)
+        disc('a_cream', x - r * 0.42, z + r * 0.35, r * 0.14, 5, 10, r * 0.24)
+        line('a_brown', [(x, z + r * 0.8), (x + r * 0.08, z + r * 1.25), (x + r * 0.02, z + r * 1.6)], 0.05, 2)
+    def leaf(x, z, a, k=0.42):
+        c, s = math.cos(a), math.sin(a)
+        cut('a_green', [(x + (p * c - q * s) * k, z + (p * s + q * c) * k) for p, q in ((0, 0), (0.3, 0.22), (0.7, 0.2), (1.1, 0), (0.7, -0.2), (0.3, -0.22))], 2)
+        line('a_leaf', [(x, z), (x + c * k, z + s * k)], 0.02, 4)
+    for x, z, a in ((-1.9, 0.58, 2.2), (-1.6, 0.5, 0.7), (-0.9, 0.5, 2.3), (-0.5, 0.55, -0.6), (0.1, 0.48, 1.1), (0.7, 0.4, -0.9), (1.1, 0.5, 2.0), (1.75, 0.55, 0.9), (2.0, 0.5, -1.0), (-2.1, 0.62, -1.3)):
+        leaf(x, z, a)
+    for x, z, r, m in ((-1.3, -0.28, 0.42, 'a_red'), (-0.2, -0.38, 0.5, 'a_red'), (1.0, -0.3, 0.44, 'a_sun'), (1.85, -0.42, 0.36, 'a_red'), (-2.0, -0.55, 0.32, 'a_sun')):
+        apple(x, z, r, m)
+
+
+def art_9():  # Жібек Жолы: караван в барханах
+    base('a_sand')
+    sun(1.5, 0.55, 0.28, 0, 20, 'a_red')
+    ridge('a_cream', [(-2.4, 0.15), (-1.3, 0.35), (0, 0.02), (1.2, 0.2), (2.4, -0.05)], 1)
+    ridge('a_dune', [(-2.4, -0.32), (-1.0, -0.12), (0.6, -0.38), (1.8, -0.15), (2.4, -0.28)], 2)
+    body = [(-0.52, 0.0), (-0.5, 0.2), (-0.36, 0.27), (-0.27, 0.5), (-0.14, 0.27), (0.0, 0.27), (0.1, 0.5), (0.22, 0.27), (0.36, 0.2), (0.46, 0.36), (0.52, 0.62), (0.7, 0.66), (0.74, 0.58), (0.6, 0.52), (0.56, 0.26), (0.42, 0.02), (0.37, -0.02), (0.36, -0.46), (0.29, -0.46), (0.27, -0.04), (0.2, -0.04), (0.18, -0.46), (0.11, -0.46), (0.1, -0.06), (-0.26, -0.05), (-0.28, -0.46), (-0.35, -0.46), (-0.36, -0.03), (-0.43, -0.03), (-0.46, -0.46), (-0.53, -0.46)]
+    for x, z, k in ((-1.65, -0.12, 0.88), (-0.35, -0.16, 0.95), (1.05, -0.2, 1.02)):
+        cut('a_brown', [(x + p * k, z + q * k) for p, q in body], 3)
+        cut('a_red', [(x + p * k, z + q * k) for p, q in ((-0.18, 0.31), (0.02, 0.31), (0.06, 0.02), (-0.22, 0.02))], 5)
+        line('a_sun', [(x - 0.2 * k, z + 0.08 * k), (x + 0.04 * k, z + 0.08 * k)], 0.03, 7)
+    ridge('a_sand', [(-2.4, -0.72), (-1.2, -0.62), (0.2, -0.75), (1.4, -0.6), (2.4, -0.74)], 4)
+
+
+def art_10():  # Райымбек батыр: щит, сабли, орнамент
+    base('a_brown')
+    for s in (-1, 1):
+        for line_ in horns(1.5):
+            line('a_sun', [(p + s * 1.65, q - 0.75) for p, q in line_], 0.09, 1)
+        pts = [(s * (-1.1 + 2.0 * t + 0.0), -0.95 + 1.8 * t + 0.22 * math.sin(t * math.pi)) for t in (i / 10 for i in range(11))]
+        line('a_white', pts, 0.13, 2)
+        line('a_sun', pts[:2], 0.17, 3)
+        x, z = pts[2]
+        cut('a_sun', [(x - 0.17, z - s * 0.0 + 0.13 * s), (x - 0.13, z + 0.19 * s), (x + 0.17, z - 0.13 * s), (x + 0.13, z - 0.19 * s)], 3)
+    disc('a_sun', 0, 0, 0.86, 4, 28)
+    disc('a_red', 0, 0, 0.74, 5, 28)
+    disc('a_sun', 0, 0, 0.3, 6, 20)
+    star('a_brown', 0, 0, 0.22, 8, 0.55, 7)
+    for i in range(12):
+        a = i * math.pi / 6
+        disc('a_sun', math.cos(a) * 0.54, math.sin(a) * 0.54, 0.065, 6, 10)
+
+
+soft = dict(rays=24, reach=1.6, strength=0.55)
+want = [('hall', dict(reach=2.4)), ('hall_rings', dict(strength=0.2)), ('hall_columns', dict(rays=12, reach=0.8)), ('metro_car', dict(reach=0.9)), ('metro_nose', dict(strength=0.4)), ('metro_leaf', dict(strength=0.2)), ('tunnel', dict(reach=1.0)), *[(f'art_{i}', dict(rays=16, reach=0.1, strength=0.45)) for i in range(11)]]
+only = set(sys.argv[3:])
+for name, more in want:
+    if only and name not in only:
+        continue
+    globals()[name]()
+    finish(name, **{**soft, **more})
+bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True, export_apply=True, export_texcoords=False, export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True)
+print('готово', OUT.stat().st_size)
+if len(sys.argv) > 2 and sys.argv[2] != '-':
+    from preview import show
+    show([o for o in bpy.context.scene.objects if o.type == 'MESH'], Path(sys.argv[2]), None, -14, 8, 420)

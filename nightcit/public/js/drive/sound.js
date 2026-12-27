@@ -3,7 +3,7 @@ import { HORNS, PERIOD, RATE as FINE, boomLoop, hornLoop, relayLoop, sirenLoop }
 import { BANDS, RATE, engineLoop, mix } from './engine.js';
 
 export function createSound() {
-  let ctx = null, out, main, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, idle = 0, load = 0, flying = 0;
+  let ctx = null, out, main, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, idle = 0, load = 0, flying = 0;
   const records = new Map(); // готовые записи гудков
 
   function noise(seconds = 2) {
@@ -296,6 +296,18 @@ export function createSound() {
       if (kind === 'fuel') tone(150 + Math.random() * 60, 0.05, 0.1, 'sine', 1.5);
       if (kind === 'wash') click(1500 + Math.random() * 900, 0.05, 0.14, 0.6);
       if (kind === 'fix') tone(90, 0.07, 0.05, 'square', 0.8);
+    },
+    // трамвай: два тона у дверей, звонок, гул колёс по скорости
+    chime() { [784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.12, 0.5, 'sine'), i * 220)); },
+    bell() { for (let i = 0; i < 4; i++) setTimeout(() => (tone(1480, 0.16, 0.3, 'triangle'), tone(2210, 0.07, 0.2, 'sine')), i * 130); },
+    tram(v) {
+      if (!ctx || (!hum && !v)) return;
+      hum ??= [loop(noise(), 'bandpass', 160, 1.2), loop(noise(), 'bandpass', 900, 5)];
+      const at = ctx.currentTime, on = muted ? 0 : 1;
+      hum[0].filter.frequency.setTargetAtTime(120 + v * 16, at, 0.2);
+      hum[0].gain.gain.setTargetAtTime(on * Math.min(0.5, v * 0.04), at, 0.2);
+      hum[1].filter.frequency.setTargetAtTime(420 + v * 60, at, 0.2);
+      hum[1].gain.gain.setTargetAtTime(on * Math.min(0.12, v * 0.009), at, 0.2);
     },
     beep(go) { tone(go ? 1320 : 660, go ? 0.2 : 0.14, go ? 0.6 : 0.16, 'square'); }, // огни старта и ворота
     // шаг: по снегу хрустит, по асфальту глухо

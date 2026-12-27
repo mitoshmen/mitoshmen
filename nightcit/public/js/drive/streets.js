@@ -364,7 +364,9 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     };
     const items = {}; // вещи этого куска: имя → [x, z, поворот, размер, цвет, высота]
     const solids = []; // во что можно врезаться: [x, z, радиус]
+    const rails = (x, z, more = 0.3) => city.transit?.claimed(x, z, more);
     const put = (name, x, z, r = 0, k = 1, color = null, y = 0, pitch = 0) => { // k — размер, один или по трём осям
+      if (y < 3 && rails(x, z)) return; // на рельсах и перронах ничего не стоит
       if (!y && (POSTS[name] || /^(sign_|parked|bin|bench|snow_drift|bus_stop|stop_)/.test(name)) && city.decks.pit(x, z)) return;
       (items[name] ??= []).push([x, z, r, k, color, y, pitch]);
       if (name === 'park_lamp') {
@@ -437,7 +439,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     const crossing = (s, q, w) => {
       const d = q.d - s.s0, { road } = s, ry = Math.atan2(s.ux, s.uz);
       for (const v of lines.zebra(s, q)) stroke(s, v, 0.087);
-      if (q.flags & 2 && !road.one && w > 14) for (const k of [-1, 1]) {
+      if (q.flags & 2 && !road.one && w > 14 && !rails(q.x, q.z)) for (const k of [-1, 1]) {
         const a = k > 0 ? 2.3 : -4.7;
         strip(strips.paving, s, d + a, d + a + 2.4, 0, 1.3, 0.16);
         for (const side of [-1, 1]) riser(strips.curb, s, d + a, d + a + 2.4, side * 0.65, 0.03, 0.16, -side);
@@ -606,7 +608,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
             for (const [p, q] of without(a, b, dips)) for (let d = p; d < q - 0.05; d += step) {
               const e = Math.min(q, d + step), free = [d + 0.2, (d + e) / 2, e - 0.2].every((v) => {
                 const [x, z] = at(v, side * o);
-                return n0(x, z) > 0.6 && (!still || !city.blocked(x, z)) && !(lots && city.paved(x, z, 0.6));
+                return n0(x, z) > 0.6 && !rails(x, z, 0) && (!still || !city.blocked(x, z)) && !(lots && city.paved(x, z, 0.6));
               });
               if (free) draw(d, e);
             }
@@ -755,7 +757,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       const rx = -Math.cos(a.h), rz = Math.sin(a.h);
       for (const o of [w / 2 + 1.3, w / 2 + 2.4, w / 2 + 4]) {
         const x = a.x + rx * o - Math.sin(a.h) * 0.9, z = a.z + rz * o - Math.cos(a.h) * 0.9;
-        if (city.roadAt(x, z, a.road).gap < 0.3 || city.blocked(x, z)) continue;
+        if (city.roadAt(x, z, a.road).gap < 0.3 || city.blocked(x, z) || rails(x, z)) continue;
         const r = a.h + Math.PI, c = Math.cos(r), s = Math.sin(r);
         put('traffic_light', x, z, r);
         for (const [lx, ly] of [[-4.6, 5.75], [0, 3.1]]) heads3.push({ j, group: a.group, r, x: x + lx * c + 0.125 * s - ox, y: ly, z: z - lx * s + 0.125 * c - oz });

@@ -108,6 +108,7 @@ export function createWalk() {
       Object.assign(body, { x, z, y, heading, course: heading, vx: 0, vz: 0, speed: 0 });
       look = heading;
     },
+    spin(d) { look = wrap(look + d); }, // трамвай повернул — взгляд вместе с ним
     enter(car, fit) {
       if (mode !== 'foot') return false;
       mode = 'in';
@@ -173,14 +174,20 @@ export function createWalk() {
       return Math.floor(steps) === before ? 0 : Math.floor(steps) % 2 ? 1 : -1;
     },
     // камера: first — из глаз, иначе из-за плеча; blocked(x, z) — там дом
-    view(camera, target, dt, { first, tall, blocked, up = 0 }) {
+    view(camera, target, dt, { first, tall, blocked, up = 0, far: back = 0 }) {
       const sin = Math.sin(look), cos = Math.cos(look), rise = Math.sin(pitch), flat = Math.cos(pitch);
       if (first && mode === 'foot') {
         camera.position.set(body.x + sin * 0.12, body.y + 1.62, body.z + cos * 0.12);
         camera.lookAt(target.set(camera.position.x + sin * flat * 10, camera.position.y - rise * 10, camera.position.z + cos * flat * 10));
         return 72;
       }
-      const want = tall ? 3.9 : 3.3, shoulder = tall ? 0 : -0.45; // лёжа герой чуть левее середины
+      if (back) { // едем в трамвае: смотрим на него снаружи, выше крыши
+        const lift = Math.max(0.24, pitch + 0.2), away = back * (tall ? 1.35 : 1);
+        camera.position.set(body.x - sin * Math.cos(lift) * away, body.y + 1.4 + Math.sin(lift) * away, body.z - cos * Math.cos(lift) * away);
+        camera.lookAt(target.set(body.x, body.y + 1.9 + up, body.z));
+        return tall ? 66 : 56;
+      }
+      const want = (tall ? 3.9 : 3.3), shoulder = tall ? 0 : -0.45; // лёжа герой чуть левее середины
       let far = want;
       while (far > 0.9 && blocked(body.x - sin * far, body.z - cos * far)) far -= 0.3;
       reach += (far - reach) * Math.min(1, dt * (far < reach ? 14 : 3.5));

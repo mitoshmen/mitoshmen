@@ -34,6 +34,9 @@ export function createSignals(city, list = city.data.signals ?? []) {
     // две очереди: главная улица и та, что её пересекает
     const main = j.approaches.reduce((a, b) => (b.level < a.level ? b : a)).h;
     for (const a of j.approaches) a.group = Math.abs(Math.sin(a.h - main)) < 0.707 ? 0 : 1;
+    // трамвай пересекает поперечную улицу: перед ним она получает красный
+    const rail = city.transit?.off(x, z, 30), cross = rail && rail.far < j.r && 1 - (Math.abs(Math.sin(main - city.transit.on(rail.s).h)) < 0.707 ? 0 : 1);
+    if (rail && rail.far < j.r && j.approaches.some((a) => a.group === cross)) j.tram = { s: rail.s, group: cross, times: city.transit.passes(rail.s) };
     j.walkers = !j.approaches.some((a) => a.group === 1); // поперечной улицы нет — это переход для пешеходов
     junctions.push(j);
     const k = `${cell(x)},${cell(z)}`;
@@ -64,6 +67,11 @@ export function createSignals(city, list = city.data.signals ?? []) {
 
   // 'green' | 'yellow' | 'red' | 'ready' (красный с жёлтым: сейчас поедем)
   function state(j, group, time) {
+    const now = plain(j, group, time), hold = j.tram?.group === group ? city.transit.held(j.tram.times, time) : null;
+    if (!hold || now === 'red') return now;
+    return hold === 'red' || now === 'ready' ? 'red' : 'yellow';
+  }
+  function plain(j, group, time) {
     const t = (((time + j.shift) % CYCLE) + CYCLE) % CYCLE;
     const start = group ? GREEN[0] + YELLOW + 2 : 0, on = GREEN[group];
     const k = (t - start + CYCLE) % CYCLE;

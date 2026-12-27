@@ -262,7 +262,7 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
     if (!w) return;
     const W = Math.round(w * dpr), H = Math.round(big.clientHeight * dpr);
     if (big.width !== W || big.height !== H) Object.assign(big, { width: W, height: H });
-    const pins = places.map((p) => ({ x: p.x, z: p.z, title: p.title, tint: p.venue ? '#ff6ec7' : '#ffb347' }));
+    const pins = places.map((p) => ({ x: p.x, z: p.z, title: p.title, tint: p.tint ?? (p.venue ? '#ff6ec7' : '#ffb347'), small: p.small })).filter((p) => !p.small || look.span < 9000);
     if (choice && !choice.id) pins.push({ x: choice.x, z: choice.z, title: '', tint: '#4aa3ff' });
     const middle = (r) => {
       const s = r.len * (0.35 + 0.15 * options.indexOf(r)), i = Math.max(0, r.at.findIndex((v) => v > s));
@@ -293,7 +293,7 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
       return draw();
     }
     $('map-photo').hidden = !place.id;
-    if (place.id) $('map-photo').src = `img/places/${place.id}.webp`;
+    if (place.id) $('map-photo').src = `img/places/${place.img ?? place.id}.webp`;
     $('map-title').textContent = place.title;
     $('map-about').textContent = options.length ? place.about ?? '' : 'Дорог рядом нет';
     $('map-go').disabled = !options.length;

@@ -13,6 +13,7 @@ import { createTownNight } from './townnight.js';
 import { VENUES, inRoom } from './drive/venues.js';
 import { createHill } from './koktobe/index.js';
 import { HILL, X0 } from './koktobe/plan.js';
+import { ROOM as METRO, createMetro } from './metro/index.js';
 import { createFlat } from './flat/index.js';
 import { WEST } from './flat/rules.js';
 import { loadProps } from './props.js';
@@ -277,7 +278,7 @@ const handlers = {
       if (p.id === me?.id) continue;
       if (!others.has(p.id)) addOther(p);
       others.get(p.id).p = p;
-      others.get(p.id).a.root.visible = !p.drive && p.at === flat.of; // в квартире видно только тех, кто в ней
+      others.get(p.id).a.root.visible = seen(p);
     }
     $('online').textContent = `👥 ${m.players.length}`;
   },
@@ -379,7 +380,7 @@ $('start').onsubmit = (e) => {
 // --- управление ---
 const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.z - HALL.z) <= HALL.d / 2;
 const seatDistance = (b) => Math.hypot(b.x - self.x, b.z - self.z);
-const nearBench = () => (flat.open ? flat.seats : benches).filter((b) => seatDistance(b) < 2.2 && Math.abs((b.y ?? self.y) - self.y) < 1.5).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
+const nearBench = () => (flat.open ? flat.seats : metro.open ? metro.seats : benches).filter((b) => seatDistance(b) < 2.2 && Math.abs((b.y ?? self.y) - self.y) < 1.5).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
 const toggleView = () => (first = !first);
 let satFrom = null;
 let viewBefore = null; // каким был вид до кинокресла
@@ -463,7 +464,7 @@ let serverAhead = 0; // на сколько часы сервера вперед
 const daily = createDaily(note);
 const drive = createDrive({
   renderer, send, note, id: () => me?.id,
-  onNear: (venue) => (venue.id === HILL.id ? hill : venue.door ? flat : null)?.load().catch(() => {}),
+  onNear: (venue) => (venue.id === HILL.id ? hill : venue.door ? flat : venue.metro !== undefined ? metro : null)?.load().catch(() => {}),
   onEnter: async (venue) => {
     clockShown = 0;
     if (venue.id === HILL.id) {
@@ -474,6 +475,25 @@ const drive = createDrive({
         return drive.back();
       }
       inside = venue;
+      $('hud').hidden = false;
+      return send({ t: 'move', ...self });
+    }
+    if (venue.metro !== undefined) {
+      $('metro-load').hidden = false;
+      $('metro-where').textContent = venue.title;
+      try {
+        await metro.enter(venue.metro);
+      } catch (e) {
+        console.error(e);
+        note('Эскалатор не отвечает, проверьте интернет');
+        return drive.back();
+      } finally {
+        $('metro-load').hidden = true;
+      }
+      send({ t: 'metro', i: venue.metro });
+      inside = { id: 'metro', room: METRO };
+      yaw = Math.PI;
+      pitch = 0.1;
       $('hud').hidden = false;
       return send({ t: 'move', ...self });
     }
@@ -509,6 +529,9 @@ const hill = createHill({
   view: { get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get pitch() { return pitch; }, set pitch(v) { pitch = v; }, get first() { return first; }, get dragging() { return !!drag; }, set calm(v) { calm = v; } },
 });
 const flat = createFlat({ scene, camera, world, self, send, note, wallet: () => me.coins, refit: resize });
+const metro = createMetro({ scene, world, self, send, note, time: () => (Date.now() + serverAhead) / 1000 - 1.75e9, muted: () => drive.muted, exit: () => leave() });
+// видно ли другого игрока: он в том же месте, а в метро — на той же станции
+const seen = (p) => !p.drive && (metro.open ? metro.apart(p.at) !== null : p.at === flat.of);
 $('flat-piano').onclick = () => flat.piano();
 const drunk = createDrunk(canvas, note);
 let glass = null; // напиток, который принесли
@@ -538,9 +561,10 @@ function leave(anyway) {
   inside = null;
   if (hill.active) hill.leave();
   flat.leave();
+  const gate = metro.leave();
   $('hud').hidden = true;
   for (const el of document.querySelectorAll('.sheet')) el.hidden = true;
-  drive.back();
+  drive.back(gate);
 }
 $('garage-open').onclick = leave;
 let actor = null, moment = null; // кто «играет» в открытом моменте
@@ -549,7 +573,7 @@ function hideMoment(closing) {
   actor = moment = null;
   if (!closing) return;
   if (hill.active !== (inside?.id === HILL.id)) hill.show(inside?.id === HILL.id);
-  for (const { a, p } of others.values()) a.root.visible = !p.drive && p.at === flat.of;
+  for (const { a, p } of others.values()) a.root.visible = seen(p);
   clockShown = 0; // вернуть настоящее время суток
 }
 const feed = createFeed({
@@ -670,8 +694,8 @@ for (const t of ['pointerup', 'pointercancel'])
   });
 
 const onHill = (x) => x > X0 - 300 && hill.ready;
-const floorUnder = (x, z, y) => x < WEST ? 0 : (onHill(x) ? hill.floorAt(x, z, y) : floorAt(x, z, y));
-const blocked = (x, z, y = 0) => x < WEST ? flat.blocked(x, z, y) : onHill(x) ? hill.blocked(x, z, y) :
+const floorUnder = (x, z, y) => metro.open ? metro.floorAt(x, z) : x < WEST ? 0 : (onHill(x) ? hill.floorAt(x, z, y) : floorAt(x, z, y));
+const blocked = (x, z, y = 0) => metro.open ? metro.blocked(x, z) : x < WEST ? flat.blocked(x, z, y) : onHill(x) ? hill.blocked(x, z, y) :
   x < -60 || x > 105 || Math.abs(z) > 60 ||
   colliders.some((c) => y < c.h && y >= c.base - 1 && x > c.x1 - 0.45 && x < c.x2 + 0.45 && z > c.z1 - 0.45 && z < c.z2 + 0.45);
 
@@ -772,10 +796,10 @@ function frame() {
       head.y += 0.3;
       // не даём камере уйти в стену или под землю
       let dist = 0.5;
-      const far = flat.open ? 4.2 : onRink(self.x, self.z) ? 4.4 : 8; // на льду камера ближе, чтобы видеть коньки
+      const far = metro.open ? metro.far : flat.open ? 4.2 : onRink(self.x, self.z) ? 4.4 : 8; // на льду камера ближе, чтобы видеть коньки
       for (let d = 0.5; d <= far; d += 0.25) {
         const x = head.x - dir.x * d, y = head.y - dir.y * d, z = head.z - dir.z * d;
-        if (onHill(x) ? hill.solid(x, z, y) : y < 0.3 || blocked(x, z, y) || y > (flat.open ? flat.ceiling : ceilingAt(x, z, self.y))) break;
+        if (metro.open ? metro.solid(x, z, y) : onHill(x) ? hill.solid(x, z, y) : y < 0.3 || blocked(x, z, y) || y > (flat.open ? flat.ceiling : ceilingAt(x, z, self.y))) break;
         if (inside && inside.id !== 'park' && !inRoom(inside.room, { x, z }, -0.4) && inRoom(inside.room, self)) break; // не за дверь
         dist = d;
       }
@@ -817,7 +841,11 @@ function frame() {
     const pos = a.root.position, k = Math.min(1, dt * 12);
     const moving = Math.hypot(p.x - pos.x, p.z - pos.z) > 0.08;
     pos.x += (p.x - pos.x) * k;
-    pos.z += (p.z - pos.z) * k;
+    // метро: другой поезд или уезжающий зал сдвигает человека вдоль пути
+    const apart = metro.open ? metro.apart(p.at) : 0;
+    if (metro.open) a.root.visible = apart !== null && !p.drive;
+    pos.z += (p.z - pos.z + (a.apart ?? 0)) * k + (apart ?? 0) - (a.apart ?? 0);
+    a.apart = apart ?? 0;
     a.root.rotation.y = p.ry;
     pos.y += ((p.y ?? 0) - pos.y) * k;
     animate(a, t, dt, moving, p.sit, onRink(pos.x, pos.z) && !p.sit);
@@ -855,6 +883,7 @@ function frame() {
   }
   if (hill.active) hill.after();
   flat.frame(dt);
+  metro.frame(dt);
   drunk.apply(camera, t);
   townNight.update(camera, Boolean(avatar));
   renderer.render(scene, camera);

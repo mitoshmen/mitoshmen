@@ -74,6 +74,27 @@ export function createMapView(city) {
       }
     }
   }
+  // линии ЛРТ и метро поверх улиц
+  function lines(g, o, k) {
+    const { transit } = city;
+    if (!transit) return;
+    const wide = Math.max(3.2 / k, 4), draw = (list, tint, dash) => {
+      g.beginPath();
+      for (const [x, z] of list) g.lineTo(x, z);
+      g.lineWidth = wide * 1.7;
+      g.strokeStyle = o.day ? '#fff' : '#0b1020';
+      g.setLineDash([]);
+      g.stroke();
+      g.lineWidth = wide;
+      g.strokeStyle = tint;
+      g.setLineDash(dash);
+      g.stroke();
+      g.setLineDash([]);
+    };
+    if (!o.low) draw(transit.metro.map((m) => [m[1], m[2]]), '#ff5a4a', [wide * 3, wide * 2]);
+    draw(track ??= Array.from({ length: Math.ceil(transit.len / 25) + 1 }, (_, i) => transit.on(Math.min(transit.len, i * 25))).map((p) => [p.x, p.z]), '#19a0a8', []);
+  }
+  let track = null;
   const ready = new WeakMap(); // холст → заранее нарисованная карта
 
   // o: x, z — центр, span — сколько метров по ширине, turn — поворот, route/from — путь, hour — для пробок
@@ -98,11 +119,15 @@ export function createMapView(city) {
         b.fillRect(0, 0, wideSheet, wideSheet);
         b.setTransform(k, 0, 0, k, (half - o.x) * k, (half - o.z) * k);
         base(b, o, k, half);
+        lines(b, o, k);
         ready.set(cv, (own = { sheet, tint, x: o.x, z: o.z }));
       }
       g.drawImage(own.sheet, own.x - half, own.z - half, half * 2, half * 2);
       g.lineCap = g.lineJoin = 'round';
-    } else base(g, o, k, seen * 2);
+    } else {
+      base(g, o, k, seen * 2);
+      lines(g, o, k);
+    }
     const wideWay = Math.max(far ? 7 / k : 0, far ? 0 : 15);
     const stroke = (path, tint, w) => {
       g.strokeStyle = tint;

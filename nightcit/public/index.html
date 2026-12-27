@@ -30,6 +30,7 @@
   <div id="top"><span id="coins"></span><span id="online"></span><span id="clock"></span><button id="daily" type="button" aria-label="Задания дня">🔥</button><button id="music" type="button">🎵</button><button id="view" type="button">👁 Вид</button></div>
   <div id="tamada" hidden></div>
   <div id="note" hidden></div>
+  <div id="metro-line" hidden><b id="metro-name"></b><span id="metro-info"></span><div id="metro-dots"></div></div>
   <div id="stick"><i></i></div>
   <div id="actions">
     <button id="act" type="button" hidden></button>
@@ -48,6 +49,8 @@
     <button id="flat-lamp" type="button" hidden></button>
     <button id="flat-door" type="button" hidden></button>
     <button id="flat-call" type="button" hidden>📣 Позвать гостей</button>
+    <button id="metro-step" type="button" hidden></button>
+    <button id="metro-out" type="button" hidden>⬆ Выйти в город</button>
     <button id="garage-open" type="button">🚗 К машине</button>
     <button id="feed-open" type="button">▶ Лента</button>
     <button id="snap" type="button">📸 Момент</button>
@@ -259,6 +262,7 @@
   <div id="fit-items" role="radiogroup" aria-label="Варианты"></div>
   <button id="fit-buy" type="button" hidden></button>
 </section>
+<div id="metro-load" role="status" hidden><b id="metro-where"></b><span>Спускаемся на эскалаторе…</span></div>
 <div id="flat-load" role="status" hidden><b id="flat-where"></b><span>Поднимаемся на лифте…</span></div>
 <section id="races" class="sheet" aria-label="Гонки" hidden>
   <header><h2>Гонки</h2><button id="races-close" type="button" aria-label="Закрыть">✕</button></header>

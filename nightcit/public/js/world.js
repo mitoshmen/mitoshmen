@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { grade } from './grade.js';
-import { daylight, sunElevation } from './astana.js';
+import { daylight, noon, sunElevation } from './astana.js';
 import { animated, box, canvasTexture, doors, glows, merge, shadow, shape } from './kit.js';
 import { prop } from './props.js';
 import { club, CLUB } from './places/club.js';
@@ -195,7 +195,9 @@ export function buildWorld(scene) {
   let lit = -1, outside = null, shelter = null, dimmed = [1, 1];
   // гость ушёл на Көк-Төбе или в квартиру (walls — где стены, там не снежит): город прячем, свет, звёзды и дымку переносим туда
   const town = scene.children.filter((o) => !lights.includes(o) && ![snow, stars, disc].includes(o));
-  function away(place, walls = null) {
+  let cave = false; // под землёй свет не зависит от часа
+  function away(place, walls = null, deep = false) {
+    cave = deep;
     outside = place;
     shelter = walls;
     for (const o of town) o.visible = !place;
@@ -208,6 +210,7 @@ export function buildWorld(scene) {
   }
 
   function setTime(date) {
+    if (cave) date = noon();
     const d = daylight(date);
     const glowOfDusk = Math.max(0, 1 - Math.abs(sunElevation(date) - 1) / 9);
     scene.fog.color.lerpColors(night.sky, day.sky, d).lerp(dusk, glowOfDusk * 0.55);

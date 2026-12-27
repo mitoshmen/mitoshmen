@@ -4,6 +4,7 @@ import { STATIONS, venueNear } from '../public/js/drive/venues.js';
 import { createJudge } from '../public/js/drive/drift.js';
 import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
 import { ROOM, SPOTS, WEST, buyFlat, cleanFlat, furnish } from '../public/js/flat/rules.js';
+import { HERE, WEST as UNDER, isPlace } from '../public/js/metro/plan.js';
 import { cleanBest } from './race.js';
 import { createShift } from '../public/js/drive/orders.js';
 import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/plates.js';
@@ -15,6 +16,7 @@ export const HILL = { from: 300, x1: 420, x2: 660, z1: -230, z2: 200, low: -90, 
 export const HALL = { x: 0, z: -30, w: 26, d: 20 };
 export const START_COINS = 100;
 export const GIFT = 10;
+export const FARE = 5; // проезд
 export const RED_LIGHT = 10; // штраф за красный свет
 // штраф за скорость растёт не ровно, а всё круче: +20 — 10 ₸, +40 — 45 ₸, +60 — 100 ₸, +100 — 280 ₸
 export const speedPrice = (over) => Math.min(300, Math.max(5, Math.round((over * over) / 180) * 5));
@@ -40,6 +42,7 @@ const clean = (s, max) => String(s ?? '').replace(/[<>\u0000-\u001f]/g, '').repl
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // где может стоять гость: в городских помещениях, на Көк-Төбе или в квартире
 export function within(x, y, z) {
+  if (x < UNDER) return { x: clamp(x, HERE.x - 9, HERE.x + 9), y: Number.isFinite(y) ? clamp(y, 0, 9) : 0, z: clamp(z, -46, 32) };
   if (x < WEST) return { x: clamp(x, ROOM.x - ROOM.w / 2, ROOM.x + ROOM.w / 2), y: 0, z: clamp(z, ROOM.z - ROOM.d / 2, ROOM.z + ROOM.d / 2 + 2) };
   if (x > HILL.from) return { x: clamp(x, HILL.x1, HILL.x2), y: Number.isFinite(y) ? clamp(y, HILL.low, HILL.high) : 0, z: clamp(z, HILL.z1, HILL.z2) };
   return { x: clamp(x, -BOUND, EAST), y: Number.isFinite(y) ? clamp(y, 0, 6) : 0, z: clamp(z, -BOUND, BOUND) };
@@ -211,6 +214,22 @@ export class Room {
     return { price: cost };
   }
 
+  // спуститься в метро на станцию i; дальше место меняет сам шаг в вагон и из вагона (move)
+  descend(id, i) {
+    const p = this.players.get(id);
+    if (!p || !Number.isInteger(i) || !isPlace(`m${i}`)) return false;
+    p.at = `m${i}`;
+    p.drive = null;
+    return true;
+  }
+
+  // проезд в трамвае и метро: у кого пусто, едет бесплатно
+  fare(id) {
+    const p = this.players.get(id), sum = p && p.coins >= FARE ? FARE : 0;
+    if (sum) p.coins -= sum;
+    return sum;
+  }
+
   // работа: взять заказ, забрать, сдать. Возвращает { sum, tips } за сданный, true за остальное, null — не получилось
   job(id, m = {}, now = Date.now()) {
     const p = this.players.get(id);
@@ -233,11 +252,12 @@ export class Room {
     this.players.delete(id);
   }
 
-  move(id, { x, z, y, ry, sit } = {}) {
+  move(id, { x, z, y, ry, sit, at } = {}) {
     const p = this.players.get(id);
     if (!p || ![x, z, ry].every(Number.isFinite)) return;
     Object.assign(p, { ...within(x, y, z), ry, sit: sit === true });
-    if (p.at !== undefined && p.x > WEST) delete p.at; // вышел из квартиры
+    if (p.at !== undefined && p.x > WEST) delete p.at; // вышел из квартиры или из метро
+    else if (isPlace(at) && isPlace(p.at)) p.at = at;
   }
 
   // Езда по Алматы: где машина и какая. null — гость снова в городе. Возвращает тенге за законченный дрифт.

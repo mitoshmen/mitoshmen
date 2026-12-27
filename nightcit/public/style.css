@@ -204,7 +204,7 @@ button.card svg, #game button.pc svg, .stack svg { display: block; width: 100%; 
 #hill-places small { opacity: .7; }
 #hill-places small:empty { display: none; }
 #ride { position: fixed; z-index: 3; left: 50%; translate: -50% 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; max-width: 94vw; padding: 10px 12px; border-radius: 16px; background: #14183ae0; border: 1px solid #ffffff33; }
-#ride[hidden], #scope[hidden], #hill-load[hidden], #flat-load[hidden] { display: none; }
+#ride[hidden], #scope[hidden], #hill-load[hidden], #flat-load[hidden], #metro-load[hidden], #metro-line[hidden] { display: none; }
 #ride > div { display: flex; flex-direction: column; min-width: 150px; }
 #ride-title { font-size: 13px; opacity: .8; font-weight: 500; }
 #ride-info { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 24px; }
@@ -221,8 +221,8 @@ body.riding.with-stick #ride { bottom: auto; top: max(64px, calc(env(safe-area-i
 #scope-names span { position: absolute; left: 0; top: 0; margin: -34px 0 0 -8px; padding: 3px 8px; border-radius: 8px; background: #000a; font-size: 13px; white-space: nowrap; border-left: 3px solid #ffc54d; }
 #lift-veil { position: fixed; inset: 0; z-index: 2; background: #05070f; opacity: 0; pointer-events: none; transition: opacity .4s; }
 #lift-veil.on { opacity: 1; }
-#hill-load, #flat-load { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #0b1030; }
-#hill-load b, #flat-load b { font-size: 30px; }
+#hill-load, #flat-load, #metro-load { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #0b1030; }
+#hill-load b, #flat-load b, #metro-load b { font-size: 30px; }
 /* квартира: примерка мебели, вещь на виду, панель сбоку или снизу */
 #fit { position: fixed; z-index: 6; right: max(8px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); bottom: max(8px, env(safe-area-inset-bottom)); width: min(42vw, 372px); display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 18px; background: #0d1220e8; color: #fff; } #fit[hidden] { display: none; }
 #fit header { display: flex; align-items: center; gap: 10px; } #fit h2 { flex: 1; font-size: 18px; } #fit-money { color: #ffd98a; font-variant-numeric: tabular-nums; } #fit button { border: 0; border-radius: 11px; background: #ffffff14; color: #fff; font: inherit; min-height: 42px; } #fit-close { width: 42px; }
@@ -232,3 +232,17 @@ body.riding.with-stick #ride { bottom: auto; top: max(64px, calc(env(safe-area-i
 #fit #fit-buy { flex: none; min-height: 50px; background: #ffc54d; color: #1a1200; font-weight: 700; font-size: 16px; } #fit #fit-buy[hidden] { display: none; }
 body.fitting :is(#hud, #log) { display: none; } @media (orientation: portrait) { #fit { left: 8px; right: 8px; top: auto; width: auto; height: 46%; } }
 body.at-home :is(#snap, #feed-open, #daily, #shashu) { display: none; }
+
+/* ---------- метро ---------- */
+#metro-line { position: absolute; top: calc(54px + env(safe-area-inset-top)); left: 50%; translate: -50% 0; max-width: calc(100vw - 32px); padding: 8px 16px 10px; border-radius: 14px; background: #0a1518e6; color: #fff; text-align: center; pointer-events: none; }
+#metro-name { display: block; font-size: 17px; }
+#metro-info { font-size: 13px; color: #ffc46b; font-variant-numeric: tabular-nums; }
+#metro-dots { display: flex; align-items: center; width: min(320px, 74vw); margin: 9px auto 0; }
+#metro-dots i { position: relative; flex: 1; height: 12px; }
+#metro-dots i::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 2px; background: #ff5a4a; }
+#metro-dots i:first-child::before { left: 50%; } #metro-dots i:last-child::before { right: 50%; }
+#metro-dots i::after { content: ''; position: absolute; left: 50%; top: 2px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #0a1518; box-shadow: 0 0 0 2px #ff5a4a; }
+#metro-dots .now::after { background: #fff; box-shadow: 0 0 0 3px #ff5a4a; }
+#metro-dots .next::after { background: #ffc46b; box-shadow: 0 0 0 3px #ffc46b66; }
+body.at-metro :is(#garage-open, #snap, #dance, #shashu, #feed-open, #daily, #music) { display: none; }
+#metro-step { background: #ff5a4a; color: #fff; }

@@ -214,3 +214,4 @@ body.driving.turned #log { display: none; }
 #d-fast { display: none; position: absolute; align-items: baseline; gap: 7px; color: #fff; text-shadow: 0 1px 6px #000c; pointer-events: none; font-variant-numeric: tabular-nums; } #d-fast b { font-size: 34px; font-weight: 700; line-height: 1; } #d-fast small { font-size: 11px; opacity: 0.75; } #d-fast span { align-self: center; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 5px; border: 2px solid #ff6a4a; border-radius: 15px; font-size: 13px; font-weight: 700; } #d-fast[data-over="true"] b { color: #ff5a62; }
 body.cabin:not(.afoot) #d-fast { display: flex; left: var(--l); top: calc(var(--map) + 22px); } body.cabin:not(.touch) #d-fast { top: auto; bottom: calc(var(--d) + 8px); } body.cabin:not(.touch) #d-fast b { font-size: 64px; }
 body.cabin:not(.tall) #drive #d-door { top: 62px; right: var(--r); bottom: auto; }
+body.onrail :is(#f-stick, #f-run, #d-door) { display: none !important; }
