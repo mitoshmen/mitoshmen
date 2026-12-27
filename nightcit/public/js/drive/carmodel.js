@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CARS } from './physics.js';
+import { bulbs, glow, plan, winkMaterial } from './lamps.js';
 import { glowTexture } from './streets.js';
 
 export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32; // огни одним числом: так они уходят по сети
@@ -17,7 +18,7 @@ export const FIT = {
   qyran: { x: 0.975, front: 1.486, rear: -1.314, wheel: 1.09, tyre: 'wheel_qyran', eye: [0.38, 0.98, 0.05], nose: 2.42, tail: -1.94, lampY: 0.655, lampX: 0.66, backY: 0.96, backX: 0.5 },
 };
 
-const GLOW = { headlight: [HEAD, 0xf4f8ff, 2.4], taillight: [BRAKE, 0xff1a1a, 2.6], indicator_l: [LEFT, 0xff8a14, 3], indicator_r: [RIGHT, 0xff8a14, 3], reverse_light: [BACK, 0xffffff, 2] };
+const GLOW = { headlight: [HEAD, 0xf4f8ff, 2.4], taillight: [BRAKE, 0xff0a04, 1.9], indicator_l: [LEFT, 0xff8a14, 3], indicator_r: [RIGHT, 0xff8a14, 3], reverse_light: [BACK, 0xffffff, 2] };
 const cache = new Map();
 // погашенная, горящая и (для красных фонарей) вполнакала — по одному материалу на всех
 function lampMaterial(source, power) {
@@ -29,6 +30,11 @@ function lampMaterial(source, power) {
     m.emissiveIntensity = power * bright;
     cache.set(k, m);
   }
+  return cache.get(k);
+}
+function wink(source, kind, mine) {
+  const k = `${source.name}:wink:${bulbs(kind)}:${mine}`;
+  if (!cache.has(k)) cache.set(k, winkMaterial(source, kind, mine));
   return cache.get(k);
 }
 // краска: цветной металлик под слоем лака; в потоке — попроще
@@ -175,25 +181,26 @@ function melt(node) {
 let shared = null;
 function common() {
   if (shared) return shared;
-  const glow = glowTexture();
+  const spot = glowTexture();
   const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 128 });
   const g = canvas.getContext('2d');
   g.filter = 'blur(7px)';
   g.fillStyle = '#000';
   g.fillRect(14, 16, 36, 96);
-  const sprite = (color) => new THREE.SpriteMaterial({ map: glow, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
   return (shared = {
     shadow: new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas), transparent: true, opacity: 0.6, depthWrite: false }),
     shadowGeo: new THREE.PlaneGeometry(3.2, 6.6).rotateX(-Math.PI / 2),
-    beam: new THREE.MeshBasicMaterial({ map: glow, color: 0x8d8468, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }),
+    beam: new THREE.MeshBasicMaterial({ map: spot, color: 0x8d8468, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }),
     beamGeo: new THREE.PlaneGeometry(7, 17).rotateX(-Math.PI / 2),
-    head: sprite(0xdfe9ff), tail: sprite(0xb00a0a), stop: sprite(0xff2a2a), turn: sprite(0xff8a14),
+    amber: new THREE.MeshBasicMaterial({ map: spot, color: 0x8a3c04, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }),
+    amberGeo: new THREE.PlaneGeometry(3.4, 3.4).rotateX(-Math.PI / 2),
   });
 }
 
 export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich = full } = {}) {
   const root = new THREE.Group(), body = new THREE.Group(), fit = FIT[kind], use = common();
-  body.add(kits.get(full ? CARS[kind].model : `${CARS[kind].model}_lo`).clone());
+  const kit = full ? CARS[kind].model : `${CARS[kind].model}_lo`, lit = plan(kit, kits.get(kit));
+  body.add(kits.get(kit).clone());
   const lamps = [], signs = [], skin = [], rest = [], glowing = new THREE.Group();
   body.add(glowing);
   body.traverse((o) => {
@@ -231,18 +238,19 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     return { hub, spin, side, front: z > 0 };
   });
 
-  // сияние вокруг ламп
-  const halo = (material, x, y, z, size) => {
-    const s = new THREE.Sprite(material);
-    s.position.set(x, y, z);
-    s.scale.setScalar(size);
-    s.visible = false;
-    glowing.add(s);
-    return s;
-  };
-  const both = (material, y, z, size, x = fit.lampX) => [-1, 1].map((s) => halo(material, s * x, y, z, size));
-  const halos = { head: both(use.head, fit.lampY, fit.nose + 0.12, 1.1), tail: both(use.tail, fit.backY, fit.tail - 0.12, 0.9, fit.backX), stop: both(use.stop, fit.backY, fit.tail - 0.14, 0.9, fit.backX) };
-  const turns = [LEFT, RIGHT].map((bit, i) => [bit, [halo(use.turn, (i ? -1 : 1) * (fit.lampX + 0.12), fit.lampY, fit.nose, 0.5), halo(use.turn, (i ? -1 : 1) * (fit.backX + 0.1), fit.backY - 0.06, fit.tail - 0.14, 0.5)]]);
+  // сияние на каждой лампе; ночью поворотник ещё и подсвечивает дорогу рядом
+  const shine = Object.fromEntries(['head', 'tail', 'stop', 'back', 'left', 'right'].filter((k) => lit[k]).map((k) => {
+    const o = glow(k === 'left' || k === 'right' ? 'turn' : k, lit[k], { bulb: bulbs(kind), mine: full });
+    glowing.add(o);
+    return [k, o];
+  }));
+  const pools = !full ? [] : [LEFT, RIGHT].flatMap((bit) => [fit.nose - 0.1, fit.tail + 0.1].map((z) => {
+    const o = new THREE.Mesh(use.amberGeo, use.amber);
+    o.position.set((bit === LEFT ? 1 : -1) * (fit.x + 0.35), 0.13, z);
+    o.visible = false;
+    root.add(o);
+    return [bit, o];
+  }));
 
   return {
     root, body, wheels, kind, plate: sign, full,
@@ -252,21 +260,23 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       glowing.visible = !on;
       for (const w of wheels) w.hub.visible = !on;
     },
-    // mask — что включено; blink — сейчас ли фаза, когда поворотники горят
-    lights(mask, blink, night) {
+    // mask — что включено; мигание идёт само (lamps.js), blink нужен только пятну света на дороге
+    lights(mask, night, blink = false) {
       for (const l of lamps) {
-        const [bit] = GLOW[l.source.name];
-        const turn = bit === LEFT || bit === RIGHT;
-        let power = mask & bit && (!turn || blink) ? 1 : 0;
+        const [bit] = GLOW[l.source.name], turn = bit === LEFT || bit === RIGHT;
+        let power = mask & bit ? 1 : 0;
         if (bit === BRAKE && !power && mask & HEAD) power = 0.3;
-        if (l.power !== power) l.mesh.material = lampMaterial(l.source, (l.power = power));
+        if (l.power !== power) l.mesh.material = turn && power ? wink(l.source, kind, full) : lampMaterial(l.source, power);
+        l.power = power;
       }
-      const on = (list, v) => list.forEach((s) => (s.visible = v));
-      const lit = !!(mask & HEAD);
-      on(halos.head, lit && night > 0.15);
-      on(halos.tail, lit && night > 0.15 && !(mask & BRAKE));
-      on(halos.stop, !!(mask & BRAKE));
-      for (const [bit, list] of turns) on(list, !!(mask & bit) && blink);
+      const lit = !!(mask & HEAD), show = (k, v) => shine[k] && (shine[k].visible = !!v);
+      show('head', lit && night > 0.15);
+      show('tail', lit && night > 0.15 && !(mask & BRAKE));
+      show('stop', mask & BRAKE);
+      show('back', mask & BACK);
+      show('left', mask & LEFT);
+      show('right', mask & RIGHT);
+      for (const [bit, o] of pools) o.visible = blink && !!(mask & bit) && night > 0.3;
       beam.visible = lit && night > 0.3;
     },
     roll(distance, steer) {

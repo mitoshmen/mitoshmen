@@ -1,8 +1,10 @@
 // Звуки машины: мотор, выхлоп, турбина, шины, ветер, сигнал, реле поворотника, удар. Всё синтезируется, файлов нет.
+import { HORNS, PERIOD, RATE as FINE, hornLoop, relayLoop } from './clicks.js';
 import { BANDS, RATE, engineLoop, mix } from './engine.js';
 
 export function createSound() {
-  let ctx = null, out, main, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0;
+  let ctx = null, out, main, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street;
+  const records = new Map(); // готовые записи гудков
 
   function noise(seconds = 2) {
     const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate), d = buffer.getChannelData(0);
@@ -41,6 +43,13 @@ export function createSound() {
     crunch = loop(air, 'highpass', 2600, 0.3); // снег под колёсами
     turbo = loop(air, 'bandpass', 4000, 14);
     honk = {};
+    // отзвук домов вокруг: затухающий шум
+    street = ctx.createConvolver();
+    const echo = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate), d = echo.getChannelData(0), wet = ctx.createGain();
+    for (let i = 0, v = 0; i < d.length; i++) d[i] = (v += (Math.random() * 2 - 1 - v) * 0.35) * Math.exp(-i / (ctx.sampleRate * 0.11)) * Math.min(1, i / (ctx.sampleRate * 0.02));
+    street.buffer = echo;
+    wet.gain.value = 0.22;
+    street.connect(wet).connect(out);
   }
 
   // у каждой машины свой мотор: записи на пяти оборотах, между ними плавно переходим
@@ -66,38 +75,66 @@ export function createSound() {
     tone(70 + Math.random() * 25, 0.35 * force, 0.07, 'sine', 0.6);
   }
 
-  // двухголосый гудок: ля и до-диез, как у легковых машин
-  function horn(key, on, volume = 1) {
+  const record = (key, make) => {
+    if (!records.has(key)) {
+      const data = make(), buffer = ctx.createBuffer(1, data.length, FINE);
+      buffer.copyToChannel(data, 0);
+      records.set(key, buffer);
+    }
+    return records.get(key);
+  };
+  // гудок: пока держат кнопку, крутится запись; начинается с рывка мембраны, после — короткий отзвук улицы
+  function horn(key, on, volume = 1, kind = 'sultan') {
     if (!ctx || (muted && on)) return;
-    const h = honk[key];
+    const h = honk[key], at = ctx.currentTime;
     if (!on) {
       if (!h) return;
-      h.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.025);
-      for (const o of h.list) o.stop(ctx.currentTime + 0.2);
+      h.gain.gain.cancelScheduledValues(at);
+      h.gain.gain.setTargetAtTime(0, at, 0.022);
+      h.src.playbackRate.setTargetAtTime(0.9, at, 0.05);
+      h.src.stop(at + 0.25);
       delete honk[key];
       return;
     }
-    if (h) return void h.gain.gain.setTargetAtTime(0.16 * volume, ctx.currentTime, 0.05);
-    const gain = ctx.createGain(), tone = ctx.createBiquadFilter(), body = ctx.createBiquadFilter();
-    tone.type = 'bandpass';
-    tone.frequency.value = 1500;
-    tone.Q.value = 0.5;
-    body.type = 'peaking';
-    body.frequency.value = 2300;
-    body.gain.value = 9;
-    gain.gain.value = 0;
-    gain.gain.setTargetAtTime(0.16 * volume, ctx.currentTime, 0.012);
-    const list = [440, 554].flatMap((f) => [1, 1.004].map((k) => {
-      const o = ctx.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.value = f * k * 0.94;
-      o.frequency.setTargetAtTime(f * k, ctx.currentTime, 0.02); // мембрана раскачивается не сразу
-      o.connect(tone);
-      o.start();
-      return o;
-    }));
-    tone.connect(body).connect(gain).connect(out);
-    honk[key] = { list, gain };
+    const level = 0.62 * volume, far = 1400 + 9000 * Math.sqrt(volume); // издалека глуше
+    if (h) {
+      h.gain.gain.setTargetAtTime(level, at, 0.05);
+      h.air.frequency.setTargetAtTime(far, at, 0.05);
+      return;
+    }
+    const notes = HORNS[kind] ?? HORNS.sultan;
+    const src = Object.assign(ctx.createBufferSource(), { buffer: record(`horn:${notes}`, () => hornLoop(notes)), loop: true }), air = ctx.createBiquadFilter(), gain = ctx.createGain();
+    air.type = 'lowpass';
+    air.frequency.value = far;
+    air.Q.value = 0.4;
+    src.playbackRate.setValueAtTime(0.93, at);
+    src.playbackRate.setTargetAtTime(1, at, 0.014);
+    gain.gain.setValueAtTime(0, at);
+    gain.gain.setTargetAtTime(level, at, 0.007);
+    src.connect(air).connect(gain);
+    gain.connect(out);
+    gain.connect(street);
+    src.start(at, Math.random() * 0.9);
+    honk[key] = { src, gain, air };
+  }
+  // реле поворотника: запись идёт по кругу, поэтому ритм ровный, даже если картинка дёргается
+  function blinker(on, since = 0, inside = false) {
+    if (!ctx) return;
+    const at = ctx.currentTime;
+    if (!on || muted) {
+      if (!relay) return;
+      relay.gain.gain.setTargetAtTime(0, at, 0.01);
+      relay.src.stop(at + 0.08);
+      relay = null;
+      return;
+    }
+    const level = inside ? 0.85 : 0.5;
+    if (relay) return void (relay.level !== level && relay.gain.gain.setTargetAtTime((relay.level = level), at, 0.05));
+    const src = Object.assign(ctx.createBufferSource(), { buffer: record('relay', relayLoop), loop: true }), gain = ctx.createGain();
+    gain.gain.value = level;
+    src.connect(gain).connect(out);
+    src.start(at, since % PERIOD);
+    relay = { src, gain, level };
   }
 
   // короткий щелчок: шум через узкий фильтр
@@ -144,13 +181,12 @@ export function createSound() {
       ctx.suspend();
     },
     duck(quiet) { main?.gain.setTargetAtTime(quiet ? 0.4 : 1, ctx.currentTime, 0.09); },
-    quiet() { if (honk) for (const k of Object.keys(honk)) horn(k, false); },
-    horn,
-    // реле: «тик» при включении лампы, «так» пониже при выключении
-    tick(on, both) {
-      click(on ? 2600 : 1700, both ? 0.5 : 0.36, 0.022, 5);
-      click(on ? 5200 : 3900, 0.16, 0.008, 3);
+    quiet() {
+      if (honk) for (const k of Object.keys(honk)) horn(k, false);
+      blinker(false);
     },
+    horn,
+    blinker,
     lever() { click(1300, 0.3, 0.03, 3); },
     crash(force) {
       click(240, 0.9 * force, 0.32, 0.6);

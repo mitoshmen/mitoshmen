@@ -12,6 +12,8 @@ import { BUS, makeBus } from './bus.js';
 import { createHill } from './hill.js';
 import { createTower } from './tower.js';
 import { createTraffic } from './traffic.js';
+import { ON, PERIOD } from './clicks.js';
+import { beat } from './lamps.js';
 import { makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
 import { createSignals, CYCLE } from './signals.js';
 import { createDrift } from './drift.js';
@@ -51,7 +53,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
 
   let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, headlights, view2d, guide, sergek, people, pressed = 0;
   let eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
-  let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, ticking = false, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
+  let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
   const choice = { kind: 'sultan', color: CARS.sultan.color };
   const sound = createSound(), radio = createRadio(sound, $('radio-video')), drift = createDrift();
@@ -554,6 +556,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     sound.lever();
     hazard = false;
     signal = signal === bit ? 0 : bit;
+    since = -1; // новый рычаг — мигание с начала
+    sound.blinker(false);
     turned = 0;
     lights();
   };
@@ -570,6 +574,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       sound.lever();
       hazard = !hazard;
       signal = 0;
+      since = -1;
+      sound.blinker(false);
       lights();
     },
     'd-lights': () => {
@@ -600,7 +606,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   // сигнал звучит, пока держат кнопку
   const honk = (on) => {
     honking = on;
-    sound.horn('me', on);
+    sound.horn('me', on, 1, rig?.kind);
     $('d-horn').classList.toggle('down', on);
   };
   $('d-horn').addEventListener('pointerdown', (e) => {
@@ -717,10 +723,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       const turn = wrap(d.h - root.rotation.y);
       root.rotation.y += turn * k;
       t.car.roll((root.position.x - ox) * Math.sin(d.h) + (root.position.z - oz) * Math.cos(d.h), -turn * 2);
-      t.car.lights(d.l ?? 0, blink, night);
+      t.car.lights(d.l ?? 0, night, blink);
       const away = Math.hypot(d.x - me.x, d.z - me.z);
       root.visible = away < 700;
-      sound.horn(p.id, !!(d.l & HORN) && away < 160, 1 / (1 + (away / 22) ** 2)); // чужой сигнал слышно рядом
+      sound.horn(p.id, !!(d.l & HORN) && away < 160, 1 / (1 + (away / 22) ** 2), d.car); // чужой сигнал слышно рядом
     }
     for (const [id, t] of drivers) if (!seen.has(id)) {
       scene.remove(t.car.root);
@@ -749,7 +755,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       c.car.roll(moved, c.steer);
       const warn = bot.hazard > 0 ? LEFT | RIGHT : bot.signal;
       bot.hazard = Math.max(0, bot.hazard - dt);
-      c.car.lights(warn | (night > 0.3 ? HEAD : 0) | (bot.brake || bot.v < 0.5 ? BRAKE : 0), blink, night);
+      c.car.lights(warn | (night > 0.3 ? HEAD : 0) | (bot.brake || bot.v < 0.5 ? BRAKE : 0), night, blink);
     }
     for (const [id, c] of cars) if (!alive.has(id)) {
       scene.remove(c.car.root);
@@ -890,8 +896,13 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       signal = 0;
       lights();
     }
-    const blink = t % 0.8 < 0.42;
-    if ((signal || hazard) && blink !== ticking) sound.tick(blink, hazard);
+    // своё мигание начинается с нажатия рычага и идёт в такт со звуком, у остальных — общее
+    const winking = !!(signal || hazard);
+    if (!winking) since = -1;
+    else if (since < 0) since = t;
+    const blink = winking && (t - since) % PERIOD < ON, others = t % PERIOD < ON;
+    beat(t - Math.max(0, since), t, night);
+    sound.blinker(winking, t - since, cam === 1);
     // камера на перекрёстке
     const time = seconds();
     if (me.speed > 1.5 && Math.abs(me.y) < 2.5 && signals.ran(before, me, me.course, time)) {
@@ -914,7 +925,6 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       }
     }
     if (!$('d-score').hidden && performance.now() > scored) $('d-score').hidden = true;
-    ticking = blink;
     const lit = lampsOn ?? night > 0.3;
     const braking = me.gear > 0 ? input.brake && me.speed > 0.3 : input.gas && me.speed < -0.3;
     const mask = (hazard ? LEFT | RIGHT : signal) | (lit ? HEAD : 0) | (braking || input.hand ? BRAKE : 0) | (me.gear < 0 ? BACK : 0) | (honking ? HORN : 0);
@@ -927,14 +937,14 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     rig.body.rotation.x = -lastAccel * 0.0045;
     rig.body.rotation.z = -me.steer * Math.min(1, Math.abs(me.speed) / 14) * 0.05;
     rig.roll(me.speed * dt, me.steer);
-    rig.lights(mask, blink, night);
+    rig.lights(mask, night, blink);
     headlights.intensity = lit ? 30 + night * 60 : 0;
     if (wheelView) wheelView.rotation.z = me.steer * 2.2;
     streets.update(me.x, me.z, Math.round(q.see), q.rich);
     pulse.time.value = t;
     approach(t);
     people.update(dt, me.x, me.z, Math.round(q.people * (0.25 + 0.75 * busy(hour()))));
-    showOthers(dt, blink);
+    showOthers(dt, others);
 
     const behind = held.has('behind'), rush = Math.min(1, Math.abs(me.speed) / 45);
     camera.fov = (camera.aspect < 1 ? 78 : 56) + rush * 17;

@@ -82,8 +82,8 @@ body.driving #hud, body.driving #actions { display: none; }
 #d-strip { position: absolute; left: 50%; bottom: var(--d); translate: -50% 0; display: flex; gap: 7px; }
 #d-strip button { width: calc(42px * var(--k)); height: calc(42px * var(--k)); border-radius: 50%; }
 #drive #d-lights[aria-pressed="true"] { color: #9fd0ff; border-color: #9fd0ff; } #drive #d-drift[aria-pressed="true"] { background: #ff4fa3; border-color: #ff4fa3; color: #fff; }
-:is(#d-left, #d-right, #d-hazard)[aria-pressed="true"] { animation: d-blink .8s steps(1) infinite; }
-@keyframes d-blink { 0%, 100% { color: var(--amber); border-color: var(--amber); background: #ffb34740; } 52% { color: #fff; border-color: #ffffff30; background: var(--glass); } }
+:is(#d-left, #d-right, #d-hazard)[aria-pressed="true"] { animation: d-blink .72s steps(1) infinite; }
+@keyframes d-blink { 0%, 100% { color: var(--amber); border-color: var(--amber); background: #ffb34740; } 50% { color: #fff; border-color: #ffffff30; background: var(--glass); } }
 /* прибор снаружи, знак ограничения и камера впереди */
 #d-gauge { position: absolute; right: var(--r); bottom: calc(var(--d) + 132px * var(--k)); width: var(--dial); height: var(--dial); }
 #dash { width: 100%; height: 100%; filter: drop-shadow(0 4px 10px #0008); } #d-gauge.inside #dash { visibility: hidden; } #d-gauge.inside :is(#d-limit, #d-eye) { right: 0; }
