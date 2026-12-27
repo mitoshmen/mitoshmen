@@ -168,9 +168,10 @@ export function buildWorld(scene) {
     return cloud;
   };
   const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.35, fog: false, transparent: true });
-  points(300, () => [(Math.random() - 0.5) * 240, 40 + Math.random() * 45, (Math.random() - 0.5) * 240], starMat);
+  const stars = points(300, () => [(Math.random() - 0.5) * 240, 40 + Math.random() * 45, (Math.random() - 0.5) * 240], starMat);
   const disc = new THREE.Mesh(new THREE.SphereGeometry(3.5, 20, 16), new THREE.MeshBasicMaterial({ color: 0xfff4d6, fog: false }));
   scene.add(disc);
+  const lights = [hemi, sun, sun.target];
 
   // мягкие круглые снежинки
   const dot = canvasTexture(64, 64, (c) => {
@@ -190,7 +191,19 @@ export function buildWorld(scene) {
   const night = { sky: new THREE.Color(0x0d1233), hemi: new THREE.Color(0x93a6ff), ground: new THREE.Color(0x3a2a55), sun: new THREE.Color(0xc4d2ff) };
   const day = { sky: new THREE.Color(0x58b4ff), hemi: new THREE.Color(0xeaf4ff), ground: new THREE.Color(0xb9c4dd), sun: new THREE.Color(0xffe6b0) };
   const dusk = new THREE.Color(0xff8a5c);
-  let lit = -1;
+  let lit = -1, outside = null;
+  // гость ушёл на Көк-Төбе: город прячем, свет, звёзды и дымку переносим туда
+  const town = scene.children.filter((o) => !lights.includes(o) && ![snow, stars, disc].includes(o));
+  function away(place) {
+    outside = place;
+    for (const o of town) o.visible = !place;
+    const [x, z] = place ? [place.x, place.z] : [20, 8];
+    sun.position.set(x + 34, 56, z + 22);
+    sun.target.position.set(x, 0, z);
+    sun.target.updateMatrixWorld();
+    stars.position.set(place ? x : 0, 0, 0);
+    Object.assign(scene.fog, place ? { near: 260, far: 1900 } : { near: 60, far: 170 });
+  }
 
   function setTime(date) {
     const d = daylight(date);
@@ -204,11 +217,12 @@ export function buildWorld(scene) {
     sun.intensity = 0.7 + d * 1.7;
     starMat.opacity = 1 - d;
     disc.material.color.setHex(d > 0.5 ? 0xffe27a : 0xfff4d6);
-    disc.position.set(45, d > 0.5 ? 20 + sunElevation(date) : 55, -100);
+    disc.position.set(45 + (outside?.x ?? 0), d > 0.5 ? 20 + sunElevation(date) : 55, -100);
     if (Math.abs(d - lit) > 0.01) {
       lit = d;
       for (const { material, glow } of glows) material.emissiveIntensity = glow * (1 - d * 0.85);
     }
+    return [d, glowOfDusk];
   }
 
   function update(dt, t, camera, people) {
@@ -216,11 +230,11 @@ export function buildWorld(scene) {
       const near = people.some((p) => Math.hypot(p.x - d.x, p.z - d.z) < 4.5);
       d.pivot.rotation.y += ((near ? d.turn : 0) - d.pivot.rotation.y) * Math.min(1, dt * 4);
     }
-    animated.forEach((fn) => fn(t, camera));
-    const c = camera.position;
+    if (!outside) animated.forEach((fn) => fn(t, camera));
+    const c = camera.position, low = outside ? c.y - 9 : 0;
     for (let i = 0; i < flakes.count; i++) {
       let x = flakes.getX(i) + Math.sin(t * 0.7 + i) * dt * 0.4, y = flakes.getY(i) - dt * (0.9 + (i % 5) * 0.16), z = flakes.getZ(i);
-      if (y < 0) y += HEIGHT;
+      if (y < low || y > low + HEIGHT + 11) y = low + ((((y - low) % HEIGHT) + HEIGHT) % HEIGHT);
       x = wrap(x, c.x);
       z = wrap(z, c.z);
       if (indoors(x, z) && y < 11) y += 11;
@@ -229,5 +243,5 @@ export function buildWorld(scene) {
     flakes.needsUpdate = true;
   }
 
-  return { setTime, update };
+  return { setTime, update, away };
 }

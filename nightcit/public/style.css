@@ -197,3 +197,30 @@ button.card svg, #game button.pc svg, .stack svg { display: block; width: 100%; 
 #menu { max-height: 82vh; overflow-y: auto; }
 .adult { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 #menu [data-adult]:disabled { opacity: .4; }
+
+#act { background: #ffc54d; color: #1a1200; font-weight: 700; }
+#hill-open { background: #14506b; }
+#hill-places { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#hill-places button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 48px; text-align: left; }
+#hill-places small { opacity: .7; }
+#hill-places small:empty { display: none; }
+#ride { position: fixed; z-index: 3; left: 50%; translate: -50% 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; max-width: 94vw; padding: 10px 12px; border-radius: 16px; background: #14183ae0; border: 1px solid #ffffff33; }
+#ride[hidden], #scope[hidden], #hill-load[hidden] { display: none; }
+#ride > div { display: flex; flex-direction: column; min-width: 150px; }
+#ride-title { font-size: 13px; opacity: .8; font-weight: 500; }
+#ride-info { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 24px; }
+#ride-hold { background: #ffc54d; color: #1a1200; font-weight: 700; min-height: 48px; touch-action: none; user-select: none; -webkit-user-select: none; }
+#ride-off { min-height: 48px; }
+body.riding #actions, body.riding #chat, body.riding #log, body.riding #stick { display: none; }
+body.riding.with-stick #stick { display: block; }
+body.riding.with-stick #ride { bottom: auto; top: max(64px, calc(env(safe-area-inset-top) + 56px)); }
+@media (hover: hover) and (pointer: fine) { body.riding.with-stick #stick { display: none; } }
+#scope { position: fixed; inset: 0; z-index: 1; pointer-events: none; overflow: hidden; }
+#scope > i { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, #0000 min(47vh, 47vw), #000c min(48.5vh, 48.5vw), #000 min(52vh, 52vw)); }
+@media (min-aspect-ratio: 5/4) { #scope > i { background: radial-gradient(circle 46vh at calc(50% - 25vh) 50%, #000 97%, #0000), radial-gradient(circle 46vh at calc(50% + 25vh) 50%, #000 97%, #0000); -webkit-mask: none; background: none; box-shadow: none; }
+  #scope > i::before { content: ''; position: absolute; inset: 0; background: #000; -webkit-mask: radial-gradient(circle 46vh at calc(50% - 25vh) 50%, #0000 98%, #000), radial-gradient(circle 46vh at calc(50% + 25vh) 50%, #0000 98%, #000); -webkit-mask-composite: source-in; mask-composite: intersect; } }
+#scope-names span { position: absolute; left: 0; top: 0; margin: -34px 0 0 -8px; padding: 3px 8px; border-radius: 8px; background: #000a; font-size: 13px; white-space: nowrap; border-left: 3px solid #ffc54d; }
+#lift-veil { position: fixed; inset: 0; z-index: 2; background: #05070f; opacity: 0; pointer-events: none; transition: opacity .4s; }
+#lift-veil.on { opacity: 1; }
+#hill-load { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #0b1030; }
+#hill-load b { font-size: 30px; }

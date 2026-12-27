@@ -26,6 +26,7 @@ import { createNavigator } from './navigator.js';
 import { createSergek, limitOf } from './sergek.js';
 import { FAR, PLACES, groupOf } from './places.js';
 import { VENUES, inRoom, lot, spotOf, venueNear } from './venues.js';
+import { HILL } from '../koktobe/plan.js';
 
 const $ = (id) => document.getElementById(id);
 const STREETS = ['Әл-Фараби даңғылы', 'Төле би көшесі', 'Рысқұлов даңғылы', 'Розыбакиев көшесі', 'Абай даңғылы', 'Достық даңғылы', 'Саин көшесі', 'Райымбек даңғылы', 'Назарбаев даңғылы', 'Сейфуллин даңғылы', 'Жандосов көшесі', 'Тимирязев көшесі'];
@@ -38,7 +39,7 @@ const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
 });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function createDrive({ renderer, send, note, onEnter, others, clock }) {
+export function createDrive({ renderer, send, note, onEnter, onNear, others, clock }) {
   const canvas = renderer.domElement;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.12, 9000);
@@ -278,12 +279,18 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
 
   let near = null, asked = 0; // заведение, у которого стоим
   const inside = (v) => others().filter((o) => !o.drive && inRoom(v.room, o)).length;
+  // нижняя станция канатки: отсюда поднимаются на Көк-Төбе
+  function cableStation() {
+    const [, x, z] = city.data.marks.find((m) => m[0] === HILL.mark);
+    return Math.hypot(me.x - x, me.z - z) < 130 ? HILL : null;
+  }
   function approach(t) {
     if (t - asked < 0.25) return;
     asked = t;
-    near = Math.abs(me.speed) < 4 ? venueNear(VENUES, me.x, me.z) ?? null : null;
+    near = Math.abs(me.speed) < 4 ? venueNear(VENUES, me.x, me.z) ?? cableStation() : null;
     $('d-enter').hidden = !near;
     if (!near) return;
+    onNear(near);
     const n = inside(near);
     $('enter-name').textContent = near.title;
     $('enter-info').textContent = n ? `внутри ${n} чел.` : near.about;

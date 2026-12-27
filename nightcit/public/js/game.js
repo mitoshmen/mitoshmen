@@ -8,6 +8,8 @@ import { createFeed } from './feed.js';
 import { createDrive } from './drive/index.js';
 import { createDrunk } from './drunk.js';
 import { VENUES, inRoom } from './drive/venues.js';
+import { createHill } from './koktobe/index.js';
+import { HILL, X0 } from './koktobe/plan.js';
 import { loadProps } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { openMedia, closeMedia, watching } from './media.js';
@@ -16,11 +18,14 @@ import { openReader, closeReader, reading } from './reader.js';
 import { makeAvatar, animate, loadModels, OPTIONS } from './avatar.js';
 
 const $ = (id) => document.getElementById(id);
+const keys = new Set();
+const stick = { id: null, x: 0, y: 0 };
+let drag = null, calm = 1; // calm — насколько медленнее крутится взгляд (в бинокль)
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 300);
+const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1600);
 // мягкие отражения на золоте, стекле и лаке
 await loadProps(new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture);
 const world = buildWorld(scene);
@@ -149,6 +154,18 @@ function shashu(x, z) {
     m.position.set(x, 2.4, z);
     scene.add(m);
     particles.push({ m, v: new THREE.Vector3((Math.random() - 0.5) * 6, 3 + Math.random() * 5, (Math.random() - 0.5) * 6) });
+  }
+}
+
+// искры и брызги: цвет один, частиц немного
+const burstMats = new Map();
+function burst(x, y, z, color, n = 10) {
+  if (!burstMats.has(color)) burstMats.set(color, new THREE.MeshBasicMaterial({ color }));
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(chip, burstMats.get(color));
+    m.position.set(x, y, z);
+    scene.add(m);
+    particles.push({ m, floor: y - 3, v: new THREE.Vector3((Math.random() - 0.5) * 4, 1 + Math.random() * 3, (Math.random() - 0.5) * 4) });
   }
 }
 
@@ -324,7 +341,7 @@ const toggleSit = () => {
   const b = nearBench();
   if (!b) return;
   satFrom = { x: self.x, z: self.z, y: self.y };
-  Object.assign(self, { x: b.x, z: b.z, y: b.y ?? floorAt(b.x, b.z, self.y), ry: b.ry, sit: true });
+  Object.assign(self, { x: b.x, z: b.z, y: b.y ?? floorUnder(b.x, b.z, self.y), ry: b.ry, sit: true });
   if (inCinema()) {
     viewBefore = first;
     first = true;
@@ -389,8 +406,20 @@ let serverAhead = 0; // на сколько часы сервера вперед
 const daily = createDaily(note);
 const drive = createDrive({
   renderer, send, note,
-  onEnter: (venue) => {
+  onNear: (venue) => venue.id === HILL.id && hill.load().catch(() => {}),
+  onEnter: async (venue) => {
     clockShown = 0;
+    if (venue.id === HILL.id) {
+      try {
+        await hill.enter();
+      } catch {
+        note('Канатка не отвечает, проверьте интернет');
+        return drive.back();
+      }
+      inside = venue;
+      $('hud').hidden = false;
+      return send({ t: 'move', ...self });
+    }
     inside = venue;
     [self.x, self.z] = venue.at;
     self.y = floorAt(self.x, self.z, 0);
@@ -403,6 +432,10 @@ const drive = createDrive({
   },
   others: () => [...others.values()].map((o) => o.p),
   clock: () => Date.now() + serverAhead,
+});
+const hill = createHill({
+  scene, camera, renderer, note, self, keys, stick, sparks: burst, avatar: () => avatar, world, did: (id) => daily.did(id), exit: () => leave(), refit: resize,
+  view: { get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get pitch() { return pitch; }, set pitch(v) { pitch = v; }, get first() { return first; }, get dragging() { return !!drag; }, set calm(v) { calm = v; } },
 });
 const drunk = createDrunk(canvas, note);
 let glass = null; // напиток, который принесли
@@ -430,6 +463,7 @@ function leave() {
   Object.assign(stick, { id: null, x: 0, y: 0 });
   knob.style.translate = '';
   inside = null;
+  if (hill.active) hill.leave();
   $('hud').hidden = true;
   for (const el of document.querySelectorAll('.sheet')) el.hidden = true;
   drive.back();
@@ -440,6 +474,7 @@ function hideMoment(closing) {
   if (actor) scene.remove(actor.root);
   actor = moment = null;
   if (!closing) return;
+  if (hill.active !== (inside?.id === HILL.id)) hill.show(inside?.id === HILL.id);
   for (const { a } of others.values()) a.root.visible = true;
   clockShown = 0; // вернуть настоящее время суток
 }
@@ -457,7 +492,9 @@ const feed = createFeed({
     if (m.pose === 'dance') actor.danceUntil = Infinity;
     scene.add(actor.root);
     actor.root.traverse((o) => o.isSprite && (o.visible = false)); // имя уже подписано внизу ленты
-    world.setTime(astanaNow(`?hour=${m.hour}`));
+    hill.setTime(...world.setTime(astanaNow(`?hour=${m.hour}`)));
+    const up = m.x > X0 - 300; // момент снят на Көк-Төбе
+    if (up !== hill.active) hill.load().then(() => moment === m && hill.show(up)).catch(() => {});
   },
 });
 // камера медленно кружит вокруг героя момента и не заходит в стены
@@ -469,7 +506,7 @@ function momentCamera(t, dt) {
   let dist = 1.4;
   for (let d = 1.4; d <= 4.2; d += 0.2) {
     const x = moment.x + Math.sin(angle) * d, z = moment.z + Math.cos(angle) * d;
-    if (blocked(x, z, head + 0.6) || head + 0.6 > ceilingAt(x, z, moment.y)) break;
+    if (onHill(x) ? hill.solid(x, z, head + 0.6) : blocked(x, z, head + 0.6) || head + 0.6 > ceilingAt(x, z, moment.y)) break;
     dist = d;
   }
   camera.position.set(moment.x + Math.sin(angle) * dist, head + 0.6, moment.z + Math.cos(angle) * dist);
@@ -501,14 +538,16 @@ $('chat').onsubmit = (e) => {
   $('msg').blur();
 };
 
-const keys = new Set();
 const typing = () => document.activeElement?.tagName === 'INPUT';
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape') { closeReader(); closeMedia(); games.close(); feed.close(); $('composer').hidden = $('daily-panel').hidden = true; }
   if (feed.isOpen()) return feed.key(e.code);
   if (!me || drive.active || typing() || reading() || watching() || games.playing()) return;
   keys.add(e.code);
+  if (hill.active && e.code === 'Escape') hill.stop();
   if (e.code === 'KeyV') toggleView();
+  if (hill.active && hill.busy()) return;
+  if (hill.active && e.code === 'KeyF') hill.act();
   if (e.code === 'KeyE') toggleSit();
   if (e.code === 'KeyF' && nearBook()) openBook();
   if (e.code === 'KeyF' && inCinema()) watch();
@@ -518,9 +557,9 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
-let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (games.atPool()) aimAt(e);
+  if (hill.active && hill.tap((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2)) return;
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
   $('msg').blur();
@@ -528,13 +567,12 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (drag?.id !== e.pointerId) return;
   if (games.atPool()) return aimAt(e);
-  yaw -= (e.clientX - drag.x) * 0.006;
-  pitch = Math.max(-0.6, Math.min(1.2, pitch + (e.clientY - drag.y) * 0.004));
+  yaw -= (e.clientX - drag.x) * 0.006 * calm;
+  pitch = Math.max(-0.6, Math.min(1.2, pitch + (e.clientY - drag.y) * 0.004 * calm));
   Object.assign(drag, { x: e.clientX, y: e.clientY });
 });
 for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, (e) => drag?.id === e.pointerId && (drag = null));
 
-const stick = { id: null, x: 0, y: 0 };
 const knob = $('stick').firstElementChild;
 function moveStick(e) {
   const r = $('stick').getBoundingClientRect();
@@ -556,7 +594,9 @@ for (const t of ['pointerup', 'pointercancel'])
     knob.style.translate = '';
   });
 
-const blocked = (x, z, y = 0) =>
+const onHill = (x) => x > X0 - 300 && hill.ready;
+const floorUnder = (x, z, y) => (onHill(x) ? hill.floorAt(x, z, y) : floorAt(x, z, y));
+const blocked = (x, z, y = 0) => onHill(x) ? hill.blocked(x, z, y) :
   x < -60 || x > 105 || Math.abs(z) > 60 ||
   colliders.some((c) => y < c.h && y >= c.base - 1 && x > c.x1 - 0.45 && x < c.x2 + 0.45 && z > c.z1 - 0.45 && z < c.z2 + 0.45);
 
@@ -599,7 +639,12 @@ function frame() {
   }
   prev = t * 1000;
 
-  if (avatar) {
+  if (avatar && hill.active && hill.frame(dt, t)) { // гость едет или играет: камера у аттракциона
+    if ((sent += dt) > 0.1) {
+      sent = 0;
+      send({ t: 'move', ...self });
+    }
+  } else if (avatar) {
     const down = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0);
     let side = down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft') + stick.x;
     let fwd = down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown') - stick.y;
@@ -631,7 +676,7 @@ function frame() {
     if (inside && !self.sit && !inRoom(inside.room, self, 1.2)) leave(); // вышли за дверь
     const moving = Math.hypot(speed.x, speed.z) > 0.6;
     if (moving) self.ry = Math.atan2(speed.x, speed.z);
-    if (!self.sit) self.y = floorAt(self.x, self.z, self.y);
+    if (!self.sit) self.y = floorUnder(self.x, self.z, self.y);
     avatar.root.position.set(self.x, self.y, self.z);
     avatar.root.rotation.y = self.ry;
     avatar.root.visible = !first;
@@ -653,7 +698,7 @@ function frame() {
       const far = onRink(self.x, self.z) ? 4.4 : 8; // на льду камера ближе, чтобы видеть коньки
       for (let d = 0.5; d <= far; d += 0.25) {
         const x = head.x - dir.x * d, y = head.y - dir.y * d, z = head.z - dir.z * d;
-        if (y < 0.3 || blocked(x, z, y) || y > ceilingAt(x, z, self.y)) break;
+        if (onHill(x) ? hill.solid(x, z, y) : y < 0.3 || blocked(x, z, y) || y > ceilingAt(x, z, self.y)) break;
         if (inside && inside.id !== 'park' && !inRoom(inside.room, { x, z }, -0.4) && inRoom(inside.room, self)) break; // не за дверь
         dist = d;
       }
@@ -707,7 +752,7 @@ function frame() {
     v.y -= 9 * dt;
     m.position.addScaledVector(v, dt);
     m.rotation.x += dt * 8;
-    if (m.position.y < 0.1) {
+    if (m.position.y < (particles[i].floor ?? 0.1)) {
       scene.remove(m);
       particles.splice(i, 1);
     }
@@ -725,9 +770,10 @@ function frame() {
   if (t - clockShown > 1 && !feed.isOpen()) {
     clockShown = t;
     const date = astanaNow();
-    world.setTime(date);
+    hill.setTime(...world.setTime(date));
     $('clock').textContent = `Астана ${astanaClock(date)}`;
   }
+  if (hill.active) hill.after();
   drunk.apply(camera, t);
   renderer.render(scene, camera);
 }

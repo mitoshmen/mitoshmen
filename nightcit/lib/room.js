@@ -4,6 +4,8 @@ import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/
 // Состояние города и правила. Сервер доверяет только этому модулю.
 export const BOUND = 60;
 export const EAST = 105; // на востоке большой парк
+// парк на Көк-Төбе стоит в стороне от городских помещений: x1, x2, z1, z2, верх (смотровая телебашни)
+export const HILL = { from: 300, x1: 420, x2: 660, z1: -230, z2: 200, low: -90, high: 170 };
 export const HALL = { x: 0, z: -30, w: 26, d: 20 };
 export const START_COINS = 100;
 export const GIFT = 10;
@@ -24,7 +26,12 @@ export function cleanLook(look) {
 }
 
 const clean = (s, max) => String(s ?? '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
-const clamp = (v, max = BOUND) => Math.max(-BOUND, Math.min(max, v));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// где может стоять гость: в городских помещениях или на Көк-Төбе
+export function within(x, y, z) {
+  if (x > HILL.from) return { x: clamp(x, HILL.x1, HILL.x2), y: Number.isFinite(y) ? clamp(y, HILL.low, HILL.high) : 0, z: clamp(z, HILL.z1, HILL.z2) };
+  return { x: clamp(x, -BOUND, EAST), y: Number.isFinite(y) ? clamp(y, 0, 6) : 0, z: clamp(z, -BOUND, BOUND) };
+}
 export const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.z - HALL.z) <= HALL.d / 2;
 
 export class Room {
@@ -98,7 +105,7 @@ export class Room {
   move(id, { x, z, y, ry, sit } = {}) {
     const p = this.players.get(id);
     if (!p || ![x, z, ry].every(Number.isFinite)) return;
-    Object.assign(p, { x: clamp(x, EAST), z: clamp(z), y: Number.isFinite(y) ? Math.max(0, Math.min(6, y)) : 0, ry, sit: sit === true });
+    Object.assign(p, { ...within(x, y, z), ry, sit: sit === true });
   }
 
   // Езда по Алматы: где машина и какая. null — гость снова в городе. Возвращает тенге за законченный дрифт.

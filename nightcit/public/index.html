@@ -26,6 +26,8 @@
   <div id="log"></div>
   <div id="stick"><i></i></div>
   <div id="actions">
+    <button id="act" type="button" hidden></button>
+    <button id="hill-open" type="button" hidden>🗺 Что здесь есть</button>
     <button id="sit" type="button" hidden>Сесть</button>
     <button id="play" type="button" hidden>🎲 Играть</button>
     <button id="read" type="button" hidden>📖 Читать</button><button id="watch" type="button" hidden>🎬 Смотреть кино</button>
@@ -43,6 +45,19 @@
   </div>
   <form id="chat"><input id="msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button>➤</button></form>
 </div>
+<section id="ride" aria-label="Аттракцион" hidden>
+  <div><b id="ride-title"></b><output id="ride-info"></output><div class="bar" id="ride-bar" hidden><i></i></div></div>
+  <button id="ride-hold" type="button" hidden></button>
+  <button id="ride-off" type="button" hidden></button>
+</section>
+<div id="scope" aria-hidden="true" hidden><i></i><div id="scope-names"></div></div>
+<div id="lift-veil" aria-hidden="true"></div>
+<div id="hill-load" role="status" hidden><b>Көк-Төбе</b><span>Канатка подходит…</span></div>
+<section id="hill-list" class="sheet" aria-label="Что есть на Көк-Төбе" hidden>
+  <header><h2>Что здесь есть</h2><button id="hill-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="hill-places"></div>
+  <p>Нажмите на место, чтобы сразу оказаться рядом.</p>
+</section>
 <section id="daily-panel" class="sheet" aria-label="Задания дня" hidden>
   <header><h2 id="daily-title">Задания дня</h2><button id="daily-close" type="button" aria-label="Закрыть">✕</button></header>
   <div class="bar"><i id="daily-bar"></i></div>
