@@ -1,5 +1,7 @@
 // Навигатор: самый быстрый путь по улицам, повороты и голосовые подсказки. Без графики, проверяется в Node.
+import { goKey, onKey } from './say.js';
 const SPEED = [17, 13, 10, 6]; // м/с по классам улиц
+const lanesOf = (road) => Math.max(1, Math.floor((road.one ? road.width : road.width / 2) / 3.5)); // полос в нашу сторону
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function createNav(city) {
@@ -47,11 +49,11 @@ export function createNav(city) {
     return a > b ? list.reverse() : list;
   }
 
-  // slow(road) — во сколько раз дольше из-за пробки
-  function route(from, to, slow = () => 1) {
+  // slow(road) — во сколько раз дольше из-за пробки; weigh(road, секунд на метр) — чем меряем путь при выборе
+  function route(from, to, slow = () => 1, weigh = null) {
     const a = snap(from.x, from.z, from.heading ?? null), b = snap(to.x, to.z);
     if (!a || !b) return null;
-    const pace = (road) => slow(road) / SPEED[road.level];
+    const real = (road) => slow(road) / SPEED[road.level], pace = weigh ? (road) => weigh(road, real(road)) : real;
     const against = (h) => (from.heading === undefined ? 0 : Math.cos(from.heading - h) < -0.2 ? 14 : 0); // разворот стоит времени
     const parts = []; // [{ road, a, b }]
     const straight = a.road === b.road && (b.d >= a.d || !a.road.one);
@@ -120,8 +122,8 @@ export function createNav(city) {
         const kind = Math.abs(turn) > 2.6 ? 'back' : turn > 0.55 ? 'left' : turn < -0.55 ? 'right' : null; // курс растёт влево
         const near = steps.at(-1);
         if (kind && near && len - near.s < 28 && near.kind === kind) near.road = p.road; // двойная дорога: один поворот, а не два
-        else if (kind) steps.push({ s: len, kind, road: p.road });
-        else if (other && city.names[p.road.name] && !(near && len - near.s < 60)) steps.push({ s: len, kind: 'straight', road: p.road });
+        else if (kind) steps.push({ s: len, kind, road: p.road, h: first, x: pts[0][0], z: pts[0][1], lanes: lanesOf(before.road) });
+        else if (other && city.names[p.road.name] && !(near && len - near.s < 60)) steps.push({ s: len, kind: 'straight', road: p.road, h: first, x: pts[0][0], z: pts[0][1], lanes: lanesOf(before.road) });
       }
       for (const [x, z] of pts) {
         const n = line.x.length;
@@ -136,13 +138,45 @@ export function createNav(city) {
         line.side.push(p.road.one ? 0 : p.road.width / 4);
         line.road.push(p.road);
       }
-      time += Math.abs(p.b - p.a) * pace(p.road);
+      time += Math.abs(p.b - p.a) * real(p.road) + 1.5;
       const [q, r] = pts.slice(-2);
       before = { road: p.road, h: Math.atan2(r[0] - q[0], r[1] - q[1]) };
     }
     if (line.x.length < 2) return null;
-    steps.push({ s: len, kind: 'arrive', road: b.road });
+    steps.push({ s: len, kind: 'arrive', road: b.road, h: before.h, x: line.x.at(-1), z: line.z.at(-1), lanes: 1 });
     return { ...line, len, time, steps, to };
+  }
+
+  // до трёх заметно разных путей: [{ …маршрут, tag }], первый — самый быстрый
+  function routes(from, to, slow = () => 1) {
+    const best = route(from, to, slow);
+    if (!best) return [];
+    const list = [best], detour = (r, k) => {
+      const used = new Set(r.road.filter((_, i) => r.at[i] > 150 && r.at[i] < r.len - 150));
+      return (road, pace) => pace * (used.has(road) ? k : 1);
+    };
+    const same = (a, b) => {
+      const roads = new Set(b.road);
+      let both = 0;
+      for (let i = 1; i < a.x.length; i++) if (roads.has(a.road[i])) both += a.at[i] - a.at[i - 1];
+      return both / a.len;
+    };
+    const first = detour(best, 1.7), tries = [first, (road) => 1 / SPEED[0], (road, pace) => first(road, pace) * (slow(road) > 1.6 ? 1.6 : 1), detour(best, 3)];
+    for (const weigh of tries) {
+      const r = route(from, to, slow, weigh);
+      if (r && list.length < 3 && r.time < best.time * 1.6 + 60 && r.len < best.len * 1.9 + 300 && list.every((o) => same(r, o) < 0.75)) list.push(r);
+    }
+    list.sort((a, b) => a.time - b.time);
+    const stuck = (r) => r.road.reduce((sum, road, i) => sum + (i && slow(road) > 1.8 ? r.at[i] - r.at[i - 1] : 0), 0), turns = (r) => r.steps.filter((s) => s.kind !== 'straight').length;
+    // через какую улицу: самая длинная из тех, которых нет на других путях
+    const via = (r) => {
+      const sum = {};
+      for (let i = 1; i < r.x.length; i++) if (city.names[r.road[i].name]) sum[r.road[i].name] = (sum[r.road[i].name] ?? 0) + r.at[i] - r.at[i - 1];
+      return sum;
+    };
+    const ways = list.map(via), rare = (i, n) => ways[i][n] - Math.max(0, ...ways.filter((_, j) => j !== i).map((w) => w[n] ?? 0));
+    const least = (f, r) => list.every((o) => o === r || f(o) > f(r));
+    return list.map((r, i) => ({ ...r, via: Object.keys(ways[i]).sort((a, b) => rare(i, b) - rare(i, a))[0] ?? '', tag: !i ? 'Быстрее всех' : least((o) => o.len, r) ? 'Короче' : least(stuck, r) ? 'Меньше пробок' : least(turns, r) ? 'Меньше поворотов' : 'Другой путь' }));
   }
 
   // где мы на маршруте: s — сколько проехали, off — насколько в стороне
@@ -162,15 +196,44 @@ export function createNav(city) {
     return best;
   }
 
-  return { route, follow, snap };
+  return { route, routes, follow, snap };
 }
 
-// что сказать водителю
-const TURN = { left: 'Поверните налево', right: 'Поверните направо', back: 'Развернитесь', straight: 'Двигайтесь прямо', arrive: 'Вы приехали' };
-export const meters = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} км` : `${Math.max(0, Math.round(m / 10) * 10)} м`);
-export function phrase(step, left, name = '') {
-  if (step.kind === 'arrive') return left < 45 ? TURN.arrive : `До места ${meters(left)}`;
-  const what = TURN[step.kind];
-  const text = left < 45 ? what : `Через ${meters(left)} ${what[0].toLowerCase()}${what.slice(1)}`;
-  return name && step.kind !== 'back' ? `${text}, ${name}` : text;
+// участки с одинаковой загрузкой: [{ from, to, level }], level: 0 свободно, 1 плотно, 2 стоим
+export function stretches(r, jam) {
+  const out = [];
+  for (let i = 1; i < r.x.length; i++) {
+    const k = jam(r.road[i]), level = k > 0.66 ? 2 : k > 0.38 ? 1 : 0, last = out.at(-1);
+    if (last?.level === level) last.to = r.at[i];
+    else out.push({ from: r.at[i - 1], to: r.at[i], level });
+  }
+  return out;
 }
+
+// какие полосы нужны перед поворотом: [true, false, false] слева направо
+export function lanes({ kind, lanes: n }) {
+  if (!(n > 1) || kind === 'arrive' || kind === 'straight') return [];
+  const wide = n > 3 ? 2 : 1;
+  return Array.from({ length: n }, (_, i) => (kind === 'right' ? i >= n - wide : i < wide));
+}
+
+// голос: когда и о чём сказать. memo хранит, что уже прозвучало; ответ — ключи фраз из say.js
+export function cue(memo, step, next, away, speed) {
+  if (memo.step !== step) Object.assign(memo, { step, stage: 0 });
+  const near = Math.max(38, Math.min(85, speed * 3.4)), soon = speed > 17 ? 480 : speed > 9 ? 320 : 220;
+  const stage = away < near ? 3 : away < soon ? 2 : 1;
+  if (stage <= memo.stage) return null;
+  const before = memo.stage;
+  memo.stage = stage;
+  if (step.kind === 'arrive') return stage === 1 && away > 750 ? [onKey(away)] : null; // о приезде скажем на месте
+  if (stage === 1) {
+    if (away > 750) return [onKey(away)];
+    if (away < soon * 1.4) memo.stage = 2; // только что объявили, второй раз не нужно
+    return [goKey(step.kind, away), step.road];
+  }
+  if (stage === 2) return [goKey(step.kind, away), step.road];
+  const then = next && next.s - step.s < 130 ? [`then-${next.kind}`] : [];
+  return [`now-${step.kind}`, ...(before ? [] : [step.road]), ...then];
+}
+
+export const meters = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} км` : `${Math.max(0, Math.round(m / 10) * 10)} м`);

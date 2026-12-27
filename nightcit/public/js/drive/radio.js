@@ -19,7 +19,7 @@ const PLAN = {
 const SCALE = { night: [69, 72, 74, 76, 79, 81], dombyra: [62, 65, 67, 69, 72, 74, 77], alatau: [69, 72, 74, 76, 79], toi: [69, 71, 72, 76, 77, 81] };
 
 export function createRadio(sound, holder) {
-  let on = false, station = 0, bus = null, timer = 0, next = 0, beat = 0, link = null, stream = null, volume = 0.6, tune = [], echo;
+  let on = false, station = 0, bus = null, timer = 0, next = 0, beat = 0, link = null, stream = null, volume = 0.6, low = 1, tune = [], echo;
   const ctx = () => sound.ctx;
 
   function voice(freq, at, length, level, { type = 'sawtooth', cut = 2000, attack = 0.005, detune = 0, wet = 0 } = {}) {
@@ -168,7 +168,7 @@ export function createRadio(sound, holder) {
       return;
     }
     if (link?.url) {
-      stream = Object.assign(new Audio(link.url), { volume });
+      stream = Object.assign(new Audio(link.url), { volume: volume * low });
       stream.onerror = () => holder.dispatchEvent(new CustomEvent('fail'));
       return void stream.play().catch(() => holder.dispatchEvent(new CustomEvent('fail')));
     }
@@ -225,7 +225,12 @@ export function createRadio(sound, holder) {
     volume(v) {
       volume = v;
       if (bus) bus.gain.setTargetAtTime(v * 0.5, ctx().currentTime, 0.05);
-      if (stream) stream.volume = v;
+      if (stream) stream.volume = v * low;
+    },
+    // тише, пока говорит навигатор
+    duck(quiet) {
+      low = quiet ? 0.25 : 1;
+      if (stream) stream.volume = volume * low;
     },
     stop: silence,
     resume: () => on && play(),

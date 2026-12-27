@@ -2,7 +2,7 @@
 import { BANDS, RATE, engineLoop, mix } from './engine.js';
 
 export function createSound() {
-  let ctx = null, out, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0;
+  let ctx = null, out, main, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0;
 
   function noise(seconds = 2) {
     const buffer = ctx.createBuffer(1, ctx.sampleRate * seconds, ctx.sampleRate), d = buffer.getChannelData(0);
@@ -23,7 +23,8 @@ export function createSound() {
   function build() {
     ctx = new (window.AudioContext ?? window.webkitAudioContext)();
     out = ctx.createDynamicsCompressor();
-    out.connect(ctx.destination);
+    main = ctx.createGain();
+    out.connect(main).connect(ctx.destination);
     air = noise();
     const low = ctx.createBiquadFilter(), bass = ctx.createBiquadFilter(), gain = ctx.createGain();
     low.type = 'lowpass';
@@ -142,6 +143,7 @@ export function createSound() {
       this.quiet();
       ctx.suspend();
     },
+    duck(quiet) { main?.gain.setTargetAtTime(quiet ? 0.4 : 1, ctx.currentTime, 0.09); },
     quiet() { if (honk) for (const k of Object.keys(honk)) horn(k, false); },
     horn,
     // реле: «тик» при включении лампы, «так» пониже при выключении

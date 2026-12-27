@@ -451,9 +451,10 @@ export async function createStreets(scene, city, signals) {
 
     // дома: стены по настоящему контуру, окна и этажи целыми
     const W = { pos: [], nor: [], wall: [], col: [] }, R = { pos: [], nor: [], uv: [] };
+    // с улицы стена b→a идёт слева направо: так вывески читаются
     const quad = (ax, az, bx, bz, y0, y1, u, v0, v1, layer, seed, tint, dark) => {
       const len = Math.hypot(bx - ax, bz - az), nx = (bz - az) / len, nz = -(bx - ax) / len;
-      for (const [x, z, y, uu, vv] of [[bx, bz, y0, u, v0], [ax, az, y0, 0, v0], [ax, az, y1, 0, v1], [bx, bz, y0, u, v0], [ax, az, y1, 0, v1], [bx, bz, y1, u, v1]]) {
+      for (const [x, z, y, uu, vv] of [[bx, bz, y0, 0, v0], [ax, az, y0, u, v0], [ax, az, y1, u, v1], [bx, bz, y0, 0, v0], [ax, az, y1, u, v1], [bx, bz, y1, 0, v1]]) {
         W.pos.push(x - ox, y, z - oz);
         W.nor.push(nx, 0, nz);
         W.wall.push(uu, vv, layer, seed);
@@ -495,7 +496,7 @@ export async function createStreets(scene, city, signals) {
         quad(...c, top - 0.55, top + 0.35, 0.03, 0.002, 0.02, 0, r, tint.map((v) => v * 0.92), 1);
         for (const [x, z] of [[c[0], c[1]], [ax - nx * 0.4, az - nz * 0.4], [bx - nx * 0.4, bz - nz * 0.4], [c[0], c[1]], [bx - nx * 0.4, bz - nz * 0.4], [c[2], c[3]]]) roof(x, top + 0.35, z);
         if (!detail || len < 6) return;
-        const face = Math.atan2(nx, nz), whole = Math.max(1, Math.round(len / 3)), spotAt = (k, o) => [ax + tx * (len * k) / whole + nx * o, az + tz * (len * k) / whole + nz * o];
+        const face = Math.atan2(nx, nz), whole = Math.max(1, Math.round(len / 3)), spotAt = (k, o) => [bx - tx * (len * k) / whole + nx * o, bz - tz * (len * k) / whole + nz * o];
         // балконы стоят ровно там, где они нарисованы на фасаде
         if (lived && h < 50) for (let k = style ? 1 : 2; k < whole; k += 4) for (let f = 0; f < floors; f++) {
           const n = dice(house.x + k, house.z + i, f), [x, z] = spotAt(k + 0.5, 0);

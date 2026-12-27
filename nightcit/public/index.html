@@ -117,7 +117,11 @@
       <div id="d-plate"><b id="d-street">Алматы</b><small id="d-online">онлайн</small></div>
       <div id="d-info"><b id="d-money">0 ₸</b><div id="d-light" hidden><i></i><i></i><i></i><b></b></div><span id="d-tune"></span></div>
     </div>
-    <div id="d-nav" role="status" aria-label="Навигатор" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path id="nav-arrow" d=""/></svg><div><b id="nav-left"></b><span id="nav-text"></span><small id="nav-eta"></small></div><button id="nav-stop" type="button" aria-label="Убрать маршрут">✕</button></div>
+    <div id="d-nav" role="group" aria-label="Навигатор" hidden>
+      <div id="nav-main"><svg viewBox="0 0 48 48" aria-hidden="true"><path id="nav-arrow" d=""/></svg><div><b id="nav-left"></b><span id="nav-text"></span></div><div id="nav-lanes" aria-hidden="true" hidden></div><div id="nav-then" hidden></div></div>
+      <div id="nav-strip" aria-hidden="true"><i id="nav-dot"></i></div>
+      <div id="nav-foot"><b id="nav-clock"></b><small id="nav-eta"></small><button id="nav-voice" type="button">РУС</button><button id="nav-list" type="button" aria-label="Весь маршрут"><svg><use href="#i-map"/></svg></button><button id="nav-stop" type="button" aria-label="Убрать маршрут">✕</button></div>
+    </div>
   </div>
   <div id="d-top"><button id="d-cam" type="button" aria-label="Камера"><svg><use href="#i-cam"/></svg></button><button id="d-map" type="button" aria-label="Карта"><svg><use href="#i-map"/></svg></button><button id="d-radio" type="button" aria-label="Радио" aria-pressed="false"><svg><use href="#i-radio"/></svg></button><button id="d-setup" type="button" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button><button id="d-sound" type="button" aria-label="Звук машины" aria-pressed="true"><svg><use href="#i-sound"/></svg></button><button id="d-exit" type="button" aria-label="Гараж: сменить машину"><svg><use href="#i-garage"/></svg></button></div>
   <output id="d-score" hidden></output>
@@ -152,14 +156,14 @@
   <h3>Графика</h3>
   <div class="row" data-set="quality" role="radiogroup" aria-label="Графика"><button type="button" role="radio" data-value="auto">Авто</button><button type="button" role="radio" data-value="tiny">Для слабых телефонов</button><button type="button" role="radio" data-value="low">Быстрее</button><button type="button" role="radio" data-value="mid">Средняя</button><button type="button" role="radio" data-value="high">Красивее</button></div>
   <h3>Голос навигатора</h3>
-  <div class="row" data-set="voice" role="radiogroup" aria-label="Голос навигатора"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>
+  <div class="row" data-set="voice" role="radiogroup" aria-label="Голос навигатора"><button type="button" role="radio" data-value="ru">Русский</button><button type="button" role="radio" data-value="kk">Қазақша</button><button type="button" role="radio" data-value="off">Без голоса</button></div>
   <h3>Машины на дорогах</h3>
   <div class="row" data-set="bots" role="radiogroup" aria-label="Машины на дорогах"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>
   <h3>Снегопад</h3>
   <div class="row" data-set="snow" role="radiogroup" aria-label="Снегопад"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>
   <h3><label for="set-size">Размер кнопок</label></h3>
   <input id="set-size" type="range" min="80" max="140" step="5">
-  <p>Карта: © OpenStreetMap, Overture Maps. «Қыран» сделан на основе модели Car Concept, © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, с изменениями. Радиостанции: каталог <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a>.</p>
+  <p>Казахский голос навигатора: KazakhTTS, ISSAI, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Карта: © OpenStreetMap, Overture Maps. «Қыран» сделан на основе модели Car Concept, © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, с изменениями. Радиостанции: каталог <a href="https://www.radio-browser.info" target="_blank" rel="noopener">Radio Browser</a>.</p>
 </section>
 <section id="radio" class="sheet" aria-label="Радио" hidden>
   <header><h2>Радио</h2><button id="radio-close" type="button" aria-label="Закрыть">✕</button></header>
@@ -173,9 +177,16 @@
   <p id="radio-note" role="status"></p>
 </section>
 <section id="citymap" class="sheet" aria-label="Карта Алматы" hidden>
-  <header><h2>Куда едем?</h2><b id="map-jams"></b><button id="map-close" type="button" aria-label="Закрыть">✕</button></header>
+  <header><form id="map-find" role="search"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M21 35a14 14 0 1 0 0-28 14 14 0 0 0 0 28ZM31 31l10 10"/></svg><input id="map-q" type="search" enterkeyhint="search" placeholder="Место или улица" aria-label="Куда едем: место или улица" autocomplete="off" maxlength="60"><button id="map-clear" type="button" aria-label="Стереть" hidden>✕</button></form><b id="map-jams"></b><button id="map-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="map-hits" hidden></div>
   <div id="map-frame"><canvas id="map-big"></canvas><div><button id="map-in" type="button" aria-label="Ближе">+</button><button id="map-out" type="button" aria-label="Дальше">−</button></div></div>
-  <div id="map-choice" hidden><img id="map-photo" alt="" width="320" height="200"><div><b id="map-title"></b><span id="map-about"></span><div class="row"><button id="map-go" class="main" type="button">Поехали</button><button id="map-jump" type="button">Перенестись</button></div></div></div>
+  <div id="map-choice" hidden>
+    <div id="map-head"><img id="map-photo" alt="" width="320" height="200"><div><b id="map-title"></b><span id="map-about"></span></div></div>
+    <div id="map-routes" role="radiogroup" aria-label="Варианты пути"></div>
+    <div class="row"><button id="map-go" class="main" type="button">Поехали</button><button id="map-drop" type="button" hidden>Убрать</button><button id="map-jump" type="button">Перенестись</button></div>
+    <details id="map-steps"><summary>Повороты по пути</summary><ol id="map-list"></ol></details>
+  </div>
+  <div id="map-trips" hidden></div>
   <h3>Места</h3>
   <div id="map-places"></div>
   <h3>Улицы</h3>

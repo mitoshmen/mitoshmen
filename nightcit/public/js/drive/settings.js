@@ -13,13 +13,14 @@ export const QUALITY = {
   mid: { people: 26, ratio: 1.5, see: 2, bots: 14, rich: 0.7, flakes: 700, shadow: 0, puffs: 1, dials: 1 },
   high: { people: 50, ratio: 2, see: 3, bots: 24, rich: 1, flakes: 1400, shadow: 2048, puffs: 1, dials: 1 },
 };
-const START = { quality: 'auto', steer: 'wheel', screen: 'free', bots: 'on', snow: 'on', drift: 'off', size: 100, radio: 60, voice: 'on' };
+const START = { quality: 'auto', steer: 'wheel', screen: 'free', bots: 'on', snow: 'on', drift: 'off', size: 100, radio: 60, voice: 'ru' };
 
 export function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY)) ?? {};
     const out = { ...START };
     for (const k of Object.keys(START)) if (typeof saved[k] === typeof START[k]) out[k] = saved[k];
+    if (!['ru', 'kk', 'off'].includes(out.voice)) out.voice = 'ru';
     out.size = Math.max(80, Math.min(140, out.size));
     return out;
   } catch {

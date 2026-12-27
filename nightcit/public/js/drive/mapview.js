@@ -2,7 +2,10 @@
 import { spotOf } from './venues.js';
 import { color as heat, jam } from './jams.js';
 
-const ROAD = ['#ffc061', '#eef1f8', '#9aa8c8', '#4d5a7a'];
+// днём карта светлая, вечером тёмная
+const NIGHT = { ground: '#141b2c', park: '#1d4a38', water: '#1d4c78', house: '#232d45', road: ['#ffc061', '#eef1f8', '#9aa8c8', '#4d5a7a'], text: '#fff', pin: '#ffe2b0', edge: '#0b1020', way: '#2f8bff', other: '#8fa3cc' };
+const DAY = { ground: '#e4e8ee', park: '#bfe0b4', water: '#9fcdf0', house: '#d0d5de', road: ['#ffc247', '#ffffff', '#ffffff', '#f7f8fa'], text: '#1d2638', pin: '#7a2d00', edge: '#ffffff', way: '#1f6bff', other: '#8493b0' };
+const LEVEL = [null, '#ffb01c', '#ff3d32'];
 
 export function createMapView(city) {
   const wide = [[], [], [], []]; // улицы по классам — для большой карты
@@ -11,15 +14,16 @@ export function createMapView(city) {
   // o: x, z — центр, span — сколько метров по ширине, turn — поворот, route/from — путь, hour — для пробок
   function draw(cv, o) {
     const g = cv.getContext('2d'), k = cv.width / o.span, far = o.span > 2000, seen = o.span / 2 * 1.5;
+    const ink = o.day ? DAY : NIGHT, ROAD = ink.road;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = '#141b2c';
+    g.fillStyle = ink.ground;
     g.fillRect(0, 0, cv.width, cv.height);
     g.translate(cv.width / 2, cv.height * (o.low ?? 0.5));
     g.rotate(o.turn ?? 0);
     g.scale(k, k);
     g.translate(-o.x, -o.z);
     const outside = (p) => p[0] < o.x - seen * 2 && p[p.length - 2] < o.x - seen * 2 || p[0] > o.x + seen * 2 && p[p.length - 2] > o.x + seen * 2 || p[1] < o.z - seen * 2 && p[p.length - 1] < o.z - seen * 2 || p[1] > o.z + seen * 2 && p[p.length - 1] > o.z + seen * 2;
-    for (const [list, tint] of [[city.parks, '#1d4a38'], [city.water, '#1d4c78']]) {
+    for (const [list, tint] of [[city.parks, ink.park], [city.water, ink.water]]) {
       g.fillStyle = tint;
       for (const p of list) {
         if (outside(p)) continue;
@@ -29,7 +33,7 @@ export function createMapView(city) {
       }
     }
     if (!far) {
-      g.fillStyle = '#232d45';
+      g.fillStyle = ink.house;
       g.beginPath();
       for (const [, t] of city.around(o.x, o.z, Math.max(1, Math.ceil(o.span / 400)))) for (const h of t.houses) {
         for (let i = 0; i < h.pts.length; i += 2) i ? g.lineTo(h.pts[i], h.pts[i + 1]) : g.moveTo(h.pts[i], h.pts[i + 1]);
@@ -63,16 +67,31 @@ export function createMapView(city) {
         g.stroke(line);
       }
     }
+    const wideWay = Math.max(far ? 7 / k : 0, far ? 0 : 15);
+    const stroke = (path, tint, w) => {
+      g.strokeStyle = tint;
+      g.lineWidth = w;
+      g.stroke(path);
+    };
+    for (const r of o.others ?? []) { // запасные пути серые, лежат под выбранным
+      const line = new Path2D();
+      for (let i = 0; i < r.x.length; i++) line.lineTo(r.x[i], r.z[i]);
+      stroke(line, ink.edge, wideWay);
+      stroke(line, ink.other, wideWay * 0.66);
+    }
     if (o.route) {
-      const { x, z } = o.route, line = new Path2D(), from = o.from ?? 0;
-      if (o.me) line.moveTo(o.me.x, o.me.z);
-      for (let i = from + (o.me ? 1 : 0); i < x.length; i++) line.lineTo(x[i], z[i]);
-      g.strokeStyle = '#ffffff';
-      g.lineWidth = Math.max(far ? 7 / k : 0, far ? 0 : 15);
-      g.stroke(line);
-      g.strokeStyle = '#2f8bff';
-      g.lineWidth *= 0.66;
-      g.stroke(line);
+      const { x, z, road } = o.route, from = o.from ?? 0, paths = [new Path2D(), new Path2D(), new Path2D()], me = o.me;
+      if (me) paths[0].moveTo(me.x, me.z);
+      for (let i = from + (me ? 1 : 0); i < x.length; i++) {
+        paths[0].lineTo(x[i], z[i]);
+        const busy = i > from && o.hour !== undefined ? jam(road[i], o.hour) : 0, hot = busy > 0.66 ? 2 : busy > 0.38 ? 1 : 0;
+        if (!hot) continue;
+        paths[hot].moveTo(i - 1 === from && me ? me.x : x[i - 1], i - 1 === from && me ? me.z : z[i - 1]);
+        paths[hot].lineTo(x[i], z[i]);
+      }
+      stroke(paths[0], '#ffffff', wideWay);
+      stroke(paths[0], ink.way, wideWay * 0.66);
+      for (const n of [1, 2]) stroke(paths[n], LEVEL[n], wideWay * 0.66);
     }
     const dot = (x, z, tint, r) => {
       g.fillStyle = tint;
@@ -93,6 +112,23 @@ export function createMapView(city) {
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const u = o.unit ?? 1, taken = [];
+    // «12 мин» на каждом пути
+    for (const p of o.tags ?? []) {
+      const [x, y] = at(p.x, p.z);
+      g.font = `700 ${12 * u}px system-ui, sans-serif`;
+      const w = g.measureText(p.title).width / 2 + 8 * u, h = 11 * u, cx = Math.max(w + 4 * u, Math.min(cv.width - w - 4 * u, x)), cy = Math.max(h + 4 * u, Math.min(cv.height - h - 4 * u, y));
+      if (taken.some((b) => b[0] < cx + w && b[2] > cx - w && b[1] < cy + h && b[3] > cy - h)) continue;
+      taken.push([cx - w, cy - h, cx + w, cy + h]);
+      g.fillStyle = p.main ? ink.way : ink.other;
+      g.strokeStyle = '#fff';
+      g.lineWidth = 2 * u;
+      g.beginPath();
+      g.roundRect(cx - w, cy - h, w * 2, h * 2, 8 * u);
+      g.fill();
+      g.stroke();
+      g.fillStyle = '#fff';
+      g.fillText(p.title, cx, cy + u);
+    }
     for (const p of o.pins ?? []) {
       const [x, y] = at(p.x, p.z);
       if (x < 0 || y < 0 || x > cv.width || y > cv.height) continue;
@@ -118,9 +154,9 @@ export function createMapView(city) {
       if (box[0] < 0 || box[2] > cv.width || ty < 8 * u || ty > cv.height - 8 * u || taken.some((b) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1])) continue; // подписи не налезают друг на друга
       taken.push(box);
       g.lineWidth = 4 * u;
-      g.strokeStyle = '#0b1020';
+      g.strokeStyle = ink.edge;
       g.strokeText(p.title, x, ty);
-      g.fillStyle = pin ? '#ffe2b0' : '#fff';
+      g.fillStyle = pin ? ink.pin : ink.text;
       g.fillText(p.title, x, ty);
     }
     if (o.me) {

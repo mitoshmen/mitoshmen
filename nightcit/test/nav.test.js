@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createCity } from '../public/js/drive/city.js';
 import { createSignals } from '../public/js/drive/signals.js';
-import { createNav, phrase, meters } from '../public/js/drive/nav.js';
+import { createNav, cue, lanes, meters, stretches } from '../public/js/drive/nav.js';
+import { match, phrases, slug, spoken, streetTitle, streetWords } from '../public/js/drive/say.js';
 import { busy, jam, score, slower } from '../public/js/drive/jams.js';
 import { createSergek } from '../public/js/drive/sergek.js';
 
@@ -52,10 +53,56 @@ test('следование: едем по линии, сбоку замечае�
   assert.ok(nav.follow(r, r.x[4] + 4000, r.z[4]).off > 25);
 });
 
-test('подсказки звучат по-русски', () => {
+test('предлагаем до трёх разных путей, самый быстрый первым', () => {
+  const marks = city.data.marks, slow = (road) => slower(jam(road, 18.5));
+  let several = 0;
+  for (let i = 0; i < marks.length; i++) {
+    const [, ax, az] = marks[i], [, bx, bz] = marks[(i + 5) % marks.length], list = nav.routes({ x: ax, z: az, heading: 0 }, { x: bx, z: bz }, slow);
+    assert.ok(list.length >= 1 && list.length <= 3);
+    several += list.length > 1;
+    for (const r of list) {
+      assert.ok(r.time >= list[0].time && r.len <= list[0].len * 2 + 300 && r.tag);
+      const parts = stretches(r, (road) => jam(road, 18.5));
+      assert.ok(Math.abs(parts.reduce((sum, p) => sum + p.to - p.from, 0) - r.len) < 1);
+      for (const s of r.steps) if (s.kind === 'left' || s.kind === 'right') assert.equal(city.roadAt(s.x, s.z).gap <= 0, true);
+    }
+  }
+  assert.ok(several > marks.length * 0.7, `выбор есть только в ${several} из ${marks.length}`);
+});
+
+test('голос предупреждает заранее, потом у поворота, и не повторяется', () => {
+  const road = city.roads.find((r) => city.names[r.name]), step = { s: 2000, kind: 'left', road, lanes: 3 }, next = { s: 2060, kind: 'right', road, lanes: 2 }, memo = {}, said = [];
+  for (let s = 0; s < 1996; s += 3) {
+    const words = cue(memo, step, next, 2000 - s, 14);
+    if (words) said.push(words.filter((w) => typeof w === 'string'));
+  }
+  assert.deepEqual(said, [['on-2000'], ['go-300-left'], ['now-left', 'then-right']]);
+  // повернули, а следующий поворот уже рядом
+  assert.equal(cue(memo, next, null, 60, 5)[0], 'go-50-right');
+  assert.deepEqual(lanes(step), [true, false, false]);
+  assert.deepEqual(lanes(next), [false, true]);
+  assert.deepEqual(lanes({ kind: 'left', lanes: 1 }), []);
+});
+
+test('каждая фраза и улица записаны на двух языках', () => {
+  const list = JSON.parse(readFileSync(new URL('../public/voice/streets.json', import.meta.url)));
+  assert.deepEqual([...new Set(spoken(city).map(slug))].sort(), list);
+  for (const lang of ['ru', 'kk']) for (const key of [...Object.keys(phrases(lang)), ...list.map((n) => `to-${n}`)]) {
+    const file = new URL(`../public/voice/${lang}/${key}.mp3`, import.meta.url);
+    assert.ok(existsSync(file) && statSync(file).size > 1200, `${lang}/${key}`);
+  }
+  assert.equal(phrases('ru')['go-200-right'], 'Через двести метров поверните направо');
+  assert.equal(phrases('kk')['go-1000-left'], 'Бір шақырымнан кейін солға бұрылыңыз');
+});
+
+test('улицы называем правильно и находим в любом написании', () => {
+  for (const [name, ru] of [['Абай даңғылы', 'на проспект Абая'], ['Розыбакиев көшесі', 'на улицу Розыбакиева'], ['Хиуаз Доспанова көшесі', 'на улицу Доспановой'], ['улица Алматинская', 'на улицу Алматинскую'], ['проспект Абая', 'на проспект Абая'], ['Ақсай көшесі', 'на улицу Аксай']]) assert.equal(streetWords(name, 'ru'), ru);
+  assert.equal(streetWords('Абай даңғылы', 'kk'), 'Абай даңғылына');
+  assert.equal(streetTitle('Шығыс айналма жолы'), 'Восточная объездная');
   assert.equal(meters(1240), '1,2 км');
-  assert.equal(phrase({ kind: 'right' }, 200, 'проспект Абая'), 'Через 200 м поверните направо, проспект Абая');
-  assert.equal(phrase({ kind: 'arrive' }, 10), 'Вы приехали');
+  for (const [ask, name] of [['абая', 'Абай даңғылы'], ['пр. Аль-Фараби', 'Әл-Фараби даңғылы'], ['САТПАЕВА', 'Қаныш Сәтбаев көшесі'], ['толе би', 'Төле би көшесі'], ['сейфул', 'Сейфуллин даңғылы'], ['достык', 'Достық даңғылы'], ['клуб', 'Клуб «NightCit»']]) assert.ok(match(ask, name) >= 2, ask);
+  assert.equal(match('абая', 'Төле би көшесі'), 0);
+  assert.equal(match('', 'Абай даңғылы'), 0);
 });
 
 test('пробки: вечером плотнее, чем ночью', () => {

@@ -18,9 +18,19 @@ body.driving #hud, body.driving #actions { display: none; }
 #map-big { width: 100%; height: 100%; border-radius: 14px; cursor: grab; touch-action: none; display: block; }
 #map-frame div { position: absolute; right: 8px; top: 8px; display: grid; gap: 6px; } #map-frame button { width: 42px; height: 42px; padding: 0; font-size: 22px; background: #10151fd0; }
 #map-jams { padding: 4px 10px; border-radius: 9px; font-size: 13px; background: #1c9c5a; } #map-jams[data-level="mid"] { background: #e0a014; color: #1c1204; } #map-jams[data-level="high"] { background: #d5342b; }
-#map-choice { display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: 14px; background: #ffffff12; } #map-choice[hidden] { display: none; }
-#map-choice img { width: 34%; max-width: 220px; height: auto; border-radius: 10px; } #map-choice img[hidden] { display: none; }
-#map-choice > div { flex: 1; min-width: 0; display: grid; gap: 4px; } #map-title { font-size: 17px; } #map-about { opacity: .8; } #map-choice button { flex: 1 1 auto; padding: 0 6px; font-size: 14px; }
+#map-find { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 46px; padding: 0 6px 0 12px; border-radius: 14px; background: #fff; color: #1d2638; } #map-find svg { flex: none; width: 20px; height: 20px; fill: none; stroke: #7a869c; stroke-width: 5; stroke-linecap: round; }
+#map-find:focus-within { outline: 3px solid var(--amber); } #citymap #map-q { flex: 1; min-width: 0; width: 100%; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: inherit; font-size: 16px; } #map-q::-webkit-search-cancel-button { display: none; } #map-q::placeholder { color: #7a869c; }
+#map-find #map-clear { width: 34px; min-height: 34px; height: 34px; padding: 0; background: none; border: 0; color: #56617a; }
+#map-hits { display: grid; gap: 4px; } #map-hits button { display: grid; grid-template-columns: 26px 1fr; align-items: center; column-gap: 8px; padding: 8px 12px; text-align: left; background: #ffffff12; } #map-hits i { grid-row: span 2; width: 16px; height: 16px; border-radius: 50% 50% 50% 0; rotate: -45deg; background: #ffb347; justify-self: center; } #map-hits i.venue { background: #ff6ec7; } #map-hits i.street { border-radius: 4px; rotate: 0deg; width: 6px; height: 24px; background: #4aa3ff; } #map-hits small { opacity: .75; font-size: 12px; } #map-hits p { font-size: 14px; }
+#citymap.finding > :not(header, #map-hits) { display: none; }
+#map-choice { display: grid; gap: 10px; padding: 10px; border-radius: 16px; background: #ffffff12; }
+#map-head { display: flex; gap: 12px; align-items: center; } #map-head > div { flex: 1; min-width: 0; display: grid; gap: 2px; } #map-head img { width: 96px; height: auto; border-radius: 10px; } #map-title { font-size: 18px; line-height: 1.2; } #map-about { opacity: .8; font-size: 13px; }
+#map-routes { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; } #map-routes button { display: grid; gap: 2px; align-content: start; padding: 8px 9px; text-align: left; border: 2px solid #ffffff1c; background: #ffffff0d; } #map-routes [aria-checked="true"] { border-color: #4aa3ff; background: #2f8bff38; }
+#map-routes b { font-size: 19px; line-height: 1.1; } #map-routes span { font-size: 12px; } #map-routes small { font-size: 11px; line-height: 1.2; opacity: .8; overflow-wrap: anywhere; } #map-routes i { height: 5px; margin: 3px 0; border-radius: 3px; }
+#map-choice .row { display: flex; gap: 8px; } #map-choice .row button { flex: 1 1 auto; padding: 0 8px; font-size: 14px; } #map-choice .row #map-go { flex: 2 1 auto; font-size: 17px; }
+#map-steps summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; font-size: 14px; } #map-steps summary::after { content: '▾'; margin-left: auto; } #map-steps[open] summary::after { rotate: 180deg; }
+#map-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; } #map-list li { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-radius: 0; background: none; border-top: 1px solid #ffffff1c; } #map-list svg { flex: none; width: 24px; height: 24px; fill: none; stroke: var(--amber); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; } #map-list b { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; } #map-list small { opacity: .75; }
+#map-trips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; } #map-trips button { flex: none; font-size: 13px; } #map-trips button::before { content: '↺ '; opacity: .7; }
 #citymap .main { background: var(--amber); color: #1c1204; } #citymap button:disabled { opacity: .4; }
 #map-places { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
 #map-places button { display: grid; gap: 1px; padding: 0 0 8px; text-align: left; overflow: hidden; background: #ffffff12; } #map-places img { width: 100%; height: auto; } #map-places :is(b, small) { padding: 0 9px; font-size: 13px; line-height: 1.25; } #map-places small { opacity: .7; font-size: 12px; }
@@ -45,9 +55,16 @@ body.driving #hud, body.driving #actions { display: none; }
 #d-light { display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 9px; background: #0b0e16e0; }
 #d-light i { width: 13px; height: 13px; border-radius: 50%; background: #ffffff1c; } #d-light b { min-width: 20px; text-align: right; font-size: 15px; font-variant-numeric: tabular-nums; }
 #d-light:is([data-state="red"], [data-state="ready"]) i:nth-child(1) { background: #ff3b2f; } #d-light:is([data-state="yellow"], [data-state="ready"]) i:nth-child(2) { background: #ffb01c; } #d-light[data-state="green"] i:nth-child(3) { background: #1fe07e; }
-#d-nav { flex: 0 1 260px; min-width: 168px; display: flex; align-items: center; gap: 10px; padding: 8px 6px 8px 10px; border-radius: 16px; background: #0f7a4ff2; }
-#drive #d-nav svg { flex: none; width: 42px; height: 42px; stroke-width: 5; } #d-nav div { flex: 1; min-width: 0; display: grid; } #nav-left { font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; } #nav-text { font-size: 13px; line-height: 1.2; } #nav-eta { font-size: 11px; opacity: .85; }
-#drive #nav-stop { flex: none; width: 34px; height: 34px; border: 0; background: #0003; border-radius: 10px; }
+#d-nav { flex: 0 1 330px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px; border-radius: 18px; background: #0d1220ee; box-shadow: 0 6px 22px #0007; }
+#nav-main { display: flex; align-items: center; gap: 10px; min-width: 0; } #nav-main > div:nth-of-type(1) { flex: 1; min-width: 0; display: grid; }
+#drive #nav-main > svg { flex: none; width: 48px; height: 48px; padding: 7px; border-radius: 13px; background: var(--amber); color: #1c1204; stroke-width: 6; }
+#nav-left { font-size: 23px; line-height: 1.05; font-variant-numeric: tabular-nums; } #nav-text { font-size: 13px; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+#nav-lanes, #nav-then { flex: none; display: flex; align-items: center; } #nav-lanes { gap: 2px; padding: 4px 5px; border-radius: 9px; background: #ffffff14; }
+#drive #nav-lanes svg { width: 19px; height: 26px; stroke-width: 6; opacity: .32; } #drive #nav-lanes svg.on { opacity: 1; color: var(--amber); } #nav-lanes svg + svg { border-left: 1px dashed #ffffff40; padding-left: 2px; }
+#nav-then { flex-direction: column; font-size: 10px; opacity: .9; } #drive #nav-then svg { width: 22px; height: 22px; stroke-width: 5; }
+#nav-strip { position: relative; height: 5px; border-radius: 3px; background: #2f8bff; margin: 2px 4px; } #nav-dot { position: absolute; top: 50%; width: 13px; height: 13px; border-radius: 50%; translate: -50% -50%; background: #fff; border: 3px solid #ff2f7a; box-sizing: border-box; }
+#nav-foot { display: flex; align-items: center; gap: 7px; } #nav-clock { font-size: 17px; font-variant-numeric: tabular-nums; } #nav-eta { flex: 1; min-width: 0; font-size: 12px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#drive #nav-foot button { flex: none; min-width: 38px; height: 34px; padding: 0 7px; border: 0; border-radius: 10px; background: #ffffff1c; font-size: 11px; font-weight: 700; } #drive #nav-foot svg { width: 20px; height: 20px; } #drive #nav-voice.quiet { opacity: .5; }
 #d-top { position: absolute; right: var(--r); top: var(--t); display: flex; gap: 6px; }
 #d-top button { width: 42px; height: 42px; border-radius: 13px; } #d-sound[aria-pressed="false"] { opacity: .45; }
 #drive #d-radio[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); }
@@ -96,12 +113,13 @@ body.tall.touch #d-strip { left: var(--l); translate: none; bottom: calc(var(--d
 body.tall #d-ticket { top: 34%; } body.tall #d-score { top: 46%; }
 body.tall #radio-video { top: calc(var(--t) + var(--map) + 76px); width: 160px; height: 160px; }
 @media (max-width: 389px) { body.tall #d-wheel { width: calc(132px * var(--k)); height: calc(132px * var(--k)); } body.tall #drive [data-key="brake"] { width: calc(68px * var(--k)); } body.tall #drive [data-key="gas"] { width: calc(56px * var(--k)); } body.tall #d-side button { width: calc(44px * var(--k)); height: calc(44px * var(--k)); } }
+body.touch:not(.tall) #nav-foot { gap: 5px; } body.touch:not(.tall) #drive #nav-foot button { min-width: 32px; padding: 0 4px; } body.touch:not(.tall) #nav-eta { font-size: 11px; }
 /* низкий экран: телефон лёжа */
-@media (max-height: 420px) { #garage { gap: 6px; top: 8px; max-height: calc(100dvh - 16px); } #garage-cars { grid-template-columns: repeat(4, 1fr); } #garage-cars small { display: none; } #garage-cars button { padding: 4px 8px; } #garage-cars img { height: 64px; object-fit: contain; } #garage-colors button { width: 36px; height: 36px; min-height: 0; } #map-frame { height: 62dvh; } }
+@media (max-height: 420px) { #garage { gap: 6px; top: 8px; max-height: calc(100dvh - 16px); } #garage-cars { grid-template-columns: repeat(4, 1fr); } #garage-cars small { display: none; } #garage-cars button { padding: 4px 8px; } #garage-cars img { height: 64px; object-fit: contain; } #garage-colors button { width: 36px; height: 36px; min-height: 0; } #map-frame { height: 66dvh; } #citymap.picked:not(.finding) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 46%); align-items: start; width: min(96dvmax, 820px); } #citymap.picked:not(.finding) > * { grid-column: 1 / -1; } #citymap.picked:not(.finding) > #map-frame { grid-column: 1; } #citymap.picked:not(.finding) > #map-choice { grid-column: 2; padding: 8px; gap: 7px; } #citymap.picked #map-head img { width: 64px; } }
 /* телефон держат лёжа, но поворот экрана запрещён: поворачиваем картинку сами */
 body.turned #c, body.turned #drive { position: fixed; inset: auto; left: 100vw; top: 0; width: 100dvh; height: 100dvw; transform-origin: 0 0; transform: rotate(90deg); }
 body.turned #drive { --l: max(14px, env(safe-area-inset-top)); --r: max(14px, env(safe-area-inset-bottom)); --t: max(10px, env(safe-area-inset-right)); --d: max(12px, env(safe-area-inset-left)); }
-body.turned :is(#setup, #citymap, #radio) { left: 50%; top: 50%; translate: -50% -50%; rotate: 90deg; width: min(94dvh, 720px); max-height: 94dvw; } body.turned #map-frame { height: 56dvw; }
+body.turned :is(#setup, #citymap, #radio) { left: 50%; top: 50%; translate: -50% -50%; rotate: 90deg; width: min(94dvh, 720px); max-height: 94dvw; } body.turned #map-frame { height: 62dvw; }
 /* вход в заведение: появляется, когда машина стоит у здания */
 #drive #d-enter { position: absolute; left: 50%; bottom: 84px; translate: -50% 0; display: grid; justify-items: center; gap: 1px; width: max-content; height: auto; max-width: min(80vw, 320px); padding: 9px 28px 10px; border: 1px solid #ffffff55; border-radius: 18px; background: linear-gradient(#ff5fb0, #c22a7d); color: #fff; font-size: 18px; box-shadow: 0 6px 22px #c22a7d66; z-index: 2; }
 #drive #d-enter[hidden] { display: none; }
@@ -113,3 +131,5 @@ body.tall #drive #d-enter { bottom: 42%; }
 /* первый выбор машины: ещё не на улице */
 body.picking #c, body.picking #hud, body.picking #garage-close { visibility: hidden; }
 body.picking { background: #0c1322 url(../img/start.webp) center / cover; }
+/* повёрнутая карта: варианты пути рядом с картой */
+body.turned #citymap.picked:not(.finding) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 46%); align-items: start; width: min(96dvmax, 820px); } body.turned #citymap.picked:not(.finding) > * { grid-column: 1 / -1; } body.turned #citymap.picked:not(.finding) > #map-frame { grid-column: 1; } body.turned #citymap.picked:not(.finding) > #map-choice { grid-column: 2; padding: 8px; gap: 7px; } body.turned #citymap.picked #map-head img { width: 64px; }

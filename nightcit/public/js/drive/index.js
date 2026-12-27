@@ -14,6 +14,7 @@ import { createSignals, CYCLE } from './signals.js';
 import { createDrift } from './drift.js';
 import { createSound } from './sound.js';
 import { createRadio, STATIONS } from './radio.js';
+import { createVoice } from './voice.js';
 import { CHANGE, REGIONS, parsePlate, platePrice, randomPlate } from './plates.js';
 import { createSky } from './sky.js';
 import { createFx } from './fx.js';
@@ -51,7 +52,7 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
   let level = guess(touch, navigator);
 
   let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, headlights, view2d, guide, sergek, people, pressed = 0;
-  let loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
+  let eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
   let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, ticking = false, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
   const choice = { kind: 'sultan', color: CARS.sultan.color };
@@ -226,14 +227,23 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
         scenery();
         poles();
         guide = createNavigator({
-          scene, city, view: view2d, places: places(), streets: STREETS, hour, settings, note,
+          scene, city, view: view2d, places: places(), streets: STREETS, hour, day: () => night < 0.5, settings, note, voice: createVoice({ sound, radio, settings, streets: city.names }),
           position: () => me, drivers: () => [...drivers.values()].map(({ p }) => p.drive), cams: sergek.list,
           teleport: (x, z, id) => {
             const v = VENUES.find((o) => o.id === id);
             if (v) park(v);
             else if (PLACES[id]) visit(id);
             else teleport(x, z);
-          }, onOpen: (open) => toggle('citymap', open),
+          }, onOpen: (open) => {
+            toggle('citymap', open);
+            if (open) guide.open();
+          },
+          onVoice: (value) => {
+            settings.voice = value;
+            saveSettings(settings);
+            showSettings();
+            guide.hello();
+          },
         });
       }
       if (!quality().lite) await loadCar(choice.kind);
@@ -512,6 +522,7 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
       // где телефон разрешает, поворачиваем сам экран, иначе — картинку
       document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
     }
+    if (key === 'voice') guide?.hello();
     if (key === 'drift') drift.drop();
     held.clear();
     fit();
@@ -867,6 +878,7 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
     camera.fov = (camera.aspect < 1 ? 78 : 58) + Math.min(12, Math.abs(me.speed) * 0.22);
     if (cam === 0 || cam === 3) {
       const back = cam === 3 ? 13 : camera.aspect < 1 ? 7.6 : 6.6, up = cam === 3 ? 9 : 2.5;
+      eyes += ((guide.route && cam === 0 && camera.aspect > 1.7 && document.body.classList.contains('touch') ? 0.62 : 0) - eyes) * Math.min(1, dt * 2); // телефон лёжа: подсказка сверху, опускаем горизонт
       chase = chase === null ? me.heading : chase + wrap(me.heading - chase) * Math.min(1, dt * 4.5);
       if (!grabbed && performance.now() > orbitTill && Math.abs(me.speed) > 2) {
         orbit -= orbit * Math.min(1, dt * 3);
@@ -874,7 +886,7 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
       }
       const angle = chase + orbit, lift = Math.max(0.5, up + pitch * back), lead = 4 * Math.max(0, Math.cos(orbit)) - 1.2 * Math.min(1, Math.abs(orbit));
       camera.position.set(me.x - Math.sin(angle) * back, lift, me.z - Math.cos(angle) * back);
-      camera.lookAt(target.set(me.x + sin * lead, (camera.aspect < 1 ? 0 : -0.4) + Math.min(1, Math.abs(orbit)) * 0.5 - Math.min(0, pitch) * 26, me.z + cos * lead));
+      camera.lookAt(target.set(me.x + sin * lead, (camera.aspect < 1 ? 0 : -0.4) + eyes * 2.2 + Math.min(1, Math.abs(orbit)) * 0.5 - Math.min(0, pitch) * 26, me.z + cos * lead));
     } else {
       const [ex, ey, ez] = cam === 1 ? fitted.eye : [0, fitted.lampY + 0.62, fitted.nose - 1.35];
       if (!grabbed && performance.now() > orbitTill) {
@@ -914,14 +926,14 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
       const name = lotHere ? venueNear(VENUES, me.x, me.z)?.title ?? 'Парковка' : road.name || 'Двор';
       if (name !== street) $('d-street').textContent = street = name;
       $('d-online').textContent = drivers.size ? `${drivers.size + 1} онлайн` : 'онлайн';
-      guide.update(t);
       const eye = sergek.ahead(me.x, me.z, me.course);
       limit = eye ? eye.cam.limit : road.gap < 1 ? limitOf(road.segment.road) : 0;
+      guide.update(t, { eye, limit });
       $('d-limit').hidden = !limit;
       $('d-limit').firstElementChild.textContent = limit;
       $('d-eye').hidden = !eye;
       if (eye) $('d-eye').lastElementChild.textContent = `${Math.round(eye.left / 10) * 10} м`;
-      const near = { x: me.x, z: me.z, turn: me.heading - Math.PI, hour: hour(), route: guide.route, from: guide.from, me, cams: sergek.near(me.x, me.z, 420), bots: [...cars.values()].map((c) => c.bot), drivers: [...drivers.values()].map(({ p }) => p.drive) };
+      const near = { x: me.x, z: me.z, turn: me.heading - Math.PI, hour: hour(), day: night < 0.5, route: guide.route, from: guide.from, me, cams: sergek.near(me.x, me.z, 420), bots: [...cars.values()].map((c) => c.bot), drivers: [...drivers.values()].map(({ p }) => p.drive) };
       if (cam === 1) {
         view2d.draw(mapCanvas, { ...near, span: 420, low: 0.68, size: 15 });
         mapTexture.needsUpdate = true;
@@ -941,6 +953,7 @@ export function createDrive({ renderer, send, note, onEnter, others, clock }) {
       sent = t;
       send({ t: 'drive', x: me.x, z: me.z, h: me.heading, car: me.kind, color: choice.color, l: mask, d: settings.drift === 'on' ? 1 : 0 });
     }
+    guide.frame(t);
     renderer.render(scene, camera);
     if (ticket) {
       showTicket(ticket);
