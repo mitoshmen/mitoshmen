@@ -14,6 +14,10 @@ export const FIT = {
   dauyl: { cowl: 0.58, x: 0.845, front: 1.41, rear: -1.37, wheel: 1.02, tyre: 'wheel_six', eye: [0.38, 1.07, -0.34], nose: 2.345, tail: -2.345, lampY: 0.64, lampX: 0.72, backY: 0.8, backX: 0.75, pipe: 0.5 },
   barys: { cowl: 0.98, x: 0.8, front: 1.5, rear: -1.45, wheel: 1, tyre: 'wheel_sport', eye: [0.38, 1.1, 0.12], nose: 2.42, tail: -2.42, lampY: 0.63, lampX: 0.66, backY: 0.84, backX: 0.72 },
   tulpar: { cowl: 0.98, x: 0.84, front: 1.46, rear: -1.42, wheel: 1.12, tyre: 'wheel_suv', eye: [0.4, 1.5, 0.1], nose: 2.42, tail: -2.42, lampY: 0.92, lampX: 0.79, backY: 1.03, backX: 0.84 },
+  qaisar: { cowl: 0.83, x: 0.79, front: 1.47, rear: -1.42, wheel: 1.2, tyre: 'wheel_block', eye: [0.39, 1.6, 0.06], nose: 2.44, tail: -2.52, lampY: 0.985, lampX: 0.67, backY: 0.88, backX: 0.73, pipe: 0.92 },
+  jorga: { cowl: 1.0, x: 0.8, front: 1.36, rear: -1.33, wheel: 1.075, tyre: 'wheel_fork', eye: [0.38, 1.38, 0.08], nose: 2.32, tail: -2.32, lampY: 0.87, lampX: 0.73, backY: 1.0, backX: 0.72, pipe: 0.6 },
+  naizagai: { cowl: 1.2, x: 0.805, front: 1.46, rear: -1.415, wheel: 1.04, tyre: 'wheel_aero', eye: [0.38, 1.12, 0.08], nose: 2.36, tail: -2.36, lampY: 0.48, lampX: 0.75, backY: 0.9, backX: 0.72 },
+  tarlan: { cowl: 0.81, x: 0.685, front: 1.36, rear: -1.064, wheel: 0.853, tyre: 'wheel_steel', eye: [0.33, 1.13, 0.08], nose: 2.14, tail: -2.14, lampY: 0.665, lampX: 0.49, backY: 0.73, backX: 0.52, pipe: 0.42 },
   sunqar: { cowl: 0.78, x: 0.725, front: 1.38, rear: -1.32, wheel: 0.935, tyre: 'wheel_classic', eye: [0.35, 1.08, 0.08], nose: 2.3, tail: -2.3, lampY: 0.645, lampX: 0.66, backY: 0.77, backX: 0.66 },
   samal: { cowl: 0.98, x: 0.75, front: 1.25, rear: -1.22, wheel: 0.935, tyre: 'wheel_sport', eye: [0.35, 1.18, 0.1], nose: 2.0, tail: -1.98, lampY: 0.69, lampX: 0.66, backY: 0.93, backX: 0.62 },
   qyran: { cowl: 1.72, x: 0.975, front: 1.486, rear: -1.314, wheel: 1.09, tyre: 'wheel_qyran', eye: [0.38, 0.98, 0.05], nose: 2.42, tail: -1.94, lampY: 0.655, lampX: 0.66, backY: 0.96, backX: 0.5 },
@@ -123,7 +127,7 @@ export const loadCar = (kind) => load(kind); // подробная модель 
 export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind].tyre);
 
 // салон: приборы и карта — живые холсты, цвет кожи — как у машины
-const HIDES = { arlan: 0x8a5a34, sultan: 0xa8733f, dauyl: 0x7d1015, altai: 0x17171a, qyran: 0x1b1b1f, barys: 0x1c1c20, tulpar: 0x4a4038, sunqar: 0x3b3b40, samal: 0x2b3038 };
+const HIDES = { qaisar: 0x2a2522, jorga: 0x232327, naizagai: 0xa8794c, tarlan: 0x7a4a2c, arlan: 0x8a5a34, sultan: 0xa8733f, dauyl: 0x7d1015, altai: 0x17171a, qyran: 0x1b1b1f, barys: 0x1c1c20, tulpar: 0x4a4038, sunqar: 0x3b3b40, samal: 0x2b3038 };
 export async function makeCockpit(kind, dials, map, mirrors) {
   await load('cockpit');
   const root = new THREE.Group(), wheel = new THREE.Group(), tilt = new THREE.Group();

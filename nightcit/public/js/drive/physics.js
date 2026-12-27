@@ -4,6 +4,10 @@
 export const CARS = {
   sultan: { title: 'Сұлтан', about: 'представительский седан', model: 'car_sultan', power: 8.8, top: 250, idle: 650, redline: 6600, ratios: [5.2, 3.2, 2.1, 1.7, 1.28, 1, 0.82], final: 3.3, wheelbase: 3.17, color: 0x0a0a0c, engine: { cyl: 8, turbo: 0.3, loud: 0.75 } },
   arlan: { title: 'Арлан', about: 'городской бизнес-седан', model: 'car_arlan', power: 6.9, top: 215, idle: 700, redline: 6600, ratios: [5.2, 3.0, 1.95, 1.45, 1.22, 1, 0.8], final: 3.6, wheelbase: 2.825, color: 0xf1f2f4, engine: { cyl: 4, turbo: 0, loud: 0.65 } },
+  qaisar: { title: 'Қайсар', about: 'квадратный рамный внедорожник', model: 'car_qaisar', power: 7.6, top: 200, idle: 620, redline: 6000, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 4.1, wheelbase: 2.89, color: 0x2f3a30, snow: 2.4, engine: { cyl: 8, turbo: 0.3, loud: 1.05 } },
+  jorga: { title: 'Жорға', about: 'городской кроссовер', model: 'car_jorga', power: 5.9, top: 190, idle: 720, redline: 6500, ratios: [4.9, 2.9, 1.9, 1.45, 1.2, 1, 0.82], final: 3.9, wheelbase: 2.69, color: 0x8e1420, snow: 1.6, engine: { cyl: 4, turbo: 0, loud: 0.65 } },
+  naizagai: { title: 'Найзағай', about: 'электромобиль', model: 'car_naizagai', power: 12.8, top: 230, idle: 0, redline: 16500, ratios: [1], final: 9, wheelbase: 2.875, color: 0x3c4a63, engine: { cyl: 8, turbo: 0, loud: 0.5, electric: true, kw: 300 } },
+  tarlan: { title: 'Тарлан', about: 'советская классика', model: 'car_tarlan', power: 3.9, top: 150, idle: 850, redline: 6000, ratios: [3.67, 2.1, 1.36, 1, 0.82], final: 4.1, wheelbase: 2.424, color: 0xd8c9a4, engine: { cyl: 4, turbo: 0, loud: 0.95 } },
   altai: { title: 'Алтай', about: 'большой внедорожник', model: 'car_altai', power: 7.4, top: 215, idle: 620, redline: 5900, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 3.9, wheelbase: 3.07, color: 0x0a0a0c, snow: 2.1, engine: { cyl: 8, turbo: 0, loud: 0.95 } },
   dauyl: { title: 'Дауыл', about: 'купе с антикрылом', model: 'car_dauyl', power: 12.4, top: 300, idle: 950, redline: 7600, ratios: [4.1, 2.35, 1.65, 1.25, 1, 0.8], final: 3.75, wheelbase: 2.78, color: 0x9a9da3, engine: { cyl: 6, turbo: 1, loud: 1.15 } },
   barys: { title: 'Барыс', about: 'спортивный седан', model: 'car_barys', power: 9.5, top: 250, idle: 800, redline: 7200, ratios: [4.7, 3.1, 2.1, 1.67, 1.29, 1], final: 3.9, wheelbase: 2.95, color: 0x1d4fa8, engine: { cyl: 6, turbo: 0.7, loud: 0.95 } },
@@ -60,7 +64,10 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = fal
     while (car.gear < spec.ratios.length && rpmIn(car.gear) > spec.redline * 0.86) car.gear++;
     while (car.gear > 1 && rpmIn(car.gear) < spec.redline * 0.36) car.gear--;
   }
-  const target = Math.min(spec.redline, Math.max(spec.idle + gas * 1100 * (Math.abs(car.speed) < 3 ? 1 : 0), rpmIn(car.gear)));
+  const { electric } = spec.engine;
+  const target = Math.min(spec.redline, Math.max(electric ? 0 : spec.idle + gas * 1100 * (Math.abs(car.speed) < 3 ? 1 : 0), rpmIn(car.gear)));
+  // сколько мощности сейчас берёт мотор, 0–1: у электромобиля это показывает прибор
+  car.load = (car.load ?? 0) + (Math.abs(accel) * (gas || reversing ? 1 : 0) / spec.power * Math.min(1, 0.12 + Math.abs(car.speed) / 20) - (car.load ?? 0)) * Math.min(1, dt * 6);
   car.rpm += (target - car.rpm) * Math.min(1, dt * 12);
 
   // дрифт включён: под газом в повороте или с ручником задние колёса срываются и скользят

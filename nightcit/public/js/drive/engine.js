@@ -7,8 +7,19 @@ function random(seed) {
   return () => ((n = (n * 48271) % 2147483647) / 2147483647);
 }
 
+// электромотор: ровный поющий тон обмоток с тонкими верхами, без вспышек и трубы
+function whine(rpm, cyl) {
+  const turn = (60 / rpm) * RATE, turns = Math.round((RATE * 1.1) / turn), n = Math.round(turn * turns), out = new Float32Array(n);
+  for (const [order, level] of [[cyl / 2, 0.5], [cyl, 0.16], [cyl * 1.5, 0.2], [cyl * 3, 0.09], [1, 0.05]]) {
+    const w = (2 * Math.PI * order * turns) / n;
+    for (let i = 0; i < n; i++) out[i] += Math.sin(i * w + order) * level * (1 + 0.12 * Math.sin((2 * Math.PI * turns * i) / n));
+  }
+  return out;
+}
+
 // одна зацикленная запись: целое число рабочих циклов, поэтому стык не слышно
-export function engineLoop(rpm, { cyl = 6, loud = 1 } = {}, seed = 7) {
+export function engineLoop(rpm, { cyl = 6, loud = 1, electric = false } = {}, seed = 7) {
+  if (electric) return whine(rpm, cyl);
   const next = random(seed + rpm), cycle = (120 / rpm) * RATE, cycles = Math.max(6, Math.round((RATE * 1.1) / cycle)), n = Math.round(cycle * cycles);
   const push = new Float32Array(n), k = rpm / 6400;
   // цилиндры чуть разные: от этого мотор живой, а восьмёрка бурчит

@@ -202,13 +202,15 @@ export function createSound() {
     // стартер крутит, потом мотор схватывает
     ignite() {
       if (!ctx || muted) return;
+      if (spec?.engine.electric) return void [523, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.07, 0.35, 'sine'), i * 110));
       for (let i = 0; i < 6; i++) setTimeout(() => (click(620, 0.2, 0.07, 2), tone(95, 0.16, 0.08, 'sawtooth', 0.8)), i * 85);
       setTimeout(() => pop(0.5), 540);
     },
     // смотрит, сбросили ли газ: true — из трубы хлопнуло, пора пустить дымок
     drive({ rpm, redline, gas, gear, speed, slip, steer = 0, offroad, inside }) {
       if (!ctx) return false;
-      const at = ctx.currentTime, v = Math.abs(speed), on = muted ? 0 : 1, k = rpm / redline, { turbo: blower = 0, loud = 1 } = spec?.engine ?? {};
+      const at = ctx.currentTime, v = Math.abs(speed), on = muted ? 0 : 1, k = rpm / redline, { turbo: blower = 0, loud = 1, electric } = spec?.engine ?? {};
+      const hum = electric ? Math.min(1, v / 4) * (0.45 + gas * 0.55) : 1; // электромобиль на месте молчит
       const parts = mix(rpm);
       engine.loops.forEach(({ src, level, rpm: own }, i) => {
         src.playbackRate.setTargetAtTime(rpm / own, at, 0.03);
@@ -217,7 +219,7 @@ export function createSound() {
       const shift = gear !== before.gear && gear > 1 && v > 4;
       engine.low.frequency.setTargetAtTime((inside ? 420 : 900) + k * (gas ? (inside ? 1900 : 5200) : inside ? 500 : 1300), at, 0.05);
       if (shift) engine.gain.gain.setValueAtTime(0.03, at); // коробка переключилась: тяга на миг пропадает
-      engine.gain.gain.setTargetAtTime(on * loud * (inside ? 0.7 : 1) * (0.1 + k * 0.1 + gas * (0.09 + k * 0.08)), at, shift ? 0.11 : 0.05);
+      engine.gain.gain.setTargetAtTime(on * loud * hum * (inside ? 0.7 : 1) * (0.1 + k * 0.1 + gas * (0.09 + k * 0.08)), at, shift ? 0.11 : 0.05);
       // турбина раскручивается под газом, при сбросе — «пшш»
       boost += ((gas && k > 0.3 ? k : 0) - boost) * (gas ? 0.03 : 0.12);
       turbo.filter.frequency.setTargetAtTime(2200 + boost * 5200, at, 0.05);

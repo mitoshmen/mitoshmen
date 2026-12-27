@@ -14,7 +14,7 @@ export function beat(mine, rest, night) {
   phase(rest, flow.value);
   dark.value = Math.min(1, night * 1.6);
 }
-const BULBS = { sunqar: 1, samal: 1, tulpar: 1 }; // у старых и простых машин — лампы накаливания, у остальных огонёк бежит наружу
+const BULBS = { sunqar: 1, samal: 1, tulpar: 1, qaisar: 1, tarlan: 1 }; // у старых и простых машин — лампы накаливания, у остальных огонёк бежит наружу
 const clock = (mine) => (mine ? own : flow);
 
 // стекло поворотника: светится по ходу мигания

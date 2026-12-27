@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BANDS, RATE, engineLoop, mix } from '../public/js/drive/engine.js';
-import { CARS } from '../public/js/drive/physics.js';
+import { CARS, createCar, step } from '../public/js/drive/physics.js';
 import { FLEET } from '../public/js/drive/traffic.js';
 import { LEVELS, QUALITY, guess } from '../public/js/drive/settings.js';
 
@@ -36,4 +36,15 @@ test('слабый телефон начинает с самой простой 
   assert.equal(guess(true, { hardwareConcurrency: 8 }), 'mid');
   assert.equal(guess(false, { deviceMemory: 8, hardwareConcurrency: 8 }), 'high');
   for (const l of LEVELS) assert.ok(QUALITY[l]);
+});
+
+test('электромобиль: одна передача, на месте мотор стоит, прибор показывает мощность только под газом', () => {
+  const car = createCar('naizagai');
+  for (let i = 0; i < 60; i++) step(car, {}, 1 / 60);
+  assert.equal(car.rpm, 0);
+  for (let i = 0; i < 150; i++) step(car, { gas: 1 }, 1 / 60);
+  assert.equal(car.gear, 1);
+  assert.ok(car.load > 0.5 && car.load <= 1.4 && car.rpm < CARS.naizagai.redline, `${car.load} ${car.rpm}`);
+  for (let i = 0; i < 90; i++) step(car, {}, 1 / 60);
+  assert.ok(car.load < 0.01);
 });

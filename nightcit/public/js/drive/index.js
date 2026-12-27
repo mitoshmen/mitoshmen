@@ -595,9 +595,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const pick = (box, button) => { for (const x of box.children) x.ariaChecked = String(x === button); };
   $('garage-cars').replaceChildren(...Object.entries(CARS).map(([kind, car]) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', role: 'radio' });
-    b.append(Object.assign(document.createElement('img'), { src: `img/cars/${kind}.png`, alt: '', width: 320, height: 165 }), Object.assign(document.createElement('b'), { textContent: car.title }), Object.assign(document.createElement('small'), { textContent: `${car.about}, до ${car.top} км/ч` }));
+    b.append(Object.assign(document.createElement('img'), { src: `img/cars/${kind}.png`, alt: '', width: 320, height: 165 }), Object.assign(document.createElement('b'), { textContent: car.title }));
     b.onclick = () => {
       Object.assign(choice, { kind, color: car.color });
+      $('garage-about').textContent = `${car.title}: ${car.about}, до ${car.top} км/ч`;
       pick($('garage-cars'), b);
       pick($('garage-colors'), [...$('garage-colors').children].find((c) => c.dataset.color === `#${car.color.toString(16).padStart(6, '0')}`));
     };
@@ -1122,10 +1123,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const spot = (x, z) => ({ x: me.x + cos * x + sin * z, z: me.z - sin * x + cos * z }); // x — влево от машины
     const four = [[1, fitted.front], [-1, fitted.front], [1, fitted.rear], [-1, fitted.rear]].map(([s, l]) => spot(s * fitted.x, l));
     fx.update(dt, camera.position, four, { speed: me.speed, heading: me.heading, steer: me.steer, slip: me.slip, gas: input.gas, offroad, under, snowy: (road.segment?.level ?? 4) > 1 && !under, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
-    const pipes = [-1, 1].map((s) => spot(s * (fitted.pipe ?? 0.55), fitted.tail - 0.05));
+    const pipes = CARS[me.kind].engine.electric ? [] : [-1, 1].map((s) => spot(s * (fitted.pipe ?? 0.55), fitted.tail - 0.05));
     for (const p of pipes) fx.exhaust(p.x, p.z, me.heading, me.speed, input.gas ? 0.9 : Math.max(0.12, 0.45 - Math.abs(me.speed) / 40), dt);
     let smoking = 0;
-    for (const { bot } of cars.values()) if (bot.v < 4 && smoking < 5 && Math.hypot(bot.x - me.x, bot.z - me.z) < 34) { // в пробке дымят и соседи
+    for (const { bot } of cars.values()) if (!CARS[bot.kind]?.engine.electric && bot.v < 4 && smoking < 5 && Math.hypot(bot.x - me.x, bot.z - me.z) < 34) { // в пробке дымят и соседи
       smoking++;
       const b = FIT[bot.kind] ?? BUS;
       fx.exhaust(bot.x + Math.sin(bot.h) * b.tail - Math.cos(bot.h) * 0.5, bot.z + Math.cos(bot.h) * b.tail + Math.sin(bot.h) * 0.5, bot.h, bot.v, 0.22, dt);

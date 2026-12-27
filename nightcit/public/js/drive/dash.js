@@ -1,8 +1,14 @@
 // Приборы. На экране — круглый спортивный прибор, в салоне — щиток с четырьмя циферблатами.
+import { CARS } from './physics.js';
+
 const FONT = 'system-ui, sans-serif';
 const LEFT = 1, RIGHT = 2, HEAD = 4;
 const steps = (top) => (top > 280 ? [320, 40] : top > 200 ? [260, 20] : [220, 20]);
-const gearName = (car) => (car.gear < 0 ? 'R' : Math.abs(car.speed) < 0.1 && !car.stopped ? 'P' : `D${car.gear}`);
+const gearName = (car) => (car.gear < 0 ? 'R' : Math.abs(car.speed) < 0.1 && !car.stopped ? 'P' : CARS[car.kind]?.engine.electric ? 'D' : `D${car.gear}`);
+// правый прибор: обороты, а у электромобиля — сколько киловатт берёт мотор
+const effort = ({ redline, engine }) => (engine.electric
+  ? { top: engine.kw, mark: 50, fine: 10, half: 25, red: engine.kw, unit: 'kW', of: (car) => (car.load ?? 0) * engine.kw }
+  : { top: Math.ceil(redline / 1000), mark: 1, fine: 0.2, half: 0.5, red: redline / 1000 - 0.8, unit: '1/min × 1000', of: (car) => car.rpm / 1000 });
 
 // поворотник, фара, ручник — маленькие рисунки, как на настоящем щитке
 function arrow(g, x, y, r, side) {
@@ -55,7 +61,7 @@ export function createDash(canvas) {
     if (!W) return;
     const kmh = Math.abs(car.speed) * 3.6;
     shown += (kmh - shown) * 0.35;
-    const state = `${W} ${Math.round(shown)} ${Math.round(car.rpm / 60)} ${car.gear} ${mask} ${blink} ${hand} ${drift} ${limit} ${spec.redline}`;
+    const state = `${W} ${Math.round(shown)} ${Math.round(car.rpm / 60)} ${Math.round((car.load ?? 0) * 60)} ${car.gear} ${mask} ${blink} ${hand} ${drift} ${limit} ${spec.redline}`;
     if (state === seen) return; // стрелка на месте: рисовать нечего
     seen = state;
     if (canvas.width !== W || canvas.height !== W) Object.assign(canvas, { width: W, height: W });
@@ -63,7 +69,7 @@ export function createDash(canvas) {
     g.clearRect(0, 0, 200, 200);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const c = 100, A = Math.PI * 0.76, B = Math.PI * 2.24, R = 86, top = Math.ceil(spec.redline / 1000), red = spec.redline / 1000 - 0.8, rpm = Math.min(top, car.rpm / 1000);
+    const c = 100, A = Math.PI * 0.76, B = Math.PI * 2.24, R = 86, { top, red, mark, half, of } = effort(spec), rpm = Math.min(top, of(car));
     const at = (v) => A + (v / top) * (B - A);
     const glass = g.createRadialGradient(c, c, 30, c, c, 98);
     glass.addColorStop(0, '#0a0d14d8');
@@ -89,8 +95,8 @@ export function createDash(canvas) {
     ring(red, top, '#ff3b4d55', 11);
     ring(0, Math.min(rpm, red), '#f3f6ff', 11);
     ring(red, rpm, '#ff3b4d', 11);
-    for (let v = 0; v <= top; v += 0.5) {
-      const a = at(v), cos = Math.cos(a), sin = Math.sin(a), whole = v % 1 === 0;
+    for (let v = 0; v <= top; v += half) {
+      const a = at(v), cos = Math.cos(a), sin = Math.sin(a), whole = v % mark === 0;
       g.strokeStyle = '#0a0d14';
       g.lineWidth = whole ? 2.2 : 1.1;
       g.beginPath();
@@ -98,7 +104,7 @@ export function createDash(canvas) {
       g.lineTo(c + cos * 93, c + sin * 93);
       g.stroke();
       if (!whole) continue;
-      g.fillStyle = v >= red ? '#ff6d7b' : v <= rpm + 0.2 ? '#fff' : '#94a0b8';
+      g.fillStyle = v >= red && red < top ? '#ff6d7b' : v <= rpm + mark * 0.2 ? '#fff' : '#94a0b8';
       g.font = `600 12px ${FONT}`;
       g.fillText(v, c + cos * 67, c + sin * 67);
     }
@@ -110,6 +116,7 @@ export function createDash(canvas) {
     g.fillStyle = '#aab6cc';
     g.font = `600 11px ${FONT}`;
     g.fillText(drift ? 'км/ч · дрифт' : 'км/ч', c, 126);
+    if (spec.engine.electric) g.fillText('кВт', c, 50);
     // передача в разрыве кольца
     g.fillStyle = rpm > red ? '#ff3b4d' : '#ffb347';
     g.beginPath();
@@ -125,8 +132,8 @@ export function createDash(canvas) {
     };
     tell(mask & LEFT && blink, '#3df07f', (q, x, y, r) => arrow(q, x, y, r, -1), 62, 46);
     tell(mask & RIGHT && blink, '#3df07f', (q, x, y, r) => arrow(q, x, y, r, 1), 138, 46);
-    tell(mask & HEAD, '#58c4ff', lamp, 62, 146);
-    tell(hand, '#ff465a', parking, 138, 146);
+    tell(mask & HEAD, '#58c4ff', lamp, 76, 143);
+    tell(hand, '#ff465a', parking, 124, 143);
   }
 
   // ---------- щиток в салоне ----------
@@ -185,9 +192,9 @@ export function createDash(canvas) {
     f.textBaseline = 'middle';
     f.fillStyle = '#050506';
     f.fillRect(0, 0, WIDE, HIGH);
-    const [max, mark] = steps(spec.top), top = Math.ceil(spec.redline / 1000);
+    const [max, mark] = steps(spec.top), right = effort(spec);
     dial(378, BIG, FROM, TO, max, max > 240 ? 40 : 20, 10, 'km/h', undefined);
-    dial(870, BIG, FROM, TO, top, 1, 0.2, '1/min × 1000', spec.redline / 1000 - 0.6);
+    dial(870, BIG, FROM, TO, right.top, right.mark, right.fine, right.unit, spec.engine.electric ? undefined : right.red + 0.2);
     dial(96, SMALL, SF, ST, 1, 0.5, 0.25, '', 0.13);
     dial(1152, SMALL, SF, ST, 1, 0.5, 0.25, '', 0.86);
     // бак и градусник
@@ -232,7 +239,7 @@ export function createDash(canvas) {
     p.fill();
   }
   function panel(car, spec, { mask = 0, blink = false, hand = 0, limit = 0, clock = '', scale = 1 } = {}) {
-    const W = Math.round(WIDE * scale), kmh = Math.abs(car.speed) * 3.6, [max] = steps(spec.top), top = Math.ceil(spec.redline / 1000);
+    const W = Math.round(WIDE * scale), kmh = Math.abs(car.speed) * 3.6, [max] = steps(spec.top), { top, of } = effort(spec);
     if (inside.width !== W) Object.assign(inside, { width: W, height: Math.round(HIGH * scale) });
     if (drawn !== spec.model) {
       drawn = spec.model;
@@ -271,7 +278,7 @@ export function createDash(canvas) {
     tell(hand, '#ff465a', parking, 870, MID + 116);
     const at = (v, from, to) => from + Math.max(0, Math.min(1, v)) * (to - from);
     needle(378, BIG, at(shown / max, FROM, TO), 6);
-    needle(870, BIG, at(car.rpm / 1000 / top, FROM, TO), 6);
+    needle(870, BIG, at(of(car) / top, FROM, TO), 6);
     needle(96, SMALL, at(fuel, SF, ST), 4);
     needle(1152, SMALL, at(heat, SF, ST), 4);
   }
