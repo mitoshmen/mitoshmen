@@ -1,4 +1,5 @@
 // Город Алматы без графики: дороги, дома, где асфальт, куда можно ехать. Работает и в Node.
+import { createDecks, topOf } from './decks.js';
 import { createJoints } from './joints.js';
 import { VENUES, localOf, parkedAt, paved, spotOf } from './venues.js';
 
@@ -31,7 +32,7 @@ export function createCity(data, venues = VENUES) {
   const tiles = new Map(), segments = [];
   const tile = (x, z) => {
     const k = key(cell(x), cell(z));
-    if (!tiles.has(k)) tiles.set(k, { i: cell(x), j: cell(z), roads: [], houses: [], trees: [], paths: [], things: [], stops: [], corners: [], zebras: [], pools: [], fences: [], parking: [], play: [], pitch: [] });
+    if (!tiles.has(k)) tiles.set(k, { i: cell(x), j: cell(z), roads: [], houses: [], trees: [], paths: [], things: [], stops: [], corners: [], zebras: [], pools: [], decks: new Set(), fences: [], parking: [], play: [], pitch: [] });
     return tiles.get(k);
   };
   const node = (x, z) => `${x},${z}`;
@@ -139,12 +140,14 @@ export function createCity(data, venues = VENUES) {
   };
 
   // ближайшая дорога: название и расстояние от края асфальта; skip — не считать эту дорогу
-  function roadAt(x, z, skip = null) {
+  // y — на какой высоте стоим: дорога над головой или под мостом не считается
+  function roadAt(x, z, skip = null, y = null) {
     let best = null, gap = Infinity, named = '', namedGap = 6;
     for (const [, t] of around(x, z))
       for (const s of t.roads) {
         if (s.road === skip) continue;
         const g = away(s, x, z) - s.width / 2;
+        if (y !== null && (s.h0 || s.h1 || y > 2) && Math.abs(topOf(s, (x - s.ax) * s.ux + (z - s.az) * s.uz) - y) > 2.4) continue;
         if (g < gap) [best, gap] = [s, g];
         // рядом со съездом показываем большую улицу, а не безымянный кусок
         if (g < namedGap && names[s.name]) [named, namedGap] = [names[s.name], g];
@@ -204,8 +207,15 @@ export function createCity(data, venues = VENUES) {
     const [a, b] = localOf(v, x, z);
     return Math.abs(a) < v.w / 2 + 4 && b > -v.d / 2 - 3 && b < v.edge - 5;
   });
-  const city = { data, names, roads, segments, venues, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
+  const city = { tile, tileAt: (x, z) => tiles.get(key(cell(x), cell(z))), data, names, roads, segments, venues, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
   city.joints = createJoints(city);
+  city.decks = createDecks(city);
+  // переход под мостом на плоской карте мог попасть на сам мост: оттуда его убираем
+  city.joints.zebras = city.joints.zebras.filter((q) => {
+    const high = city.decks.along(q.road, q.x, q.z) > 1;
+    if (high) q.road.zebras.splice(q.road.zebras.indexOf(q), 1);
+    return !high;
+  });
   for (const c of city.joints.corners) tile(c.x, c.z).corners.push(c);
   for (const c of city.joints.zebras) tile(c.x, c.z).zebras.push(c);
   return city;

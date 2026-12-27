@@ -8,6 +8,8 @@ import { createCity } from './city.js';
 import { createStreets } from './streets.js';
 import { createPeople } from './people.js';
 import { pulse, shape, stockMaterial } from './stock.js';
+import { BUS, makeBus } from './bus.js';
+import { createHill } from './hill.js';
 import { createTraffic } from './traffic.js';
 import { makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
 import { createSignals, CYCLE } from './signals.js';
@@ -32,7 +34,6 @@ const $ = (id) => document.getElementById(id);
 const STREETS = ['Әл-Фараби даңғылы', 'Төле би көшесі', 'Рысқұлов даңғылы', 'Розыбакиев көшесі', 'Абай даңғылы', 'Достық даңғылы', 'Саин көшесі', 'Райымбек даңғылы', 'Назарбаев даңғылы', 'Сейфуллин даңғылы', 'Жандосов көшесі', 'Тимирязев көшесі'];
 const COLORS = ['#1d4fa8', '#e9ecf2', '#0a0a0c', '#b3121f', '#9a9da3', '#2a9d8f', '#e08a1e'];
 const VIEWS = ['сзади', 'из салона', 'с капота', 'сверху'];
-const geo = (lat, lon, city) => [(lon - city.data.lon) * 111320 * Math.cos((city.data.lat * Math.PI) / 180), (city.data.lat - lat) * 111132];
 const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
   let n = i * 7919 + 13; // номера ботов у всех игроков одинаковые
   return randomPlate(() => ((n = (n * 48271) % 2147483647) / 2147483647), i % 6 ? '02' : '05').text;
@@ -109,10 +110,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (rig.full && quality().lite) setCar();
   }
 
+  let hill = null;
   function scenery() {
-    const [tx, tz] = geo(43.2333, 76.9756, city);
-    const tower = prop(scene, 'tv_tower', tx, 0, tz);
+    const tower = prop(scene, 'tv_tower', 0, 0, 0);
     tower.traverse((o) => o.isMesh && (o.material = Object.assign(o.material.clone(), { fog: false })));
+    hill = createHill(scene, city, streets.snow, tower);
   }
 
   // своя машина: сразу простая, как только скачалась подробная — она
@@ -160,12 +162,13 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (spot) settle(spot);
   }
   function settle(spot) {
-    Object.assign(me, spot, { speed: 0, gear: 1, steer: 0, course: spot.heading, slip: 0 });
+    Object.assign(me, { y: 0 }, spot, { speed: 0, gear: 1, steer: 0, course: spot.heading, slip: 0 });
     fx.break();
     people.reset();
     drift.drop();
     chase = null;
     orbit = pitch = 0;
+    if (!spot.y) me.y = city.decks.at(me.x, me.z, 0, me.heading);
     streets.update(me.x, me.z, Math.round(quality().see), quality().rich, true);
   }
 
@@ -199,7 +202,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   async function start() {
     if (loading) return;
     if (active) { // сменили машину, не выходя с улицы
-      Object.assign(me, createCar(choice.kind, me.x, me.z, me.heading));
+      Object.assign(me, createCar(choice.kind, me.x, me.z, me.heading), { y: me.y });
       $('garage').hidden = true;
       sound.motor(CARS[choice.kind]);
       return setCar();
@@ -453,7 +456,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       mast.visible = !!c;
       if (!c) return;
       const side = c.road.width / 2 + 1.1; // справа по ходу, стрела над дорогой
-      mast.position.set(c.x - Math.cos(c.h) * side, 0, c.z + Math.sin(c.h) * side);
+      mast.position.set(c.x - Math.cos(c.h) * side, city.decks.at(c.x, c.z, 0, c.h), c.z + Math.sin(c.h) * side);
       mast.rotation.y = c.h;
     });
   }
@@ -701,7 +704,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         const tag = label(p.name, 0.55);
         tag.position.y = 2.5;
         car.root.add(tag);
-        car.root.position.set(d.x, 0, d.z);
+        car.root.position.set(d.x, city.decks.at(d.x, d.z, me.y, d.h), d.z);
         car.root.rotation.y = d.h;
         scene.add(car.root);
         drivers.set(p.id, (t = { car, color: d.color, plate: p.plate }));
@@ -711,6 +714,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       const { root } = t.car, k = Math.min(1, dt * 9), ox = root.position.x, oz = root.position.z;
       root.position.x += (d.x - ox) * k;
       root.position.z += (d.z - oz) * k;
+      root.position.y += (city.decks.at(root.position.x, root.position.z, root.position.y, d.h) - root.position.y) * k;
       const turn = wrap(d.h - root.rotation.y);
       root.rotation.y += turn * k;
       t.car.roll((root.position.x - ox) * Math.sin(d.h) + (root.position.z - oz) * Math.cos(d.h), -turn * 2);
@@ -731,7 +735,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       alive.add(bot.id);
       let c = cars.get(bot.id);
       if (!c) {
-        const car = makeCar(bot.kind, bot.color, { plate: BOT_PLATES[bot.order % BOT_PLATES.length] });
+        const car = bot.bus ? makeBus(bot.color, 1 + (bot.order % 230)) : makeCar(bot.kind, bot.color, { plate: BOT_PLATES[bot.order % BOT_PLATES.length] });
         car.root.rotation.order = 'YXZ';
         scene.add(car.root);
         cars.set(bot.id, (c = { car, bot }));
@@ -739,7 +743,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       c.bot = bot;
       const { root } = c.car, moved = c.x === undefined ? 0 : Math.hypot(bot.x - c.x, bot.z - c.z);
       [c.x, c.z] = [bot.x, bot.z];
-      root.position.set(bot.x, 0, bot.z);
+      root.position.set(bot.x, bot.y, bot.z);
+      root.rotation.x = -bot.climb;
       c.steer = (c.steer ?? 0) * 0.9 - wrap(bot.h - root.rotation.y) * 1.5;
       root.rotation.y = bot.h;
       c.car.roll(moved, c.steer);
@@ -755,10 +760,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
 
   // удар о машину: каждая — два круга, спереди и сзади
   function bump(t) {
-    const near = [...[...cars.values()].map((c) => ({ x: c.bot.x, z: c.bot.z, h: c.bot.h, bot: c.bot })), ...[...drivers.values()].map((d) => ({ x: d.car.root.position.x, z: d.car.root.position.z, h: d.car.root.rotation.y }))];
+    const near = [...[...cars.values()].map((c) => ({ x: c.bot.x, z: c.bot.z, h: c.bot.h, y: c.bot.y, bot: c.bot })), ...[...drivers.values()].map((d) => ({ x: d.car.root.position.x, z: d.car.root.position.z, h: d.car.root.rotation.y, y: d.car.root.position.y }))];
     for (const o of near) {
-      if (Math.hypot(o.x - me.x, o.z - me.z) > 6) continue;
-      for (const a of [-1.3, 1.3]) for (const b of [-1.3, 1.3]) {
+      if (Math.hypot(o.x - me.x, o.z - me.z) > (o.bot?.bus ? 9 : 6) || Math.abs(o.y - me.y) > 2) continue;
+      for (const a of [-1.3, 1.3]) for (const b of o.bot?.bus ? [-4.8, -2.4, 0, 2.4, 4.8] : [-1.3, 1.3]) {
         const dx = me.x + Math.sin(me.heading) * a - o.x - Math.sin(o.h) * b, dz = me.z + Math.cos(me.heading) * a - o.z - Math.cos(o.h) * b;
         const d = Math.hypot(dx, dz);
         if (d >= 1.85 || d === 0) continue;
@@ -834,7 +839,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   }
 
   const target = new THREE.Vector3();
-  let tow = 0, jolt = 0, reel = 6.3;
+  let tow = 0, jolt = 0, reel = 6.3, climb = 0;
   function frame(dt, t) {
     tune(dt);
     weather(t);
@@ -843,7 +848,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const steer = wheelTurn ?? (on('right') - on('left') || stick?.steer || 0);
     const input = { gas: on('gas') || stick?.gas || 0, brake: on('brake') || stick?.brake || 0, steer, hand: on('hand') || stick?.hand || 0, drift: settings.drift === 'on' };
     const before = { x: me.x, z: me.z, speed: me.speed, heading: me.heading };
-    const road = city.roadAt(me.x, me.z), lotHere = city.paved(me.x, me.z), offroad = road.gap > 0.3 && !lotHere;
+    const road = city.roadAt(me.x, me.z, null, me.y ?? 0), lotHere = city.paved(me.x, me.z), offroad = road.gap > 0.3 && !lotHere;
     // мелкие шаги: на слабом телефоне машина едет так же, как на быстром
     for (let left = dt; left > 1e-4; left -= 1 / 60) step(me, input, Math.min(left, 1 / 60), { offroad: road.gap > 2.5 && !lotHere });
     const fitted = FIT[me.kind];
@@ -854,6 +859,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     // стена дома: скользим вдоль неё
     let hit = slide(me, [[fitted.x, fitted.nose], [0, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, 0], [-fitted.x, 0], [fitted.x, fitted.tail], [0, fitted.tail], [-fitted.x, fitted.tail]], city.push);
+    // перила эстакады и стенка насыпи
+    hit = Math.max(hit, slide(me, [[fitted.x, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, fitted.tail], [-fitted.x, fitted.tail]], (x, z) => city.decks.wall(x, z, me.y) ?? hill.push(x, z)));
     // деревья, столбы и стоящие машины держат, заборы и скамейки разлетаются
     streets.touch(me, fitted, (p) => (hit = Math.max(hit, post(me, fitted, p))), (x, z) => {
       me.speed *= 0.88;
@@ -869,6 +876,12 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       navigator.vibrate?.(40);
     }
     const sin = Math.sin(me.heading), cos = Math.cos(me.heading);
+    // эстакада: высота под передними и задними колёсами
+    const front = city.decks.at(me.x + sin * 1.4, me.z + cos * 1.4, me.y, me.heading), rear = city.decks.at(me.x - sin * 1.4, me.z - cos * 1.4, me.y, me.heading);
+    me.y += ((front + rear) / 2 - me.y) * Math.min(1, dt * 14);
+    climb += (Math.atan2(front - rear, 2.8) - climb) * Math.min(1, dt * 10);
+    fx.floor(me.y);
+    hill.update(seconds(), me.x, me.z);
     bump(t);
 
     // поворотник гаснет сам, когда поворот закончен
@@ -881,11 +894,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if ((signal || hazard) && blink !== ticking) sound.tick(blink, hazard);
     // камера на перекрёстке
     const time = seconds();
-    if (me.speed > 1.5 && signals.ran(before, me, me.course, time)) {
+    if (me.speed > 1.5 && me.y < 2.5 && signals.ran(before, me, me.course, time)) {
       flash();
       send({ t: 'redlight' });
     }
-    const shot = sergek.pass(before, me, me.course, me.speed);
+    const shot = me.y < 2.5 && sergek.pass(before, me, me.course, me.speed);
     if (shot?.over) {
       flash();
       ticket = shot;
@@ -906,8 +919,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const braking = me.gear > 0 ? input.brake && me.speed > 0.3 : input.gas && me.speed < -0.3;
     const mask = (hazard ? LEFT | RIGHT : signal) | (lit ? HEAD : 0) | (braking || input.hand ? BRAKE : 0) | (me.gear < 0 ? BACK : 0) | (honking ? HORN : 0);
 
-    rig.root.position.set(me.x, 0, me.z);
-    rig.root.rotation.y = me.heading;
+    rig.root.position.set(me.x, me.y, me.z);
+    rig.root.rotation.set(-climb, me.heading, 0, 'YXZ');
     // кузов клюёт носом при торможении и кренится в повороте
     const accel = (me.speed - before.speed) / Math.max(dt, 0.001);
     lastAccel += (Math.max(-13, Math.min(9, accel)) - lastAccel) * Math.min(1, dt * 6);
@@ -947,8 +960,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       if (lift < 8) while (reach > 2.6 && city.blocked(me.x - Math.sin(angle) * reach, me.z - Math.cos(angle) * reach)) reach -= 0.4;
       reel += (reach - reel) * (reach < reel ? Math.min(1, dt * 14) : Math.min(1, dt * 4));
       const rough = (offroad ? 0.035 : 0.006) * rush + jolt * 0.16, sx = Math.sin(t * 41) * rough, sy = Math.sin(t * 53 + 1) * rough;
-      camera.position.set(me.x - Math.sin(angle) * reel + cos * sx, lift + sy, me.z - Math.cos(angle) * reel - sin * sx);
-      camera.lookAt(target.set(me.x + Math.sin(chase) * lead, (camera.aspect < 1 ? 0 : -0.1) + eyes * 2.2 + Math.min(1, Math.abs(around)) * 0.5 - Math.min(0, pitch) * 26, me.z + Math.cos(chase) * lead));
+      camera.position.set(me.x - Math.sin(angle) * reel + cos * sx, me.y + lift + sy, me.z - Math.cos(angle) * reel - sin * sx);
+      camera.lookAt(target.set(me.x + Math.sin(chase) * lead, me.y + (camera.aspect < 1 ? 0 : -0.1) + eyes * 2.2 + Math.min(1, Math.abs(around)) * 0.5 - Math.min(0, pitch) * 26, me.z + Math.cos(chase) * lead));
     } else {
       const [ex, ey, ez] = cam === 1 ? fitted.eye : [0, fitted.lampY + 0.62, fitted.nose - 1.35];
       if (!grabbed && performance.now() > orbitTill) {
@@ -956,8 +969,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         pitch -= pitch * Math.min(1, dt * 4);
       }
       const turn = me.heading + (behind ? Math.PI : orbit), shake = Math.sin(t * 37) * Math.min(1, Math.abs(me.speed) / 30) * (offroad ? 0.012 : 0.0015);
-      camera.position.set(me.x + ex * cos + ez * sin, ey + shake, me.z - ex * sin + ez * cos);
-      camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, ey - (cam === 1 ? 4.6 : 1.8) - pitch * 26, camera.position.z + Math.cos(turn) * 30));
+      camera.position.set(me.x + ex * cos + ez * sin, me.y + ey + shake, me.z - ex * sin + ez * cos);
+      camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, me.y + ey + Math.sin(climb) * 30 - (cam === 1 ? 4.6 : 1.8) - pitch * 26, camera.position.z + Math.cos(turn) * 30));
       if (cam === 1) camera.fov = camera.aspect < 1 ? 86 : 66;
     }
     camera.updateProjectionMatrix();
@@ -970,7 +983,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     let smoking = 0;
     for (const { bot } of cars.values()) if (bot.v < 4 && smoking < 5 && Math.hypot(bot.x - me.x, bot.z - me.z) < 34) { // в пробке дымят и соседи
       smoking++;
-      const b = FIT[bot.kind];
+      const b = FIT[bot.kind] ?? BUS;
       fx.exhaust(bot.x + Math.sin(bot.h) * b.tail - Math.cos(bot.h) * 0.5, bot.z + Math.cos(bot.h) * b.tail + Math.sin(bot.h) * 0.5, bot.h, bot.v, 0.22, dt);
     }
 

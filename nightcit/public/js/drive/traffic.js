@@ -7,13 +7,25 @@ const CRAWL = 0.62; // на сколько падает скорость, ког
 export const FLEET = ['sunqar', 'samal', 'tulpar', 'barys', 'sultan', 'sunqar', 'altai', 'barys', 'samal', 'sunqar', 'tulpar', 'dauyl', 'samal', 'altai', 'sultan', 'qyran'];
 export const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0xb3121f, 0x1d4fa8, 0xd8d2c2, 0x2f5d4a, 0x5b2333];
 
+const BUSES = [0x2f9e5b, 0x2f9e5b, 0xe9ecf2], DWELL = 7; // сколько секунд автобус стоит на остановке
+
+// подъём на эстакаду кончается посреди участка: точки пути ставим чаще
+const dense = (p) => {
+  const out = [p[0], p[1]];
+  for (let i = 2; i < p.length; i += 2) {
+    const n = Math.max(1, Math.ceil(Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]) / 15));
+    for (let k = 1; k <= n; k++) out.push(p[i - 2] + ((p[i] - p[i - 2]) * k) / n, p[i - 1] + ((p[i + 1] - p[i - 1]) * k) / n);
+  }
+  return out;
+};
+
 // Маршруты: дороги склеиваются в длинные пути по ходу движения, каждая полоса используется один раз
-export function buildRoutes(roads) {
+export function buildRoutes(roads, allowed = () => true, topAt = () => 0) {
   const edges = [], out = new Map();
   for (const road of roads) {
     if (road.level > 2 || road.len < 4) continue;
     for (const back of road.one ? [false] : [false, true]) {
-      const p = road.pts, n = p.length;
+      const p = road.steep ? dense(road.pts) : road.pts, n = p.length;
       const pts = back ? Array.from({ length: n }, (_, i) => p[n - 2 - (i & ~1) + (i & 1)]) : p;
       const e = { road, pts, from: back ? road.to : road.from, to: back ? road.from : road.to,
         a: Math.atan2(pts[2] - pts[0], pts[3] - pts[1]), b: Math.atan2(pts[n - 2] - pts[n - 4], pts[n - 1] - pts[n - 3]), used: false, back };
@@ -26,7 +38,7 @@ export function buildRoutes(roads) {
   const next = (e) => {
     let best = null, cost = 1.1;
     for (const n of out.get(e.to) ?? []) {
-      if (n.used || (n.road === e.road && n.back !== e.back)) continue;
+      if (n.used || (n.road === e.road && n.back !== e.back) || !allowed(e.road, n.road)) continue;
       const c = turn(e.b, n.a) + (n.road.name === e.road.name ? 0 : 0.35);
       if (c < cost) [best, cost] = [n, c];
     }
@@ -36,7 +48,7 @@ export function buildRoutes(roads) {
   const routes = [];
   for (const start of [...edges.filter((e) => !fed.has(e)), ...edges].sort((a, b) => a.road.level - b.road.level)) {
     if (start.used) continue;
-    const pts = [], half = [];
+    const pts = [], half = [], tops = [], parts = [];
     let len = 0;
     for (let e = start; e && len < 9000; e = next(e)) {
       e.used = true;
@@ -45,6 +57,8 @@ export function buildRoutes(roads) {
       for (let i = pts.length ? 2 : 0; i < e.pts.length; i += 2) {
         pts.push(e.pts[i], e.pts[i + 1]);
         half.push(side);
+        parts.push(e.road);
+        tops.push(topAt(e.road, e.pts[i], e.pts[i + 1]));
       }
       len += e.road.len;
     }
@@ -58,11 +72,28 @@ export function buildRoutes(roads) {
       box[3] = Math.max(box[3], pts[i + 1]);
     }
     const { level, one, width } = start.road;
-    routes.push({ id: routes.length, pts, half, at, box, len: at.at(-1), pace: PACE[level] * (0.92 + ((routes.length * 7) % 10) / 60), lanes: Math.max(1, Math.floor((one ? width : width / 2) / LANE)), share: share(start.road), count: Math.floor(len / (SPACING[level] + (DENSE[level] - SPACING[level]) * share(start.road))), calm: 0 });
+    routes.push({ id: routes.length, pts, half, tops, parts, level, at, box, len: at.at(-1), pace: PACE[level] * (0.92 + ((routes.length * 7) % 10) / 60), lanes: Math.max(1, Math.floor((one ? width : width / 2) / LANE)), share: share(start.road), count: Math.floor(len / (SPACING[level] + (DENSE[level] - SPACING[level]) * share(start.road))), calm: 0 });
     const route = routes.at(-1);
     route.calm = Math.min(1, len / SPACING[level] / Math.max(1, route.count)); // какая доля машин едет ночью
   }
   return routes;
+}
+
+// где на пути стоят автобусные остановки: [расстояние, …] по правой стороне
+export function halts(route, stops) {
+  const out = [];
+  for (const { x, z, road } of stops) {
+    if (x < route.box[0] - 30 || x > route.box[2] + 30 || z < route.box[1] - 30 || z > route.box[3] + 30) continue;
+    for (let i = 0; i + 1 < route.parts.length; i++) {
+      if (route.parts[i] !== road && route.parts[i + 1] !== road) continue;
+      const ax = route.pts[i * 2], az = route.pts[i * 2 + 1], dx = route.pts[i * 2 + 2] - ax, dz = route.pts[i * 2 + 3] - az, len = Math.hypot(dx, dz) || 1;
+      const s = ((x - ax) * dx + (z - az) * dz) / len, side = ((z - az) * dx - (x - ax) * dz) / len;
+      if (s < 0 || s > len || side < 0 || side > 22) continue;
+      out.push(route.at[i] + s);
+      break;
+    }
+  }
+  return out.sort((a, b) => a - b);
 }
 
 export function pointOn(route, s, lane, out = {}) {
@@ -75,18 +106,22 @@ export function pointOn(route, s, lane, out = {}) {
   }
   const k = (s - at[lo]) / (at[hi] - at[lo] || 1), i = lo * 2, j = hi * 2;
   const dx = pts[j] - pts[i], dz = pts[j + 1] - pts[i + 1], len = Math.hypot(dx, dz) || 1;
-  const off = half[lo] + (half[hi] - half[lo]) * k + (lane - (route.lanes - 1) / 2) * LANE;
+  // lane null — вплотную к правому бордюру
+  const off = lane === null ? route.parts[lo].width / 2 - 1.9 : half[lo] + (half[hi] - half[lo]) * k + (lane - (route.lanes - 1) / 2) * LANE;
   out.x = pts[i] + dx * k - (dz / len) * off;
   out.z = pts[i + 1] + dz * k + (dx / len) * off;
   out.h = Math.atan2(dx, dz);
+  out.y = route.tops[lo] + (route.tops[hi] - route.tops[lo]) * k;
+  out.climb = Math.atan2(route.tops[hi] - route.tops[lo], len);
   return out;
 }
 
 // hours(секунды) — время суток в часах без сброса в полночь
 export function createTraffic(city, clock, signals = null, hours = (time) => time / 3600) {
-  const routes = buildRoutes(city.roads);
+  const routes = buildRoutes(city.roads, city.joints.allowed, city.decks.along);
   const near = new Map(); // машины рядом с игроком
-  let scanned = -1;
+  let scanned = -1, places = null;
+  const placed = () => (places ??= city.data.stops.map(([hx, hz]) => ({ x: hx / 2, z: hz / 2, road: city.roadAt(hx / 2, hz / 2).segment?.road })));
   const spot = {}, ahead = {};
   // в час пик едут медленнее; путь — точный интеграл скорости, поэтому никто не прыгает
   const along = (route, n, time) => ((((n + ((n * 37) % 11) / 24) * (route.len / route.count) + route.pace * (time - CRAWL * route.share * 3600 * piled(hours(time)))) % route.len) + route.len) % route.len;
@@ -117,7 +152,8 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
         if (d < 70 && scanned >= 0) continue;
         const mix = route.id * 13 + n * 7;
         route.stops ??= signals ? signals.along(route.pts, route.at) : [];
-        near.set(id, { id, s: 0, stops: route.stops, blocked: false, order: route.id * 1000 + n, route, n, lane: mix % route.lanes, kind: FLEET[mix % FLEET.length], color: PAINTS[(mix * 5 + n) % PAINTS.length], v: route.pace, delay: 0, stuck: 0, free: 0, hazard: 0, signal: 0, brake: false, x: null });
+        const bus = route.level < 2 && mix % 9 === 4 && (route.halts ??= halts(route, placed())).length > 0;
+        near.set(id, { id, s: 0, stops: route.stops, blocked: false, order: route.id * 1000 + n, route, n, lane: bus ? null : mix % route.lanes, bus, served: -1, dwell: 0, kind: bus ? 'bus' : FLEET[mix % FLEET.length], color: bus ? BUSES[mix % BUSES.length] : PAINTS[(mix * 5 + n) % PAINTS.length], v: route.pace, delay: 0, stuck: 0, free: 0, hazard: 0, signal: 0, brake: false, x: null });
       }
       keep.add(id);
     }
@@ -134,10 +170,10 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
       const { route } = bot;
       let block = false;
       if (bot.x !== null) {
-        const fx = Math.sin(bot.h), fz = Math.cos(bot.h), reach = 7.5 + bot.v * 0.9;
+        const fx = Math.sin(bot.h), fz = Math.cos(bot.h), reach = (bot.bus ? 11.5 : 7.5) + bot.v * 0.9;
         const sees = (p, side) => {
           const dx = p.x - bot.x, dz = p.z - bot.z, f = dx * fx + dz * fz;
-          return f > 0.5 && f < reach && Math.abs(dx * fz - dz * fx) < side;
+          return Math.abs((p.y ?? 0) - bot.y) < 2.5 && f > 0.5 && f < reach && Math.abs(dx * fz - dz * fx) < side;
         };
         block = others.some((p) => sees(p, 1.9));
         if (!block && time > bot.free)
@@ -159,6 +195,20 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
         const left = stop.s - 3.4 - bot.s, light = signals.state(stop.j, stop.group, time);
         if (left < (bot.v * bot.v) / 7 + 10 && (light === 'red' || light === 'ready' || (light === 'yellow' && left > bot.v * 1.1))) want = left < 0.5 ? 0 : Math.min(want, Math.sqrt(7 * left));
       }
+      // автобус встаёт у остановки, высаживает и едет дальше
+      if (bot.bus && bot.x !== null) {
+        if (bot.s < bot.served - 60) bot.served = -1; // маршрут пошёл по кругу
+        const halt = route.halts.find((v) => v > bot.s - 8 && v > bot.served);
+        if (bot.dwell > 0) {
+          bot.dwell -= dt;
+          want = 0;
+          if (bot.dwell <= 0) bot.served = halt;
+        } else if (halt !== undefined) {
+          const left = halt + 3 - bot.s; // двери напротив павильона
+          if (left < (bot.v * bot.v) / 5 + 14) want = Math.min(want, Math.sqrt(5 * Math.max(0, left)));
+          if (left < 1.2 && bot.v < 1.8) bot.dwell = DWELL;
+        }
+      }
       bot.brake = want < bot.v - 0.3;
       bot.v += Math.max(-9 * dt, Math.min(3 * dt, want - bot.v));
       bot.delay = Math.max(0, bot.delay + (pace - bot.v) * dt);
@@ -169,10 +219,12 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
       pointOn(route, s, bot.lane, spot);
       pointOn(route, Math.min(route.len, s + 22), bot.lane, ahead);
       const bend = Math.atan2(Math.sin(ahead.h - spot.h), Math.cos(ahead.h - spot.h));
-      bot.signal = bend > 0.5 ? 1 : bend < -0.5 ? 2 : 0; // курс растёт влево
-      if (bot.x === null || Math.hypot(spot.x - bot.x, spot.z - bot.z) > 25) Object.assign(bot, { x: spot.x, z: spot.z, h: spot.h });
+      bot.signal = bend > 0.5 ? 1 : bend < -0.5 || bot.dwell > 1 ? 2 : 0; // курс растёт влево
+      if (bot.x === null || Math.hypot(spot.x - bot.x, spot.z - bot.z) > 25) Object.assign(bot, { y: spot.y, climb: spot.climb, x: spot.x, z: spot.z, h: spot.h });
       else {
         const k = Math.min(1, dt * 5);
+        bot.y += (spot.y - bot.y) * k;
+        bot.climb += (spot.climb - bot.climb) * k;
         bot.x += (spot.x - bot.x) * k;
         bot.z += (spot.z - bot.z) * k;
         bot.h += Math.atan2(Math.sin(spot.h - bot.h), Math.cos(spot.h - bot.h)) * Math.min(1, dt * 4);

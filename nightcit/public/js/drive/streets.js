@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prop } from '../props.js';
 import { TILE, sidewalk } from './city.js';
+import { OPEN, topOf } from './decks.js';
 import { HALF, PATH, arrows, lanesOf, without } from './joints.js';
 import { createLots, createSquares } from './lots.js';
 import { addShape, fuse, loadStock, pulse, shape, stockMaterial } from './stock.js';
@@ -193,7 +194,7 @@ export async function createStreets(scene, city, signals, plain = false) {
     if (name === 'snow_drift') for (let i = 0, c = geo.attributes.color; i < c.count; i++) c.setXYZ(i, 0.62, 0.62, 0.645);
     addShape(name, geo);
   }
-  const paving = untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0xb4b0aa }), 0.5), curb = new THREE.MeshLambertMaterial({ color: 0x9a9ca0 }), ditch = new THREE.MeshLambertMaterial({ color: 0x3a3e46 });
+  const paving = untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0xb4b0aa }), 0.5), curb = new THREE.MeshLambertMaterial({ color: 0x9a9ca0 }), wallMaterial = new THREE.MeshLambertMaterial({ map: snowMap, color: 0x9c9a94, side: THREE.DoubleSide }), ditch = new THREE.MeshLambertMaterial({ color: 0x3a3e46 });
   const ads = ADS.map(([big, small, back, ink]) => {
     const canvas = Object.assign(document.createElement('canvas'), { width: 512, height: 256 }), g = canvas.getContext('2d');
     const fade = g.createLinearGradient(0, 0, 512, 256);
@@ -306,19 +307,21 @@ export async function createStreets(scene, city, signals, plain = false) {
   };
   const ry0 = (s, go) => Math.atan2(s.ux * go, s.uz * go);
 
+  const FLAT = [0, 0, 0, 0];
   function* build(t, rich) {
     const group = new THREE.Group();
     const ox = t.i * TILE, oz = t.j * TILE; // точка отсчёта куска: у больших координат не хватает точности
     group.position.set(ox, 0, oz);
     const flat = () => ({ pos: [], uv: [] });
-    const strips = { slush: flat(), road: flat(), white: flat(), yellow: flat(), paving: flat(), curb: flat(), ditch: flat(), court: flat(), rubber: flat() };
+    const strips = { slush: flat(), road: flat(), white: flat(), yellow: flat(), paving: flat(), curb: flat(), wall: { ...flat(), nor: [] }, ditch: flat(), court: flat(), rubber: flat() };
     // полоса вдоль участка дороги: from..to — расстояние от начала, side — сдвиг вправо
     const strip = (to, s, from, till, side, width, y) => {
       if (till <= from) return;
       const nx = -s.uz, nz = s.ux, bx = s.ax - ox, bz = s.az - oz;
       const p = [[from, side - width / 2], [till, side - width / 2], [till, side + width / 2], [from, side + width / 2]].map(([d, o]) => [bx + s.ux * d + nx * o, bz + s.uz * d + nz * o]);
+      const up = s.h0 || s.h1 ? [from, till, till, from].map((d) => Math.max(0, s.h0 + ((s.h1 - s.h0) * d) / s.len)) : FLAT;
       for (const i of [0, 2, 1, 0, 3, 2]) {
-        to.pos.push(p[i][0], y, p[i][1]);
+        to.pos.push(p[i][0], y + up[i], p[i][1]);
         to.uv.push(p[i][0] / 8, p[i][1] / 8);
       }
     };
@@ -336,7 +339,7 @@ export async function createStreets(scene, city, signals, plain = false) {
     const put = (name, x, z, r = 0, k = 1, color = null, y = 0) => {
       (items[name] ??= []).push([x, z, r, k, color, y]);
       if (name.startsWith('parked')) for (const d of [-1.3, 1.3]) solids.push([x + Math.sin(r) * d, z + Math.cos(r) * d, 0.86]);
-      else if (POSTS[name]) solids.push([x, z, POSTS[name]]);
+      else if (POSTS[name]) solids.push([x, z, POSTS[name], y]);
     };
     const free = (x, z, gap = 1.5) => city.roadAt(x, z).gap > gap && !city.blocked(x, z) && !city.claimed(x, z) && !city.paved(x, z, 1.5);
     const lots = city.venues.some((v) => Math.abs(v.x - ox - TILE / 2) < 190 && Math.abs(v.z - oz - TILE / 2) < 190);
@@ -380,6 +383,7 @@ export async function createStreets(scene, city, signals, plain = false) {
       const { road } = s, ends = [road.from, road.to], list = [];
       for (const [, o] of city.around(ox + 1, oz + 1)) for (const r of o.roads) {
         if (r.road === road || ends.includes(r.road.from) || ends.includes(r.road.to)) continue;
+        if (Math.abs((r.h0 ?? 0) + r.h1 - s.h0 - s.h1) > 5) continue; // другой этаж
         const reach = (s.len + r.len) / 2 + 24;
         if (Math.abs(r.ax + r.bx - s.ax - s.bx) / 2 < reach && Math.abs(r.az + r.bz - s.az - s.bz) / 2 < reach) list.push(r);
       }
@@ -402,7 +406,7 @@ export async function createStreets(scene, city, signals, plain = false) {
         for (const side of [-1, 1]) riser(strips.curb, s, d + a, d + a + 2.4, side * 0.65, 0.03, 0.16, -side);
         put('sign_main', s.ax + s.ux * (d + a + 1.2), s.az + s.uz * (d + a + 1.2), ry + (k > 0 ? 0 : Math.PI));
       }
-      if (s.level > 2) return;
+      if (s.level > 2 || s.h0 + s.h1 > 0.7) return;
       for (const side of road.one ? [1, -1] : [-1, 1]) {
         const x = s.ax + s.ux * d - s.uz * side * (w / 2 + 3.4), z = s.az + s.uz * d + s.ux * side * (w / 2 + 3.4);
         if (city.roadAt(x, z, road).gap < 1.5 || city.blocked(x, z)) continue;
@@ -412,11 +416,66 @@ export async function createStreets(scene, city, signals, plain = false) {
         if (rich > 0.2 && city.roadAt(px, pz, road).gap > 0.5) put('sign_cross', px, pz, ry + (back < 0 ? Math.PI : 0));
       }
     };
+    // эстакада: перила, борт, опоры; пониже — насыпь с бетонной стенкой
+    const face = (a, b, y0, y1, out) => { // вертикальный лист между точками a и b, лицом туда, куда смотрит out
+      const flip = (b[0] - a[0]) * out[1] - (b[1] - a[1]) * out[0] < 0, [p, q] = flip ? [b, a] : [a, b], [p0, q0] = flip ? [y0[1], y0[0]] : y0, [p1, q1] = flip ? [y1[1], y1[0]] : y1;
+      const v = [[p, p0], [q, q0], [q, q1], [p, p1]];
+      for (const i of [0, 2, 1, 0, 3, 2]) {
+        strips.wall.pos.push(v[i][0][0] - ox, v[i][1], v[i][0][1] - oz);
+        strips.wall.nor.push(out[0], 0, out[1]);
+        strips.wall.uv.push(i === 0 || i === 3 ? 0 : 1, v[i][1] / 3);
+      }
+    };
+    const deck = (s, w, gapAt, at) => {
+      const cuts = [0, s.len];
+      if ((s.h0 - OPEN) * (s.h1 - OPEN) < 0) cuts.push(((OPEN - s.h0) / (s.h1 - s.h0)) * s.len);
+      for (let d = 12; d < s.len - 3; d += 12) cuts.push(d);
+      cuts.sort((a, b) => a - b);
+      const others = [...(city.tileAt(s.ax, s.az)?.decks ?? []), ...(city.tileAt(s.bx, s.bz)?.decks ?? [])].filter((r) => r.road !== s.road);
+      const joined = (x, z, h) => others.some((r) => {
+        const k = Math.max(0, Math.min(r.len, (x - r.ax) * r.ux + (z - r.az) * r.uz));
+        return Math.abs(topOf(r, k) - h) < 1.2 && Math.hypot(x - r.ax - r.ux * k, z - r.az - r.uz * k) < r.width / 2 + 0.5;
+      });
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const a = cuts[i], b = cuts[i + 1], y = [topOf(s, a), topOf(s, b)], mid = (y[0] + y[1]) / 2;
+        if (b - a < 0.05 || mid < 0.3) continue;
+        // над проезжей частью всегда пролёт
+        const [mx, mz] = at((a + b) / 2, 0), below = city.roadAt(mx, mz, s.road, 0), over = mid > OPEN || (mid > 3.4 && below.gap < (b - a) / 2);
+        for (const side of [-1, 1]) {
+          const o = side * (w / 2 + 0.28), out = [-s.uz * side, s.ux * side], p = at(a, o), q = at(b, o), free = [0.15, 0.5, 0.85].every((k) => !joined(...at(a + (b - a) * k, side * (w / 2 + 0.6)), topOf(s, a + (b - a) * k)));
+          if (!free) continue;
+          const foot = over ? y.map((h) => h - 1.15) : [0, 0], rail = y.map((h) => h + 0.82);
+          face(p, q, foot, rail, out);
+          face(at(a, side * (w / 2 + 0.02)), at(b, side * (w / 2 + 0.02)), y, rail, [-out[0], -out[1]]);
+          strip(strips.paving, s, a, b, side * (w / 2 + 0.15), 0.28, 0.82);
+        }
+        if (!over) continue;
+        // низ пролёта и опоры
+        const u = [at(a, -w / 2 - 0.28), at(b, -w / 2 - 0.28), at(b, w / 2 + 0.28), at(a, w / 2 + 0.28)], lowY = [y[0], y[1], y[1], y[0]];
+        for (const k of [0, 1, 2, 0, 2, 3]) {
+          strips.wall.pos.push(u[k][0] - ox, lowY[k] - 1.15, u[k][1] - oz);
+          strips.wall.nor.push(0, -1, 0);
+          strips.wall.uv.push(0, 0);
+        }
+        if (Math.floor((s.s0 + a) / 24) !== Math.floor((s.s0 + b) / 24) || s.len < 20) for (const k of w > 12 ? [-0.28, 0.28] : [0]) {
+          const [x, z] = at((a + b) / 2, w * k);
+          if (city.roadAt(x, z, null, 0).gap > 1.1) {
+            put('bridge_leg', x, z, Math.atan2(s.ux, s.uz), 1, null, mid - 1.15 - 6);
+            solids.push([x, z, 0.8]);
+          }
+        }
+        // торец насыпи там, где начинается пролёт
+        for (const [d, h] of [[a, y[0]], [b, y[1]]]) if (Math.abs(h - OPEN) < 0.02) {
+          const dir = d === a ? 1 : -1;
+          face(at(d, -w / 2 - 0.28), at(d, w / 2 + 0.28), [0, 0], [h - 0.05, h - 0.05], [s.ux * dir, s.uz * dir]);
+        }
+      }
+    };
     const pools = [], heads = [], named = new Set();
     for (const s of t.roads) {
       const { road, width: w, level, len } = s;
-      const cap = Math.min(w * 0.35, 5), lift = 0.012 - level * 0.002, [start, finish] = road.ends;
-      strip(strips.slush, s, -cap, len + cap, 0, w + (level === 4 ? 0.9 : level === 3 ? 2.2 : 3), 0.012 + lift);
+      const cap = s.h0 + s.h1 > 0.7 ? 1.6 : Math.min(w * 0.35, 5), lift = 0.012 - level * 0.002, [start, finish] = road.ends;
+      if (s.h0 + s.h1 < 0.7) strip(strips.slush, s, -cap, len + cap, 0, w + (level === 4 ? 0.9 : level === 3 ? 2.2 : 3), 0.012 + lift);
       strip(strips.road, s, -cap * 0.8, len + cap * 0.8, 0, w, 0.05 + lift);
       // разметка кончается у перекрёстка и у перехода, а въезд во двор её не рвёт
       const from = Math.max(0, start.m - s.s0), till = Math.min(len, road.len - finish.m - s.s0), whole = road.len - start.m - finish.m;
@@ -445,7 +504,17 @@ export async function createStreets(scene, city, signals, plain = false) {
       for (const q of zebras) if (q.d >= s.s0 && q.d < s.s0 + len) crossing(s, q, w);
       const at = (d, o) => [s.ax + s.ux * d - s.uz * o, s.az + s.uz * d + s.ux * o];
       const ry = Math.atan2(s.ux, s.uz);
-      if (level < 3 && !road.link) {
+      const tall = Math.max(s.h0, s.h1) > 0.35;
+      if (tall) deck(s, w, n0, at);
+      if (tall && level < 3) for (let d = 6; d < len; d += 9) for (const side of road.one ? [1] : [-1, 1]) {
+        const n = Math.floor((s.s0 + d) / 9), [x, z] = at(d, side * (w / 2 + 0.25)), y = topOf(s, d);
+        if (n % 4 || city.roadAt(x, z, road, y).gap < 0.4) continue;
+        put('road_lamp', x, z, ry + (side > 0 ? -Math.PI / 2 : Math.PI / 2), 1, null, y);
+        pools.push([...at(d, side * (w / 2 - 1.5)), 0, 1, undefined, y]);
+        const [hx, hz] = at(d, side * (w / 2 - 1.6));
+        heads.push(hx - ox, 7.85 + y, hz - oz);
+      }
+      if (level < 3 && !road.link && !tall) {
         // бордюр, арык и тротуар идут до самого скругления угла; рядом с чужой дорогой и домом прерываются
         for (const [side, key] of [[-1, 'L'], [1, 'R']]) {
           const run = (edge, o, step, draw, dips = [], still = true) => {
@@ -522,7 +591,7 @@ export async function createStreets(scene, city, signals, plain = false) {
           }
       }
       const [kk, ru] = city.data.names[s.name];
-      if (level < 3 && kk && !named.has(kk) && len > 25) {
+      if (level < 3 && !tall && kk && !named.has(kk) && len > 25) {
         named.add(kk);
         const [x, z] = at(len * 0.4, w / 2 + 2.9);
         if (city.roadAt(x, z).gap > 0.5 && !city.blocked(x, z)) {
@@ -538,14 +607,14 @@ export async function createStreets(scene, city, signals, plain = false) {
     const heads3 = [];
     const patch = (to, a, along, across, long, wide) => {
       const fx = Math.sin(a.h), fz = Math.cos(a.h);
-      strip(to, { ax: a.x + fx * along, az: a.z + fz * along, ux: fx, uz: fz }, 0, long, across, wide, 0.087);
+      strip(to, { ax: a.x + fx * along, az: a.z + fz * along, ux: fx, uz: fz }, 0, long, across, wide, 0.087 + (a.y ??= city.decks.at(a.x, a.z, 0, a.h)));
     };
     // стрелка на полосе: фигуры в метрах, x — вправо, y — вперёд
     const arrow = (to, a, along, across, lane) => {
       const fx = Math.sin(a.h), fz = Math.cos(a.h), spot = (x, y) => [a.x + fx * (along + y) - fz * (across + x), a.z + fz * (along + y) + fx * (across + x)];
       const [mx, mz] = spot(0, 2);
       if (city.roadAt(mx, mz).gap > -1.2) return;
-      const quad = (...p) => quadOn(to, p.map(([x, y]) => spot(x, y)).reverse(), 0.088);
+      const quad = (...p) => quadOn(to, p.map(([x, y]) => spot(x, y)).reverse(), 0.088 + (a.y ?? 0));
       const { left, straight, right } = lane;
       if (!left && !straight && !right) return;
       quad([-0.09, 0], [0.09, 0], [0.09, straight ? 3.6 : 2.5], [-0.09, straight ? 3.6 : 2.5]);
@@ -557,7 +626,7 @@ export async function createStreets(scene, city, signals, plain = false) {
     };
     // углы перекрёстков: асфальт до скругления и бордюр по дуге
     for (const c of t.corners) {
-      const y = 0.0495 + 0.012 - c.level * 0.002, far = (q, r) => [c.c[0] + ((q[0] - c.c[0]) / c.r) * r, c.c[1] + ((q[1] - c.c[1]) / c.r) * r];
+      const base = city.decks.nodes.get(`${c.x},${c.z}`) ?? 0, y = base + 0.0495 + 0.012 - c.level * 0.002, far = (q, r) => [c.c[0] + ((q[0] - c.c[0]) / c.r) * r, c.c[1] + ((q[1] - c.c[1]) / c.r) * r];
       for (let i = 0; i + 1 < c.arc.length; i++) {
         const [p, q] = [c.arc[i], c.arc[i + 1]], up = (p[1] - c.p[1]) * (q[0] - c.p[0]) > (p[0] - c.p[0]) * (q[1] - c.p[1]);
         const tri = up ? [c.p, p, q] : [c.p, q, p];
@@ -565,7 +634,7 @@ export async function createStreets(scene, city, signals, plain = false) {
           strips.road.pos.push(v[0] - ox, y, v[1] - oz);
           strips.road.uv.push((v[0] - ox) / 8, (v[1] - oz) / 8);
         }
-        if (!c.curb || lots && city.paved(p[0], p[1], 1)) continue;
+        if (!c.curb || base > 0.3 || lots && city.paved(p[0], p[1], 1)) continue;
         const [a, b] = up ? [p, q] : [q, p], ring = [far(a, c.r - 0.16), far(b, c.r - 0.16), far(b, c.r - 0.44), far(a, c.r - 0.44)];
         for (const k of [0, 1, 2, 0, 2, 3]) {
           strips.curb.pos.push(ring[k][0] - ox, 0.17, ring[k][1] - oz);
@@ -701,14 +770,14 @@ export async function createStreets(scene, city, signals, plain = false) {
       group.add(new THREE.Mesh(shell.foot, footMaterial));
     }
     yield;
-    for (const [name, material] of [['slush', slush], ['road', asphalt], ['white', white], ['yellow', yellow], ['paving', paving], ['curb', curb], ['ditch', ditch], ['court', court], ['rubber', rubber]]) {
-      const { pos, uv } = strips[name];
+    for (const [name, material] of [['slush', slush], ['road', asphalt], ['white', white], ['yellow', yellow], ['paving', paving], ['curb', curb], ['wall', wallMaterial], ['ditch', ditch], ['court', court], ['rubber', rubber]]) {
+      const { pos, uv, nor } = strips[name];
       if (!pos.length) continue;
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-      group.add(Object.assign(new THREE.Mesh(geo, material), { receiveShadow: true }));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor ?? new Float32Array(pos.length).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+      group.add(Object.assign(new THREE.Mesh(geo, material), { receiveShadow: true, castShadow: !!nor }));
     }
     yield;
 
@@ -847,7 +916,7 @@ export async function createStreets(scene, city, signals, plain = false) {
 
   const shown = new Map(), stale = new Set();
   let job = null;
-  const own = new Set([smooth, raised, roofs, footMaterial, snow, asphalt, slush, white, yellow, paving, curb, ditch, court, rubber]);
+  const own = new Set([smooth, raised, roofs, footMaterial, snow, asphalt, slush, white, yellow, paving, curb, wallMaterial, ditch, court, rubber]);
   const forget = (group) => {
     scene.remove(group);
     group.traverse((o) => {
@@ -899,8 +968,8 @@ export async function createStreets(scene, city, signals, plain = false) {
       for (const group of shown.values()) {
         const gx = car.x - group.position.x, gz = car.z - group.position.z;
         if (gx < -5 || gz < -5 || gx > TILE + 5 || gz > TILE + 5) continue;
-        for (const [x, z, r] of group.userData.solids) if (Math.abs(x - car.x) < 4.5 && Math.abs(z - car.z) < 4.5) hard({ x, z, r });
-        if (Math.abs(car.speed) < 1.5) continue;
+        for (const [x, z, r, y = 0] of group.userData.solids) if (Math.abs((car.y ?? 0) - y) < 2 && Math.abs(x - car.x) < 4.5 && Math.abs(z - car.z) < 4.5) hard({ x, z, r });
+        if (Math.abs(car.speed) < 1.5 || car.y > 1.5) continue;
         for (const o of group.children) if (o.userData.loose) o.userData.loose.list.forEach((item, i) => {
           const dx = item[0] - car.x, dz = item[1] - car.z;
           if (item.down || Math.abs(dx) > 5 || Math.abs(dz) > 5) return;
@@ -921,6 +990,7 @@ export async function createStreets(scene, city, signals, plain = false) {
     // огни светофоров; time — общее время сервера
     signals(time) { for (const group of shown.values()) if (group.userData.lamps) relight(group, time); },
     marks,
+    snow: snowMap,
     // рельеф с тенями на фасадах — только там, где телефон потянет
     relief(on) { walls = on ? raised : smooth; for (const group of shown.values()) for (const o of group.children) if (o.material === smooth || o.material === raised) o.material = walls; },
     rebuild() {

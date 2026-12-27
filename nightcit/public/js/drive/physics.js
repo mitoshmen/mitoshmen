@@ -15,7 +15,7 @@ export const isCar = (kind) => Object.hasOwn(CARS, kind);
 const WHEEL = 0.36;
 
 export function createCar(kind, x = 0, z = 0, heading = 0) {
-  return { kind, x, z, heading, speed: 0, gear: 1, rpm: CARS[kind].idle, steer: 0, stopped: 0, course: heading, slip: 0 };
+  return { kind, x, z, y: 0, heading, speed: 0, gear: 1, rpm: CARS[kind].idle, steer: 0, stopped: 0, course: heading, slip: 0 };
 }
 
 // насколько круто машина держит поворот, м/с²: шины с шипами на чищеном асфальте

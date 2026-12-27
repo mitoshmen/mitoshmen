@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow.parquet as pq
 import shapely
+import shapely.geometry
 import shapely.ops
 from shapely import wkb
 from shapely.geometry import LineString, Point
@@ -22,6 +23,11 @@ LAT0, LON0 = 43.238, 76.895
 KX, KZ = 111320 * math.cos(math.radians(LAT0)), 111132
 CLASSES = {'motorway': 0, 'trunk': 0, 'primary': 0, 'secondary': 1, 'tertiary': 2, 'residential': 3, 'unclassified': 3, 'living_street': 3, 'service': 4}
 WIDTH, ONEWAY = [21, 15.5, 11, 7, 5], [11.5, 10.5, 7.5, 5.5, 4]  # как в public/js/drive/city.js; 4 — въезды и проезды во дворах
+
+# гора Көк-Төбе: вершина, высота и подошва (от вершины). Внутри гора, поэтому серпантин и домики на ней в карту не берём: наверх возит канатка
+TOP, HIGH = (6536.7, 522), 130
+FOOT = [(-380, 60), (-370, -60), (-330, -230), (-200, -420), (-60, -560), (60, -520), (180, -350), (260, -150), (270, 100), (200, 280), (80, 380), (-60, 400), (-240, 330), (-360, 200)]
+HILL = shapely.geometry.Polygon([(TOP[0] + x, TOP[1] + z) for x, z in FOOT])
 
 
 def flat(geometry):
@@ -92,6 +98,8 @@ for row, high in rows:
         if [round(v * 2) for v in coords[0]] == [round(v * 2) for v in coords[-1]] and shape.length < 3:
             continue
         lift = next((v for x, y, v in high if x - 1e-6 <= (a + b) / 2 <= y + 1e-6), 0)
+        if level > 2 and HILL.intersects(shape):
+            continue
         if way < 0:
             coords.reverse()
         if lift:
@@ -254,7 +262,7 @@ buildings = []
 for number, (shape, row) in enumerate(zip(houses, info)):
     if shape.geom_type == 'MultiPolygon':
         shape = max(shape.geoms, key=lambda g: g.area)
-    if shape.area < 70:
+    if shape.area < 70 or HILL.intersects(shape):
         continue
     known = next((k for k in (spot_names[i] for i in sorted(spot_tree.query(shape, predicate='dwithin', distance=45))) if shape.distance(spots[k]) < (45 if k.startswith('nurly') and shape.area > 5000 else 1) and k not in outlines), None)
     if known:
@@ -465,7 +473,9 @@ paths = []
 for r in pq.read_table(SRC / 'segment.parquet', columns=['class', 'subclass', 'level_rules', 'road_flags', 'geometry']).to_pylist():
     if r['class'] not in ('footway', 'path', 'pedestrian', 'steps') or r['subclass'] in ('sidewalk', 'crosswalk') or r['level_rules']:
         continue
-    line = flat(wkb.loads(r['geometry'])).simplify(0.8)
+    line = flat(wkb.loads(r['geometry'])).simplify(0.8).difference(HILL)
+    if line.is_empty:
+        continue
     near = [major[i].buffer(major_half[i] + 7) for i in tree.query(line.buffer(18))] + [small[i] for i in road_tree.query(line)]
     if near:
         line = line.difference(shapely.union_all(near))
@@ -474,7 +484,7 @@ for r in pq.read_table(SRC / 'segment.parquet', columns=['class', 'subclass', 'l
             paths.append([3 if r['class'] == 'steps' else 4 if r['class'] == 'pedestrian' else 2, pack(part.coords)])
 
 data = {'marks': marks, 'plates': plates, 'signals': signals, 'stops': stops, 'stopNames': stop_names, 'crossings': crossings, 'bans': [v for pair in sorted(bans) for v in pair], 'raised': raised,
-        'things': things, 'fountains': fountains, 'metro': metro, 'paths': paths, 'lat': LAT0, 'lon': LON0, 'names': names, 'roads': roads, 'buildings': buildings,
+        'things': things, 'fountains': fountains, 'metro': metro, 'hill': [*TOP, HIGH, *(v for p in FOOT for v in p)], 'paths': paths, 'lat': LAT0, 'lon': LON0, 'names': names, 'roads': roads, 'buildings': buildings,
         'parks': areas('land_use', lambda r: r['subtype'] in ('park', 'cemetery', 'golf') or r['class'] in ('park', 'garden')),
         'water': areas('water', lambda r: True),
         'trees': green(), 'fences': lines('infrastructure', of('fence', 'wall'), 70),

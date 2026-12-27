@@ -34,10 +34,11 @@ void main() { float a = texture2D(map, gl_PointCoord).a * v.x; if (a < 0.004) di
   return {
     uniforms,
     // life — секунды, grow — на сколько вырастает за секунду, fall — ускорение вниз (дым — отрицательное)
+    base: 0,
     add(x, y, z, vx, vy, vz, { life, size, grow, alpha, fall, shade = 1, drag = 1 }) {
       const i = next++ % n;
       Object.assign(list[i], { life, whole: life, vx, vy, vz, size, grow, alpha, fall, shade, drag });
-      pos.setXYZ(i, x, y, z);
+      pos.setXYZ(i, x, y + this.base, z);
     },
     update(dt) {
       for (let i = 0; i < n; i++) {
@@ -49,7 +50,7 @@ void main() { float a = texture2D(map, gl_PointCoord).a * v.x; if (a < 0.004) di
         q.vz *= slow;
         q.vy -= q.fall * dt;
         q.size += q.grow * dt;
-        pos.setXYZ(i, pos.getX(i) + q.vx * dt, Math.max(0.04, pos.getY(i) + q.vy * dt), pos.getZ(i) + q.vz * dt);
+        pos.setXYZ(i, pos.getX(i) + q.vx * dt, Math.max(this.base + 0.04, pos.getY(i) + q.vy * dt), pos.getZ(i) + q.vz * dt);
         look.setXYZ(i, q.size, q.life > 0 ? q.alpha * Math.min(1, k * 1.6) * Math.min(1, (1 - k) * 8 + 0.3) : 0, q.shade);
       }
       pos.needsUpdate = look.needsUpdate = true;
@@ -73,6 +74,7 @@ export function createFx(scene) {
 
   // следы: лента из отрезков, самые старые переписываются
   const MARKS = 700;
+  let base = 0;
   const tracks = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(MARKS * 18).fill(-50), 3)),
     new THREE.MeshBasicMaterial({ color: 0x4c5468, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }));
   tracks.frustumCulled = false;
@@ -111,6 +113,7 @@ export function createFx(scene) {
         c.uniforms.tall.value = tall;
       }
     },
+    floor(y) { base = snow.base = smoke.base = y; }, // высота дороги под машиной
     break: () => last.fill(null), // машину переставили: следы не тянем через весь город
     // пар из выхлопной трубы: зимой он виден всегда, под газом гуще; rate 0…1
     exhaust(x, z, heading, speed, rate, dt, y = 0.3) {
@@ -128,7 +131,8 @@ export function createFx(scene) {
         // снег остаётся на месте, когда едем: коробка со снежинками просто переносится вслед
         f[i] = eye.x - BOX / 2 + ((((f[i] - eye.x + BOX / 2) % BOX) + BOX) % BOX);
         f[i + 2] = eye.z - BOX / 2 + ((((f[i + 2] - eye.z + BOX / 2) % BOX) + BOX) % BOX);
-        if (f[i + 1] < 0) f[i + 1] += TALL;
+        if (f[i + 1] < base) f[i + 1] += TALL;
+        else if (f[i + 1] > base + TALL) f[i + 1] -= TALL;
       }
       flakes.geometry.attributes.position.needsUpdate = true;
 
@@ -149,7 +153,7 @@ export function createFx(scene) {
         if (len < 0.7) return;
         last[n] = { x: w.x, z: w.z };
         if (len > 6 || !(offroad || sliding)) return;
-        const nx = (-dz / len) * 0.1, nz = (dx / len) * 0.1, y = 0.1;
+        const nx = (-dz / len) * 0.1, nz = (dx / len) * 0.1, y = base + 0.1;
         pos.array.set([from.x + nx, y, from.z + nz, w.x + nx, y, w.z + nz, w.x - nx, y, w.z - nz, from.x + nx, y, from.z + nz, w.x - nx, y, w.z - nz, from.x - nx, y, from.z - nz], (mark++ % MARKS) * 18);
         pos.needsUpdate = true;
       });

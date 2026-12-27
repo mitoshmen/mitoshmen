@@ -44,11 +44,14 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   function paint(r) {
     erase();
+    let y = position().y ?? 0;
+    // высота вдоль пути: этаж меняется только плавно
+    r.y ??= r.x.map((x, i) => (y = city.decks.at(x, r.z[i], y, Math.atan2(r.x[Math.min(r.x.length - 1, i + 1)] - r.x[Math.max(0, i - 1)], r.z[Math.min(r.x.length - 1, i + 1)] - r.z[Math.max(0, i - 1)]))));
     const n = r.x.length, pos = new Float32Array(n * 6), col = new Float32Array(n * 6), index = [], tint = new THREE.Color();
     for (let i = 0; i < n; i++) {
       const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = r.x[b] - r.x[a], dz = r.z[b] - r.z[a], len = Math.hypot(dx, dz) || 1;
       const nx = -dz / len, nz = dx / len, side = r.side[i]; // вправо по ходу
-      pos.set([r.x[i] + nx * (side - 0.9), 0.14, r.z[i] + nz * (side - 0.9), r.x[i] + nx * (side + 0.9), 0.14, r.z[i] + nz * (side + 0.9)], i * 6);
+      pos.set([r.x[i] + nx * (side - 0.9), r.y[i] + 0.14, r.z[i] + nz * (side - 0.9), r.x[i] + nx * (side + 0.9), r.y[i] + 0.14, r.z[i] + nz * (side + 0.9)], i * 6);
       const busy = jam(r.road[i], hour());
       tint.set(busy > 0.38 ? heat(busy) : '#2f8bff');
       col.set([tint.r, tint.g, tint.b, tint.r, tint.g, tint.b], i * 6);
@@ -93,7 +96,7 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
     let i = at.i;
     while (i < route.x.length - 2 && route.at[i + 1] < s) i++;
     const dx = route.x[i + 1] - route.x[i], dz = route.z[i + 1] - route.z[i], len = Math.hypot(dx, dz) || 1, k = Math.min(1, Math.max(0, (s - route.at[i]) / len)), side = route.side[i];
-    return { x: route.x[i] + dx * k - (dz / len) * side, z: route.z[i] + dz * k + (dx / len) * side, h: Math.atan2(dx, dz) };
+    return { y: route.y ? route.y[i] + (route.y[i + 1] - route.y[i]) * k : 0, x: route.x[i] + dx * k - (dz / len) * side, z: route.z[i] + dz * k + (dx / len) * side, h: Math.atan2(dx, dz) };
   }
   // каждый кадр: стрелки бегут по дороге, знак поворота качается, метка крутится
   function frame(time) {
@@ -102,7 +105,7 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
     const step = 13, first = Math.ceil((at.s + 9 - time * 9) / step) * step + time * 9;
     for (let i = 0; i < WAVES; i++) {
       const s = first + i * step, p = along(Math.min(s, route.len)), k = s > route.len - 3 ? 0 : Math.min(1, (s - at.s - 7) / 8, (WAVES - i) / 3);
-      spot.position.set(p.x, 0.2, p.z);
+      spot.position.set(p.x, p.y + 0.2, p.z);
       spot.rotation.y = p.h;
       spot.scale.setScalar(Math.max(0.001, k));
       spot.updateMatrix();

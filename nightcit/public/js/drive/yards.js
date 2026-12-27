@@ -80,7 +80,7 @@ export function furnish(t, { city, rich, put, free, inTile, area }) {
 // провода троллейбуса и уличные линии над большими улицами
 export function wires(t, { at, line }) {
   for (const s of t.roads) {
-    if (s.level > 1 || s.road.link || s.len < 10) continue;
+    if (s.level > 1 || s.road.link || s.len < 10 || s.h0 || s.h1) continue;
     for (const o of s.road.one ? [2.6, 3.2] : [-4.4, -3.8, 3.8, 4.4]) line(at(s, 0, o), at(s, s.len, o), 5.7);
     // растяжки держатся за фонарные столбы, они стоят так же (streets.js)
     for (let d = 6; d < s.len; d += 9) if (Math.floor((s.s0 + d) / 9) % 4 === 0) line(at(s, d, -s.width / 2 - 1.3), at(s, d, s.width / 2 + 1.3), 6.1);

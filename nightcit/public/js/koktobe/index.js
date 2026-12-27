@@ -174,6 +174,7 @@ export function createHill({ scene, camera, renderer, note, self, keys, stick, v
       view.yaw -= view.yaw * back;
       view.pitch += (0.1 - view.pitch) * back;
     },
+    hide: () => (avatar().root.visible = false),
     lens: refit,
     aimed(base, rise) {
       const yaw = base + view.yaw, pitch = view.pitch - rise;

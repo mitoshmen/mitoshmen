@@ -44,12 +44,12 @@ export async function loadTrees() {
   };
 }
 
-// list: [порода, x, z, размер]; x и z — от начала группы
+// list: [порода, x, z, размер]; x и z — от начала группы, пятое — высота склона
 export function plant(list) {
   const mesh = new THREE.InstancedMesh(sheet.card.clone(), sheet.look, list.length), spot = new THREE.Matrix4(), leaf = new Float32Array(list.length * 4);
-  list.forEach(([kind, x, z, k], i) => {
+  list.forEach(([kind, x, z, k, y = 0], i) => {
     const [col, row, tall] = KINDS[kind], n = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, own = n - Math.floor(n);
-    mesh.setMatrixAt(i, spot.makeScale(tall * k, tall * k, tall * k).setPosition(x, -0.03, z));
+    mesh.setMatrixAt(i, spot.makeScale(tall * k, tall * k, tall * k).setPosition(x, y - 0.03, z));
     leaf.set([col, 1 - row, own > 0.5 ? 1 : -1, own], i * 4);
   });
   mesh.geometry.setAttribute('leaf', new THREE.InstancedBufferAttribute(leaf, 4));

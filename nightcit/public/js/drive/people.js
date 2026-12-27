@@ -19,7 +19,7 @@ export function createPeople(scene, city) {
 
   // новое место: случайная улица неподалёку, но не прямо перед глазами
   function born(p, x, z, near) {
-    const list = [...city.around(x, z, 1)].flatMap(([, t]) => t.roads).filter((s) => s.level < 3 && s.len > 15 && !s.road.link);
+    const list = [...city.around(x, z, 1)].flatMap(([, t]) => t.roads).filter((s) => s.level < 3 && s.len > 15 && !s.road.link && !s.h0 && !s.h1);
     for (let i = 0; i < 8 && list.length; i++) {
       const s = list[Math.floor(Math.random() * list.length)], side = s.road.one || Math.random() < 0.5 ? 1 : -1, d = Math.random() * s.len, o = side * sidewalk(s.width);
       const px = s.ax + s.ux * d - s.uz * o, pz = s.az + s.uz * d + s.ux * o, away = Math.hypot(px - x, pz - z);

@@ -208,6 +208,7 @@ export function scope(k, spot) {
   return {
     frame() {
       const [yaw, pitch] = k.view();
+      k.hide(); // смотрим своими глазами
       k.limit(-0.12, 0.3);
       k.camera.fov = zoom;
       k.camera.updateProjectionMatrix();
