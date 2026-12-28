@@ -20,6 +20,9 @@ import { Slopes } from './lib/slopes.js';
 import { Wallet } from './lib/wallet.js';
 import { createStations } from './lib/stations.js';
 import { createWeather } from './lib/weather.js';
+import { createAccounts } from './lib/accounts.js';
+import { createDoor } from './lib/door.js';
+import { openStore } from './lib/store.js';
 import { order, DRINKS } from './lib/order.js';
 import * as cards from './lib/games/cards.js';
 import * as pool from './lib/games/pool.js';
@@ -33,10 +36,13 @@ const squeeze = promisify(gzip), files = new Map(); // путь → готовы
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.glb': 'model/gltf-binary', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg' };
 const MAX_PLAYERS = 40;
 const stations = createStations();
+const wallet = new Wallet();
+const store = openStore(), door = createDoor({ accounts: store && createAccounts({ store }), wallet });
 
 const http = createServer(async (req, res) => {
   try {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (path.startsWith('/account/')) return await door.answer(req, res, path);
     if (path === '/radio.json') return res.writeHead(200, { 'content-type': TYPES['.json'], 'cache-control': 'no-cache' }).end(JSON.stringify(await stations()));
     const vendor = path.startsWith('/vendor/');
     const base = vendor ? THREE : PUBLIC;
@@ -83,8 +89,13 @@ let timers = [];
 const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
 const broadcast = (msg) => sockets.forEach((ws) => send(ws, msg));
 const weather = createWeather({ changed: (now) => broadcast({ t: 'weather', now }) });
-const wallet = new Wallet();
-const coins = (id) => sockets.has(id) && send(sockets.get(id), { t: 'coins', coins: room.players.get(id).coins, plate: room.players.get(id).plate, owned: room.players.get(id).owned, wallet: wallet.save(room.players.get(id)) });
+// деньги, покупки или рекорд изменились: гостю — подписанный кошелёк в браузер, хозяину аккаунта — запись в базу
+const coins = (id) => {
+  if (!sockets.has(id)) return;
+  const p = room.players.get(id);
+  if (p.account) door.touch(p.account);
+  send(sockets.get(id), { t: 'coins', coins: p.coins, plate: p.plate, owned: p.owned, wallet: p.account ? null : wallet.save(p) });
+};
 
 const homes = () => broadcast({ t: 'homes', list: room.homes() }); // кто где живёт и горит ли там свет
 const seeOff = (id) => { for (const guest of room.sendAway(id)) send(sockets.get(guest), { t: 'flat', do: 'out' }); };
@@ -137,33 +148,56 @@ const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16384 }
 
 wss.on('connection', (ws, req) => {
   const agent = String(req.headers['user-agent'] ?? '').slice(0, 200);
-  let me = null;
+  let me = null, joining = false;
   let budget = 60; // сообщений в секунду
   const refill = setInterval(() => (budget = 60), 1000);
   const last = {};
   const every = (key, ms) => (Date.now() - (last[key] ?? 0) < ms ? false : ((last[key] = Date.now()), true));
   ws.on('error', () => {});
+
+  // в город входят гостем (кошелёк из браузера) или в аккаунт (по куке)
+  async function join(m) {
+    const owner = m.guest === true ? null : await door.owner(req), saved = owner ? null : await door.guest(wallet.open(m.wallet));
+    const enter = (from, account = 0) => {
+      if (ws.readyState !== 1) return null;
+      if (sockets.size >= MAX_PLAYERS) return ws.close(1013, 'full'), null;
+      const p = room.join(m.name, m.look, from);
+      Object.defineProperty(p, 'account', { value: account }); // наружу не уходит
+      sockets.set(p.id, ws);
+      return (me = p);
+    };
+    if (owner) {
+      // ушёл, пока ждали базу: close уже был, прибираем сами
+      const kick = (why) => { bye(); ws.close({ removed: 4003, expired: 4004 }[why] ?? 4001, why); };
+      if (!await door.settle(owner.id, req, (from) => enter(from, owner.id), kick)) return ws.close(4002, 'account');
+    } else if (!enter(saved)) return;
+    send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now(), weather: weather.now(), account: me.account > 0 });
+    weather.tick();
+    coins(me.id);
+    if (me.flat.jk >= 0) {
+      send(ws, { t: 'flat', do: 'mine', own: me.flat.own });
+      homes();
+    } else send(ws, { t: 'homes', list: room.homes() });
+    races.remember(me);
+  }
   ws.on('message', (raw) => {
-    if (budget-- <= 0) return;
+    if (budget-- <= 0 || left) return;
     let m;
     try { m = JSON.parse(raw); } catch { return; }
     if (!m || typeof m !== 'object') return;
     if (!me) {
-      if (m.t !== 'join') return;
-      if (sockets.size >= MAX_PLAYERS) return ws.close(1013, 'full');
-      me = room.join(m.name, m.look, wallet.open(m.wallet));
-      sockets.set(me.id, ws);
-      send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now(), weather: weather.now() });
-      weather.tick();
-      coins(me.id);
-      if (me.flat.jk >= 0) {
-        send(ws, { t: 'flat', do: 'mine', own: me.flat.own });
-        homes();
-      } else send(ws, { t: 'homes', list: room.homes() });
-      races.remember(me);
+      if (m.t === 'join' && !joining) {
+        joining = true;
+        join(m).catch((e) => {
+          console.log('аккаунт не открылся:', e.message);
+          ws.close(4002, 'account');
+        });
+      }
       return;
     }
-    if (m.t === 'oops') { // игра не открылась: записываем причину и браузер, без имени
+    if (m.t === 'keep') {
+      if (me.account && every('keep', 200)) door.keep(me.account, m.kept);
+    } else if (m.t === 'oops') { // игра не открылась: записываем причину и браузер, без имени
       if (every('oops', 5000)) console.log('ошибка у игрока:', JSON.stringify([String(m.text).slice(0, 600), agent]));
     } else if (m.t === 'rtc') {
       // «пока» должно доходить и после выхода из зала
@@ -288,9 +322,11 @@ wss.on('connection', (ws, req) => {
       broadcast({ t: 'chat', id: 0, name: '🎁', text: `${me.name} дарит ${GIFT} ₸` });
     }
   });
-  ws.on('close', () => {
-    clearInterval(refill);
-    if (!me) return;
+  let left = false;
+  function bye() {
+    if (!me || left) return;
+    left = true;
+    if (me.account) door.leave(me.account, me);
     const wasHost = room.toi?.hostId === me.id;
     const lived = me.flat.jk >= 0;
     seeOff(me.id);
@@ -300,6 +336,10 @@ wss.on('connection', (ws, req) => {
     broadcast({ t: 'left', id: me.id });
     if (lived) homes();
     if (wasHost) stopToi();
+  }
+  ws.on('close', () => {
+    clearInterval(refill);
+    bye();
   });
 });
 
@@ -311,4 +351,11 @@ const port = Number(process.env.PORT) || 3000;
 http.listen(port, () => {
   console.log(`NightCit: http://localhost:${port}`);
   stations().catch(() => {}); // список радио готов до первого слушателя
+});
+
+// Render перед обновлением просит закончить: сначала записываем аккаунты, потом отпускаем игроков — они подключатся к новой версии
+process.once('SIGTERM', async () => {
+  await Promise.race([door.saveAll(), new Promise((ok) => setTimeout(ok, 8000))]).catch(() => {});
+  for (const ws of sockets.values()) ws.close(1012, 'restart');
+  setTimeout(() => process.exit(0), 700);
 });

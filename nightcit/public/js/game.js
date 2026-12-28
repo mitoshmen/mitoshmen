@@ -22,6 +22,7 @@ import { loadProps } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { openMedia, closeMedia, watching } from './media.js';
 import { astanaClock, now as astanaNow } from './astana.js';
+import { account, keepUp, onLeave, stopped } from './account.js';
 import { openReader, closeReader, reading } from './reader.js';
 import { makeAvatar, animate, loadModels, OPTIONS } from './avatar.js';
 
@@ -240,6 +241,11 @@ const avatarOf = (id) => (id === me?.id ? avatar : others.get(id)?.a);
 
 const handlers = {
   welcome(m) {
+    if (account.mine && !account.guest && !m.account) { // вход больше не действует: не подсовываем кошелёк гостя
+      over = true;
+      ws.close();
+      return stopped('expired');
+    }
     const back = !!avatar; // связь прерывалась: остаёмся там, где стояли
     me = m.me;
     if (m.now) serverAhead = m.now - Date.now();
@@ -295,7 +301,7 @@ const handlers = {
   coins(m) {
     Object.assign(me, { coins: m.coins, plate: m.plate });
     $('coins').textContent = `${m.coins} ₸`;
-    try { localStorage.setItem('nightcit-wallet', m.wallet); } catch {}
+    if (m.wallet) try { localStorage.setItem('nightcit-wallet', m.wallet); } catch {}
     drive.owned(m.owned);
     drive.money(m.coins, m.plate);
   },
@@ -344,17 +350,17 @@ const handlers = {
 };
 
 // связь: если сервер уснул или сеть моргнула, подключаемся снова сами
-let tries = 0, again = 0;
+let tries = 0, again = 0, over = false;
 function connect() {
   clearTimeout(again);
-  if (ws && ws.readyState < 2) return;
+  if (over || (ws && ws.readyState < 2)) return;
   const line = (ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`));
   const stuck = setTimeout(() => line.readyState === 0 && line.close(), 70000);
   line.onopen = () => {
     clearTimeout(stuck);
     let saved = null;
     try { saved = localStorage.getItem('nightcit-wallet'); } catch {}
-    send({ t: 'join', name: $('name').value, look, wallet: saved });
+    send({ t: 'join', name: $('name').value, look, wallet: saved, guest: account.guest });
     if (tries) note('Снова на связи');
     tries = 0;
   };
@@ -365,6 +371,12 @@ function connect() {
   line.onclose = (ev) => {
     clearTimeout(stuck);
     if (line !== ws) return;
+    if (over) return;
+    const why = { 4001: 'elsewhere', 4003: 'removed', 4004: 'expired', 4002: !avatar && 'broken' }[ev.code];
+    if (why) {
+      over = true;
+      return stopped(why, why === 'broken' ? () => { over = false; connect(); } : null);
+    }
     if (ev.code === 1013) return note('Сейчас играют 40 человек, мест нет. Зайдите чуть позже.', 0);
     note(avatar ? 'Связь прервалась, подключаемся снова…' : 'Сервер просыпается, подождите до минуты…', 0);
     again = setTimeout(connect, Math.min(15000, 1000 * 2 ** tries++));
@@ -374,6 +386,13 @@ function connect() {
 const wake = () => avatar && !document.hidden && connect();
 addEventListener('online', wake);
 document.addEventListener('visibilitychange', wake);
+setInterval(() => avatar && keepUp(send), 15000);
+document.addEventListener('visibilitychange', () => document.hidden && avatar && keepUp(send));
+onLeave(() => {
+  keepUp(send);
+  over = true;
+  ws?.close();
+});
 setInterval(() => !document.hidden && send({ t: 'here' }), 4 * 60000); // пока игра открыта, сервер не засыпает
 
 $('start').onsubmit = (e) => {

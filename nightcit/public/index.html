@@ -21,6 +21,7 @@
 
 <form id="start">
   <h1>Night<b>Cit</b></h1>
+  <div class="account-line" hidden><span></span><button type="button">Войти</button></div>
   <input id="name" maxlength="16" placeholder="Ваше имя" autocomplete="nickname">
   <div id="options"></div>
   <button id="enter" disabled>Загрузка…</button>
@@ -229,6 +230,7 @@
 </section>
 <section id="setup" class="sheet" aria-label="Настройки езды" hidden>
   <header><h2>Настройки</h2><button id="setup-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div class="account-line" hidden><span></span><button type="button">Войти</button></div>
   <h3>Экран</h3>
   <div class="row" data-set="screen" role="radiogroup" aria-label="Экран"><button type="button" role="radio" data-value="free">Как держу телефон</button><button type="button" role="radio" data-value="land">Всегда горизонтально</button></div>
   <h3>Руль</h3>
@@ -377,6 +379,26 @@
   <button id="book-done" type="button">Оқып шықтым ✓</button>
   <footer id="book-source"></footer>
 </section>
-<script type="module" src="js/game.js"></script>
+<form id="account" aria-label="Аккаунт" hidden>
+  <div class="card">
+    <header><h2 id="account-title"></h2><button id="account-close" type="button" aria-label="Закрыть">✕</button></header>
+    <div id="account-tabs" role="tablist"><button type="button" role="tab" data-page="login">Войти</button><button type="button" role="tab" data-page="register">Новый аккаунт</button></div>
+    <p id="account-text"></p>
+    <input id="account-login" name="username" maxlength="16" placeholder="Логин латиницей" aria-label="Логин" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <input id="account-code" maxlength="24" placeholder="Запасной код" aria-label="Запасной код" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <div class="secret"><input id="account-pass" name="password" type="password" maxlength="128" aria-label="Пароль"><button id="account-eye" type="button">Показать</button></div>
+    <output id="account-shown"></output>
+    <button id="account-copy" type="button">Скопировать код</button>
+    <p id="account-guest"></p>
+    <p id="account-error" role="alert"></p>
+    <button id="account-go"></button>
+    <button id="account-forgot" class="quiet" type="button" data-page="recover">Забыли пароль?</button>
+    <button id="account-back" class="quiet" type="button">Назад</button>
+    <div id="account-mine"><button id="account-out" type="button">Выйти из аккаунта</button><button type="button" data-page="recode">Новый запасной код</button><button class="quiet" type="button" data-page="remove">Удалить аккаунт</button></div>
+  </div>
+</form>
+<div id="stop" role="alertdialog" aria-labelledby="stop-title" hidden><div class="card"><h2 id="stop-title"></h2><p id="stop-text"></p><button id="stop-go" type="button"></button><button id="stop-guest" class="quiet" type="button">Играть гостем</button></div></div>
+<link rel="modulepreload" href="js/game.js">
+<script type="module" src="js/boot.js"></script>
 </body>
 </html>

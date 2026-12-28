@@ -3,9 +3,19 @@ import { cleanOwned } from '../public/js/drive/tuning.js';
 import { cleanFlat } from '../public/js/flat/rules.js';
 import { cleanBest } from './race.js';
 import { parsePlate } from '../public/js/drive/plates.js';
-// Кошелёк без базы данных: тенге и номер лежат у игрока в браузере, подписанные сервером.
+// Кошелёк гостя, без базы данных: тенге и номер лежат у игрока в браузере, подписанные сервером.
 // Подправить сумму нельзя — подпись не сойдётся. Старую запись, пока сервер работает, повторно не предъявить.
 export const LIMIT = 1_000_000;
+
+// всё, что есть у игрока, одной короткой записью — и для кошелька в браузере, и для аккаунта в базе
+export function pack({ coins, plate, owned, best, flat }) {
+  return { coins, plate, ...(owned?.some(Boolean) && { own: owned }), ...(Object.keys(best ?? {}).length && { best }), ...(flat?.jk >= 0 && { flat: [flat.jk, flat.n, flat.own, flat.set] }) };
+}
+export function unpack(raw) {
+  if (!Number.isInteger(raw?.coins)) return null;
+  const { coins, plate, own, best, flat } = raw;
+  return { coins: Math.max(0, Math.min(LIMIT, coins)), plate: parsePlate(plate)?.text ?? null, owned: cleanOwned(own), best: cleanBest(best), flat: cleanFlat(flat && { jk: flat[0], n: flat[1], own: flat[2], set: flat[3] }) };
+}
 
 export class Wallet {
   #secret;
@@ -25,9 +35,8 @@ export class Wallet {
     const good = Buffer.from(this.#sign(body)), given = Buffer.from(sign);
     if (good.length !== given.length || !timingSafeEqual(good, given)) return null;
     try {
-      const { id, n, coins, plate, own, best, flat } = JSON.parse(Buffer.from(body, 'base64url'));
-      if (n < (this.#latest.get(id) ?? 0) || !Number.isInteger(coins)) return null;
-      return { id, n, coins: Math.max(0, Math.min(LIMIT, coins)), plate: parsePlate(plate)?.text ?? null, owned: cleanOwned(own), best: cleanBest(best), flat: cleanFlat(flat && { jk: flat[0], n: flat[1], own: flat[2], set: flat[3] }) };
+      const raw = JSON.parse(Buffer.from(body, 'base64url')), { id, n } = raw, saved = unpack(raw);
+      return !saved || n < (this.#latest.get(id) ?? 0) ? null : { id, n, ...saved };
     } catch {
       return null;
     }
@@ -39,8 +48,7 @@ export class Wallet {
     const { id } = player.wallet, n = ++player.wallet.n;
     this.#latest.set(id, n);
     if (this.#latest.size > 20000) this.#latest.delete(this.#latest.keys().next().value);
-    const { flat } = player, home = flat?.jk >= 0 && { flat: [flat.jk, flat.n, flat.own, flat.set] };
-    const body = Buffer.from(JSON.stringify({ id, n, coins: player.coins, plate: player.plate, ...(player.owned?.some(Boolean) && { own: player.owned }), ...(Object.keys(player.best ?? {}).length && { best: player.best }), ...home })).toString('base64url');
+    const body = Buffer.from(JSON.stringify({ id, n, ...pack(player) })).toString('base64url');
     return `${body}.${this.#sign(body)}`;
   }
 }
