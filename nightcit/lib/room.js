@@ -5,6 +5,7 @@ import { createJudge } from '../public/js/drive/drift.js';
 import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
 import { ROOM, SPOTS, WEST, buyFlat, cleanFlat, furnish } from '../public/js/flat/rules.js';
 import { HERE, WEST as UNDER, isPlace } from '../public/js/metro/plan.js';
+import { LIMIT as TAU } from '../public/js/tau/plan.js';
 import { cleanBest } from './race.js';
 import { createShift } from '../public/js/drive/orders.js';
 import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/plates.js';
@@ -41,7 +42,8 @@ export function cleanLook(look) {
 const clean = (s, max) => String(s ?? '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // где может стоять гость: в городских помещениях, на Көк-Төбе или в квартире
-export function within(x, y, z) {
+export function within(x, y, z, at) {
+  if (at === 'tau') return { x: clamp(x, -TAU.x, TAU.x), y: Number.isFinite(y) ? clamp(y, TAU.low, TAU.high) : 0, z: clamp(z, -TAU.z, TAU.z) };
   if (x < UNDER) return { x: clamp(x, HERE.x - 9, HERE.x + 9), y: Number.isFinite(y) ? clamp(y, 0, 9) : 0, z: clamp(z, -46, 32) };
   if (x < WEST) return { x: clamp(x, ROOM.x - ROOM.w / 2, ROOM.x + ROOM.w / 2), y: 0, z: clamp(z, ROOM.z - ROOM.d / 2, ROOM.z + ROOM.d / 2 + 2) };
   if (x > HILL.from) return { x: clamp(x, HILL.x1, HILL.x2), y: Number.isFinite(y) ? clamp(y, HILL.low, HILL.high) : 0, z: clamp(z, HILL.z1, HILL.z2) };
@@ -53,6 +55,7 @@ export class Room {
   players = new Map();
   toi = null;
   races = null; // гонки подключает сервер
+  slopes = null; // забеги в горах тоже
   #nextId = 1;
 
   // saved — кошелёк из прошлого раза: { id, n, coins, plate }
@@ -223,6 +226,18 @@ export class Room {
     return true;
   }
 
+  // уехать на Медеу и вернуться; там свои координаты, поэтому место меняет только эта команда
+  climb(id, off = false) {
+    const p = this.players.get(id);
+    if (!p) return false;
+    this.slopes?.off(p);
+    delete p.g;
+    if (off) {
+      if (p.at === 'tau') delete p.at, Object.assign(p, within(p.x, 0, p.z));
+    } else Object.assign(p, { at: 'tau', drive: null, sit: false });
+    return true;
+  }
+
   // проезд в трамвае и метро: у кого пусто, едет бесплатно
   fare(id) {
     const p = this.players.get(id), sum = p && p.coins >= FARE ? FARE : 0;
@@ -249,13 +264,18 @@ export class Room {
 
   leave(id) {
     this.races?.leave(this.players.get(id));
+    if (this.players.has(id)) this.slopes?.off(this.players.get(id));
     this.players.delete(id);
   }
 
-  move(id, { x, z, y, ry, sit, at } = {}) {
+  move(id, { x, z, y, ry, sit, at, g } = {}) {
     const p = this.players.get(id);
     if (!p || ![x, z, ry].every(Number.isFinite)) return;
-    Object.assign(p, { ...within(x, y, z), ry, sit: sit === true });
+    Object.assign(p, { ...within(x, y, z, p.at), ry, sit: sit === true });
+    if (p.at === 'tau') { // g — пешком, на лыжах, на доске, на коньках или в кабине
+      p.g = Number.isInteger(g) ? g & 31 : 0;
+      return this.slopes?.moved(p);
+    }
     if (p.at !== undefined && p.x > WEST) delete p.at; // вышел из квартиры или из метро
     else if (isPlace(at) && isPlace(p.at)) p.at = at;
   }
@@ -268,6 +288,7 @@ export class Room {
     const was = p.drive;
     if (![x, z, h].every(Number.isFinite) || !isCar(car)) return 0;
     delete p.at;
+    delete p.g;
     const limit = (v) => Math.max(-9000, Math.min(9000, v));
     p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 63 : 0 };
     if (was) p.shift.moved([was.x, was.z], [p.drive.x, p.drive.z], now - p.moved);

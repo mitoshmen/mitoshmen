@@ -47,6 +47,8 @@ import { createHomes } from './homes.js';
 import { createService } from './service.js';
 import { STATIONS as PUMPS, VENUES, inRoom, localOf, lot, spotOf, venueNear } from './venues.js';
 import { HILL } from '../koktobe/plan.js';
+import { GATE } from '../tau/plan.js';
+import { createSign } from '../tau/sign.js';
 import { BAG, avatarsReady, makeAvatar, stride, wear } from '../avatar.js';
 import { REACH, createWalk, doors, nearCar } from './walk.js';
 import { createJobs } from './jobs.js';
@@ -76,7 +78,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const residents = { list: [], own: null }; // кто где живёт: приходит раньше, чем загрузится город
   let homes = null, service = null;
   let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, cabinLive, headlights, view2d, guide, sergek, people, pressed = 0;
-  let police = null, patrols = null, voice = null, lean = 0, walls = 0, above = 0, lampMap = null, sky2 = null, party = null, gust = 0.6, clockNow = 0;
+  let police = null, patrols = null, voice = null, lean = 0, walls = 0, above = 0, lampMap, gateSign = null, sky2 = null, party = null, gust = 0.6, clockNow = 0;
   let rails = null, ride = null; // трамвай и поездка в нём: { n — номер трамвая, at — место, want — просит выйти }
   const walk = createWalk(), here = () => (walk.on ? walk.body : me); // где сам игрок: в машине или пешком
   let man = null, leaving = false, wide = false, jobs = null, seatWas = 0, racer = null, gridding = false;
@@ -537,6 +539,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         sky2 = createFireworks(scene, { sparks: { tiny: 4500, low: 11000, mid: 26000 }[level] ?? 40000 });
         party = createNewYear({ sound, voice });
         lampMap = createGlow(settings.quality === 'tiny' ? 256 : 512);
+        gateSign = createSign(scene);
+        const gateway = city.place(null, GATE.x, GATE.z, 0.5, 4);
+        const gs = Math.sin(gateway.heading), gc = Math.cos(gateway.heading);
+        gateSign.stand(gateway.x + gs * 9, gateway.z + gc * 9, gateway.heading + Math.PI);
         scenery();
         poles();
         guide = createNavigator({
@@ -546,6 +552,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
             const v = [...VENUES, ...PUMPS].find((o) => o.id === id);
             if (v) park(v);
             else if (PLACES[id]) visit(id);
+            else if (id === GATE.id) teleport(x, z, null, 4);
             else if (/^(metro|lrt)-/.test(id ?? '')) teleport(x, z, null, 4);
             else teleport(x, z);
           }, onOpen: (open) => {
@@ -669,7 +676,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     asked = t;
     const p = here();
     if (ride) near = seatInfo();
-    else near = (walk.on && rails?.waiting(p, seconds())) || (walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? (walk.on ? null : venueNear(PUMPS, p.x, p.z)) ?? rails?.gateAt(p, walk.on, seconds()) ?? cableStation() ?? homes.doorAt(p, walk.on) : null);
+    else near = (walk.on && rails?.waiting(p, seconds())) || (walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? (walk.on ? null : venueNear(PUMPS, p.x, p.z)) ?? rails?.gateAt(p, walk.on, seconds()) ?? cableStation() ?? (Math.hypot(p.x - GATE.x, p.z - GATE.z) < GATE.r ? GATE : null) ?? homes.doorAt(p, walk.on) : null);
     if (near?.venue && walk.on) { // пешком — только у самых дверей
       const [a, b] = localOf(near, p.x, p.z);
       if (Math.abs(a) > 9 || b > near.d / 2 + 7) near = null;
@@ -839,6 +846,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const pump = (v) => ({ id: v.id, img: 'azs', title: v.title, group: 'Заправки', ...spotOf(v, 0, 20) });
   const places = () => [
     ...VENUES.map((v) => ({ id: v.id, title: v.title, venue: true, group: 'Заведения', ...spotOf(v, 0, lot(v).to) })),
+    { ...GATE, venue: true, group: 'Заведения' },
     ...PUMPS.map(pump),
     ...Object.entries(PLACES).map(([id, title]) => {
       const [, x, z] = city.data.marks.find((m) => m[0] === id);
@@ -1453,6 +1461,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     fx.light(day, renderer.domElement.height);
     headlights.intensity = 0;
     streets.marks(here().x, here().z, quality().see * 200);
+    gateSign.look(here());
     lights();
   }
 

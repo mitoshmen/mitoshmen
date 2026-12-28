@@ -16,12 +16,11 @@ export async function createTower(haze = 1) {
     const was = material.onBeforeCompile;
     material.onBeforeCompile = (shader, r) => {
       was.call(material, shader, r);
-      Object.assign(shader.uniforms, own, { time: pulse.time });
+      Object.assign(shader.uniforms, own, { showTime: pulse.time }); // своё имя: time уже может быть объявлено в stock.js
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vHigh;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHigh = position.y;')
         .replace('#include <fog_vertex>', `#ifdef USE_FOG\nvFogDepth = -mvPosition.z * ${haze.toFixed(2)};\n#endif`);
-      const head = shader.fragmentShader.includes('uniform float time;') ? '' : 'uniform float time;';
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vHigh; uniform vec3 lampA, lampB; uniform float flood; ${head}
-vec3 show() { return mix(lampA, lampB, 0.5 + 0.5 * sin(vHigh * 0.035 - time * 0.9)); }`).replace('#include <opaque_fragment>', `${glow}\n#include <opaque_fragment>`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vHigh; uniform vec3 lampA, lampB; uniform float flood, showTime;
+vec3 show() { return mix(lampA, lampB, 0.5 + 0.5 * sin(vHigh * 0.035 - showTime * 0.9)); }`).replace('#include <opaque_fragment>', `${glow}\n#include <opaque_fragment>`);
     };
     material.customProgramCacheKey = () => `tower-${key}-${haze}`;
     return material;

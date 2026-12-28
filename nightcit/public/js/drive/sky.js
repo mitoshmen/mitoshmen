@@ -8,7 +8,8 @@ import { light } from './streets.js';
 const DAY = { top: 0x3f7cc4, low: 0xd3dbe2 }, DUSK = { top: 0x3b4a86, low: 0xf0a878 }, NIGHT = { top: 0x0b1020, low: 0x393a48 }; // зимой ночное небо над городом рыжее: облака подсвечены снизу
 const c = (hex) => new THREE.Color(hex);
 
-export function createSky(scene, renderer) {
+// купол неба: облака, солнце, звёзды. Им же накрыты горы (js/tau)
+export function createDome() {
   const uniforms = { top: { value: c(DAY.top) }, low: { value: c(DAY.low) }, sun: { value: new THREE.Vector3(0.5, 0.45, 0.4).normalize() }, day: { value: 1 }, time: { value: 0 } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(5200, 32, 18), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms,
@@ -35,6 +36,18 @@ void main() {
 }` }));
   dome.renderOrder = 9; // небо рисуем последним: облака считаются только там, где их видно
   dome.frustumCulled = false;
+  return { dome, uniforms };
+}
+// цвета неба: day 0…1
+export function tones(day, top = c(0), low = c(0)) {
+  const dusk = Math.max(0, 1 - Math.abs(day - 0.5) * 2);
+  top.copy(c(NIGHT.top)).lerp(c(DAY.top), day).lerp(c(DUSK.top), dusk * 0.6);
+  low.copy(c(NIGHT.low)).lerp(c(DAY.low), day).lerp(c(DUSK.low), dusk * 0.7);
+  return { top, low, dusk };
+}
+
+export function createSky(scene, renderer) {
+  const { dome, uniforms } = createDome();
   scene.add(dome);
 
   // горы в треть настоящего размера и втрое ближе: на вид то же самое, а видеокарте легче
@@ -141,9 +154,7 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
     },
     // day: 0 ночь … 1 день; hour — чтобы солнце шло с востока на запад
     set(day, hour, see) {
-      const dusk = Math.max(0, 1 - Math.abs(day - 0.5) * 2);
-      top.copy(c(NIGHT.top)).lerp(c(DAY.top), day).lerp(c(DUSK.top), dusk * 0.6);
-      low.copy(c(NIGHT.low)).lerp(c(DAY.low), day).lerp(c(DUSK.low), dusk * 0.7);
+      const { dusk } = tones(day, top, low);
       uniforms.top.value.copy(top);
       uniforms.low.value.copy(low);
       uniforms.day.value = day;

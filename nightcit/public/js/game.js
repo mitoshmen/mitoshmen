@@ -14,6 +14,8 @@ import { VENUES, inRoom } from './drive/venues.js';
 import { createHill } from './koktobe/index.js';
 import { HILL, X0 } from './koktobe/plan.js';
 import { ROOM as METRO, createMetro } from './metro/index.js';
+import { createTau } from './tau/index.js';
+import { GATE } from './tau/plan.js';
 import { createFlat } from './flat/index.js';
 import { WEST } from './flat/rules.js';
 import { loadProps } from './props.js';
@@ -44,7 +46,7 @@ renderer.shadowMap.needsUpdate = true;
 let tamada, preview;
 
 const resize = () => {
-  if (document.body.classList.contains('driving')) return; // у езды свой размер экрана
+  if (document.body.classList.contains('driving') || document.body.classList.contains('at-tau')) return; // у езды и у гор свой размер экрана
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
   camera.fov = camera.aspect < 1 ? 75 : 62;
@@ -245,7 +247,8 @@ const handlers = {
       scene.remove(avatar.root);
       for (const { a } of others.values()) scene.remove(a.root);
       others.clear();
-      if (!drive.active) send({ t: 'move', ...self });
+      if (tau.active) tau.hello();
+      else if (!drive.active) send({ t: 'move', ...self });
     } else Object.assign(self, { x: me.x, z: me.z, ry: me.ry });
     scene.remove(preview.root, lamp);
     camera.clearViewOffset();
@@ -302,6 +305,7 @@ const handlers = {
   tune(m) { drive.tuned(m); },
   service(m) { drive.serviced(m); },
   race(m) { drive.race(m); },
+  slope(m) { tau.answer(m); },
   homes(m) {
     drive.homes(m.list);
     flat.refresh(m.list);
@@ -464,9 +468,21 @@ let serverAhead = 0; // на сколько часы сервера вперед
 const daily = createDaily(note);
 const drive = createDrive({
   renderer, send, note, id: () => me?.id,
-  onNear: (venue) => (venue.id === HILL.id ? hill : venue.door ? flat : venue.metro !== undefined ? metro : null)?.load().catch(() => {}),
+  onNear: (venue) => (venue.id === GATE.id ? tau : venue.id === HILL.id ? hill : venue.door ? flat : venue.metro !== undefined ? metro : null)?.load().catch(() => {}),
   onEnter: async (venue) => {
     clockShown = 0;
+    if (venue.id === GATE.id) {
+      try {
+        await tau.enter();
+      } catch (e) {
+        console.error(e);
+        note('Дорогу в горы замело, проверьте интернет');
+        return drive.back();
+      }
+      inside = venue;
+      $('hud').hidden = false;
+      return;
+    }
     if (venue.id === HILL.id) {
       try {
         await hill.enter();
@@ -529,6 +545,10 @@ const hill = createHill({
   view: { get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get pitch() { return pitch; }, set pitch(v) { pitch = v; }, get first() { return first; }, get dragging() { return !!drag; }, set calm(v) { calm = v; } },
 });
 const flat = createFlat({ scene, camera, world, self, send, note, wallet: () => me.coins, refit: resize });
+const tau = createTau({
+  renderer, send, note, keys, stick, me: () => me, others: () => [...others.values()].map((o) => o.p), day: () => world.setTime(astanaNow())[0], muted: () => drive.muted, exit: () => leave(), did: (id) => daily.did(id),
+  view: { get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get pitch() { return pitch; }, set pitch(v) { pitch = v; }, get first() { return first; }, get dragging() { return !!drag; } },
+});
 const metro = createMetro({ scene, world, self, send, note, time: () => (Date.now() + serverAhead) / 1000 - 1.75e9, muted: () => drive.muted, exit: () => leave() });
 // видно ли другого игрока: он в том же месте, а в метро — на той же станции
 const seen = (p) => !p.drive && (metro.open ? metro.apart(p.at) !== null : p.at === flat.of);
@@ -560,6 +580,7 @@ function leave(anyway) {
   knob.style.translate = '';
   inside = null;
   if (hill.active) hill.leave();
+  tau.leave();
   flat.leave();
   const gate = metro.leave();
   $('hud').hidden = true;
@@ -642,6 +663,13 @@ addEventListener('keydown', (e) => {
   if (feed.isOpen()) return feed.key(e.code);
   if (!me || drive.active || flat.fitting || typing() || reading() || watching() || games.playing()) return;
   keys.add(e.code);
+  if (tau.active) {
+    if (e.code === 'Space') e.preventDefault();
+    if (e.code === 'KeyV') toggleView();
+    if (e.code === 'Enter') { e.preventDefault(); $('msg').focus(); }
+    if (!e.repeat) tau.key(e.code);
+    return;
+  }
   if (hill.active && e.code === 'Escape') hill.stop();
   if (e.code === 'KeyV') toggleView();
   if (hill.active && hill.busy()) return;
@@ -723,6 +751,15 @@ function frame() {
   const t = now(), dt = Math.min(t - prev / 1000, 0.1);
   if (drive.active) {
     drive.frame(dt, t);
+    prev = t * 1000;
+    return;
+  }
+  if (tau.active) { // Медеу и Шымбулак: своя сцена
+    tau.frame(dt, t);
+    if (t - clockShown > 1) {
+      clockShown = t;
+      $('clock').textContent = `Астана ${astanaClock(astanaNow())}`;
+    }
     prev = t * 1000;
     return;
   }

@@ -16,6 +16,7 @@ import * as domino from './lib/games/domino.js';
 import * as asyk from './lib/games/asyk.js';
 import { Moments } from './lib/moments.js';
 import { Races } from './lib/race.js';
+import { Slopes } from './lib/slopes.js';
 import { Wallet } from './lib/wallet.js';
 import { createStations } from './lib/stations.js';
 import { order, DRINKS } from './lib/order.js';
@@ -60,7 +61,7 @@ const http = createServer(async (req, res) => {
     const { etag } = known, headers = { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', etag, 'cache-control': 'no-cache' };
     if ((req.headers['if-none-match'] ?? '').replace(/^W\//, '') === etag) return res.writeHead(304, headers).end();
     // карта и модели большие: отдаём сжатыми; сжимаем один раз и не задерживая остальных
-    if (['.json', '.glb', '.js', '.css', '.html'].includes(extname(file)) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
+    if (['.json', '.bin', '.glb', '.js', '.css', '.html'].includes(extname(file)) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')) {
       known.packed ??= (async () => squeeze(body ?? await readFile(file)))();
       body = await known.packed;
       headers['content-encoding'] = 'gzip';
@@ -89,6 +90,7 @@ const seeOff = (id) => { for (const guest of room.sendAway(id)) send(sockets.get
 const races = (room.races = new Races(JSON.parse(readFileSync(new URL('public/almaty/races.json', import.meta.url))), {
   tell: (id, m) => sockets.has(id) && send(sockets.get(id), m), paid: coins, crowd: () => [...room.players.values()].filter((p) => p.drive),
 }));
+const slopes = (room.slopes = new Slopes(JSON.parse(readFileSync(new URL('public/tau/plan.json', import.meta.url)))));
 const moments = new Moments(); // живут, пока работает сервер
 const GAMES = { pool, cards, togyz, durak, chess, draughts, domino, asyk };
 const tables = Object.fromEntries(Object.keys(SPOTS).map((k) => [k, new Table(GAMES[k])]));
@@ -200,6 +202,18 @@ wss.on('connection', (ws, req) => {
       if (room.descend(me.id, m.i) && room.fare(me.id)) coins(me.id);
     } else if (m.t === 'ride' && every('ride', 1500)) {
       if (room.fare(me.id)) coins(me.id);
+    } else if (m.t === 'tau') {
+      if (every('tau', 200) || m.off) room.climb(me.id, m.off === true);
+      if (!m.off) send(ws, { t: 'slope', do: 'tops', tops: slopes.board(), best: me.best });
+    } else if (m.t === 'slope') {
+      if (m.do === 'go') slopes.start(me, m.id);
+      else if (m.do === 'off') slopes.off(me);
+      else if (m.do === 'tops' && every('slopes', 500)) send(ws, { t: 'slope', do: 'tops', tops: slopes.board(), best: me.best });
+      else if (m.do === 'done') {
+        const done = slopes.done(me, m);
+        if (done) coins(me.id);
+        send(ws, done ? { t: 'slope', do: 'done', ...done, tops: slopes.board(), best: me.best } : { t: 'slope', do: 'out' });
+      }
     } else if (m.t === 'tune' && every('tune', 250)) {
       const done = room.tune(me.id, m);
       if (!done.error) coins(me.id);

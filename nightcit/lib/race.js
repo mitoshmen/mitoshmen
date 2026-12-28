@@ -1,4 +1,5 @@
 import { createDrift } from '../public/js/drive/drift.js';
+import { COURSES } from '../public/js/tau/plan.js';
 import { RACES, RIVALS, SEATS, better, createPace, createRun, createTrack, prize } from '../public/js/drive/races.js';
 // Гонки на сервере: собирает участников, даёт старт, сам следит за отметками и временем, платит приз.
 const ALONE = 5000, TOGETHER = 14000, LOCK = 4000; // ждём соперников; за LOCK до старта ворота закрыты
@@ -8,7 +9,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export const cleanBest = (v) => {
   const out = {};
-  for (const id in RACES) if (Number.isInteger(v?.[id]) && v[id] > 0 && v[id] < 1e6) out[id] = v[id];
+  for (const id of [...Object.keys(RACES), ...Object.keys(COURSES)]) if (Number.isInteger(v?.[id]) && v[id] > 0 && v[id] < 1e6) out[id] = v[id];
   return out;
 };
 

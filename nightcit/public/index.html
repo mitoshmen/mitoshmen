@@ -73,6 +73,28 @@
   <div id="hill-places"></div>
   <p>Нажмите на место, чтобы сразу оказаться рядом.</p>
 </section>
+<div id="tau-load" role="status" hidden><b>Медеу</b><span>Автобус едет в горы…</span></div>
+<section id="tau-hud" aria-label="Горы" hidden>
+  <div id="tau-dash"><b id="tau-speed"></b><small id="tau-unit">км/ч</small><span id="tau-high"></span><span id="tau-where"></span></div>
+  <div id="tau-race" hidden><b id="tau-clock"></b><span id="tau-goal"></span><span id="tau-aim"></span></div>
+  <div id="tau-count" role="status" hidden></div>
+  <div id="tau-result" role="status" hidden><span id="tau-title"></span><b id="tau-time"></b><span id="tau-more"></span></div>
+  <div id="tau-keys">
+    <button id="tau-act" type="button" hidden></button>
+    <button id="tau-skip" type="button" hidden></button>
+    <button id="tau-ski" type="button"></button>
+    <button id="tau-board" type="button"></button>
+    <button id="tau-run" type="button" aria-pressed="false">🏃 Бегом</button>
+    <button id="tau-open" type="button">🗺 Что здесь есть</button>
+  </div>
+  <div id="tau-credit">© OpenStreetMap, Overture Maps, Terrain Tiles</div>
+  <button id="tau-jump" type="button" hidden>Прыжок</button>
+</section>
+<section id="tau-list" class="sheet" aria-label="Что есть в горах" hidden>
+  <header><h2>Медеу и Шымбулак</h2><button id="tau-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="tau-places"></div>
+  <p>Нажмите на место, чтобы сразу оказаться рядом. За медали дают тенге.</p>
+</section>
 <section id="daily-panel" class="sheet" aria-label="Задания дня" hidden>
   <header><h2 id="daily-title">Задания дня</h2><button id="daily-close" type="button" aria-label="Закрыть">✕</button></header>
   <div class="bar"><i id="daily-bar"></i></div>

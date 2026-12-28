@@ -199,12 +199,12 @@ button.card svg, #game button.pc svg, .stack svg { display: block; width: 100%; 
 
 #act { background: #ffc54d; color: #1a1200; font-weight: 700; }
 #hill-open { background: #14506b; }
-#hill-places { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#hill-places button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 48px; text-align: left; }
-#hill-places small { opacity: .7; }
+#hill-places, #tau-places { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#hill-places button, #tau-places button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 48px; text-align: left; }
+#hill-places small, #tau-places small { opacity: .7; }
 #hill-places small:empty { display: none; }
 #ride { position: fixed; z-index: 3; left: 50%; translate: -50% 0; bottom: max(14px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; max-width: 94vw; padding: 10px 12px; border-radius: 16px; background: #14183ae0; border: 1px solid #ffffff33; }
-#ride[hidden], #scope[hidden], #hill-load[hidden], #flat-load[hidden], #metro-load[hidden], #metro-line[hidden] { display: none; }
+#ride[hidden], #scope[hidden], #hill-load[hidden], #flat-load[hidden], #metro-load[hidden], #metro-line[hidden], #tau-load[hidden], #tau-hud [hidden], #tau-hud[hidden] { display: none; }
 #ride > div { display: flex; flex-direction: column; min-width: 150px; }
 #ride-title { font-size: 13px; opacity: .8; font-weight: 500; }
 #ride-info { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; min-height: 24px; }
@@ -221,8 +221,8 @@ body.riding.with-stick #ride { bottom: auto; top: max(64px, calc(env(safe-area-i
 #scope-names span { position: absolute; left: 0; top: 0; margin: -34px 0 0 -8px; padding: 3px 8px; border-radius: 8px; background: #000a; font-size: 13px; white-space: nowrap; border-left: 3px solid #ffc54d; }
 #lift-veil { position: fixed; inset: 0; z-index: 2; background: #05070f; opacity: 0; pointer-events: none; transition: opacity .4s; }
 #lift-veil.on { opacity: 1; }
-#hill-load, #flat-load, #metro-load { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #0b1030; }
-#hill-load b, #flat-load b, #metro-load b { font-size: 30px; }
+#hill-load, #flat-load, #metro-load, #tau-load { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: #0b1030; }
+#hill-load b, #flat-load b, #metro-load b, #tau-load b { font-size: 30px; }
 /* квартира: примерка мебели, вещь на виду, панель сбоку или снизу */
 #fit { position: fixed; z-index: 6; right: max(8px, env(safe-area-inset-right)); top: max(8px, env(safe-area-inset-top)); bottom: max(8px, env(safe-area-inset-bottom)); width: min(42vw, 372px); display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 18px; background: #0d1220e8; color: #fff; } #fit[hidden] { display: none; }
 #fit header { display: flex; align-items: center; gap: 10px; } #fit h2 { flex: 1; font-size: 18px; } #fit-money { color: #ffd98a; font-variant-numeric: tabular-nums; } #fit button { border: 0; border-radius: 11px; background: #ffffff14; color: #fff; font: inherit; min-height: 42px; } #fit-close { width: 42px; }
@@ -246,3 +246,34 @@ body.at-home :is(#snap, #feed-open, #daily, #shashu) { display: none; }
 #metro-dots .next::after { background: #ffc46b; box-shadow: 0 0 0 3px #ffc46b66; }
 body.at-metro :is(#garage-open, #snap, #dance, #shashu, #feed-open, #daily, #music) { display: none; }
 #metro-step { background: #ff5a4a; color: #fff; }
+
+/* Медеу и Шымбулак */
+@media (orientation: landscape) { body.at-tau #note { top: max(10px, env(safe-area-inset-top)); bottom: auto; left: 58%; max-width: 42vw; } }
+body.at-tau :is(#actions, #daily, #music), body.on-snow #chat { display: none; }
+#tau-hud { position: fixed; inset: 0; z-index: 2; pointer-events: none; color: #fff; font-variant-numeric: tabular-nums; }
+#tau-hud button { pointer-events: auto; }
+#tau-keys { position: absolute; right: max(12px, env(safe-area-inset-right)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 60px); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+#tau-keys button { min-height: 46px; padding: 0 16px; background: #14283ae0; }
+#tau-keys #tau-act { background: #ffc54d; color: #1a1200; font-weight: 700; font-size: 17px; min-height: 52px; }
+#tau-keys #tau-run[aria-pressed="true"] { background: #1c7fd0; }
+#tau-jump { position: absolute; right: calc(max(12px, env(safe-area-inset-right)) + 172px); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 66px); width: 92px; height: 92px; border-radius: 50%; padding: 0; background: #1c7fd0d8; font-weight: 700; touch-action: none; user-select: none; -webkit-user-select: none; }
+#tau-dash { position: absolute; left: max(12px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 50px); display: grid; grid-template-columns: auto auto; align-items: baseline; column-gap: 6px; padding: 8px 14px; border-radius: 14px; background: #0a1622b8; }
+#tau-dash b { font-size: 34px; line-height: 1; text-align: right; min-width: 2ch; }
+#tau-dash span { grid-column: 1 / -1; font-size: 14px; }
+#tau-dash #tau-high { color: #ffd98a; font-weight: 600; }
+#tau-race { position: absolute; left: 50%; translate: -50% 0; top: calc(max(10px, env(safe-area-inset-top)) + 50px); display: flex; flex-direction: column; align-items: center; padding: 8px 18px; border-radius: 14px; background: #0a1622c8; font-size: 14px; }
+#tau-race b { font-size: 30px; line-height: 1.1; }
+#tau-count { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: clamp(64px, 18vmin, 130px); font-weight: 800; text-shadow: 0 4px 24px #000a; }
+#tau-result { position: absolute; left: 50%; top: 22%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 26px; border-radius: 18px; background: #0a1622e8; text-align: center; width: max-content; max-width: 88vw; }
+#tau-result b { font-size: 27px; }
+@media (orientation: portrait) {
+  #tau-race { left: auto; right: max(12px, env(safe-area-inset-right)); translate: none; align-items: flex-end; }
+  #tau-jump { right: max(12px, env(safe-area-inset-right)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 288px); }
+}
+@media (max-height: 430px) {
+  #tau-keys { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 6px; } #tau-keys button { min-height: 42px; padding: 0 12px; }
+  #tau-keys #tau-act, #tau-keys #tau-skip { grid-column: 1 / -1; justify-self: end; }
+  #tau-jump { width: 88px; height: 88px; right: max(12px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); }
+  body.on-snow #tau-keys { right: calc(max(12px, env(safe-area-inset-right)) + 100px); bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+#tau-credit { position: absolute; left: max(12px, env(safe-area-inset-left)); bottom: 2px; font-size: 9px; opacity: .75; text-shadow: 0 0 3px #000; }
