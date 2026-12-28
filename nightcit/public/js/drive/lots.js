@@ -6,6 +6,7 @@ import { bake, fuse, pulse, stockMaterial } from './stock.js';
 import { festive, now } from '../astana.js';
 import { plant } from './trees.js';
 import { ENTRY, lot, parkedAt } from './venues.js';
+import { seasonal } from './season.js';
 
 // деревья рисуются картинками, остальные вещи склеены в один кусок
 const GREEN = { tree_spruce: 'spruce', tree_birch: 'birch', tree_elm: 'elm', bush: 'hedge' };
@@ -25,7 +26,8 @@ export async function createLots(scene, city, asphaltMap) {
   const map = asphaltMap.clone();
   map.repeat.set(1, 1);
   const asphalt = new THREE.MeshLambertMaterial({ map, color: new THREE.Color(2, 1.98, 2) }), white = new THREE.MeshLambertMaterial({ color: 0xdfe3ea });
-  const plaza = new THREE.MeshLambertMaterial({ color: 0xa9adb6 });
+  const plaza = new THREE.MeshLambertMaterial({ map: tiles(), color: 0xe2e2e6 });
+  for (const m of [asphalt, plaza]) seasonal(m, 'dry');
   // пятно света под навесом заправки: по вечерам светлеет сама площадка
   const c = Object.assign(document.createElement('canvas'), { width: 128, height: 64 }), pen = c.getContext('2d'), fade = pen.createRadialGradient(32, 32, 4, 32, 32, 32);
   fade.addColorStop(0, '#fff');
@@ -111,7 +113,7 @@ const spread = (ring, d) => ring.flatMap((a, i) => {
 });
 
 export function createSquares(city) {
-  const paving = new THREE.MeshLambertMaterial({ map: tiles() });
+  const paving = seasonal(new THREE.MeshLambertMaterial({ map: tiles() }), 'dry');
   return (name, x, z) => {
     const group = new THREE.Group();
     let ring = null;
@@ -138,8 +140,8 @@ export function createSquares(city) {
           tree = true;
           continue;
         }
-        const face = Math.atan2(uz, -ux), kind = ['park_lamp', 'bush', 'bench', 'tree_spruce', 'park_lamp', 'bush', 'bench', 'tree_birch'][run++ % 8];
-        items.push([kind, px, pz, kind === 'bench' ? face + Math.PI : run, kind.startsWith('tree') ? 0.62 : 1]);
+        const face = Math.atan2(uz, -ux), kind = ['park_lamp', 'bush', 'bench', 'flowerbed', 'tree_spruce', 'park_lamp', 'flowerbed', 'bench', 'tree_birch'][run++ % 9];
+        items.push([kind, px, pz, kind === 'bench' ? face + Math.PI : kind === 'flowerbed' ? face : run, kind.startsWith('tree') ? 0.62 : 1]);
       }
     });
     group.add(floor);

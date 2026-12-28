@@ -8,6 +8,7 @@ const COATS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7d1a22, 0x1d3f7a, 0xc9c2b2, 0x2f4
 const PANELS = [0xc4785a, 0x7896b0, 0xcec6b4, 0x96a88c, 0xe3dfd6, 0x8a5a46]; // цвет балконов
 const RENEWED = 0xb4684a;
 const METAL = [[0.36, 0.13, 0.1], [0.13, 0.27, 0.2], [0.2, 0.25, 0.33], [0.4, 0.22, 0.13]]; // крашеное железо крыш
+const TIN = [[0.3, 0.085, 0.055], [0.09, 0.17, 0.105], [0.19, 0.11, 0.07], [0.1, 0.15, 0.22], [0.3, 0.31, 0.32]], TAR = [[0.15, 0.145, 0.14], [0.2, 0.19, 0.18], [0.24, 0.23, 0.215], [0.17, 0.155, 0.14]]; // летом: железо скатов и битум плоских крыш
 const LAYERS = 20, TOP = 3.4; // высота нижнего этажа
 
 const image = (src) => new Promise((ok, fail) => {
@@ -138,7 +139,7 @@ export const footMaterial = new THREE.MeshBasicMaterial({ color: 0x0a0d14, verte
 
 export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) {
   const ox = t.i * TILE, oz = t.j * TILE;
-  const W = { pos: [], nor: [], wall: [], col: [] }, R = { pos: [], nor: [], uv: [], col: [] }, F = { pos: [], col: [] };
+  const W = { pos: [], nor: [], wall: [], col: [] }, R = { pos: [], nor: [], uv: [], col: [], dry: [] }, F = { pos: [], col: [] };
   // с улицы стена b→a идёт слева направо: так вывески читаются
   const quad = (ax, az, bx, bz, y0, y1, u, v0, v1, layer, seed, tint) => {
     const len = Math.hypot(bx - ax, bz - az), nx = (bz - az) / len, nz = -(bx - ax) / len;
@@ -150,11 +151,13 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
     }
   };
   const SNOW = [0.84, 0.85, 0.88];
+  let under = TAR[0]; // кровля под снегом: у каждого дома своя
   const roof = (x, y, z, nx = 0, ny = 1, nz = 0, col = SNOW) => {
     R.pos.push(x - ox, y, z - oz);
     R.nor.push(nx, ny, nz);
     R.uv.push((x - ox) / 8, (z - oz) / 8);
     R.col.push(...col);
+    R.dry.push(...under);
   };
   let built = 0;
   for (const house of t.houses) {
@@ -167,6 +170,7 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
     const storey = style === L.stalin ? 4 : 3, block = dice(Math.floor(house.x / 280), Math.floor(house.z / 280), 8), soft = 0.9 + dice(house.x, house.z, 4) * 0.12;
     const tint = (style === L.renewed || style === L.stalin || small ? [[1, 1, 1], [1, 0.93, 0.86], [0.9, 0.98, 0.93], [0.93, 0.97, 1.05], [1.02, 0.96, 0.8]][Math.floor((small ? r : block) * 5)] : [1, 0.985, 0.96]).map((v) => v * soft);
     const own = dice(house.x, house.z, 17);
+    under = TAR[Math.floor(own * TAR.length)];
     if (h > 42) beacon(house.x, h + 3.2, house.z);
     const base = small || shed ? 0 : TOP, gap = city.roadAt(house.x, house.z).gap;
     const shop = !small && gap < 30 && (house.kind === 3 || r > 0.3);
@@ -262,6 +266,7 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
       const midA = [(p[0][0] + p[3][0]) / 2, (p[0][1] + p[3][1]) / 2], midB = [(p[1][0] + p[2][0]) / 2, (p[1][1] + p[2][1]) / 2];
       const ridgeA = [midA[0] + (midB[0] - midA[0]) * inset, midA[1] + (midB[1] - midA[1]) * inset], ridgeB = [midB[0] + (midA[0] - midB[0]) * inset, midB[1] + (midA[1] - midB[1]) * inset];
       const bare = r > 0.45 ? METAL[Math.floor(r * 77) % METAL.length] : [0.92, 0.94, 0.98], low = top - 0.12, peak = top + rise;
+      under = r > 0.45 ? bare : TIN[Math.floor(own * 91) % TIN.length];
       const slope = (list) => {
         let [a, b, c] = list;
         if ((b[2] - a[2]) * (c[0] - a[0]) < (b[0] - a[0]) * (c[2] - a[2])) [b, c] = [c, b]; // лицом вверх
@@ -302,7 +307,7 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
   if (!W.pos.length) return null;
   return {
     walls: geo([['position', W.pos, 3], ['normal', W.nor, 3], ['wall', W.wall, 4], ['color', W.col, 3]]),
-    roofs: geo([['position', R.pos, 3], ['normal', R.nor, 3], ['uv', R.uv, 2], ['color', R.col, 3]]),
+    roofs: geo([['position', R.pos, 3], ['normal', R.nor, 3], ['uv', R.uv, 2], ['color', R.col, 3], ['dry', R.dry, 3]]),
     foot: geo([['position', F.pos, 3], ['color', F.col, 4]]),
   };
 }

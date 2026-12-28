@@ -88,14 +88,14 @@ export function createFlakes(scene, most = 16000) {
     at.set([Math.random(), Math.random(), Math.random()], i * 3);
     own[i] = Math.random();
   }
-  const uniforms = { ...glow, tall: sheen.tall, time: { value: 0 }, wind: { value: new THREE.Vector2() }, base: { value: 0 }, air: { value: new THREE.Color(1, 1, 1) }, beam: { value: new THREE.Vector4() }, nose: { value: new THREE.Vector3() }, share: { value: 1 }, eye: { value: new THREE.Vector3() } };
+  const uniforms = { ...glow, box: { value: BOX }, rage: { value: 0 }, tall: sheen.tall, time: { value: 0 }, wind: { value: new THREE.Vector2() }, base: { value: 0 }, air: { value: new THREE.Color(1, 1, 1) }, beam: { value: new THREE.Vector4() }, nose: { value: new THREE.Vector3() }, share: { value: 1 }, eye: { value: new THREE.Vector3() } };
   const points = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3)).setAttribute('own', new THREE.BufferAttribute(own, 1)), new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
-    vertexShader: `attribute float own; uniform float tall, time, base, share; uniform vec2 wind; uniform vec3 air, nose, eye; uniform vec4 beam, glowBox; uniform sampler2D glowMap; varying vec4 vTint;
+    vertexShader: `attribute float own; uniform float tall, time, base, share, box, rage; uniform vec2 wind; uniform vec3 air, nose, eye; uniform vec4 beam, glowBox; uniform sampler2D glowMap; varying vec4 vTint;
 void main() {
   float slow = 0.75 + own * 0.7;
-  vec2 way = position.xz * ${BOX}.0 + wind * slow + vec2(sin(time * (0.9 + own) + own * 40.0), cos(time * (0.7 + own * 0.8) + own * 70.0)) * 0.45;
-  vec3 p; p.xz = eye.xz + (fract((way - eye.xz) / ${BOX}.0 + 0.5) - 0.5) * ${BOX}.0;
+  vec2 way = position.xz * box + wind * slow + vec2(sin(time * (0.9 + own) + own * 40.0), cos(time * (0.7 + own * 0.8) + own * 70.0)) * 0.45;
+  vec3 p; p.xz = eye.xz + (fract((way - eye.xz) / box + 0.5) - 0.5) * box;
   p.y = base + fract(position.y - time * slow * 1.5 / ${TALL}.0) * ${TALL}.0;
   vec4 at = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * at; float far = max(0.05, -at.z);
   vec3 lamp = texture2D(glowMap, (p.xz - glowBox.xy) * glowBox.z).rgb;
@@ -103,10 +103,10 @@ void main() {
   vec3 light = air + lamp * max(lamp.r, lamp.b) * glowBox.w * 7.0 * smoothstep(8.4, 7.2, up) * (0.55 + 0.08 * up); // под колпаком светло, выше темно
   vec3 ahead = p - nose; float along = dot(ahead.xz, beam.xy), aside = abs(ahead.x * beam.y - ahead.z * beam.x);
   light += vec3(1.0, 0.97, 0.9) * beam.z * step(0.5, along) * smoothstep(along * 0.42 + 0.7, along * 0.2, aside) * smoothstep(2.6 + along * 0.05, 0.4, abs(ahead.y)) * exp(-along * 0.06) * 1.5;
-  float size = (0.05 + own * 0.07) * projectionMatrix[1][1] * tall * 0.5 / far, thin = min(1.0, size / 2.0);
+  float size = (0.05 + own * 0.07) * (1.0 + rage * 0.45) * projectionMatrix[1][1] * tall * 0.5 / far, thin = min(1.0, size / 2.0);
   gl_PointSize = own < share ? clamp(size, 2.0, tall * 0.03) : 0.0;
   if (own >= share) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-  vTint = vec4(light, min(1.0, 0.25 + max(light.r, light.b)) * thin * smoothstep(0.4, 1.6, far) * smoothstep(${BOX / 2}.0, ${BOX / 2 - 8}.0, far) * 0.95);
+  vTint = vec4(light, min(1.0, 0.25 + max(light.r, light.b)) * thin * smoothstep(0.4, 1.6, far) * smoothstep(box * 0.5, box * 0.36, far) * 0.95);
 }`,
     fragmentShader: `varying vec4 vTint;
 void main() { float r = length(gl_PointCoord - 0.5) * 2.0, a = smoothstep(1.0, 0.25, r) * vTint.a; if (a < 0.01) discard; gl_FragColor = vec4(vTint.rgb, a);
@@ -121,14 +121,16 @@ void main() { float r = length(gl_PointCoord - 0.5) * 2.0, a = smoothstep(1.0, 0
   return {
     points, uniforms,
     count(n) { points.geometry.setDrawRange(0, Math.min(most, n)); },
-    // gust — сила метели 0…1: снег то гуще, то реже
-    update(dt, eye, base, gust, under) {
-      points.visible = !under && points.geometry.drawRange.count > 0;
+    // gust — порывы 0…1: снег то гуще, то реже; much — сила снегопада
+    update(dt, eye, base, gust, under, much = 1) {
+      points.visible = !under && much > 0.02 && points.geometry.drawRange.count > 0;
       uniforms.time.value += dt;
-      uniforms.wind.value.x = (uniforms.wind.value.x + dt * (0.5 + gust * 2.6)) % (BOX * 400);
-      uniforms.wind.value.y = (uniforms.wind.value.y + dt * (0.2 + gust * 0.9)) % (BOX * 400);
+      // метель: снег ближе и гуще, летит почти вбок
+      const rage = uniforms.rage.value = Math.max(0, Math.min(1, (much - 0.7) / 0.25)), box = uniforms.box.value = rage > 0.5 ? 32 : BOX;
+      uniforms.wind.value.x = (uniforms.wind.value.x + dt * (0.5 + gust * 2.6 + rage * 6)) % (box * 400);
+      uniforms.wind.value.y = (uniforms.wind.value.y + dt * (0.2 + gust * 0.9 + rage * 2)) % (box * 400);
       uniforms.base.value = base;
-      uniforms.share.value = 0.35 + 0.65 * gust;
+      uniforms.share.value = Math.max(0.35 + 0.65 * gust, rage) * Math.min(1, much * 1.25);
       uniforms.eye.value.copy(eye);
     },
   };

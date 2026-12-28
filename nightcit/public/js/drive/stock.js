@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { festive, now } from '../astana.js';
+import { air } from './season.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const pulse = { night: { value: 0 }, time: { value: 0 }, skyTone: { value: new THREE.Color(0x9fc4ee) } };
@@ -11,10 +12,10 @@ const shapes = new Map();
 
 export const patch = (material) => {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, pulse);
+    Object.assign(shader.uniforms, pulse, { uCover: air.uCover });
     // extra: x — чем светится: 1 и 0.42 ночью, 3 и 4 всегда (тоннели), −1 стекло с отражением неба, −2 оно же с тёплым светом внутри, −3 и −4 прозрачное и заиндевевшее; y — перекрашивается у каждой копии, z — чем качает прохожий (нога +, рука −), w — высота сустава
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 extra; varying float vShine; varying vec3 vPlace, vSide; uniform float time;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 extra; varying float vShine; varying vec3 vPlace, vSide; uniform float time, uCover;')
       .replace('#include <color_vertex>', `vColor = vec4(1.0);
 #ifdef USE_COLOR
   vColor.rgb *= color;
@@ -22,7 +23,8 @@ export const patch = (material) => {
 #ifdef USE_INSTANCING_COLOR
   vColor.rgb *= mix(vec3(1.0), instanceColor, extra.y);
 #endif
-vShine = extra.x;`)
+vShine = extra.x > -5.5 ? extra.x : 0.0;
+if (extra.x < -7.5) vColor.rgb = mix(vec3(0.17, 0.165, 0.16), vColor.rgb, uCover);`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 vec4 placed = vec4(transformed, 1.0);
 vec3 turned = normal;
@@ -33,6 +35,9 @@ turned = mat3(instanceMatrix) * turned;
 vPlace = (modelMatrix * placed).xyz;
 vSide = mat3(modelMatrix) * turned;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+// −6 снег на вещах: тает; −7 вода (−6.8) и цветы: только без снега; −8 снег на крышах: под ним серая кровля
+if (extra.x < -5.5 && extra.x > -7.5 && (extra.x > -6.5) == (uCover < 0.5)) transformed = vec3(0.0);
+if (extra.x < -6.7 && extra.x > -6.9) transformed.y += sin(time * 11.0 + position.x * 9.0 + position.z * 7.0) * 0.035 * smoothstep(0.31, 0.6, position.y);
 #ifdef USE_INSTANCING
 if (extra.z != 0.0) {
   float a = sin(time * 6.5 + instanceMatrix[3].x * 3.0 + instanceMatrix[3].z) * extra.z, c = cos(a), s = sin(a), y = transformed.y - extra.w;
@@ -59,7 +64,9 @@ else if (vShine < -0.5) {
 };
 export const stockMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: true })); // прозрачное стекло — через сглаживание, без сортировки
 
-const SHINE = [[/^glow_/, 1], [/^blink_red/, 5], [/^blink_gold/, 6], [/^blink_blue/, 7], [/^blink_green/, 8], [/^blink_/, 9], [/^dim_/, 0.42], [/^lit_lamp/, 4], [/^lit_/, 3], [/^glass/, -1], [/^cabin_/, -2], [/^pane_frost/, -4], [/^pane_/, -3]];
+const SHINE = [[/^glow_/, 1], [/^blink_red/, 5], [/^blink_gold/, 6], [/^blink_blue/, 7], [/^blink_green/, 8], [/^blink_/, 9], [/^dim_/, 0.42], [/^lit_lamp/, 4], [/^lit_/, 3], [/^glass/, -1], [/^cabin_/, -2], [/^pane_frost/, -4], [/^pane_/, -3], [/^water_/, -6.8], [/^bloom_/, -7.2]];
+// снег на вещах летом исчезает, а на крышах больших зданий под ним кровля
+const snowOf = (thing, name) => (/^(snow|ice)/.test(name) ? (/^(venue_|metro_|tram_|tower_|bus$|kiosk|tunnel|portal)/.test(thing) ? -8 : -6) : undefined);
 
 // узел модели → одна геометрия
 export function fuse(node, seasonal = false) {
@@ -82,7 +89,7 @@ export function fuse(node, seasonal = false) {
     for (let i = 0; i < n; i++) {
       const side = Math.sign(geo.attributes.position.getX(i));
       const swing = /^limb_/.test(name) ? [side * 0.5, 0.9] : /^(tint_arm|arm_)/.test(name) ? [-side * 0.45, 1.42] : [0, 0];
-      extra.set([SHINE.find(([sort]) => sort.test(name))?.[1] ?? 0, /^tint_/.test(name) ? 1 : 0, ...swing], i * 4);
+      extra.set([SHINE.find(([sort]) => sort.test(name))?.[1] ?? snowOf(node.name, name) ?? 0, /^tint_/.test(name) ? 1 : 0, ...swing], i * 4);
     }
     geo.setAttribute('extra', new THREE.BufferAttribute(extra, 4));
     list.push(geo);
@@ -115,7 +122,7 @@ export function plainOf(name) {
 export async function loadStock() {
   if (shapes.size) return;
   await MeshoptSimplifier.ready;
-  for (const { scene } of await Promise.all(['street', 'roadside', 'details', 'jobs', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
+  for (const { scene } of await Promise.all(['street', 'roadside', 'details', 'jobs', 'season', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
     for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
 }
 export const addShape = (name, geometry) => shapes.set(name, geometry);

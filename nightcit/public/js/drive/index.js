@@ -33,6 +33,11 @@ import { createGlow } from '../glow.js';
 import { sheen } from './shine.js';
 import { light as town0 } from './houses.js';
 import { createDash } from './dash.js';
+import { air } from './season.js';
+import { createClimate } from './climate.js';
+import { slippery } from '../weather.js';
+import { dressTrees } from './trees.js';
+import { createGlass } from './glass.js';
 import { loadSettings, saveSettings, guess, LEVELS, QUALITY, recall, remember } from './settings.js';
 import { createMapView } from './mapview.js';
 import { busy } from './jams.js';
@@ -132,7 +137,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     $('drive').style.setProperty('--k', settings.size / 100);
-    fx?.setFlakes(settings.snow === 'on' ? q.flakes : 0, q.puffs);
+    fx?.setFlakes(q.flakes, q.puffs);
     renderer.shadowMap.enabled = renderer.shadowMap.autoUpdate = q.shadow > 0;
     sky?.shadows(q.shadow);
     streets?.relief(q.rich >= 0.7);
@@ -159,6 +164,26 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     fit();
   }
+
+  // погода и время года: город переодевается весь сразу
+  const climate = createClimate({ settings, now, thunder: (far) => sound.thunder(far) });
+  const glass = createGlass();
+  let warmMan = climate.warm, flashing = 0, airAt = 0;
+  function seasonTurned(season) {
+    dressTrees(season);
+    fx?.dress(season);
+    if (warmMan === climate.warm) return;
+    warmMan = climate.warm;
+    if (man) { // пуховик снят или надет
+      const old = man;
+      man = null;
+      if (old.root.parent) {
+        old.root.parent.remove(old.root);
+        if (self()) scene.add(man.root);
+      }
+    }
+  }
+  climate.turned = seasonTurned;
 
   let hill = null, tower = null, tyres = null;
   const mirrors = createMirrors(renderer, scene);
@@ -194,6 +219,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       cabinLive = made.live;
       cockpit.position.set(...FIT[kind].eye);
       cockpit.position.y += RISE - LOW;
+      cockpit.add(glass.root);
       renderer.compileAsync(cockpit, camera, scene).catch(() => {});
       put(!simple);
     } catch (e) {
@@ -260,7 +286,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     return y > -2 && rails ? list.concat(rails.posts(x, z)) : list;
   }
   const person = (name, look) => {
-    const a = makeAvatar(name, look, { street: true });
+    const a = makeAvatar(name, look, { street: true, warm: climate.warm });
     const shade = new THREE.Mesh(blob.geo, blob.mat);
     shade.rotation.x = -Math.PI / 2;
     shade.position.y = 0.05;
@@ -536,6 +562,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         voice = createVoice({ sound, radio, settings, streets: city.names });
         sky = createSky(scene, renderer);
         fx = createFx(scene);
+        fx.dress(climate.season);
         sky2 = createFireworks(scene, { sparks: { tiny: 4500, low: 11000, mid: 26000 }[level] ?? 40000 });
         party = createNewYear({ sound, voice });
         lampMap = createGlow(settings.quality === 'tiny' ? 256 : 512);
@@ -568,7 +595,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         });
       }
       jobs ??= createJobs({
-        scene, city, car: () => me, fit: () => FIT[me.kind], here, walking: () => walk.on, man: self, floor, guide, send, note, sound, voice, paid, limit: () => limit,
+        scene, city, car: () => me, fit: () => FIT[me.kind], here, walking: () => walk.on, man: self, floor, guide, send, note, sound, voice, paid, limit: () => limit, warm: () => climate.warm,
       });
       service ??= createService({
         me: () => me, here, coins: () => who()?.coins ?? 0, electric: () => !!CARS[me.kind].engine.electric, send, note, sound, fx, racing: () => !!racer?.on,
@@ -840,7 +867,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const toggle = (id, open) => {
     const panel = $(id), show = open ?? panel.hidden;
     if (show) tuner.close();
-    for (const other of ['citymap', 'setup', 'radio', 'friends', 'work', 'races', 'flats', 'service']) $(other).hidden = other !== id || !show;
+    for (const other of ['citymap', 'setup', 'radio', 'friends', 'work', 'races', 'flats', 'service', 'weather']) $(other).hidden = other !== id || !show;
     return show;
   };
   const pump = (v) => ({ id: v.id, img: 'azs', title: v.title, group: 'Заправки', ...spotOf(v, 0, 20) });
@@ -967,15 +994,18 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   $('garage-close').onclick = () => ($('garage').hidden = true);
 
   // ---------- настройки ----------
+  const rows = document.querySelectorAll('#setup [data-set], #weather [data-set]');
   const showSettings = () => {
-    for (const box of $('setup').querySelectorAll('[data-set]')) for (const b of box.children) b.ariaChecked = String(b.dataset.value === settings[box.dataset.set]);
+    for (const box of rows) for (const b of box.children) b.ariaChecked = String(b.dataset.value === settings[box.dataset.set]);
     $('set-size').value = settings.size;
     $('d-wheel').hidden = settings.steer !== 'wheel';
     $('d-stick').hidden = settings.steer !== 'stick';
     $('d-arrows').hidden = settings.steer !== 'buttons';
     $('d-drift').ariaPressed = String(settings.drift === 'on');
   };
-  for (const box of $('setup').querySelectorAll('[data-set]')) for (const b of box.children) b.onclick = () => {
+  $('d-sky').onclick = () => toggle('weather') && climate.show();
+  $('weather-close').onclick = () => toggle('weather', false);
+  for (const box of rows) for (const b of box.children) b.onclick = () => {
     const key = box.dataset.set;
     settings[key] = b.dataset.value;
     saveSettings(settings);
@@ -997,6 +1027,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (key === 'screen' && settings.screen === 'free') release();
     if (key === 'voice') guide?.hello();
     if (key === 'drift') drift.drop();
+    if (key === 'season' || key === 'weather') climate.refresh();
     held.clear();
     fit();
   };
@@ -1444,20 +1475,31 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
   }
 
+  // небо, туман и свет: пока погода меняется — несколько раз в секунду
+  function paint(t) {
+    airAt = t;
+    const date = climate.date(), [h, m] = astanaClock(date).split(':').map(Number);
+    sky.set(daylight(date), h + m / 60, Math.round(quality().see), climate.now, flashing);
+  }
   function weather(t) {
-    if (t - clockAt < 4) return;
+    if (t - clockAt < 4) {
+      if ((climate.moving && t - airAt > 0.12) || flashing > 0.02) paint(t);
+      return;
+    }
     clockAt = t;
-    const date = now(), day = daylight(date), [h, m] = astanaClock(date).split(':').map(Number);
+    const date = now(), day = daylight(climate.date()), [h, m] = astanaClock(date).split(':').map(Number);
     night = 1 - day;
-    sky.set(day, h + m / 60, Math.round(quality().see));
+    paint(t);
+    people.dress(climate);
+    dressTrees(climate.season); // в горах деревья всегда зимние: после них переодеваем
     streets.setNight(night);
     rails?.night(night);
-    streets.hour(h + m / 60, eve(date), festive(date));
+    streets.hour(h + m / 60, eve(date), festive(date) && climate.season === 'winter');
     lampMap.power(0.1 + night * 1.6);
     sheen.tall.value = renderer.domElement.height;
     // снег идёт волнами: то редкий, то метель; у всех игроков одинаково
     const wave = seconds() / 60;
-    gust = Math.max(0.15, Math.min(1, 0.55 + 0.3 * Math.sin(wave / 3.1) + 0.25 * Math.sin(wave / 1.3 + 2)));
+    gust = Math.max(0.1, Math.min(1, (0.55 + 0.3 * Math.sin(wave / 3.1) + 0.25 * Math.sin(wave / 1.3 + 2)) * (0.55 + 0.75 * climate.now.wind)));
     fx.light(day, renderer.domElement.height);
     headlights.intensity = 0;
     streets.marks(here().x, here().z, quality().see * 200);
@@ -1489,7 +1531,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     sky2.facing = walk.on ? facing : chase ?? me.heading;
     const booms = sky2.update(now(), camera.position, { share: { tiny: 0.4, low: 0.6, mid: 0.85 }[level] ?? 1, show: party.show, tall: renderer.domElement.height, day: 1 - night });
     // вспышки освещают снег, дома и машины
-    lampMap.flash(dawn.copy(sky2.flare).multiplyScalar(0.25 + 0.6 * night));
+    dawn.copy(sky2.flare).multiplyScalar(0.25 + 0.6 * night);
+    dawn.r += flashing * 0.8;
+    dawn.g += flashing * 0.9;
+    dawn.b += flashing * 1.2;
+    lampMap.flash(dawn);
     const cos = Math.cos(facing);
     for (const b of booms) if (b.far < 1100) sound.boom(b.far, Math.max(-1, Math.min(1, ((b.z - p.z) * Math.sin(facing) - (b.x - p.x) * cos) / b.far)), b.size, b.crackle);
     party.update(now());
@@ -1578,6 +1624,9 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     return { gas: p.buttons[7].value, brake: p.buttons[6].value, steer: Math.sign(x) * Math.abs(x) ** 1.4, hand: +p.buttons[0].pressed, look: dead(p.axes[2]), side: x, ahead: -dead(p.axes[1]), tilt: dead(p.axes[3]) };
   }
 
+  // что слышно на улице
+  const listen = (t, more) => sound.weather(t, climate.now, { under, warm: climate.warm, night, ...more });
+
   // общее для езды и ходьбы: дома, огни, прохожие, потоки машин вокруг игрока
   function town1(dt, t, q, blink) {
     const p = here();
@@ -1586,6 +1635,9 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     tower.light(night, hour(), t);
     streets.update(p.x, p.z, Math.round(q.see), q.rich);
     pulse.time.value = sheen.time.value = t;
+    const was = flashing;
+    flashing = climate.step(dt);
+    if (was > 0.02 && flashing <= 0.02) paint(t);
     town0.clock.value = t % 1000;
     lampMap.update(p.x, p.z, () => streets.shines(), streets.stamp);
     approach(t);
@@ -1642,7 +1694,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     const step = ride ? 0 : walk.footfall(dt);
     if (step) {
-      const road = city.roadAt(p.x, p.z, null, p.y), snowy = road.gap > 0 || (road.segment?.level ?? 4) > 1;
+      const road = city.roadAt(p.x, p.z, null, p.y), snowy = climate.now.cover > 0.5 && (road.gap > 0 || (road.segment?.level ?? 4) > 1);
       sound.step(p.speed > 3.6 ? 1 : 0.6, snowy);
       if (snowy) fx.print(p.x + Math.cos(p.heading) * 0.11 * step, p.y, p.z - Math.sin(p.heading) * 0.11 * step, p.heading);
     }
@@ -1661,10 +1713,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     under = city.decks.inside(p.x, p.z, p.y);
     camera.updateProjectionMatrix();
     sky.follow(p.x, p.z, t);
-    fx.update(dt, camera.position, [], { speed: 0, heading: p.heading, under, gust });
+    fx.update(dt, camera.position, [], { speed: 0, heading: p.heading, under, gust, sky: climate.now, renderer });
+    listen(t, { inside: !!ride });
     if (t - breathAt > 3.4) {
       breathAt = t - Math.random();
-      if (!under && !ride && walk.mode === 'foot') fx.breath(p.x + Math.sin(p.heading) * 0.2, p.y + 1.58, p.z + Math.cos(p.heading) * 0.2, p.heading, p.speed);
+      if (!under && !ride && climate.cold > 0.3 && walk.mode === 'foot') fx.breath(p.x + Math.sin(p.heading) * 0.2, p.y + 1.58, p.z + Math.cos(p.heading) * 0.2, p.heading, p.speed);
     }
     sound.drive({ rpm: CARS[me.kind].idle, redline: CARS[me.kind].redline, gas: 0, gear: 1, speed: 0, slip: 0, off: true });
     now4(t, q);
@@ -1709,7 +1762,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const before = { x: me.x, z: me.z, speed: me.speed, heading: me.heading };
     const road = city.roadAt(me.x, me.z, null, me.y ?? 0), lotHere = city.paved(me.x, me.z), offroad = road.gap > 0.3 && !lotHere;
     // зимой скользко: проспекты чистят и солят, в переулках укатанный снег, во дворах почти каток; в тоннеле сухо
-    const ice = settings.ice !== 'on' || me.y < -2 ? 0 : lotHere ? 0.7 : [0.32, 0.38, 0.55, 0.75, 0.8][road.segment?.level ?? 4] * (0.85 + 0.3 * gust) * (offroad ? 1.15 : 1);
+    const ice = settings.ice !== 'on' || me.y < -2 ? 0 : slippery(climate.now, lotHere ? 0.7 : [0.32, 0.38, 0.55, 0.75, 0.8][road.segment?.level ?? 4] * (offroad ? 1.15 : 1), gust);
     me.ice = ice;
     // мелкие шаги: на слабом телефоне машина едет так же, как на быстром
     for (let left = dt; left > 1e-4; left -= 1 / 60) step(me, input, Math.min(left, 1 / 60), { offroad: road.gap > 2.5 && !lotHere, ice, ...service.pull });
@@ -1867,10 +1920,12 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const four = [[1, fitted.front], [-1, fitted.front], [1, fitted.rear], [-1, fitted.rear]].map(([s, l]) => spot(s * fitted.x, l));
     celebrate(dt);
     service.frame(dt, t, Math.hypot(me.x - before.x, me.z - before.z), { gas: input.gas, offroad, snow: ice });
-    fx.update(dt, camera.position, four, { speed: me.speed, heading: me.heading, steer: me.steer, slip: me.slip, gas: input.gas, spin: me.spin, offroad, under, snowy: (road.segment?.level ?? 4) > 1 && !under, gust, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
+    listen(t, { inside: cam === 1, speed: Math.abs(me.speed) });
+    if (cam === 1) glass.update(dt, t, climate.now, under, Math.abs(me.speed), night, () => sound.wiper());
+    fx.update(dt, camera.position, four, { speed: me.speed, heading: me.heading, steer: me.steer, slip: me.slip, gas: input.gas, spin: me.spin, offroad, under, snowy: (road.segment?.level ?? 4) > 1 && !under, gust, sky: climate.now, inside: cam === 1, renderer, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
     const pipes = CARS[me.kind].engine.electric ? [] : [-1, 1].map((s) => spot(s * (fitted.pipe ?? 0.55), fitted.tail - 0.05));
-    for (const p of pipes) fx.exhaust(p.x, p.z, me.heading, me.speed, input.gas ? 0.9 : Math.max(0.12, 0.45 - Math.abs(me.speed) / 40), dt);
-    let smoking = 0;
+    for (const p of pipes) fx.exhaust(p.x, p.z, me.heading, me.speed, (input.gas ? 0.9 : Math.max(0.12, 0.45 - Math.abs(me.speed) / 40)) * Math.max(input.gas ? 0.14 : 0.04, climate.cold), dt);
+    let smoking = climate.cold < 0.15 ? 5 : 0; // в тепло пара из труб не видно
     for (const { bot } of cars.values()) if (!CARS[bot.kind]?.engine.electric && bot.v < 4 && smoking < 5 && Math.hypot(bot.x - me.x, bot.z - me.z) < 34) { // в пробке дымят и соседи
       smoking++;
       const b = FIT[bot.kind] ?? BUS;
@@ -1949,6 +2004,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     frame,
     money, paid, plated, fined, job: (m) => jobs?.answer(m), tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m),
     serviced: (m) => service?.answer(m),
+    weather: (m) => m && climate.heard(m),
+    get climate() { return climate; },
     homes: (list) => {
       residents.list = list;
       homes?.set(list);

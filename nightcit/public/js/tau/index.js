@@ -5,7 +5,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { pulse } from '../drive/stock.js';
-import { loadTrees } from '../drive/trees.js';
+import { dressTrees, loadTrees } from '../drive/trees.js';
+import { air } from '../drive/season.js';
 import { LEVELS, QUALITY, guess, loadSettings, recall, remember } from '../drive/settings.js';
 import { createLand } from './land.js';
 import { createThings, paintLights } from './things.js';
@@ -61,6 +62,7 @@ export function createTau({ renderer, send, note, keys, stick, view, me, others,
       self = createRider('', who.look, things);
       scene.add(self.root);
       active = true;
+      dressTrees('winter');
       town = { ratio: renderer.getPixelRatio(), tone: renderer.toneMapping, exposure: renderer.toneMappingExposure, shadow: [renderer.shadowMap.enabled, renderer.shadowMap.autoUpdate] };
       renderer.toneMapping = THREE.NeutralToneMapping;
       renderer.toneMappingExposure = 1;
@@ -129,6 +131,8 @@ export function createTau({ renderer, send, note, keys, stick, view, me, others,
     land.set(now);
     things.set(now);
     pulse.night.value = 1 - now;
+    air.uCover.value = 1; // в горах всегда снег
+    air.uSoak.value = air.uRain.value = 0;
     pulse.skyTone.value.copy(scene.fog.color);
   }
 

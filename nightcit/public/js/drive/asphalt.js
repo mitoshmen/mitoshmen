@@ -1,14 +1,15 @@
-// Асфальт зимой: колеи по полосам протёрты до мокрого асфальта, между ними и у бордюра лежит снег, по дороге метёт позёмка.
+// Дорога. Зимой колеи по полосам протёрты до мокрого асфальта, между ними и у бордюра лежит снег, по дороге метёт позёмка. В дождь асфальт темнеет, в лужах небо и круги от капель.
 // Высота снега — картинка из Blender (tools/render_surfaces.py): красный — высота, зелёный — свет и тени, синий — ледяная крошка.
 import * as THREE from 'three';
 import { pulse } from './stock.js';
+import { AIR, air } from './season.js';
 
 const NOISE = `
 float roll(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(roll(i), roll(i + vec2(1.0, 0.0)), f.x), mix(roll(i + vec2(0.0, 1.0)), roll(i + 1.0), f.x), f.y); }`;
 
-const HEAD = `uniform sampler2D packed; uniform float time; varying vec4 vLane; varying vec2 vSpot; float white, wet;${NOISE}`;
+const HEAD = `uniform sampler2D packed; uniform float time; varying vec4 vLane; varying vec2 vSpot; float white, wet; ${AIR}${NOISE}`;
 // сколько снега в точке: один расчёт и для асфальта, и для краски на нём
 const SNOW = `vec3 heap = texture2D(packed, vMapUv * 1.33).rgb, wide = texture2D(packed, vMapUv * 0.21 + 0.37).rgb;
 vec2 place = mod(vSpot, 4096.0);
@@ -22,32 +23,44 @@ if (vLane.w > 0.0) {
   bank = smoothstep(vLane.y - 1.25, vLane.y - 0.1, abs(vLane.x)); // у бордюра — вал от снегоуборки
 }
 float tall = heap.r * 0.62 + wide.r * 0.38;
-float want = much + drift * 0.85 + bank * 0.55 - rut * mix(0.62, 0.34, much);
+float want = mix(-0.3, much + drift * 0.85 + bank * 0.55 - rut * mix(0.62, 0.34, much), uCover);
 white = smoothstep(1.02 - want, 1.2 - want, tall);
 // позёмка: языки снега ползут поперёк дороги
 float blown = soft(vec2(dot(place, vec2(0.86, 0.5)) * 0.11 - time * 0.5, dot(place, vec2(-0.5, 0.86)) * 0.75)) * soft(vec2(dot(place, vec2(0.86, 0.5)) * 0.35 - time * 1.5, dot(place, vec2(-0.5, 0.86)) * 2.6 + 9.0));
-white = max(white, smoothstep(0.34, 0.75, blown) * 0.3 * smoothstep(0.35, 0.7, soft(place * 0.023 + vec2(time * 0.02, 3.0)))); // порывами: то тут, то там
+white = max(white, smoothstep(0.34, 0.75, blown) * 0.3 * smoothstep(0.35, 0.7, soft(place * 0.023 + vec2(time * 0.02, 3.0))) * uCover); // порывами: то тут, то там
 `;
 
 // lane у каждой точки: сдвиг от оси, половина ширины, середина первой полосы (+100 — двусторонняя), сколько снега (меньше нуля — без колей)
 export function asphaltMaterial(map, packed) {
   const m = new THREE.MeshPhongMaterial({ map, color: new THREE.Color(1.5, 1.46, 1.4), specular: 0x4a5060, shininess: 42 });
-  m.customProgramCacheKey = () => 'winter-road';
+  m.customProgramCacheKey = () => 'road';
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { packed: { value: packed }, time: pulse.time });
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lane; varying vec4 vLane; varying vec2 vSpot;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = lane; vSpot = (modelMatrix * vec4(position, 1.0)).xz;');
+    Object.assign(shader.uniforms, { packed: { value: packed }, time: pulse.time, skyTone: pulse.skyTone, night: pulse.night }, air);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lane; varying vec4 vLane; varying vec2 vSpot; varying vec3 vEyeway;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = lane; vSpot = (modelMatrix * vec4(position, 1.0)).xz; vEyeway = cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-${HEAD}`)
+uniform vec3 skyTone; uniform float night; varying vec3 vEyeway; float pool;
+${HEAD}
+// круги от капель: в каждой клетке своя
+float rings(vec2 p, float t) { vec2 i = floor(p), f = fract(p) - 0.5; float k = roll(i), a = fract(t + k), d = length(f - (vec2(k, roll(i + 7.0)) - 0.5) * 0.5); return smoothstep(0.05, 0.0, abs(d - a * 0.42)) * (1.0 - a); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 float broad = texture2D(map, vMapUv * 0.117 + 0.31).g / max(0.02, textureLod(map, vMapUv, 9.0).g);
 diffuseColor.rgb *= mix(1.0, broad, 0.3);
-${SNOW}wet = (1.0 - white) * (0.35 + 0.65 * rut);
-diffuseColor.rgb *= 1.0 - 0.34 * wet; // мокрое темнее
+${SNOW}wet = (1.0 - white) * mix(uSoak * (0.62 + 0.3 * rut), 0.35 + 0.65 * rut, uCover);
+// лужи: в низинах, в колеях и у бордюра; после дождя сохнут от краёв
+pool = uSoak * (1.0 - uCover) * smoothstep(0.86 - 0.24 * uSoak, 0.98 - 0.24 * uSoak, soft(place * 0.16) * 0.62 + soft(place * 0.8) * 0.2 + rut * 0.12 + bank * 0.16 + tall * 0.12);
+diffuseColor.rgb *= (1.0 - 0.34 * wet) * (1.0 - 0.35 * pool); // мокрое темнее
 vec3 snowy = vec3(0.60, 0.615, 0.65) * (0.42 + 0.86 * heap.g) * (0.9 + 0.2 * wide.g);
 snowy = mix(snowy, vec3(0.40, 0.385, 0.37) * (0.6 + 0.7 * heap.g), clamp(rut * 0.75 + (1.0 - white) * 0.5 + (0.55 - much) * 0.5, 0.0, 0.8)); // у колеи снег серый от соли и песка
 diffuseColor.rgb = mix(diffuseColor.rgb, snowy, white);`)
-      .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nspecularStrength = mix(0.4 + 1.9 * wet, 0.12 + 0.5 * step(0.8, heap.b), white);');
+      .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nspecularStrength = mix(0.4 + 1.9 * wet, 0.12 + 0.5 * step(0.8, heap.b), white) + pool * 1.4;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if (uSoak > 0.01 && uCover < 0.99) { // небо в мокром асфальте и в лужах
+  float away = length(vEyeway), flat1 = max(0.0, vEyeway.y / away), glance = pow(1.0 - flat1, 5.0), ripple = 0.0;
+  if (uRain > 0.05 && away < 26.0) ripple = (rings(vSpot * 2.7, time * 1.7) + rings(vSpot * 4.1 + 3.3, time * 2.1)) * uRain * (1.0 - away / 26.0);
+  vec3 grey = mix(skyTone, vec3(dot(skyTone, vec3(0.3, 0.55, 0.15))), 0.55);
+  totalEmissiveRadiance += grey * (1.0 - 0.8 * night) * (1.0 - white) * (pool * (0.05 + 0.75 * glance) + wet * 0.3 * glance + ripple * (0.05 + 0.16 * pool));
+}`);
   };
   return m;
 }
@@ -60,7 +73,7 @@ export function paintMaterial(map, packed) {
   m.userData.size = size;
   m.customProgramCacheKey = () => 'road-paint';
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { packed: { value: packed }, time: pulse.time, size });
+    Object.assign(shader.uniforms, { packed: { value: packed }, time: pulse.time, size }, air);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lane, edge; uniform vec2 size; varying vec4 vLane; varying vec2 vSpot; varying vec4 vEdge;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vLane = lane;

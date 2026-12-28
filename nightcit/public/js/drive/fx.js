@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GRADE } from '../grade.js';
 import { createFlakes } from './shine.js';
+import { createFlight, createRain } from './rain.js';
 
 function softDot() {
   const canvas = Object.assign(document.createElement('canvas'), { width: 32, height: 32 });
@@ -68,9 +69,9 @@ const rnd = (v = 1) => (Math.random() - 0.5) * 2 * v;
 
 export function createFx(scene) {
   const map = softDot();
-  const flakes = createFlakes(scene);
+  const flakes = createFlakes(scene), rain = createRain(scene), flight = createFlight(scene), falling = [flakes, rain, flight], screen = new THREE.Vector2();
   const snow = cloud(scene, 520, map), smoke = cloud(scene, 150, map);
-  let much = 1;
+  let much = 1, leaves = 1;
 
   // следы: лента из отрезков, самые старые переписываются
   const MARKS = 700;
@@ -87,37 +88,45 @@ export function createFx(scene) {
   };
 
   // брызги из-под одного колеса; out — вбок от машины (наружу поворота), power 0…1
-  function spray(w, heading, speed, out, power, dt) {
+  // stuff: snow — снег, water — брызги из луж, dust — земля и пыль с газона
+  const STUFF = { snow: { alpha: 0.42, lumps: 0.95, shade: 1 }, water: { alpha: 0.17, lumps: 0.4, shade: 0.8 }, dust: { alpha: 0.2, lumps: 0.55, shade: 0.34 } };
+  function spray(w, heading, speed, out, power, dt, stuff) {
+    const own = STUFF[stuff];
     const fx = Math.sin(heading), fz = Math.cos(heading), rx = -fz, rz = fx, v = Math.min(18, Math.abs(speed)), back = -Math.sign(speed);
     for (let i = some(power * dt * 95); i > 0; i--) {
       const side = out * (0.18 + Math.random() * 0.4) * v, along = back * v * (0.08 + Math.random() * 0.2);
       snow.add(w.x + rnd(0.12), 0.1 + Math.random() * 0.12, w.z + rnd(0.12), fx * along + rx * side + rnd(0.7), 0.8 + Math.random() * 0.16 * v * power, fz * along + rz * side + rnd(0.7),
-        { life: 0.55 + Math.random() * 0.5, size: 0.22 + Math.random() * 0.2, grow: 1.5 + power, alpha: 0.42, fall: 5.5, drag: 1.4 });
+        { life: 0.55 + Math.random() * 0.5, size: 0.22 + Math.random() * 0.2, grow: 1.5 + power, alpha: own.alpha, shade: own.shade, fall: 5.5, drag: 1.4 });
     }
     // комки, которые летят дальше пыли
     for (let i = some(power * dt * 55); i > 0; i--) {
       const side = out * (0.25 + Math.random() * 0.5) * v, along = back * v * Math.random() * 0.3;
-      snow.add(w.x, 0.12, w.z, fx * along + rx * side + rnd(0.8), 1.4 + Math.random() * 0.2 * v, fz * along + rz * side + rnd(0.8), { life: 0.7, size: 0.05 + Math.random() * 0.06, grow: 0, alpha: 0.95, fall: 9.8, drag: 0.4 });
+      snow.add(w.x, 0.12, w.z, fx * along + rx * side + rnd(0.8), 1.4 + Math.random() * 0.2 * v, fz * along + rz * side + rnd(0.8), { life: 0.7, size: 0.05 + Math.random() * 0.06, grow: 0, alpha: own.lumps, shade: own.shade, fall: 9.8, drag: 0.4 });
     }
   }
 
   return {
     setFlakes(n, puffs = 1) {
       flakes.count(n);
+      rain.count(Math.round(n / 3.4));
+      leaves = Math.min(1, n / 9000);
       much = puffs;
     },
+    dress: (season) => flight.dress(season),
     // ночью снег и дым не светятся сами
     light(day, tall) {
       for (const c of [snow, smoke]) {
         c.uniforms.light.value.setRGB(0.3 + day * 0.7, 0.33 + day * 0.67, 0.42 + day * 0.58);
         c.uniforms.tall.value = tall;
       }
-      flakes.uniforms.air.value.setRGB(0.2 + day * 0.8, 0.21 + day * 0.79, 0.26 + day * 0.74);
+      for (const f of falling) f.uniforms.air.value.setRGB(0.2 + day * 0.8, 0.21 + day * 0.79, 0.26 + day * 0.74);
     },
     // фары: откуда и куда светят, сила; в луче снежинки вспыхивают
     beam(x, y, z, heading, power) {
-      flakes.uniforms.nose.value.set(x, y + 0.7, z);
-      flakes.uniforms.beam.value.set(Math.sin(heading), Math.cos(heading), power, 0);
+      for (const { uniforms } of falling) {
+        uniforms.nose.value.set(x, y + 0.7, z);
+        uniforms.beam.value.set(Math.sin(heading), Math.cos(heading), power, 0);
+      }
     },
     floor(y) { base = snow.base = smoke.base = y; }, // высота дороги под машиной
     break: () => last.fill(null), // машину переставили: следы не тянем через весь город
@@ -139,26 +148,33 @@ export function createFx(scene) {
       for (let i = 0; i < 5; i++) smoke.add(x, 0.3, z, -Math.sin(heading) * (1 + Math.random() * 2), 0.2, -Math.cos(heading) * (1 + Math.random() * 2), { life: 1.1, size: 0.16, grow: 1.1, alpha: 0.32, fall: -0.3, shade: 0.42, drag: 2 });
     },
     // wheels: передние левое и правое, задние левое и правое
-    update(dt, eye, wheels, { speed, heading, steer = 0, slip = 0, gas = 0, spin = 0, offroad, sliding, under = false, snowy = false, gust = 0.6 }) {
-      flakes.update(dt, eye, base, gust, under); // в тоннеле снег не идёт
+    update(dt, eye, wheels, { speed, heading, steer = 0, slip = 0, gas = 0, spin = 0, offroad, sliding, under = false, snowy = false, gust = 0.6, sky, inside = false, renderer }) {
+      // в тоннеле ни снега, ни дождя
+      flakes.update(dt, eye, base, gust, under, sky.snow);
+      rain.update(dt, eye, base, sky, under, inside, renderer.getDrawingBufferSize(screen));
+      flight.update(dt, eye, base, sky, under, leaves);
+      const white = sky.cover > 0.5, wet = !white && sky.soak > 0.25, stuff = white ? 'snow' : wet && !offroad ? 'water' : 'dust', loose = white ? 1 : wet && !offroad ? sky.soak * 0.8 : offroad ? 0.55 : 0; // сухой асфальт не пылит
 
       const v = Math.abs(speed);
-      if (v > 1.5 && !under) {
+      if (v > 1.5 && !under && loose) {
         const fast = Math.min(1, v / 16), turn = Math.abs(steer), away = -Math.sign(steer || 1); // поворот направо — снег летит влево
-        for (const w of wheels.slice(0, 2)) spray(w, heading, speed, away, turn > 0.15 ? turn * fast * (offroad ? 1 : 0.75) : offroad ? fast * 0.35 : fast * 0.05, dt);
-        for (const [i, w] of wheels.slice(2).entries()) spray(w, heading, speed, sliding ? Math.sign(slip) : (i ? 1 : -1) * 0.3, sliding ? 1 : turn > 0.3 ? turn * fast * 0.6 : Math.max(spin, offroad ? 0.5 * fast + gas * 0.3 : fast * 0.12), dt);
+        for (const w of wheels.slice(0, 2)) spray(w, heading, speed, away, (turn > 0.15 ? turn * fast * (offroad ? 1 : 0.75) : offroad ? fast * 0.35 : fast * (wet ? 0.3 : 0.05)) * loose, dt, stuff);
+        for (const [i, w] of wheels.slice(2).entries()) spray(w, heading, speed, sliding ? Math.sign(slip) : (i ? 1 : -1) * 0.3, (sliding ? 1 : turn > 0.3 ? turn * fast * 0.6 : Math.max(spin, offroad ? 0.5 * fast + gas * 0.3 : fast * (wet ? 0.5 : 0.12))) * loose, dt, stuff);
       }
+      // на сухом асфальте в заносе дымят шины
+      if (!white && !wet && !offroad && !under && v > 4 && (sliding || spin > 0.4)) for (const w of wheels.slice(2)) for (let i = some(dt * 22); i > 0; i--) smoke.add(w.x + rnd(0.1), 0.15, w.z + rnd(0.1), rnd(0.6), 0.35, rnd(0.6), { life: 1.1 + Math.random() * 0.7, size: 0.3, grow: 1.5, alpha: 0.16, fall: -0.2, shade: 0.85, drag: 1.6 });
       snow.update(dt);
       smoke.update(dt);
 
       const pos = tracks.geometry.attributes.position;
+      tracks.material.color.setHex(white ? 0x4c5468 : offroad ? 0x2e2418 : 0x0d0d10);
       wheels.forEach((w, n) => {
         const from = last[n];
         if (!from) return void (last[n] = { x: w.x, z: w.z });
         const dx = w.x - from.x, dz = w.z - from.z, len = Math.hypot(dx, dz);
         if (len < 0.7) return;
         last[n] = { x: w.x, z: w.z };
-        if (len > 6 || under || !(offroad || sliding || snowy)) return; // на заснеженной улице след остаётся всегда
+        if (len > 6 || under || !(offroad || (sliding && !wet) || (snowy && white))) return; // на заснеженной улице след остаётся всегда
         const nx = (-dz / len) * 0.1, nz = (dx / len) * 0.1, y = base + 0.1;
         pos.array.set([from.x + nx, y, from.z + nz, w.x + nx, y, w.z + nz, w.x - nx, y, w.z - nz, from.x + nx, y, from.z + nz, w.x - nx, y, w.z - nz, from.x - nx, y, from.z - nz], (mark++ % MARKS) * 18);
         pos.needsUpdate = true;

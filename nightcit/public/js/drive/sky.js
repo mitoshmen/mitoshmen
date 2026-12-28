@@ -4,17 +4,18 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { prop } from '../props.js';
 import { GRADE } from '../grade.js';
 import { light } from './streets.js';
+import { AIR, air } from './season.js';
 
 const DAY = { top: 0x3f7cc4, low: 0xd3dbe2 }, DUSK = { top: 0x3b4a86, low: 0xf0a878 }, NIGHT = { top: 0x0b1020, low: 0x393a48 }; // зимой ночное небо над городом рыжее: облака подсвечены снизу
 const c = (hex) => new THREE.Color(hex);
 
 // купол неба: облака, солнце, звёзды. Им же накрыты горы (js/tau)
 export function createDome() {
-  const uniforms = { top: { value: c(DAY.top) }, low: { value: c(DAY.low) }, sun: { value: new THREE.Vector3(0.5, 0.45, 0.4).normalize() }, day: { value: 1 }, time: { value: 0 } };
+  const uniforms = { top: { value: c(DAY.top) }, low: { value: c(DAY.low) }, sun: { value: new THREE.Vector3(0.5, 0.45, 0.4).normalize() }, day: { value: 1 }, time: { value: 0 }, veil: { value: 0.3 }, flash: { value: 0 }, bow: { value: 0 } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(5200, 32, 18), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms,
     vertexShader: 'varying vec3 dir; void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 dir; uniform vec3 top, low, sun; uniform float day, time;
+    fragmentShader: `varying vec3 dir; uniform vec3 top, low, sun; uniform float day, time, veil, flash, bow;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
@@ -24,8 +25,14 @@ void main() {
   vec3 col = mix(low, top, pow(h, 0.55));
   float s = max(dot(d, sun), 0.0);
   col += vec3(1.0, 0.85, 0.6) * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.18) * day;
-  float clouds = smoothstep(0.42, 0.85, fbm(d.xz / (h + 0.16) * 1.1 + time * 0.004)) * smoothstep(0.0, 0.18, h);
-  col = mix(col, mix(low * mix(0.62, 1.25, day), vec3(1.0), 0.35 * day), clouds * mix(0.8, 0.65, day));
+  float puffs = fbm(d.xz / (h + 0.16) * 1.1 + time * (0.004 + 0.006 * veil)), over = smoothstep(0.45, 1.0, veil);
+  float clouds = max(smoothstep(0.6 - 0.5 * veil, 0.95 - 0.45 * veil, puffs), over) * smoothstep(0.0, 0.18, h);
+  vec3 fleece = mix(mix(low * mix(0.62, 1.25, day), vec3(1.0), 0.35 * day), low * mix(0.55, 0.62 + 0.7 * puffs, day), over);
+  col = mix(col, fleece, clouds * mix(mix(0.8, 0.65, day), 0.96, over));
+  col += vec3(0.75, 0.8, 1.0) * flash * (0.25 + 1.3 * puffs * clouds);
+  float ring = acos(clamp(dot(d, normalize(vec3(-sun.x, -sun.y, -sun.z))), -1.0, 1.0)) - 0.733; // радуга напротив солнца, 42°
+  vec3 hue = clamp(vec3(1.0 - abs(ring - 0.022) * 62.0, 1.0 - abs(ring) * 62.0, 1.0 - abs(ring + 0.022) * 62.0), 0.0, 1.0);
+  col += hue * bow * 0.3 * smoothstep(0.0, 0.08, h);
   col += vec3(0.17, 0.115, 0.075) * (1.0 - day) * exp(-h * 6.0) * 0.45; // зарево у горизонта
   vec2 cell = floor(d.xz / (d.y + 0.35) * 130.0);
   col += step(0.9965, hash(cell)) * (1.0 - clouds) * (1.0 - day) * smoothstep(0.15, 0.5, h) * 0.35;
@@ -72,21 +79,21 @@ export function createSky(scene, renderer) {
     slopes.computeVertexNormals();
   }
   const cover = new THREE.MeshLambertMaterial({ color: 0xffffff, fog: false });
-  const haze = { value: new THREE.Color() }; // у подножия горы тают в городской дымке
+  const haze = { value: new THREE.Color() }, veiled = { value: 0 }; // у подножия горы тают в городской дымке
   cover.onBeforeCompile = (s) => {
-    s.uniforms.haze = haze;
+    Object.assign(s.uniforms, air, { haze, veiled });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSlope; varying float vSteep;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSlope = position; vSteep = normal.y;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vSlope; varying float vSteep; uniform vec3 haze;
+varying vec3 vSlope; varying float vSteep; uniform vec3 haze, uWoodA, uWoodB; uniform float veiled, uLine; ${AIR}
 float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 { // ельник внизу, выше снег, на крутых гранях проступает скала
   float n = bump(vSlope.xz / 95.0) * 0.55 + bump(vSlope.xz / 31.0) * 0.3 + bump(vSlope.xz / 11.0) * 0.15;
-  float high = vSlope.y + (n - 0.5) * 150.0, snow = smoothstep(165.0, 235.0, high) * smoothstep(0.42, 0.62, vSteep + (n - 0.5) * 0.35);
-  vec3 wood = mix(vec3(0.075, 0.105, 0.115), vec3(0.2, 0.24, 0.29), smoothstep(40.0, 230.0, high));
+  float high = vSlope.y + (n - 0.5) * 150.0, snow = smoothstep(165.0 + uLine, 235.0 + uLine, high) * smoothstep(0.42, 0.62, vSteep + (n - 0.5) * 0.35);
+  vec3 wood = mix(uWoodA, uWoodB, smoothstep(40.0, 230.0 + uLine * 0.5, high));
   diffuseColor.rgb *= mix(wood, vec3(0.84, 0.9, 1.0), snow);
 }`)
-      .replace('#include <opaque_fragment>', 'outgoingLight = mix(haze, outgoingLight, 0.12 + 0.88 * smoothstep(-10.0, 170.0, vSlope.y));\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(haze, outgoingLight, (0.12 + 0.88 * smoothstep(-10.0, 170.0, vSlope.y)) * (1.0 - veiled));\n#include <opaque_fragment>');
   };
   const ridge = new THREE.Mesh(slopes, cover), rock = [{ material: cover, own: cover.color.clone() }];
   ridge.renderOrder = 8;
@@ -139,7 +146,8 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
   for (let i = 0; i < 14; i++) lamps.setMatrixAt(i, block.matrix.makeTranslation(i % 2 ? 10 : -10, 7, (Math.floor(i / 2) - 3) * 24 + (i % 2) * 12));
   mirror.add(copy, asphalt, skyline, road, verge, lamps);
   scene.environmentIntensity = 0.85;
-  let reflected = -1, env = null;
+  let reflected = '', env = null;
+  const grey = c(0), snowy = c(0), green = c(0);
 
   const top = c(0), low = c(0);
   return {
@@ -153,8 +161,18 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
       texel = (SPAN * 2) / size;
     },
     // day: 0 ночь … 1 день; hour — чтобы солнце шло с востока на запад
-    set(day, hour, see) {
-      const { dusk } = tones(day, top, low);
+    // sky — состояние погоды (weather.js)
+    set(day, hour, see, { cloud, fog, rain, snow, soak, cover }, flash = 0) {
+      const { dusk: glowing } = tones(day, top, low), dull = Math.max(0, (cloud - 0.45) / 0.55), dusk = glowing * (1 - dull * 0.8);
+      // пасмурно: небо серое и темнее; без снега ночью внизу не так светло
+      grey.setRGB(0.42, 0.46, 0.52).multiplyScalar((0.05 + 0.95 * day) * (1 - 0.3 * rain));
+      if (cover < 1) low.multiplyScalar(1 - (1 - cover) * (1 - day) * 0.3);
+      low.lerp(grey, dull * (0.25 + 0.45 * day));
+      top.lerp(grey, dull * 0.8).lerp(low, Math.min(1, fog * 1.1));
+      uniforms.veil.value = cloud;
+      uniforms.flash.value = flash;
+      uniforms.bow.value = Math.max(0, Math.min(1, soak * 2 - 0.4)) * Math.max(0, 1 - rain * 8) * Math.max(0, 1 - cloud * 1.6) * Math.max(0, day * 2 - 1);
+      veiled.value = Math.min(0.98, fog * 1.15 + rain * 0.35 + snow * 0.35);
       uniforms.top.value.copy(top);
       uniforms.low.value.copy(low);
       uniforms.day.value = day;
@@ -163,19 +181,21 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
       sun.position.copy(uniforms.sun.value).multiplyScalar(100);
       light.sun.value.copy(uniforms.sun.value);
       sun.color.copy(c(0x8ea6e8)).lerp(c(0xffe3bd), day).lerp(c(0xffa05c), dusk * 0.7);
-      sun.intensity = 0.35 + day * 3.1;
+      sun.intensity = (0.35 + day * 3.1) * (1 - dull * 0.88) * (1 - fog * 0.5);
       hemi.color.copy(top).lerp(c(0xf6e6d8).lerp(c(0xffffff), day), 0.45 + day * 0.35);
       hemi.groundColor.copy(low).multiplyScalar(0.62);
-      hemi.intensity = 1.4 - day * 0.28;
+      hemi.intensity = (1.4 - day * 0.28) * (1 + dull * day * 0.35);
       scene.fog.color.copy(low);
       haze.value.copy(low);
-      scene.fog.near = see * 200 * 0.3;
-      scene.fog.far = see * 200 + 40;
-      if (Math.abs(day - reflected) > 0.04) {
-        reflected = day;
+      scene.fog.far = (see * 200 + 40) * (1 - 0.78 * Math.min(1, fog * 1.05));
+      scene.fog.near = scene.fog.far * 0.29 * (1 - 0.92 * Math.min(1, fog * 1.2));
+      const key = [day * 25, dull * 5, cover * 4, fog * 3].map(Math.round).join();
+      if (key !== reflected) {
+        reflected = key;
         asphalt.material.color.copy(low).multiplyScalar(0.3);
         road.material.color.copy(low).multiplyScalar(0.13);
-        verge.material.color.copy(low).multiplyScalar(0.35 + day * 0.75);
+        snowy.copy(low).multiplyScalar(0.35 + day * 0.75);
+        verge.material.color.copy(green.copy(air.uGrassA.value).lerp(air.uGrassB.value, 0.5).multiplyScalar(0.12 + day * 1.3)).lerp(snowy, cover);
         skyline.material.uniforms.wall.value.copy(low).multiplyScalar(0.34 + (1 - day) * 0.5);
         lamps.material.color.setRGB(26, 19, 12).multiplyScalar(1 - day);
         const old = env;

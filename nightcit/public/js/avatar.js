@@ -38,9 +38,9 @@ const HAIRSTYLE = [
 ];
 const PUFFER = ['puffer', 'puffer_collar', 'puffer_zip'], BEANIE = ['beanie', 'beanie_cuff', 'beanie_pompon'];
 export const BAG = ['bag', 'bag_lid', 'bag_band', 'bag_strap_l', 'bag_strap_r'], PARCEL = ['parcel', 'parcel_tape'];
-function outfit(look, street) {
+function outfit(look, street, warm) {
   const female = look.g === 1;
-  if (street && look.outfit !== 2) return [...PUFFER, 'pants']; // на улицу Алматы зимой — в пуховике
+  if (street && !warm && look.outfit !== 2) return [...PUFFER, 'pants']; // на улицу Алматы зимой — в пуховике
   if (look.outfit === 0) return ['tee', 'skin_forearm', 'pants'];
   if (look.outfit === 1) return ['jacket', 'collar', 'pants'];
   return female
@@ -65,8 +65,8 @@ function paint(look, part, material) {
   return null;
 }
 
-// street — для улиц Алматы: рост как у людей рядом с машинами, зимняя одежда
-export function makeAvatar(name, look, { street = false } = {}) {
+// street — для улиц Алматы: рост как у людей рядом с машинами, зимняя одежда; warm — тепло, пуховик и шапка не нужны
+export function makeAvatar(name, look, { street = false, warm = false } = {}) {
   const source = models[look.g] ?? models[0];
   const root = new THREE.Group();
   const model = clone(source.scene);
@@ -74,8 +74,8 @@ export function makeAvatar(name, look, { street = false } = {}) {
   root.add(model);
 
   const hat = look.hat ? ['hat', 'hat_band', ...(look.g ? ['uki'] : [])] : [];
-  const shown = new Set([...COMMON, ...outfit(look, street), ...HAIRSTYLE[look.g][look.hair], ...hat, ...(street && !look.hat ? BEANIE : [])]);
-  if (look.hat || street) for (const bun of ['hair_bun_ball', 'bun_high']) shown.delete(bun);
+  const shown = new Set([...COMMON, ...outfit(look, street, warm), ...HAIRSTYLE[look.g][look.hair], ...hat, ...(street && !warm && !look.hat ? BEANIE : [])]);
+  if (look.hat || (street && !warm)) for (const bun of ['hair_bun_ball', 'bun_high']) shown.delete(bun);
   const rig = model.getObjectByName('rig') ?? model;
   for (const part of [...rig.children]) {
     if (part.isBone) continue;

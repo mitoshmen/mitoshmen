@@ -26,7 +26,7 @@ export async function createRails(scene, city) {
   const tone = new THREE.Color();
   for (let from = 0; from < line.len; from += CHUNK) {
     const till = Math.min(line.len, from + CHUNK), mine = [from, ...steps.filter((s) => s > from + 0.05 && s < till - 0.05), till], mid = line.on((from + till) / 2);
-    const pos = [], nor = [], col = [], wires = [], a = {}, b = {};
+    const pos = [], nor = [], col = [], extra = [], wires = [], a = {}, b = {};
     // полоса от o1 до o2 между двумя отметками; y1, y2 — высота краёв
     const band = (s0, s1, o1, o2, y1, y2, color) => {
       tone.setHex(color);
@@ -36,6 +36,7 @@ export async function createRails(scene, city) {
         pos.push(...p[i]);
         nor.push(...n);
         col.push(tone.r, tone.g, tone.b);
+        extra.push(color === SNOW ? -8 : 0, 0, 0, 0); // без снега между рельсами серый щебень
       }
     };
     for (let i = 0; i + 1 < mine.length; i++) {
@@ -58,7 +59,7 @@ export async function createRails(scene, city) {
       }
       for (const t of [-TRACK, TRACK]) for (const s of [s0, s1]) wires.push(line.on(s, t, a).x - mid.x, 5.6, a.z - mid.z);
     }
-    const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3)).setAttribute('extra', new THREE.BufferAttribute(new Float32Array((pos.length / 3) * 4), 4));
+    const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3)).setAttribute('extra', new THREE.Float32BufferAttribute(extra, 4));
     const track = new THREE.Mesh(geo, stockMaterial), wire = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)), wireMaterial);
     track.receiveShadow = true;
     for (const o of [track, wire]) {

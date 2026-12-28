@@ -5,6 +5,9 @@ import { sidewalk } from './city.js';
 
 const COATS = [0x2b3350, 0x7a2230, 0x3c3c40, 0xb8a27a, 0x35564a, 0xc9c6be, 0x54382a, 0x223a5e];
 const KINDS = ['walker_a', 'walker_b', 'walker_c'];
+// одежда по погоде: шубы, куртки, футболки, зонты
+const WEAR = { warm: KINDS, jacket: ['jacket_a', 'jacket_b', 'jacket_c'], light: ['light_a', 'light_b', 'light_c'], rain: ['rain_a', 'rain_b', 'rain_c'] };
+const SHIRTS = [0xf2f0ea, 0x9fc6e8, 0xe8b84a, 0xd4574e, 0x6fae83, 0xe9a7b8, 0x3f5f94, 0x2c2f38];
 
 export function createPeople(scene, city) {
   const crowd = [], meshes = KINDS.map((kind) => {
@@ -30,11 +33,18 @@ export function createPeople(scene, city) {
     return p;
   }
 
-  let first = true;
+  let first = true, worn = 'warm';
   return {
+    // во что одеты: winter — пуховики, дождь — зонты, жара — футболки
+    dress({ season, now, temp }) {
+      const next = season === 'winter' ? 'warm' : now.rain > 0.15 ? 'rain' : temp > 17 ? 'light' : 'jacket';
+      if (next === worn) return;
+      worn = next;
+      meshes.forEach((mesh, i) => (mesh.geometry = shape(WEAR[next][i])));
+    },
     // many — сколько прохожих, me — машина: перед ней отходят
     update(dt, x, z, many) {
-      while (crowd.length < many) crowd.push({ kind: crowd.length % KINDS.length, color: COATS[Math.floor(Math.random() * COATS.length)], s: null });
+      while (crowd.length < many) crowd.push({ kind: crowd.length % KINDS.length, color: COATS[Math.floor(Math.random() * COATS.length)], shirt: SHIRTS[Math.floor(Math.random() * SHIRTS.length)], s: null });
       crowd.length = Math.max(0, Math.min(crowd.length, many));
       const count = [0, 0, 0];
       let births = first ? 99 : 2;
@@ -56,7 +66,7 @@ export function createPeople(scene, city) {
         spot.updateMatrix();
         const mesh = meshes[p.kind], i = count[p.kind]++;
         mesh.setMatrixAt(i, spot.matrix);
-        mesh.setColorAt(i, tint.setHex(p.color));
+        mesh.setColorAt(i, tint.setHex(worn === 'light' ? p.shirt : p.color));
       }
       first = false;
       meshes.forEach((mesh, k) => {

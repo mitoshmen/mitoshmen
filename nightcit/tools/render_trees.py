@@ -1,6 +1,7 @@
-"""Зимние деревья Алматы: карагач, тополь, берёза, тянь-шаньская ель, сосна, живая изгородь.
+"""Деревья Алматы в четыре времени года: карагач, тополь, берёза, тянь-шаньская ель, сосна, живая изгородь.
 Каждое дерево собирается в Blender из тысяч веток и рендерится в Cycles на прозрачном фоне; в игре это плоская картинка,
-которая всегда повёрнута к водителю. Запуск: python tools/render_trees.py [номера | atlas]. Результат — public/img/almaty/trees.webp (4 на 2)."""
+которая всегда повёрнута к водителю. Запуск: python tools/render_trees.py [winter | spring | summer | autumn] [номера | atlas].
+Результат — public/img/almaty/trees.webp и trees_<время года>.webp (4 на 2). Хвойные без снега одни на все три тёплых сезона."""
 import math
 import random
 import subprocess
@@ -17,6 +18,26 @@ TMP = Path(tempfile.gettempdir()) / 'nightcit_trees'
 TMP.mkdir(parents=True, exist_ok=True)
 W, H = 512, 768
 rnd = random.Random(1)
+SEASON = 'winter'
+TWIGS = []  # концы веток: там растут листья
+# порода → сколько листьев, длина листа в метрах, цвета и их доли
+LEAVES = {
+    'spring': {0: (52000, 0.085, [((96, 140, 48), 5), ((142, 178, 78), 4), ((172, 196, 104), 1)]),
+               1: (70000, 0.085, [((246, 214, 224), 5), ((255, 243, 246), 7), ((232, 176, 196), 2), ((128, 160, 70), 1.2)]),  # цветущая яблоня: Алматы — город яблок
+               2: (64000, 0.08, [((108, 146, 56), 5), ((150, 180, 84), 4)]),
+               3: (42000, 0.075, [((122, 164, 58), 5), ((164, 194, 88), 4)]),
+               7: (17000, 0.05, [((92, 140, 48), 5), ((138, 176, 76), 4)])},
+    'summer': {0: (105000, 0.115, [((44, 82, 32), 5), ((70, 110, 44), 5), ((98, 134, 56), 2)]),
+               1: (95000, 0.11, [((52, 92, 38), 5), ((82, 122, 50), 5), ((112, 146, 64), 2)]),
+               2: (125000, 0.1, [((58, 92, 44), 5), ((88, 120, 60), 4), ((134, 152, 104), 1.6)]),  # у тополя изнанка листа светлая
+               3: (80000, 0.09, [((62, 104, 42), 5), ((98, 138, 58), 4)]),
+               7: (30000, 0.06, [((42, 82, 32), 5), ((74, 114, 46), 4)])},
+    'autumn': {0: (66000, 0.115, [((190, 148, 40), 5), ((142, 126, 48), 3), ((206, 170, 70), 3), ((132, 84, 36), 1.5)]),
+               1: (64000, 0.11, [((206, 104, 30), 5), ((172, 58, 28), 4), ((222, 150, 46), 3), ((126, 44, 28), 1.5)]),
+               2: (84000, 0.1, [((214, 176, 54), 5), ((176, 154, 56), 3), ((228, 196, 90), 2)]),
+               3: (54000, 0.09, [((228, 184, 52), 5), ((206, 148, 38), 4), ((238, 206, 96), 2)]),
+               7: (22000, 0.06, [((158, 52, 34), 5), ((176, 96, 40), 3), ((112, 96, 44), 2)])},
+}
 
 
 def linear(c):
@@ -49,7 +70,10 @@ def bark(name, low, high, snow, scale=3.0, patch=0.5):
     t.links.new(total.outputs[0], edge.inputs['Fac'])
     mix.data_type = 'RGBA'
     a, c = [i for i in mix.inputs if i.type == 'RGBA'][:2]
-    t.links.new(edge.outputs['Color'], mix.inputs['Factor'])
+    if SEASON == 'winter':
+        t.links.new(edge.outputs['Color'], mix.inputs['Factor'])
+    else:
+        mix.inputs['Factor'].default_value = 0
     t.links.new(ramp.outputs['Color'], a)
     c.default_value = (0.86, 0.9, 0.97, 1)
     t.links.new([o for o in mix.outputs if o.type == 'RGBA'][0], b.inputs['Base Color'])
@@ -87,6 +111,8 @@ def crooked(a, direction, length, bend, sag=0.0, n=5):
 def grow(wood, start, direction, length, radius, depth, spread, up, forks=4):
     points, end = crooked(start, direction, length, 0.13, up * 0.16)
     wood.add(points, radius, max(0.006, radius * 0.5))
+    if depth <= 1:
+        TWIGS.append(points)
     if depth == 0:
         return
     for k in range(forks + (depth < 2) * 2):
@@ -141,9 +167,11 @@ def birch(height, seed):
             q = limb[rnd.randint(1, 5)]
             hang, _d = crooked(q, (rnd.gauss(0, 0.5), rnd.gauss(0, 0.5), rnd.uniform(-0.2, 0.5)), rnd.uniform(0.7, 1.5), 0.1, -0.34, 6)
             twig.add(hang, 0.011, 0.005)
+            TWIGS.append(hang)
             for _ in range(3):
                 more, _d = crooked(hang[rnd.randint(1, 4)], (rnd.gauss(0, 0.5), rnd.gauss(0, 0.5), -0.2), rnd.uniform(0.4, 0.8), 0.1, -0.3, 4)
                 twig.add(more, 0.008, 0.004)
+                TWIGS.append(more)
 
 
 # тянь-шаньская ель: узкая, тёмная, ветви свисают, на них снег
@@ -203,6 +231,56 @@ def hedge(height, seed):
             grow(wood, (x, rnd.uniform(-0.3, 0.3), -0.05), (rnd.gauss(0, 0.3), rnd.gauss(0, 0.3), 1), height * rnd.uniform(0.4, 0.55), 0.014, 2, 0.4, 0.3, 3)
 
 
+def foliage(many, long, tones):
+    """Листья одной сеткой: каждый — ромб с изгибом по жилке, свет проходит насквозь."""
+    dice = np.random.default_rng(7)
+    twigs = np.array([[tuple(p) for p in np.array([list(v) for v in t])[np.linspace(0, len(t) - 1, 4).astype(int)]] for t in TWIGS])
+    pick, at = dice.integers(0, len(twigs), many), dice.uniform(0.15, 2.999, many)
+    i, k = at.astype(int), (at % 1)[:, None]
+    root = twigs[pick, i] * (1 - k) + twigs[pick, i + 1] * k + dice.normal(0, long * 0.35, (many, 3))
+    way = dice.normal(0, 1, (many, 3)) + (0, 0, -0.35)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    up = dice.normal(0, 0.6, (many, 3)) + (0, -0.25, 1)
+    side = np.cross(way, up)
+    side /= np.linalg.norm(side, axis=1, keepdims=True) + 1e-9
+    face = np.cross(side, way)
+    size = long * dice.uniform(0.65, 1.25, (many, 1))
+    verts = np.stack([root, root + way * size * 0.5 + side * size * 0.36 + face * size * 0.12, root + way * size, root + way * size * 0.5 - side * size * 0.36 + face * size * 0.12], 1).reshape(-1, 3)
+    mesh = bpy.data.meshes.new('leaves')
+    mesh.vertices.add(many * 4)
+    mesh.vertices.foreach_set('co', verts.astype(np.float32).ravel())
+    mesh.loops.add(many * 6)
+    quad = np.arange(many)[:, None] * 4
+    mesh.loops.foreach_set('vertex_index', (quad + np.array([0, 1, 2, 0, 2, 3])).ravel().astype(np.int32))
+    mesh.polygons.add(many * 2)
+    mesh.polygons.foreach_set('loop_start', np.arange(many * 2, dtype=np.int32) * 3)
+    share = np.array([w for _, w in tones], float)
+    palette = np.array([linear(c) for c, _ in tones])
+    color = palette[dice.choice(len(tones), many, p=share / share.sum())] * dice.uniform(0.8, 1.2, (many, 1))
+    paint = mesh.color_attributes.new('tone', 'FLOAT_COLOR', 'POINT')
+    paint.data.foreach_set('color', np.repeat(np.c_[color, np.ones(many)], 4, 0).astype(np.float32).ravel())
+    mesh.update()
+    m = bpy.data.materials.new('leaf')
+    m.use_nodes = True
+    t = m.node_tree
+    t.nodes.clear()
+    tone, matte, clear, mix, out = [t.nodes.new('ShaderNode' + n) for n in ('Attribute', 'BsdfDiffuse', 'BsdfTranslucent', 'MixShader', 'OutputMaterial')]
+    tone.attribute_name = 'tone'
+    mix.inputs[0].default_value = 0.42
+    for b in (matte, clear):
+        t.links.new(tone.outputs['Color'], b.inputs['Color'])
+    t.links.new(matte.outputs[0], mix.inputs[1])
+    t.links.new(clear.outputs[0], mix.inputs[2])
+    t.links.new(mix.outputs[0], out.inputs['Surface'])
+    mesh.materials.append(m)
+    bpy.context.collection.objects.link(bpy.data.objects.new('leaves', mesh))
+
+
+def shot(i):
+    # хвойные весной, летом и осенью одинаковые
+    return TMP / f"{SEASON if SEASON == 'winter' or i in LEAVES[SEASON] else 'green'}_{i}.png"
+
+
 # высота дерева и высота кадра в метрах: ширина кадра — две трети высоты. Те же числа — в streets.js
 TREES = [(lambda: elm(9.6, 4), 11.5), (lambda: elm(8.4, 17, lean=0.45, spread=0.42, up=0.26, arms=6, trunk=0.2), 10.5), (lambda: poplar(15, 5), 15.5), (lambda: birch(10.4, 8), 11),
          (lambda: spruce(11.4, 3), 12), (lambda: spruce(8.2, 12, 0.24, 0.34, ((34, 64, 60), (84, 122, 116))), 8.8), (lambda: pine(9.6, 6), 10.5), (lambda: hedge(1.15, 2), 3.6)]
@@ -229,10 +307,13 @@ def tree(i):
         scene.collection.objects.link(o)
     scene.camera = camera
     build, frame = TREES[i]
+    TWIGS.clear()
     build()
+    if SEASON != 'winter' and i in LEAVES[SEASON]:
+        foliage(*LEAVES[SEASON][i])
     camera.data.type, camera.data.ortho_scale = 'ORTHO', frame
     camera.location, camera.rotation_euler = (0, -40, frame / 2), (math.radians(90), 0, 0)
-    scene.render.filepath = str(TMP / f'{i}.png')
+    scene.render.filepath = str(shot(i))
     bpy.ops.render.render(write_still=True)
 
 
@@ -240,7 +321,7 @@ def atlas():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sheet = np.zeros((H * 2, W * 4, 4), np.float32)
     for i in range(8):
-        img = bpy.data.images.load(str(TMP / f'{i}.png'))
+        img = bpy.data.images.load(str(shot(i)))
         img.colorspace_settings.name = 'Non-Color'
         a = np.empty(W * H * 4, np.float32)
         img.pixels.foreach_get(a)
@@ -267,12 +348,15 @@ def atlas():
     img.colorspace_settings.name = 'Non-Color'
     img.alpha_mode = 'STRAIGHT'
     img.pixels.foreach_set(sheet.ravel())
-    img.filepath_raw, img.file_format = str(TMP / 'trees.png'), 'PNG'
+    img.filepath_raw, img.file_format = str(TMP / f'trees_{SEASON}.png'), 'PNG'
     img.save()
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', TMP / 'trees.png', '-c:v', 'libwebp', '-quality', '82', OUT / 'trees.webp'], check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', TMP / f'trees_{SEASON}.png', '-c:v', 'libwebp', '-quality', '82', OUT / ('trees.webp' if SEASON == 'winter' else f'trees_{SEASON}.webp')], check=True)
 
 
 if __name__ == '__main__':
-    for w in sys.argv[1:] or [*map(str, range(8)), 'atlas']:
+    args = sys.argv[1:]
+    if args and not args[0].isdigit() and args[0] != 'atlas':
+        SEASON = args.pop(0)
+    for w in args or [*map(str, range(8)), 'atlas']:
         atlas() if w == 'atlas' else tree(int(w))
         print('done', w, flush=True)

@@ -18,6 +18,7 @@ import { asphaltMaterial, boreMaterial, paintMaterial } from './asphalt.js';
 import { LINE, STOP, createLines } from './lines.js';
 import { dice } from './style.js';
 import { loadTrees, plant } from './trees.js';
+import { AIR, LAWN, air, seasonal } from './season.js';
 import { furnish, wireMaterial, wires } from './yards.js';
 
 export { light };
@@ -99,6 +100,14 @@ function landmarks(scene, city, ready) {
     o.castShadow = o.receiveShadow = true;
     const m = o.material;
     m.envMapIntensity = 0.8;
+    if (m.name === 'lm_snow' && !m.userData.lit) { // летом под снегом кровля
+      m.userData.lit = true;
+      m.customProgramCacheKey = () => 'lm-snow';
+      m.onBeforeCompile = (shader) => {
+        shader.uniforms.uCover = air.uCover;
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uCover;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(0.21, 0.205, 0.2), diffuseColor.rgb, uCover);');
+      };
+    }
     const pane = /^lm_(window|curtain|bronze)$/.test(m.name), stone = /^lm_(white|concrete|beige|yellow|sand|granite|grey|turquoise|brown)$/.test(m.name);
     if ((!pane && !stone) || m.userData.lit) return;
     m.userData.lit = true;
@@ -156,34 +165,39 @@ const LENS = { red: [0.31, 0xff2418], yellow: [0, 0xffb01c], green: [-0.31, 0x16
 const DARK = { red: 0x3a0c0a, yellow: 0x3a2a08, green: 0x07301e };
 
 const DUG = { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc };
-// земля: снег лежит неровно, местами проступают прошлогодняя трава, земля и натоптанные дорожки
+// земля: зимой снег лежит неровно, местами проступают прошлогодняя трава и дорожки; в тёплое время газон, осенью в листьях
 function groundMaterial(map) {
   // земля всегда под дорогой; там, где вырыта выемка тоннеля, её нет: место отмечено в трафарете
   const m = new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4, ...DUG });
   m.customProgramCacheKey = () => 'ground';
   m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, air);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vSpot;
 float roll(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(roll(i), roll(i + vec2(1.0, 0.0)), f.x), mix(roll(i + vec2(0.0, 1.0)), roll(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+  return mix(mix(roll(i), roll(i + vec2(1.0, 0.0)), f.x), mix(roll(i + vec2(0.0, 1.0)), roll(i + vec2(1.0, 1.0)), f.x), f.y); }
+${AIR}
+${LAWN}`)
       .replace('#include <map_fragment>', `
 vec2 spot = mod(vSpot.xz, 4096.0);
 float fine = texture2D(map, vMapUv).g, broad = texture2D(map, vMapUv * 0.117 + 0.31).g / max(0.02, textureLod(map, vMapUv, 9.0).g);
 float heap = soft(spot * 0.055) * 0.55 + soft(spot * 0.21) * 0.3 + soft(spot * 1.3) * 0.15 + (fine - 0.75) * 0.9;
 vec3 dry = mix(vec3(0.17, 0.14, 0.095), vec3(0.3, 0.27, 0.16), soft(spot * 2.7)) * (0.7 + 0.6 * soft(spot * 9.0));
 vec3 snowy = texture2D(map, vMapUv).rgb * mix(1.0, broad, 0.8) * vec3(0.8, 0.8, 0.83);
-float path = smoothstep(0.035, 0.0, abs(soft(spot * 0.031 + 7.0) - 0.5)) * 0.55;
-diffuseColor.rgb *= mix(mix(dry, snowy, smoothstep(0.4, 0.55, heap)), vec3(0.42, 0.41, 0.42), path);`);
+float path = smoothstep(0.035, 0.0, abs(soft(spot * 0.031 + 7.0) - 0.5)) * 0.55, melt = 1.45 - 1.05 * uCover;
+if (uCover < 0.999) dry = mix(lawn(spot, vMapUv * 3.0), dry, uCover);
+diffuseColor.rgb *= mix(mix(dry, snowy, smoothstep(melt, melt + 0.15, heap)), mix(vec3(0.27, 0.235, 0.19) * (0.7 + 0.5 * fine) * (1.0 - 0.35 * uSoak), vec3(0.42, 0.41, 0.42), uCover), path);`);
   };
   return m;
 }
 
 export async function createStreets(scene, city, signals, plain = false, ready = async () => {}) {
   await loadTrees();
-  const [facade, snowMap, asphaltMap, packedMap, panelMap, marks] = await Promise.all([facadeTexture(plain), tiled('snow'), tiled('asphalt'), tiled('packed'), tiled('wall'), landmarks(scene, city, ready), loadStock()]);
-  packedMap.colorSpace = THREE.NoColorSpace; // это высота снега, а не цвет
+  const [facade, snowMap, asphaltMap, packedMap, panelMap, turfMap, marks] = await Promise.all([facadeTexture(plain), tiled('snow'), tiled('asphalt'), tiled('packed'), tiled('wall'), tiled('turf'), landmarks(scene, city, ready), loadStock()]);
+  packedMap.colorSpace = turfMap.colorSpace = THREE.NoColorSpace; // это высота снега и рисунок травы, а не цвет
+  air.uTurf.value = turfMap;
   await createLots(scene, city, asphaltMap);
   const smooth = facadeMaterial(facade, false), raised = facadeMaterial(facade, true);
   let walls = plain ? smooth : raised;
@@ -191,8 +205,9 @@ export async function createStreets(scene, city, signals, plain = false, ready =
   const asphalt = asphaltMaterial(asphaltMap, packedMap), bore = boreMaterial(asphaltMap);
   const hole = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp });
   const court = untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0x4f8f78 }), 0.8), rubber = untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0xb06a4c }), 0.8);
-  const roofs = untile(new THREE.MeshLambertMaterial({ map: snowMap, vertexColors: true, side: THREE.DoubleSide }), 0.8);
-  const slush = untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0x9a9894, ...DUG }), 0.8);
+  for (const m of [court, rubber]) seasonal(m, 'dry');
+  const roofs = seasonal(untile(new THREE.MeshLambertMaterial({ map: snowMap, vertexColors: true, side: THREE.DoubleSide }), 0.8), 'roof');
+  const slush = seasonal(untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0x9a9894, ...DUG }), 0.8), 'slush');
   const paint = paintMaterial(asphaltMap, packedMap), lines = createLines(city);
   const halo = haloMaterial(), beam = beamMaterial();
   for (const name of ['road_lamp', 'guard_rail', 'snow_drift', 'traffic_light']) {
@@ -203,7 +218,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     if (name === 'snow_drift') for (let i = 0, c = geo.attributes.color; i < c.count; i++) c.setXYZ(i, 0.62, 0.62, 0.645);
     addShape(name, geo);
   }
-  const paving = untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0xb4b0aa }), 0.5), curb = new THREE.MeshLambertMaterial({ color: 0x9a9ca0 }), wallMaterial = new THREE.MeshLambertMaterial({ map: panelMap, color: 0xc9c6c0, side: THREE.DoubleSide }), ditch = new THREE.MeshLambertMaterial({ color: 0x3a3e46 });
+  const paving = seasonal(untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0xb4b0aa }), 0.5), 'dry'), curb = new THREE.MeshLambertMaterial({ color: 0x9a9ca0 }), wallMaterial = new THREE.MeshLambertMaterial({ map: panelMap, color: 0xc9c6c0, side: THREE.DoubleSide }), ditch = new THREE.MeshLambertMaterial({ color: 0x3a3e46 });
   const ads = ADS.map(([big, small, back, ink]) => {
     const canvas = Object.assign(document.createElement('canvas'), { width: 512, height: 256 }), g = canvas.getContext('2d');
     const fade = g.createLinearGradient(0, 0, 512, 256);
@@ -847,7 +862,11 @@ export async function createStreets(scene, city, signals, plain = false, ready =
         put(model, x, z, face, 1, name === 'bikes' ? 0x1f7fd0 : null);
       }
     }
-    for (const [x, z, r] of t.pools) if (city.roadAt(x, z).gap > r * 0.5 && !city.blocked(x, z)) put('fountain_dry', x, z, 0, r);
+    for (const [x, z, r] of t.pools) if (city.roadAt(x, z).gap > r * 0.5 && !city.blocked(x, z)) {
+      const size = [r, Math.min(1.7, 0.8 + r * 0.12), r]; // большая чаша шире, а не выше
+      put('fountain_dry', x, z, 0, size);
+      put('fountain_water', x, z, 0, size);
+    }
     for (const [x, z, face, kind, words] of boards.get(`${t.i},${t.j}`) ?? []) {
       put(kind ? 'estate_stone' : 'school_porch', x, z, face);
       const out = kind ? 0.36 : 3.95, text = new THREE.Mesh(titleGeo[kind], titled(kind, words));
@@ -921,6 +940,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       if (++made % 5 === 0) yield;
       const mesh = many(shape(name), stockMaterial, list);
       mesh.userData.reach = REACH[name];
+      mesh.userData.merry = name.startsWith('ny_');
       if (plainOf(name)) Object.assign(mesh.userData, { fine: mesh.geometry, plain: plainOf(name) });
       if (name === 'aircon_far') group.userData.cool = list;
       if (LOOSE[name]) mesh.userData.loose = { list, half: LOOSE[name] };
@@ -1093,6 +1113,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
         if (group.userData.barriers && away < 30) lifts(group, { x, z });
         for (const o of group.children) {
           if (o.userData.reach) o.visible = away < o.userData.reach * (0.45 + rich * 0.55);
+          if (o.userData.merry) o.visible = !!light.festive.value; // выбрали лето — гирлянд нет
           if (o.userData.plain) o.geometry = away < 30 && rich > 0.3 ? o.userData.fine : o.userData.plain;
           if (hidden.size && hidden.has(o)) o.visible = false;
         }

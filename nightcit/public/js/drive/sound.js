@@ -3,7 +3,7 @@ import { HORNS, PERIOD, RATE as FINE, boomLoop, hornLoop, relayLoop, sirenLoop }
 import { BANDS, RATE, engineLoop, mix } from './engine.js';
 
 export function createSound() {
-  let ctx = null, out, main, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, idle = 0, load = 0, flying = 0;
+  let ctx = null, out, main, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, idle = 0, load = 0, flying = 0, shower = null, chirpAt = 0;
   const records = new Map(); // готовые записи гудков
 
   function noise(seconds = 2) {
@@ -291,6 +291,42 @@ export function createSound() {
     horn, siren, around,
     blinker,
     order() { [880, 1174, 880, 1174].forEach((f, i) => setTimeout(() => tone(f, 0.12, 0.16, 'triangle'), i * 130)); }, // пришёл заказ
+    // погода: дождь по улице или по крыше машины, капли, гром издалека, птицы днём и сверчки ночью
+    weather(t, { rain, soak, wind: blow, cover, storm }, { inside, under, warm, night, speed = 0 }) {
+      if (!ctx) return;
+      const at = ctx.currentTime, on = muted || under ? 0 : 1;
+      if (rain > 0.02 || shower) {
+        shower ??= [loop(noise(), 'highpass', 1800, 0.3), loop(noise(), 'lowpass', 420, 0.5), loop(noise(), 'bandpass', 3600, 0.5)];
+        shower[0].gain.gain.setTargetAtTime(on * rain * (inside ? 0.022 : 0.075), at, 0.4); // шелест
+        shower[1].gain.gain.setTargetAtTime(on * rain * (inside ? 0.34 : 0.1), at, 0.4); // гул по крыше
+        shower[2].gain.gain.setTargetAtTime(on * soak * (1 - cover) * Math.min(0.09, speed * 0.0045) * (inside ? 0.45 : 1), at, 0.2); // шины по воде
+      }
+      if (on && inside && rain > 0.2 && Math.random() < rain * 0.25) click(700 + Math.random() * 1500, 0.05 + Math.random() * 0.06, 0.03, 3);
+      if (!on || t < chirpAt || !warm || cover > 0.3 || rain > 0.1 || blow > 0.7) return;
+      if (night > 0.6) {
+        chirpAt = t + 0.5 + Math.random() * 0.9;
+        for (let i = 0; i < 3; i++) setTimeout(() => tone(4300 + Math.random() * 120, inside ? 0.004 : 0.012, 0.035, 'triangle'), i * 52);
+      } else if (night < 0.4) {
+        chirpAt = t + 1.2 + Math.random() * 5;
+        const f = 2300 + Math.random() * 1700, n = 2 + Math.floor(Math.random() * 4), slide = Math.random() < 0.5 ? 1.35 : 0.72;
+        for (let i = 0; i < n; i++) setTimeout(() => tone(f * (1 + Math.random() * 0.12), inside ? 0.006 : 0.022, 0.07 + Math.random() * 0.05, 'sine', slide), i * 115);
+      }
+    },
+    thunder(far) {
+      if (!ctx || muted) return;
+      const at = ctx.currentTime + far / 343, near = 1 / (1 + far / 1200), src = Object.assign(ctx.createBufferSource(), { buffer: air, loop: true }), low = ctx.createBiquadFilter(), gain = ctx.createGain(), long = 2.6 + Math.random() * 2.4;
+      low.type = 'lowpass';
+      low.frequency.setValueAtTime(240 + 900 * near, at);
+      low.frequency.exponentialRampToValueAtTime(70, at + long);
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(0.9 * near + 0.25, at + 0.05);
+      for (let k = 0.35; k < long - 0.4; k += 0.3 + Math.random() * 0.4) gain.gain.linearRampToValueAtTime((0.15 + Math.random() * 0.7) * (0.9 * near + 0.25) * (1 - k / long), at + k); // раскаты
+      gain.gain.linearRampToValueAtTime(0, at + long);
+      src.connect(low).connect(gain).connect(out);
+      src.start(at, Math.random());
+      src.stop(at + long + 0.1);
+    },
+    wiper() { click(520, 0.07, 0.16, 1.4); },
     // работа на станции: бензин булькает, щётки шуршат, гайковёрт стучит
     work(kind) {
       if (kind === 'fuel') tone(150 + Math.random() * 60, 0.05, 0.1, 'sine', 1.5);

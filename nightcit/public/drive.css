@@ -1,8 +1,8 @@
 /* Езда по Алматы. Цвета: ночной асфальт, янтарь дорожных фонарей */
 #icons { position: absolute; width: 0; height: 0; }
 body.driving #hud, body.driving #actions { display: none; }
-#drive, #garage, #setup, #citymap, #radio, #friends, #work, #races, #flats, #service, #apple, #arrest { --glass: #10151fb8; --amber: #ffb347; }
-#garage, #citymap, #setup, #radio, #friends, #work, #races, #flats, #service, #apple, #arrest { z-index: 5; background: #10151ff2; }
+#drive, #garage, #setup, #citymap, #radio, #friends, #work, #races, #flats, #service, #weather, #apple, #arrest { --glass: #10151fb8; --amber: #ffb347; }
+#garage, #citymap, #setup, #radio, #friends, #work, #races, #flats, #service, #weather, #apple, #arrest { z-index: 5; background: #10151ff2; }
 #garage { width: min(94vw, 720px); }
 #garage-cars { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 6px; }
 #garage-cars button { display: grid; justify-items: center; gap: 0; min-width: 0; padding: 5px 5px 7px; background: linear-gradient(#36425a, #1a2130); }
@@ -146,7 +146,7 @@ body.touch:not(.tall) #drive #d-door { right: calc(var(--r) + var(--dial) + 74px
 body.afoot :is(#d-steer, #d-strip, #d-gauge, #d-hand, #d-pedals, #d-exit, #d-radio, #d-light) { display: none !important; } body.afoot.touch #f-stick { display: block; } body.afoot.touch #drive #f-run { display: flex; }
 body.afoot #drive #d-door, body.afoot.touch:not(.tall) #drive #d-door { right: var(--r); bottom: calc(var(--d) + 98px * var(--k)); height: 52px; background: var(--amber); color: #1c1204; font-size: 17px; }
 /* работа: кнопка у денег, карточка заказа, строка заказа, реплика пассажира */
-#drive :is(#d-work, #d-care) { gap: 5px; height: 28px; padding: 0 10px 0 8px; border-radius: 9px; font-size: 13px; } #drive :is(#d-work, #d-care) svg { width: 17px; height: 17px; } #drive #d-work[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); } #drive #d-work[hidden] { display: none; }
+#drive :is(#d-work, #d-care, #d-sky) { gap: 5px; height: 28px; padding: 0 10px 0 8px; border-radius: 9px; font-size: 13px; } #drive :is(#d-work, #d-care, #d-sky) svg { width: 17px; height: 17px; } #drive #d-work[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); } #drive #d-work[hidden] { display: none; }
 #d-job { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 5px 5px 5px 11px; border-radius: 11px; background: #0d1220ee; border-left: 4px solid #ffc42e; } #d-job[data-kind="food"] { border-color: #17a08a; }
 #d-job div { display: grid; min-width: 0; } #job-title { font-size: 14px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #job-info { font-size: 13px; color: #ffd98a; font-variant-numeric: tabular-nums; letter-spacing: .3px; } #drive #d-job button { flex: none; width: 34px; height: 34px; border: 0; border-radius: 9px; background: #ffffff14; }
 #d-offer, #d-call, #d-guest { position: absolute; right: var(--r); top: calc(var(--t) + 50px); z-index: 2; width: min(372px, calc(100% - var(--l) - var(--r))); display: flex; align-items: center; gap: 8px; padding: 9px 9px 11px 13px; border-radius: 15px; background: #0d1220f5; box-shadow: 0 6px 22px #0008; overflow: hidden; animation: d-ticket .25s ease-out; }
@@ -215,3 +215,4 @@ body.driving.turned #log { display: none; }
 body.cabin:not(.afoot) #d-fast { display: flex; left: var(--l); top: calc(var(--map) + 22px); } body.cabin:not(.touch) #d-fast { top: auto; bottom: calc(var(--d) + 8px); } body.cabin:not(.touch) #d-fast b { font-size: 64px; }
 body.cabin:not(.tall) #drive #d-door { top: 62px; right: var(--r); bottom: auto; }
 body.onrail :is(#f-stick, #f-run, #d-door) { display: none !important; }
+#sky-temp { font-variant-numeric: tabular-nums; } #weather-now { font-size: 20px; font-weight: 700; opacity: 1; margin: 6px 0 2px; } #weather [hidden] { display: none; } #weather a { color: #9cc7ff; }

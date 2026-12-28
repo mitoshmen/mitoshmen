@@ -243,6 +243,7 @@ const handlers = {
     const back = !!avatar; // связь прерывалась: остаёмся там, где стояли
     me = m.me;
     if (m.now) serverAhead = m.now - Date.now();
+    drive.weather(m.weather);
     if (back) {
       scene.remove(avatar.root);
       for (const { a } of others.values()) scene.remove(a.root);
@@ -298,6 +299,7 @@ const handlers = {
     drive.owned(m.owned);
     drive.money(m.coins, m.plate);
   },
+  weather(m) { drive.weather(m.now); },
   drift(m) { drive.paid(m.tenge); },
   plate(m) { drive.plated(m); },
   fine(m) { drive.fined(m); },

@@ -19,6 +19,7 @@ import { Races } from './lib/race.js';
 import { Slopes } from './lib/slopes.js';
 import { Wallet } from './lib/wallet.js';
 import { createStations } from './lib/stations.js';
+import { createWeather } from './lib/weather.js';
 import { order, DRINKS } from './lib/order.js';
 import * as cards from './lib/games/cards.js';
 import * as pool from './lib/games/pool.js';
@@ -81,6 +82,7 @@ let timers = [];
 
 const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
 const broadcast = (msg) => sockets.forEach((ws) => send(ws, msg));
+const weather = createWeather({ changed: (now) => broadcast({ t: 'weather', now }) });
 const wallet = new Wallet();
 const coins = (id) => sockets.has(id) && send(sockets.get(id), { t: 'coins', coins: room.players.get(id).coins, plate: room.players.get(id).plate, owned: room.players.get(id).owned, wallet: wallet.save(room.players.get(id)) });
 
@@ -151,7 +153,8 @@ wss.on('connection', (ws, req) => {
       if (sockets.size >= MAX_PLAYERS) return ws.close(1013, 'full');
       me = room.join(m.name, m.look, wallet.open(m.wallet));
       sockets.set(me.id, ws);
-      send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now() });
+      send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now(), weather: weather.now() });
+      weather.tick();
       coins(me.id);
       if (me.flat.jk >= 0) {
         send(ws, { t: 'flat', do: 'mine', own: me.flat.own });
@@ -301,6 +304,7 @@ wss.on('connection', (ws, req) => {
 });
 
 setInterval(() => races.tick(), 100);
+setInterval(() => sockets.size && weather.tick(), 60e3);
 setInterval(() => sockets.size && broadcast({ t: 'state', players: [...room.players.values()] }), 100);
 
 const port = Number(process.env.PORT) || 3000;

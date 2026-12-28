@@ -1,7 +1,8 @@
 // Гора Көк-Төбе на карте города: склоны, лес, телебашня на вершине и канатка от нижней станции.
 import * as THREE from 'three';
 import { shape, stockMaterial } from './stock.js';
-import { plant } from './trees.js';
+import { THIN, plant } from './trees.js';
+import { AIR, LAWN, air } from './season.js';
 
 // форма горы без графики: высота в точке и куда вытолкнуть машину у подошвы
 export function createSlope([tx, tz, high, ...foot]) {
@@ -25,6 +26,22 @@ export function createSlope([tx, tz, high, ...foot]) {
   return { ring, height, push: (x, z) => (Math.abs(x - tx) < 420 && Math.abs(z - tz) < 600 ? edge(x, z) : null) };
 }
 
+// под снегом склона — трава, осенью листва
+function slopeMaterial(map) {
+  const m = new THREE.MeshLambertMaterial({ map, vertexColors: true });
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, air);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+float roll(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(roll(i), roll(i + vec2(1.0, 0.0)), f.x), mix(roll(i + vec2(0.0, 1.0)), roll(i + 1.0), f.x), f.y); }
+${AIR}
+${LAWN}`).replace('#include <color_fragment>', `#include <color_fragment>
+if (uCover < 0.999) diffuseColor.rgb = mix(lawn(vMapUv * 14.0, vMapUv * 5.0) * (0.55 + 0.45 * vColor.g), diffuseColor.rgb, uCover);`);
+  };
+  return m;
+}
+
 export function createHill(scene, city, map, tower) {
   const slope = createSlope(city.data.hill), [tx, tz, high] = city.data.hill, group = new THREE.Group();
   group.position.set(tx, 0, tz);
@@ -34,7 +51,7 @@ export function createHill(scene, city, map, tower) {
     const was = m.onBeforeCompile;
     m.onBeforeCompile = (shader, r) => {
       was?.call(m, shader, r);
-      shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', 'vFogDepth = -mvPosition.z * 0.3;');
+      shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', `float thinAt = (modelMatrix * vec4(position, 1.0)).y;\n${THIN}`);
     };
     m.customProgramCacheKey = () => key;
     return m;
@@ -55,7 +72,7 @@ export function createHill(scene, city, map, tower) {
   }
   const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3)).setIndex(index);
   geo.computeVertexNormals();
-  group.add(new THREE.Mesh(geo, haze(new THREE.MeshLambertMaterial({ map, vertexColors: true }), 'hill')));
+  group.add(new THREE.Mesh(geo, haze(slopeMaterial(map), 'hill')));
 
   const woods = [], dice = (n) => { const v = Math.sin(n * 91.7 + 11.3) * 43758.5453; return v - Math.floor(v); };
   for (let i = 0; i < 2600; i++) {
@@ -63,7 +80,7 @@ export function createHill(scene, city, map, tower) {
     if (h < 3 || h > high - 9 || dice(Math.floor(x / 55) * 7 + Math.floor(z / 55) * 31) < 0.28) continue;
     woods.push([['spruce', 'spruce', 'silver', 'elm', 'birch', 'pine', 'ash'][Math.floor(dice(i + 0.71) * 7)], x, z, 0.8 + dice(i + 0.13) * 0.6, h]);
   }
-  const forest = plant(woods);
+  const forest = plant(woods, true);
   forest.castShadow = false;
   group.add(forest);
   tower.root.position.set(tx + 14, high - 0.1, tz + 26);

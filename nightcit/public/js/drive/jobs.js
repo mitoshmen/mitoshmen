@@ -43,7 +43,7 @@ export function doorstep(city, x, z, min, max, { shop = false, rnd = Math.random
   return null;
 }
 
-export function createJobs({ scene, city, car, fit, here, walking, man, floor, guide, send, note, sound, voice, paid, limit }) {
+export function createJobs({ scene, city, car, fit, here, walking, man, floor, guide, send, note, sound, voice, paid, limit, warm = () => false }) {
   let on = null, job = null, offer = null, seek = null, seekAt = 0, next = 0, clock = 0, comfort = null, spoken = -9, subtitle = 0, drawn = '';
   const leaving = []; // кто вышел и уходит домой
   const mark = new THREE.Mesh(shape('job_ring'), stockMaterial), pin = new THREE.Mesh(shape('job_arrow'), stockMaterial), board = new THREE.Mesh(shape('cafe_board'), stockMaterial);
@@ -65,7 +65,7 @@ export function createJobs({ scene, city, car, fit, here, walking, man, floor, g
   // ---------- люди ----------
   function guest(at, h, color = pick(COATS)) {
     const g = Math.random() < 0.5 ? 1 : 0;
-    const a = makeAvatar('', { g, outfit: 0, hair: Math.floor(Math.random() * 3), hairColor: Math.floor(Math.random() * 2), skin: Math.floor(Math.random() * 3), color, hat: false }, { street: true });
+    const a = makeAvatar('', { g, outfit: 0, hair: Math.floor(Math.random() * 3), hairColor: Math.floor(Math.random() * 2), skin: Math.floor(Math.random() * 3), color, hat: false }, { street: true, warm: warm() });
     a.root.position.set(at.x, floor(at.x, at.z, 0), at.z);
     a.root.rotation.y = h;
     scene.add(a.root);
