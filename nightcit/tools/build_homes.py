@@ -6,9 +6,12 @@ import random
 
 import bpy  # noqa: F401  (подключает mathutils)
 
-from kit3d import lathe, tube
+from kit3d import lathe, mat, tube
 from landmark_kit import HERE, OUT, WANT, Side, block, bounds, cap, finish, grow, quad, slab
 
+mat('lm_cream', (200, 192, 177), 0.8)
+mat('lm_rose', (166, 140, 126), 0.8)
+mat('lm_peach', (190, 150, 130), 0.8)
 HOMES = json.loads((HERE / 'homes.json').read_text())
 
 
@@ -106,6 +109,41 @@ def house(ring, floors, wall='lm_white', accent='lm_grey', front='lm_curtain', s
     return top
 
 
+def beige_tower(ring, floors, storey=3.1):
+    """Башни у «Меги» по фото: бежевый камень, розоватый низ, углы-пилоны с выступом наверху, балконы и башенки."""
+    base = 4.2
+    top, foot = base + floors * storey, base + 3 * storey
+    block(ring, 0, foot, 'lm_rose', None, parapet=0, roof=None)
+    block(ring, foot, top, 'lm_cream', None, parapet=0, roof='lm_snow')
+    block(ring, 0, base, 'lm_dark', 'lm_curtain', base, 3.6, 0.8, 0.7, parapet=0, roof=None)
+    for s in walls(ring, 8):
+        for k in range(3):
+            stack(s, s.long * (k + 0.5) / 3, 3.6, base, floors, storey, 1.3, 'lm_cream' if k != 1 else 'lm_peach', 'lm_window', 'lm_peach' if k == 1 else 'lm_cream')
+        for f in range(floors):  # окна между лоджиями
+            z = base + f * storey
+            for u in (s.long / 3 - 1.15, s.long / 3 + 1.15, s.long * 2 / 3 - 1.15, s.long * 2 / 3 + 1.15):
+                s.panel('lm_window', u - 0.62, u + 0.62, z + 0.95, z + 2.45, 0.07, random.random())
+        for u in (s.long / 3, s.long * 2 / 3):
+            s.box('lm_rose', u - 0.16, u + 0.16, base, top, 0, 0.3)
+        for a, b in ((-0.5, 2.1), (s.long - 2.1, s.long + 0.5)):
+            s.box('lm_cream', a, b, 0, top, -0.4, 0.55)
+            z = top - 5 * storey  # пять верхних этажей на углах вынесены вперёд
+            s.box('lm_cream', a - 0.5, b + 0.5, z - 0.8, top, -0.4, 1.35)
+            for f in range(5):
+                s.panel('lm_window', a + 0.5, b - 0.5, z + f * storey + 1.0, z + f * storey + 2.5, 1.42, random.random())
+        for z, o, h in ((foot - 0.3, 0.7, 0.6), (top - 5 * storey - 1.1, 0.8, 0.4), (top - 0.6, 1.5, 0.7), (top + 0.1, 1.9, 0.5)):
+            s.box('lm_cream', -0.4 if o < 1 else -o, s.long + (0.4 if o < 1 else o), z, z + h, -0.3, o)
+        pts = [(s.long / 2 + math.cos(t) * 3.4, top - 2.6 + math.sin(t) * 2.2) for t in (i / 10 * math.pi for i in range(11))]
+        s.shape('lm_cream', pts, 1.2, 1.7)  # арка над средними балконами
+        x, y, _ = s.at(1.1, 0, -1.1)
+        lathe('lm_cream', [(1.75, 0), (1.55, 2.6), (1.7, 2.8), (1.3, 3.0), (1.2, 4.0), (1.5, 4.2)], (x, y, top + 0.6), 8)
+        lathe('lm_dark', [(1.5, 0), (1.45, 0.4), (1.0, 1.0), (0.4, 1.35), (0, 1.45)], (x, y, top + 4.8), 12)
+    x0, y0, x1, y1 = bounds(ring)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    slab('lm_cream', cx - 5, cy - 5, cx + 5, cy + 5, top, top + 3.4)
+    return top
+
+
 def mall(ring, floors, wall='lm_grey', accent='lm_white'):
     top = max(2, floors) * 4.6
     block(ring, 0, top, wall, 'lm_curtain', 4.6, 5.2, 0.8, 0.66, ('lm_dark', 0.35), 0.3, cornice=accent, parapet=1)
@@ -114,7 +152,7 @@ def mall(ring, floors, wall='lm_grey', accent='lm_white'):
 # по каждому комплексу: этажность там, где на карте её нет, и облик домов (если список, дома чередуются)
 W, G, B, D = 'lm_white', 'lm_grey', 'lm_beige', 'lm_dark'
 LOOKS = {
-    'mega_towers': (25, [dict(wall=W, accent='lm_turquoise', front='lm_blue', crown='arch', every=9, corner='lm_turquoise')]),
+    'mega_towers': (25, None),  # beige_tower
     'comfort_city': (20, [dict(wall=W, accent='lm_yellow', front='lm_yellow', crown='plain', second='lm_sand'), dict(wall=W, accent='lm_red', front='lm_red', crown='plain', second='lm_beige'), dict(wall=W, accent='lm_green', front='lm_green', crown='plain', second='lm_concrete')]),
     'legenda': (16, [dict(wall='lm_brown', accent=B, front='lm_curtain', crown='penthouse', bands=4), dict(wall=B, accent='lm_brown', front='lm_curtain', crown='penthouse', bands=4)]),
     'zhastar': (20, [dict(wall=B, accent='lm_yellow', front='lm_yellow', crown='frame', every=9)]),
@@ -160,6 +198,9 @@ for name, parts in HOMES.items():
         area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1]))) / 2
         if (floors or usual) < 5 or (not floors and area > 5000):
             mall(ring, min(floors or 3, 5))
+            continue
+        if not looks:
+            beige_tower(ring, floors or usual)
             continue
         house(ring, floors or usual, **looks[n % len(looks)])
         n += 1

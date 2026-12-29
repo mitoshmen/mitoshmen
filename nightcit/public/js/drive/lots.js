@@ -126,7 +126,7 @@ export function createSquares(city) {
     const geo = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2), { position, uv } = geo.attributes;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, position.getX(i) / 4, position.getZ(i) / 4);
     const floor = new THREE.Mesh(geo, paving);
-    floor.position.y = 0.025;
+    floor.position.y = name === 'esentai' ? 0.031 : 0.025; // площади башни и молла заходят друг на друга
     floor.receiveShadow = true;
     const items = [], line = spread(ring, 9.4);
     let run = 0, tree = !festive(now()) || !['akimat', 'opera', 'palace', 'auezov', 'residence', 'nbank', 'tvstudio', 'kazakhstan'].includes(name);

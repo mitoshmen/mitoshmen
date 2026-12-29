@@ -14,7 +14,7 @@ export const GROUPS = {
     stolichny: 'Столичный Центр', afd_plaza: 'AFD Plaza', alfarabi27: 'Аль-Фараби 27', central_avenue: 'Central Avenue', metropole: 'Метрополь',
     samal_deluxe: 'Самал де Люкс', exclusive_res: 'Эксклюзив Резиденс', lumiere: 'Люмьер', maxima: 'Максима', vostochny: 'Восточный парк',
     arbat: 'Арбат', bulvar: 'Ботанический бульвар', arai: 'Арай', almatym: 'Алматым', gorky: 'Парк Горького', dostyk_res: 'Достық Резиденс',
-    lake_town: 'Лейк Таун', amanat: 'Аманат',
+    lake_town: 'Лейк Таун', amanat: 'Аманат', esentai_a: 'Есентай Апартментс',
   },
   'Школы': {
     rfmsh: 'Физматшкола РФМШ', nis: 'Назарбаев школа, физмат', nis_hbn: 'Назарбаев школа, химбио', ktl: 'Лицей «Білім»',

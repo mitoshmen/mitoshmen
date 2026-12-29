@@ -149,23 +149,6 @@ quad('lm_blue', (0.2, 0, 45), (5.4, 0, 45), (5.4, 0, 48.2), (0.2, 0, 48.2))
 quad('lm_blue', (5.4, 0, 45), (0.2, 0, 45), (0.2, 0, 48.2), (5.4, 0, 48.2))
 finish('lm_akimat')
 
-# ---------- Башня «Есентай»: стеклянный парус 160 м ----------
-T = 46
-ring = outline('esentai', T)
-block(ring, 0, 14, 'lm_grey', 'lm_curtain', 4.6, 3.2, 0.9, 0.86, None, roof='lm_grey')
-xs, ys = [p[0] for p in ring], [p[1] for p in ring]
-cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-a, b = (max(xs) - min(xs)) * 0.34, (max(ys) - min(ys)) * 0.34
-low = oval(a, b, 3.2, 40, cx, cy)
-top = oval(a * 0.82, b * 0.72, 3.2, 40, cx, cy)
-block(low, 14, 146, 'lm_grey', 'lm_curtain', 4.0, 3.4, 0.94, 0.88, ('lm_white', 0.16), 0.3, parapet=0, top_ring=top)
-for i in range(40):  # стеклянный венец срезан наискось
-    j = (i + 1) % 40
-    zi, zj = (152 + (top[k][0] - cx) / a * 7 for k in (i, j))
-    quad('lm_curtain', (*top[i], 146), (*top[j], 146), (*top[j], zj), (*top[i], zi), 0.9)
-    quad('lm_curtain', (*top[j], 146), (*top[i], 146), (*top[i], zi), (*top[j], zj), 0.9)
-finish('lm_esentai', T)
-
 # ---------- Almaty Towers: две стеклянные башни ----------
 ring = outline('towers')
 block(ring, 0, 13, 'lm_white', 'lm_curtain', 4.3, 3.6, 0.84, 0.74, ('lm_white', 0.4), 0.3)

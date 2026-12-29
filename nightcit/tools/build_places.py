@@ -419,43 +419,6 @@ block(corner, 0, 33, 'lm_grey', 'lm_curtain', 4.1, 3.2, 0.95, 0.9, ('lm_white', 
 block(oval(18.6, 18.6, 2, 28, x0 + 19, y1 - 20), 33, 34.4, 'lm_white', None, parapet=0)
 finish('lm_dostyk_plaza')
 
-# ---------- «Есентай Молл»: светлый камень и стеклянные витрины ----------
-T = 46
-ring = outline('esentai_mall', T)
-block(ring, 0, 8, 'lm_sand', 'lm_curtain', 8, 7, 0.86, 0.78, ('lm_beige', 1.0), 0.8, parapet=0, cornice='lm_white')
-block(grow(ring, -0.8), 8, 23, 'lm_beige', 'lm_bronze', 7.5, 7, 0.4, 0.52, ('lm_sand', 0.7), 0.5, cornice='lm_white')
-block(grow(ring, -20), 23, 29, 'lm_grey', 'lm_curtain', 6, 4, 0.92, 0.84)
-x0, y0, x1, y1 = bounds(ring)
-for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1]):  # стеклянные порталы на длинных сторонах
-    side = Side((ax, ay), (bx, by))
-    if side.long > 60:
-        m = side.long / 2
-        side.box('lm_white', m - 12, m + 12, 0, 25.4, -1, 2.4)
-        side.glass(m - 10.6, m + 10.6, 0.4, 24, 7, 6, 2.5, frame='lm_dark')
-finish('lm_esentai_mall', T)
-
-# ---------- «Мега»: круглый зал, длинные корпуса и колесо обозрения ----------
-ring = outline('mega')
-block(ring, 0, 15, 'lm_white', 'lm_curtain', 7.5, 9, 0.44, 0.5, ('lm_grey', 0.5), 0.3, parapet=1.2)
-drum = oval(48, 48, 2, 40, 42, 90)
-block(drum, 15, 21, 'lm_white', 'lm_curtain', 6, 4.2, 0.86, 0.8, ('lm_white', 0.3), 0.4)
-lathe('lm_curtain', [(30, 21.4), (22, 26), (10, 28.6), (0, 29.4)], (42, 90, 0), 32)
-port = oval(27, 27, 2, 32, -80, 90)
-block(port, 0, 20, 'lm_grey', 'lm_curtain', 5, 3.4, 0.94, 0.9, ('lm_white', 0.25), 0.3, parapet=0)
-block(oval(30, 30, 2, 32, -80, 90), 20, 21.8, 'lm_red', None, parapet=0)
-wx, wy, wz, R = -92, 20, 27, 23
-for y in (wy - 1.6, wy + 1.6):
-    tube('lm_white', [(wx + math.cos(t) * R, y, wz + math.sin(t) * R) for t in (k / 36 * 2 * math.pi for k in range(37))], 0.28, 5, 1)
-for i in range(18):
-    t = i / 18 * 2 * math.pi
-    x, z = wx + math.cos(t) * R, wz + math.sin(t) * R
-    tube('lm_white', [(wx, wy, wz), (x, wy, z)], 0.12, 4, 1)
-    rbox(('lm_red', 'lm_gold', 'lm_blue')[i % 3], (2.1, 2.4, 2.2), (x, wy, z - 1.4), 0.3, 1)
-for y in (wy - 3, wy + 3):
-    for s in (-1, 1):
-        tube('lm_white', [(wx, y, wz), (wx + s * 11, y * 1.0, 0)], (0.4, 0.6), 6, 1)
-finish('lm_mega')
-
 # ---------- КазНУ: башня ректората над ступенчатым основанием ----------
 ring = outline('kaznu')
 block(ring, 0, 13, 'lm_white', 'lm_curtain', 4.3, 3.6, 0.6, 0.7, ('lm_white', 0.7), 0.9, parapet=1)

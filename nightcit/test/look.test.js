@@ -53,7 +53,7 @@ test('у каждого известного здания есть отметк�
   assert.equal(new Set(marks).size, marks.length);
   for (const id of marks) {
     assert.ok(file(`models/landmarks/${id}.glb`), `нет модели ${id}`);
-    if (id !== 'nurly_b') assert.ok(PLACES[id], `нет названия ${id}`); // вторая башня «Нурлы Тау» стоит рядом с первой
+    if (!/^(nurly_b|esentai_[bc]|mega_(zebra|box))$/.test(id)) assert.ok(PLACES[id], `нет названия ${id}`); // эти корпуса стоят рядом с главным зданием
   }
   for (const id of Object.keys(PLACES)) assert.ok(marks.includes(id) && file(`img/places/${id}.webp`) && groupOf(id), id);
   assert.equal(Object.values(GROUPS).reduce((n, g) => n + Object.keys(g).length, 0), Object.keys(PLACES).length);

@@ -59,6 +59,7 @@ export function glowTexture(inner = 0.02) {
 // стекло известных зданий: ночью часть окон светится, днём отражается небо с облаками
 const GLASS = `float vSeed = roll(vec2(floor(vPane.x * 64.0), 3.0));
 #ifndef FRAMED
+#define LATE 0.45 // в офисах свет горит группами: целые куски этажей уже тёмные
 float inner = 1.0;
 #endif
 diffuseColor.rgb *= mix(1.0, 0.75 + 0.5 * fract(vSeed * 7.3), inner);
@@ -67,9 +68,10 @@ float slant = pow(1.0 - max(0.0, dot(ray, normalize(vOut))), 3.0);
 vec3 back = reflect(-ray, normalize(vOut));
 float sky = smoothstep(0.35, 0.75, cloud(back.xz / max(0.15, abs(back.y) + 0.25) * 3.0 + vSeed * 0.6));
 totalEmissiveRadiance += inner * skyTone * (0.05 + 0.14 * sky + 0.4 * slant) * (1.0 - night * 0.88);
-totalEmissiveRadiance += inner * mix(vec3(1.0, 0.72, 0.38), vec3(0.8, 0.9, 1.0), step(0.75, fract(vSeed * 13.7))) * step(0.52, vSeed) * night * (0.35 + 0.6 * fract(vSeed * 5.1));`;
+totalEmissiveRadiance += inner * mix(vec3(1.0, 0.72, 0.38), vec3(0.8, 0.9, 1.0), step(0.75, fract(vSeed * 13.7))) * step(0.52, vSeed) * step(LATE, roll(floor(vec2((vSpot.x + vSpot.z) / 13.0, vSpot.y / 4.0)))) * night * (0.35 + 0.6 * fract(vSeed * 5.1));`;
 // рама с переплётом, шторы, тень от откоса сверху и сбоку
 const FRAME = `#define FRAMED
+#define LATE 0.0
 vec2 cell = vec2(fract(vPane.x * 64.0), 1.0 - vPane.y);
 float bars = min(min(cell.x - 0.02, 0.98 - cell.x), abs(cell.x - 0.5) + 0.028);
 float rows = min(min(cell.y, 1.0 - cell.y), abs(cell.y - 0.7) + 0.022);
@@ -79,6 +81,22 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.4, 0.38) * (0.75 + 0.25 * 
 diffuseColor.rgb = mix(vec3(0.6, 0.61, 0.62), diffuseColor.rgb, inner);
 diffuseColor.rgb *= 1.0 - 0.6 * smoothstep(0.86, 1.0, cell.y) - 0.3 * smoothstep(0.9, 1.0, cell.x);
 `;
+// витрина: за стеклом светлый зал с полками, товаром и лампами; изнутри сдвигается вслед за взглядом
+const SHOP = `vec2 cell = vec2(fract(vPane.x * 64.0), vPane.y);
+vec3 ray = normalize(cameraPosition - vSpot), face = normalize(vOut);
+float deep = 1.0 / max(0.25, dot(ray, face)), side = dot(ray, vec3(face.z, 0.0, -face.x));
+vec2 room = cell + vec2(side * 0.22, -ray.y * 0.3) * min(deep, 2.5);
+float id = floor(vPane.x * 64.0), kind = roll(vec2(id, 5.0));
+vec2 rack = vec2(room.x * (3.0 + 2.0 * kind) + id * 0.37, room.y * 5.0);
+vec3 goods = mix(vec3(0.62, 0.42, 0.3), mix(vec3(0.3, 0.4, 0.55), vec3(0.66, 0.6, 0.52), roll(floor(rack * vec2(3.0, 1.0)) + 2.0)), roll(floor(rack * vec2(3.0, 1.0))));
+float shelf = step(0.16, fract(rack.y)) * step(fract(rack.x), 0.82) * step(room.y, 0.62) * step(0.1, room.y), item = shelf * step(fract(rack.y), 0.5 + 0.4 * roll(floor(rack * vec2(3.0, 1.0)) + 7.0));
+vec3 hall = mix(vec3(0.5, 0.41, 0.3), vec3(0.92, 0.8, 0.62), smoothstep(0.0, 0.85, room.y));
+hall = mix(hall, goods * 0.75, item);
+float lamp = smoothstep(0.03, 0.0, abs(room.y - 0.9)) * step(0.3, fract(room.x * 3.0 + kind)), dummy = smoothstep(0.075, 0.05, abs(cell.x - 0.24 - 0.5 * kind)) * step(cell.y, 0.52) * smoothstep(0.0, 0.05, cell.y);
+hall = mix(hall, vec3(0.16, 0.13, 0.13), dummy * 0.8) + lamp * 0.9;
+float slant = pow(1.0 - max(0.0, dot(ray, face)), 3.0);
+diffuseColor.rgb = vec3(0.05);
+totalEmissiveRadiance = hall * mix(0.1, 0.85, night) * vec3(1.0, 0.93, 0.8) + skyTone * (0.16 + 0.5 * slant) * (1.0 - night * 0.88);`;
 // камень: швы плит, пятна, потёки сверху вниз и грязь у земли
 const STONE = `vec3 face = abs(normalize(vOut));
 if (face.y < 0.6) {
@@ -92,6 +110,7 @@ if (face.y < 0.6) {
   diffuseColor.rgb *= mix(vec3(0.7, 0.68, 0.66), vec3(1.0), smoothstep(-0.4, 2.6, vSpot.y + stain));
   totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.4) * night * 0.55 * exp(-max(0.0, vSpot.y) / 13.0) * (0.55 + 0.45 * cos(u * 0.9)); // вечерняя подсветка снизу
 } else diffuseColor.rgb *= 0.92 + 0.12 * cloud(vSpot.xz * 0.5);`;
+const ANNEX = /^(esentai_[bc]|mega_(zebra|box))$/; // корпуса рядом с главным зданием: площадь у них общая
 // известные здания (tools/build_landmarks.py): каждое в своём файле и грузится, когда к нему подъезжают
 function landmarks(scene, city, ready) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), stuff = new Map(), square = createSquares(city); // stuff — материалы, общие для всех зданий
@@ -110,11 +129,11 @@ function landmarks(scene, city, ready) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uCover;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(0.21, 0.205, 0.2), diffuseColor.rgb, uCover);');
       };
     }
-    const pane = /^lm_(window|curtain|bronze)$/.test(m.name), stone = /^lm_(white|concrete|beige|yellow|sand|granite|grey|turquoise|brown)$/.test(m.name);
+    const pane = /^lm_(window|curtain|bronze|skin|shop)$/.test(m.name), stone = /^lm_(white|concrete|beige|yellow|sand|granite|grey|turquoise|brown|cream|rose|peach)$/.test(m.name);
     if ((!pane && !stone) || m.userData.lit) return;
     m.userData.lit = true;
     if (pane) m.envMapIntensity = 1.6;
-    const kind = !pane ? 'stone' : m.name === 'lm_curtain' ? 'glass' : 'window';
+    const kind = !pane ? 'stone' : m.name === 'lm_shop' ? 'shop' : /curtain|skin/.test(m.name) ? 'glass' : 'window';
     m.customProgramCacheKey = () => `lm-${kind}`; // иначе все три вида получат один шейдер
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, { night: light.night, skyTone: light.sky });
@@ -130,7 +149,7 @@ float cloud(vec2 p) {
   f *= f * (3.0 - 2.0 * f);
   return mix(mix(roll(i), roll(i + vec2(1, 0)), f.x), mix(roll(i + vec2(0, 1)), roll(i + 1.0), f.x), f.y);
 }`)
-        .replace('#include <emissivemap_fragment>', { stone: STONE, glass: GLASS, window: FRAME + GLASS }[kind]);
+        .replace('#include <emissivemap_fragment>', { stone: STONE, shop: SHOP, glass: GLASS, window: FRAME + GLASS }[kind]);
     };
   });
   const all = city.data.marks.map(([name, x, z]) => ({ name, x, z, holder: null, state: 'far', tries: 0, again: 0 }));
@@ -141,7 +160,7 @@ float cloud(vec2 p) {
       dress(file);
       m.holder = new THREE.Group();
       m.holder.add(file);
-      if (!(m.name in HOMES)) m.holder.add(square(m.name, m.x, m.z)); // у жилых комплексов вокруг дворы с карты, а не площадь
+      if (!(m.name in HOMES) && !ANNEX.test(m.name)) m.holder.add(square(m.name, m.x, m.z)); // у жилых комплексов вокруг дворы с карты, а не площадь
       m.holder.position.set(m.x, 0, m.z);
       m.holder.updateMatrixWorld();
       m.holder.traverse((o) => (o.matrixAutoUpdate = false));
