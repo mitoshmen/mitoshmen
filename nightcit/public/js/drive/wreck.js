@@ -1,7 +1,7 @@
 // Что ломается на улице: деревья, столбы, заборы, отбойник, стоящие машины. Поломка — короткая запись
 // { n: вещь, x, z: где стояла, d: куда толкнули, f: сила, м/с, a: в какое место }, она уходит другим игрокам и живёт четыре минуты.
 import * as THREE from 'three';
-import { bake, shape, stockMaterial } from './stock.js';
+import { bake, shape, stockMaterial, stockMany } from './stock.js';
 import { felled, tallOf } from './trees.js';
 import { crumple } from './crumple.js';
 import { dentOf, fold } from './dents.js';
@@ -22,7 +22,7 @@ export function createWreck({ scene, streets, fx, sound, blocked, much = () => 1
   const bits = new Map(), spot = new THREE.Object3D(), tone = new THREE.Color();
   function pool(name) {
     if (!bits.has(name)) {
-      const mesh = Object.assign(new THREE.InstancedMesh(shape(`bit_${name}`), stockMaterial, ROOM), { frustumCulled: false, count: 0, castShadow: true });
+      const mesh = Object.assign(stockMany(shape(`bit_${name}`), ROOM), { frustumCulled: false, count: 0, castShadow: true });
       mesh.setColorAt(0, tone.setHex(0xffffff));
       scene.add(mesh);
       bits.set(name, { mesh, list: [], next: 0 });

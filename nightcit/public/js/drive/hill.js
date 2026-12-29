@@ -1,6 +1,6 @@
 // Гора Көк-Төбе на карте города: склоны, лес, телебашня на вершине и канатка от нижней станции.
 import * as THREE from 'three';
-import { shape, stockMaterial } from './stock.js';
+import { shape, stockMany } from './stock.js';
 import { THIN, plant } from './trees.js';
 import { AIR, LAWN, air } from './season.js';
 
@@ -96,7 +96,7 @@ export function createHill(scene, city, map, tower) {
   const p = new THREE.Vector3(), rope = [];
   for (const lane of [-1, 1]) for (let i = 0; i < 60; i++) rope.push(...along(i / 60, lane, p).toArray(), ...along((i + 1) / 60 - 1e-6, lane, p).toArray());
   const ropes = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(rope, 3)), new THREE.LineBasicMaterial({ color: 0x20242c }));
-  const spot = new THREE.Object3D(), masts = new THREE.InstancedMesh(shape('cable_mast'), stockMaterial, 5);
+  const spot = new THREE.Object3D(), masts = stockMany(shape('cable_mast'), 5);
   for (let i = 1; i < 6; i++) {
     along(i / 6, 0, p);
     const ground = slope.height(tx + p.x, tz + p.z);
@@ -106,7 +106,7 @@ export function createHill(scene, city, map, tower) {
     spot.updateMatrix();
     masts.setMatrixAt(i - 1, spot.matrix);
   }
-  const cabins = new THREE.InstancedMesh(shape('cable_cabin'), stockMaterial, 12);
+  const cabins = stockMany(shape('cable_cabin'), 12);
   cabins.frustumCulled = masts.frustumCulled = ropes.frustumCulled = false;
   group.add(ropes, masts, cabins);
   return {

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { fuse, stockMaterial } from './stock.js';
+import { fuse, stockMaterial, stockMany } from './stock.js';
 import { trainAt, wait as metroWait } from '../metro/plan.js';
 import { DOORS, FLOOR, HALF, PLATFORM, TRACK } from './transit.js';
 
@@ -86,7 +86,7 @@ export async function createRails(scene, city) {
     return { stop, dir, x: p.x, z: p.z, h: p.h + (dir ? 0 : Math.PI), key: '' };
   }));
   const many = (geometry, n, shadow = true) => {
-    const mesh = new THREE.InstancedMesh(geometry, stockMaterial, n);
+    const mesh = stockMany(geometry, n);
     mesh.frustumCulled = false;
     mesh.castShadow = shadow;
     mesh.receiveShadow = true;

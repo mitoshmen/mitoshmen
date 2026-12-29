@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { shape, stockMaterial } from './stock.js';
+import { shape, stockMaterial, stockMany } from './stock.js';
 import { createDrift } from './drift.js';
 import { RACES, RIVALS, createPace, createRun, createTrack, showScore } from './races.js';
 // Гонки на экране: старт по огням, соперники, ворота, линия на асфальте, место и время. Судит сервер (lib/race.js).
@@ -30,7 +30,7 @@ export function createRacer({ scene, city, send, note, sound, me, players, own, 
   // ---------- ворота, арка, конусы и стрелки ----------
   function build() {
     const mesh = (name) => new THREE.Mesh(shape(name), stockMaterial), group = new THREE.Group();
-    const arch = mesh('race_arch'), gates = [mesh('race_gate'), mesh('race_gate')], cones = new THREE.InstancedMesh(shape('cone'), stockMaterial, 10);
+    const arch = mesh('race_arch'), gates = [mesh('race_gate'), mesh('race_gate')], cones = stockMany(shape('cone'), 10);
     const v = [-0.75, 0, -0.5, 0, 0, 0.35, 0, 0, 0.95, -0.75, 0, 0.1, 0.75, 0, -0.5, 0.75, 0, 0.1]; // стрелка остриём вперёд
     const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)).setIndex([0, 1, 2, 0, 2, 3, 4, 2, 1, 4, 5, 2]);
     const arrows = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), AHEAD);

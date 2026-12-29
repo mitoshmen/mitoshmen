@@ -4,6 +4,7 @@ import { STATIONS, venueNear } from '../public/js/drive/venues.js';
 import { createJudge } from '../public/js/drive/drift.js';
 import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
 import { ROOM, SPOTS, WEST, buyFlat, cleanFlat, furnish } from '../public/js/flat/rules.js';
+import { COLLEGE, FROM as CAMPUS, TILL } from '../public/js/college/plan.js';
 import { HERE, WEST as UNDER, isPlace } from '../public/js/metro/plan.js';
 import { LIMIT as TAU } from '../public/js/tau/plan.js';
 import { cleanBest } from './race.js';
@@ -47,6 +48,7 @@ export function within(x, y, z, at) {
   if (x < UNDER) return { x: clamp(x, HERE.x - 9, HERE.x + 9), y: Number.isFinite(y) ? clamp(y, 0, 9) : 0, z: clamp(z, -46, 32) };
   if (x < WEST) return { x: clamp(x, ROOM.x - ROOM.w / 2, ROOM.x + ROOM.w / 2), y: 0, z: clamp(z, ROOM.z - ROOM.d / 2, ROOM.z + ROOM.d / 2 + 2) };
   if (x > HILL.from) return { x: clamp(x, HILL.x1, HILL.x2), y: Number.isFinite(y) ? clamp(y, HILL.low, HILL.high) : 0, z: clamp(z, HILL.z1, HILL.z2) };
+  if (x > CAMPUS && x < TILL) return { x: clamp(x, COLLEGE.room[0], COLLEGE.room[2]), y: 0, z: clamp(z, COLLEGE.room[1], COLLEGE.room[3] + 2) };
   return { x: clamp(x, -BOUND, EAST), y: Number.isFinite(y) ? clamp(y, 0, 6) : 0, z: clamp(z, -BOUND, BOUND) };
 }
 export const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.z - HALL.z) <= HALL.d / 2;

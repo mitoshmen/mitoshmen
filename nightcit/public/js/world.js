@@ -256,5 +256,10 @@ export function buildWorld(scene) {
   const dim = (soft, direct) => {
     dimmed = [soft, direct];
   };
-  return { setTime, update, away, flash, dim };
+  // игрок ушёл в город: картинка теней занимает десятки мегабайт, вернётся — нарисуется заново
+  const rest = () => {
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  };
+  return { setTime, update, away, flash, dim, rest, frail: () => sun.shadow.mapSize.set(1024, 1024) };
 }

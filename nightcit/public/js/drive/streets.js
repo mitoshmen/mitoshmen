@@ -13,7 +13,7 @@ import { wild } from './plots.js';
 import { HALF, PATH, arrows, lanesOf, without } from './joints.js';
 import { createLots, createSquares } from './lots.js';
 import { roofed } from './sink.js';
-import { addShape, fuse, dimmed, loadStock, pairOf, plainOf, pulse, shape, stockMaterial } from './stock.js';
+import { addShape, fuse, dimmed, loadStock, pairOf, plainOf, pulse, shape, stockMaterial, stockMany } from './stock.js';
 import { facadeMaterial, facadeTexture, footMaterial, light, raise } from './houses.js';
 import { HOMES } from './places.js';
 import { asphaltMaterial, boreMaterial, paintMaterial } from './asphalt.js';
@@ -991,7 +991,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     const spot = new THREE.Object3D();
     spot.rotation.order = 'YXZ';
     const many = (geometry, material, list, y = 0) => {
-      const mesh = new THREE.InstancedMesh(geometry, material, list.length), tinted = list.some((v) => v[4]);
+      const mesh = new THREE.InstancedMesh(geometry, material, list.length), tinted = material === stockMaterial || list.some((v) => v[4]);
       list.forEach(([x, z, r, k, color, up = 0, pitch = 0], i) => {
         spot.position.set(x - ox, y + up, z - oz);
         spot.rotation.set(pitch, r, 0);
@@ -1030,7 +1030,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     }
     Object.assign(group.userData, { solids, breakables, guards, meshes });
     if (barriers.length) {
-      const mesh = new THREE.InstancedMesh(shape('lift_arm'), stockMaterial, barriers.length);
+      const mesh = stockMany(shape('lift_arm'), barriers.length);
       group.userData.barriers = { mesh, list: barriers };
       mesh.frustumCulled = false;
       group.add(mesh);
@@ -1140,7 +1140,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
   }
 
   // рядом с машиной блоки кондиционеров подробные, с вентилятором и сосульками; дальше остаются простые ящики
-  const cool = ['aircon', 'aircon_old'].map((name) => Object.assign(new THREE.InstancedMesh(shape(name), stockMaterial, 110), { frustumCulled: false, count: 0 })), coolAt = { x: Infinity, z: 0, n: 0 };
+  const cool = ['aircon', 'aircon_old'].map((name) => Object.assign(stockMany(shape(name), 110), { frustumCulled: false, count: 0 })), coolAt = { x: Infinity, z: 0, n: 0 };
   scene.add(...cool);
   function refresh(x, z, rich) {
     if (Math.hypot(x - coolAt.x, z - coolAt.z) < 9 && coolAt.n === shown.size) return;

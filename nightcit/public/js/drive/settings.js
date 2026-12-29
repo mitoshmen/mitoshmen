@@ -1,13 +1,23 @@
 // Настройки езды: хранятся в браузере
 const KEY = 'nightcit-drive';
 export const LEVELS = ['tiny', 'low', 'mid', 'high'];
-// с чего начать, пока не измерили кадры: память в гигабайтах и ядра подсказывают слабый телефон
-export function guess(touch, { deviceMemory: memory, hardwareConcurrency: cores = 8 } = {}) {
+// какая графика по силам видеочипу телефона; незнакомый чип — null
+const WEAK = /PowerVR.*(SGX|GE\d{4}|G6\d{3})|Mali-(4\d\d|T\d{3}|G31|G51|G52)\b|Adreno.*?\b([1-4]\d\d|50\d|51\d|61[0-3]|70[0-2])\b|Maleoon 9[01]\d|SwiftShader|llvmpipe/i;
+const MODEST = /PowerVR.*(GM|BXM)|Mali-(G57|G68|G71|G72)\b|Adreno.*?\b(53\d|540|61[4-9]|62\d|63\d|64[23])\b/i;
+export const chip = (name = '') => (WEAK.test(name) ? 'tiny' : MODEST.test(name) ? 'low' : null);
+export function chipName(gl) {
+  try {
+    return String(gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info')?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
+  } catch { return ''; }
+}
+// с чего начать, пока не измерили кадры: чип, память в гигабайтах и ядра подсказывают слабый телефон
+export function guess(touch, { deviceMemory: memory, hardwareConcurrency: cores = 8 } = {}, gpu = '') {
   if (!touch) return cores <= 2 ? 'mid' : 'high';
   // iPhone память не сообщает, а ядер показывает мало даже новый: по ядрам его слабым не считаем
-  if (memory === undefined) return cores <= 2 ? 'low' : 'mid';
-  return memory <= 2 || cores <= 4 ? 'tiny' : memory <= 3 ? 'low' : 'mid';
+  const plan = memory === undefined ? (cores <= 2 ? 'low' : 'mid') : memory <= 2 || cores <= 4 ? 'tiny' : memory <= 4 ? 'low' : 'mid';
+  return lower(plan, chip(gpu));
 }
+export const lower = (a, b) => (b && LEVELS.indexOf(b) < LEVELS.indexOf(a) ? b : a);
 // see — на сколько плиток по 200 м видно, rich — доля мелочей на улице, dials — чёткость приборов в салоне,
 // lens — объектив: сколько проб на тени в углах, лучи солнца, размытие и отражения (lens.js); нет — кадр сразу идёт на экран
 export const QUALITY = {

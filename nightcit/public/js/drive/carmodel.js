@@ -179,7 +179,7 @@ function load(file, melted = false) {
         const m = o.isMesh && o.material;
         if (!m) return;
         m.envMapIntensity = { car_glass: 1.5, chrome: 1.3, gloss: 1.2, lens: 1.6, lining: 0.4, seat: 0.5, leather: 0.6, dash_soft: 0.5, dash_low: 0.4, piano: 0.8 }[m.name] ?? 1;
-        if (m.transparent) m.depthWrite = false;
+        if (m.transparent) Object.assign(m, { depthWrite: false, forceSinglePass: true }); // без второго прохода по изнанке
       });
     });
     job.catch(() => asked.delete(file)); // сеть пропала — в следующий раз спросим снова
@@ -370,9 +370,10 @@ function common() {
 // колёса всех чужих машин одним махом: вместо двенадцати вызовов на машину — три на весь поток
 export function createWheels(scene, limit = 240) {
   const parts = [], at = new THREE.Matrix4();
+  const looks = new Map(), look = (m) => looks.get(m) ?? looks.set(m, m.clone()).get(m); // свои копии: общий материал заставлял каждый кадр подбирать программу заново
   kits.get('wheel_lo').traverse((o) => {
     if (!o.isMesh) return;
-    const mesh = Object.assign(new THREE.InstancedMesh(o.geometry, o.material, limit), { frustumCulled: false, count: 0, castShadow: true });
+    const mesh = Object.assign(new THREE.InstancedMesh(o.geometry, look(o.material), limit), { frustumCulled: false, count: 0, castShadow: true });
     parts.push({ mesh, own: new THREE.Matrix4().copy(kits.get('wheel_lo').matrixWorld).invert().multiply(o.matrixWorld).premultiply(kits.get('wheel_lo').matrix) });
     scene.add(mesh);
   });

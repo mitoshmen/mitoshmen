@@ -231,7 +231,7 @@ body.riding.with-stick #ride { bottom: auto; top: max(64px, calc(env(safe-area-i
 #fit-items img { width: 76px; height: 76px; object-fit: contain; } #fit-items i { width: 44px; height: 44px; border-radius: 50%; border: 2px solid #ffffff55; } #fit-items small { font-size: 12.5px; color: #ffd98a; } #fit-items small.mine { color: #7fe0b0; }
 #fit #fit-buy { flex: none; min-height: 50px; background: #ffc54d; color: #1a1200; font-weight: 700; font-size: 16px; } #fit #fit-buy[hidden] { display: none; }
 body.fitting :is(#hud, #log) { display: none; } @media (orientation: portrait) { #fit { left: 8px; right: 8px; top: auto; width: auto; height: 46%; } }
-body.at-home :is(#snap, #feed-open, #daily, #shashu) { display: none; }
+body.at-home :is(#snap, #feed-open, #daily, #shashu), body.at-college :is(#snap, #feed-open, #daily, #shashu) { display: none; }
 
 /* ---------- метро ---------- */
 #metro-line { position: absolute; top: calc(54px + env(safe-area-inset-top)); left: 50%; translate: -50% 0; max-width: calc(100vw - 32px); padding: 8px 16px 10px; border-radius: 14px; background: #0a1518e6; color: #fff; text-align: center; pointer-events: none; }
@@ -288,3 +288,9 @@ body.at-tau :is(#actions, #daily, #music), body.on-snow #chat { display: none; }
 #account-shown { padding: 14px; border-radius: 12px; background: #1c2147; text-align: center; font: 700 20px/1.3 ui-monospace, monospace; letter-spacing: 1px; user-select: all; -webkit-user-select: all; }
 #account-go, #stop-go { background: #ffc54d; color: #1a1200; font-weight: 700; } #account-go.danger { background: #e2574c; color: #fff; } #account-go:disabled { opacity: .6; }
 #account .quiet, #stop .quiet { background: none; border-color: transparent; text-decoration: underline; } #account-mine { display: grid; gap: 8px; }
+/* занятие в колледже: карточка внизу, тренажёр виден над ней */
+#lesson { position: fixed; z-index: 4; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); translate: -50% 0; width: min(94vw, 460px); display: grid; justify-items: center; gap: 8px; padding: 14px 16px 16px; border-radius: 18px; background: #0d1a2bf0; color: #fff; text-align: center; box-shadow: 0 10px 34px #0009; } #lesson[hidden], #lesson [hidden] { display: none; }
+#lesson-title { font-size: 19px; padding: 0 40px; } #lesson-text { margin: 0; font-size: 15.5px; line-height: 1.35; } #lesson-heart { font-size: 40px; line-height: 1; color: #ff4b55; font-style: normal; transition: scale .16s; } #lesson-heart.beat { scale: 1.28; }
+#lesson-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; } #lesson-row button { flex: 1 1 120px; min-height: 48px; border: 0; border-radius: 13px; background: #ffffff1c; color: #fff; font: inherit; font-weight: 600; } #lesson-row .yes { background: #1f9d5c; } #lesson-row .no { background: #c2323c; }
+#lesson #lesson-push { min-height: 76px; background: #e8424d; font-size: 21px; touch-action: none; } #lesson-push:active { scale: .97; } #lesson-close { position: absolute; right: 8px; top: 8px; width: 42px; height: 42px; border: 0; border-radius: 12px; background: #ffffff14; color: #fff; font-size: 17px; }
+@media (orientation: landscape) and (max-height: 520px) { #lesson { left: auto; right: max(10px, env(safe-area-inset-right)); translate: none; width: min(44vw, 340px); padding: 10px 12px 12px; } #lesson-heart { font-size: 28px; } #lesson-row button { min-height: 42px; } }

@@ -6,8 +6,16 @@ import { relief } from './relief.js';
 const KINDS = { elm: [0, 0, 11.5], ash: [1, 0, 10.5], poplar: [2, 0, 15.5], birch: [3, 0, 11], spruce: [0, 1, 12], silver: [1, 1, 8.8], pine: [2, 1, 10.5], hedge: [3, 1, 3.6] };
 let sheet = null, dressed = '', wanted = 'winter';
 const books = new Map(); // сезон → картинка
+let slim = false;
+export const slimTrees = (on) => (slim = on); // слабому телефону — вдвое меньший лист: вместо 17 МБ памяти 4
+function half(map) {
+  const { width, height } = map.image, c = Object.assign(document.createElement('canvas'), { width: width / 2, height: height / 2 }), g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(map.image, 0, 0, c.width, c.height);
+  return new THREE.CanvasTexture(c);
+}
 async function book(season) {
-  if (!books.has(season)) books.set(season, new THREE.TextureLoader().loadAsync(`img/almaty/trees${season === 'winter' ? '' : `_${season}`}.webp`).then((map) => Object.assign(map, { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 }), (e) => { books.delete(season); throw e; }));
+  if (!books.has(season)) books.set(season, new THREE.TextureLoader().loadAsync(`img/almaty/trees${season === 'winter' ? '' : `_${season}`}.webp`).then((map) => Object.assign(slim ? half(map) : map, { colorSpace: THREE.SRGBColorSpace, anisotropy: slim ? 1 : 4 }), (e) => { books.delete(season); throw e; }));
   return books.get(season);
 }
 // листва по сезону: новый лист качаем, только когда он нужен; старый до этого остаётся

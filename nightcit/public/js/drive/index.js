@@ -40,9 +40,9 @@ import { lacquer } from './lacquer.js';
 import { air } from './season.js';
 import { createClimate } from './climate.js';
 import { slippery } from '../weather.js';
-import { dressTrees } from './trees.js';
+import { dressTrees, slimTrees } from './trees.js';
 import { createGlass } from './glass.js';
-import { loadSettings, saveSettings, guess, LEVELS, QUALITY, ease, recall, thrifty, remember } from './settings.js';
+import { loadSettings, saveSettings, chipName, guess, lower, LEVELS, QUALITY, ease, recall, thrifty, remember } from './settings.js';
 import { createMapView } from './mapview.js';
 import { busy } from './jams.js';
 import { createNavigator } from './navigator.js';
@@ -56,6 +56,7 @@ import { FAR, PLACES, groupOf } from './places.js';
 import { createHomes } from './homes.js';
 import { createService } from './service.js';
 import { STATIONS as PUMPS, VENUES, inRoom, localOf, lot, spotOf, venueNear } from './venues.js';
+import { COLLEGE } from '../college/plan.js';
 import { HILL } from '../koktobe/plan.js';
 import { GATE } from '../tau/plan.js';
 import { createSign } from '../tau/sign.js';
@@ -76,14 +77,15 @@ const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
 });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function createDrive({ renderer, send, note, onEnter, onNear, others, clock, who, id }) {
+export function createDrive({ renderer, idle = () => {}, send, note, onEnter, onNear, others, clock, who, id }) {
   const canvas = renderer.domElement;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.12, 9000);
   camera.layers.enable(1);
   const settings = loadSettings();
   const touch = matchMedia('(pointer: coarse)').matches;
-  let level = recall() ?? guess(touch, navigator);
+  const firstLevel = () => guess(touch, navigator, chipName(renderer.getContext()));
+  let level = lower(recall() ?? 'high', firstLevel());
 
   const broken = [], scars = new Map(); // сломанное до загрузки улиц; вмятины других игроков: id → список
   let wreck = null;
@@ -95,7 +97,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const walk = createWalk(), here = () => (walk.on ? walk.body : me); // где сам игрок: в машине или пешком
   let man = null, leaving = false, wide = false, jobs = null, seatWas = 0, racer = null, gridding = false;
   const chasers = [], feet = { gas: 0, brake: 0 };
-  let eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
+  let hudAt = 0, eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
   let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, bentAt = -10, scraped = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
   const choice = { kind: 'sultan', color: CARS.sultan.color };
@@ -132,6 +134,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (!eased.has(key)) eased.set(key, ease(QUALITY[name] ?? QUALITY.mid, down, touch));
     return eased.get(key);
   };
+
+  slimTrees(quality().rich < 0.5);
 
   const press = (id, on) => ($(id).ariaPressed = String(!!on));
 
@@ -744,6 +748,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     active = true;
     clockAt = -100;
     town = { ratio: renderer.getPixelRatio(), tone: renderer.toneMapping, exposure: renderer.toneMappingExposure, shadow: [renderer.shadowMap.enabled, renderer.shadowMap.autoUpdate] };
+    idle(); // память под тени помещений на улице не нужна
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1;
     document.body.classList.add('driving');
@@ -787,12 +792,17 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const [, x, z] = city.data.marks.find((m) => m[0] === HILL.mark);
     return Math.hypot(here().x - x, here().z - z) < 130 ? HILL : null;
   }
+  // колледж: крыльцо на Калдаякова, на машине — с улицы напротив
+  function campus() {
+    const [, x, z] = city.data.marks.find((m) => m[0] === COLLEGE.mark), [a, b] = COLLEGE.porch;
+    return Math.hypot(here().x - x - a, here().z - z - b) < (walk.on ? 26 : 45) ? COLLEGE : null;
+  }
   function approach(t) {
     if (t - asked < 0.25) return;
     asked = t;
     const p = here();
     if (ride) near = seatInfo();
-    else near = (walk.on && rails?.waiting(p, seconds())) || (walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? (walk.on ? null : venueNear(PUMPS, p.x, p.z)) ?? rails?.gateAt(p, walk.on, seconds()) ?? cableStation() ?? (Math.hypot(p.x - GATE.x, p.z - GATE.z) < GATE.r ? GATE : null) ?? homes.doorAt(p, walk.on) : null);
+    else near = (walk.on && rails?.waiting(p, seconds())) || (walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? (walk.on ? null : venueNear(PUMPS, p.x, p.z)) ?? rails?.gateAt(p, walk.on, seconds()) ?? cableStation() ?? campus() ?? (Math.hypot(p.x - GATE.x, p.z - GATE.z) < GATE.r ? GATE : null) ?? homes.doorAt(p, walk.on) : null);
     if (near?.venue && walk.on) { // пешком — только у самых дверей
       const [a, b] = localOf(near, p.x, p.z);
       if (Math.abs(a) > 9 || b > near.d / 2 + 7) near = null;
@@ -1113,7 +1123,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       if (settings.quality === 'auto') {
         remember(null);
         plain = false;
-        level = guess(touch, navigator);
+        level = firstLevel();
       }
       pace = null;
       sharp = 1;
@@ -2195,7 +2205,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       }
       dialsTexture.needsUpdate = true;
       }
-    } else dash.hud(me, CARS[me.kind], shown);
+    } else if (!q.lite || t - hudAt > 0.05) hudAt = t, dash.hud(me, CARS[me.kind], shown); // слабому телефону хватает 20 раз в секунду
     report(t, mask);
     guide.frame(t);
     homes.frame(camera.position, night);

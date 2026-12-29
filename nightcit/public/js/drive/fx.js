@@ -81,7 +81,7 @@ export function createFx(scene) {
   const MARKS = 700;
   let base = 0;
   const tracks = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(MARKS * 18).fill(-50), 3)),
-    new THREE.MeshBasicMaterial({ color: 0x4c5468, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }));
+    new THREE.MeshBasicMaterial({ color: 0x4c5468, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   tracks.frustumCulled = false;
   scene.add(tracks);
   const last = [null, null, null, null];

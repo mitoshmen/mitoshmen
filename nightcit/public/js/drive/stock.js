@@ -85,6 +85,12 @@ else if (vShine < -0.5) {
   return material;
 };
 export const stockMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: true })); // прозрачное стекло — через сглаживание, без сортировки
+// много одинаковых вещей; цвет у каждой есть всегда: иначе видеокарта на каждом предмете меняет программу
+export function stockMany(geometry, n) {
+  const mesh = new THREE.InstancedMesh(geometry, stockMaterial, n);
+  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3);
+  return mesh;
+}
 
 const SHINE = [[/^tint_gloss/, -5], [/^gloss_pane/, -5.2], [/^gloss_trim/, -4.8], [/^glow_/, 1], [/^blink_red/, 5], [/^blink_gold/, 6], [/^blink_blue/, 7], [/^blink_green/, 8], [/^blink_/, 9], [/^dim_/, 0.42], [/^lit_lamp/, 4], [/^lit_/, 3], [/^glass/, -1], [/^cabin_/, -2], [/^pane_frost/, -4], [/^pane_/, -3], [/^water_/, -6.8], [/^bloom_/, -7.2]];
 // снег на вещах летом исчезает, а на крышах больших зданий под ним кровля

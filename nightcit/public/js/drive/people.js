@@ -1,6 +1,6 @@
 // Прохожие на тротуарах рядом с машиной: идут вдоль улицы, ночью их меньше
 import * as THREE from 'three';
-import { shape, stockMaterial } from './stock.js';
+import { shape, stockMany } from './stock.js';
 import { sidewalk } from './city.js';
 
 const COATS = [0x2b3350, 0x7a2230, 0x3c3c40, 0xb8a27a, 0x35564a, 0xc9c6be, 0x54382a, 0x223a5e];
@@ -11,7 +11,7 @@ const SHIRTS = [0xf2f0ea, 0x9fc6e8, 0xe8b84a, 0xd4574e, 0x6fae83, 0xe9a7b8, 0x3f
 
 export function createPeople(scene, city) {
   const crowd = [], meshes = KINDS.map((kind) => {
-    const mesh = new THREE.InstancedMesh(shape(kind), stockMaterial, 24);
+    const mesh = stockMany(shape(kind), 24);
     mesh.frustumCulled = false;
     mesh.castShadow = true;
     mesh.count = 0;

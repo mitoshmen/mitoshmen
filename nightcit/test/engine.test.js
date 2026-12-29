@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BANDS, RATE, engineLoop, mix } from '../public/js/drive/engine.js';
 import { CARS, createCar, step } from '../public/js/drive/physics.js';
 import { FLEET } from '../public/js/drive/traffic.js';
-import { LEVELS, QUALITY, guess } from '../public/js/drive/settings.js';
+import { LEVELS, QUALITY, chip, guess } from '../public/js/drive/settings.js';
 
 test('запись мотора: не пустая, без щелчка на стыке, основной тон — частота вспышек', () => {
   for (const { engine } of Object.values(CARS)) for (const rpm of BANDS) {
@@ -35,6 +35,10 @@ test('слабый телефон начинает с самой простой 
   assert.equal(guess(true, { deviceMemory: 2, hardwareConcurrency: 8 }), 'tiny');
   assert.equal(guess(true, { hardwareConcurrency: 8 }), 'mid');
   assert.equal(guess(false, { deviceMemory: 8, hardwareConcurrency: 8 }), 'high');
+  // недорогие Honor, Redmi, Samsung узнаём по чипу, даже если памяти много
+  for (const gpu of ['ANGLE (Qualcomm, Adreno (TM) 610, OpenGL ES 3.2 V@0502.0)', 'ANGLE (ARM, Mali-G52 MC2, OpenGL ES 3.2 v1.r26p0)', 'PowerVR Rogue GE8320', 'ANGLE (Imagination Technologies, PowerVR Rogue GE8320, OpenGL ES 3.2)']) assert.equal(guess(true, { deviceMemory: 8, hardwareConcurrency: 8 }, gpu), 'tiny', gpu);
+  for (const gpu of ['ANGLE (ARM, Mali-G57 MC2, OpenGL ES 3.2)', 'ANGLE (Qualcomm, Adreno (TM) 619, OpenGL ES 3.2)']) assert.equal(guess(true, { deviceMemory: 8, hardwareConcurrency: 8 }, gpu), 'low', gpu);
+  for (const gpu of ['Apple GPU', 'ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)', 'ANGLE (Qualcomm, Adreno (TM) 660, OpenGL ES 3.2)', 'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)', 'ANGLE (ARM, Mali-G710, OpenGL ES 3.2)', 'ANGLE (ARM, Mali-G610 MC6, OpenGL ES 3.2)']) assert.equal(chip(gpu), null, gpu);
   for (const l of LEVELS) assert.ok(QUALITY[l]);
 });
 

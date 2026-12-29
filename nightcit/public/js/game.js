@@ -6,6 +6,7 @@ import { SPOTS as TABLES, tableNear } from './games/spots.js';
 import { createVoice } from './voice.js';
 import { createDaily } from './daily.js';
 import { createFeed } from './feed.js';
+import { chipName, guess } from './drive/settings.js';
 import { createDrive } from './drive/index.js';
 import { autoFull } from './screen.js';
 import { createDrunk } from './drunk.js';
@@ -17,6 +18,8 @@ import { ROOM as METRO, createMetro } from './metro/index.js';
 import { createTau } from './tau/index.js';
 import { GATE } from './tau/plan.js';
 import { createFlat } from './flat/index.js';
+import { createCollege } from './college/index.js';
+import { COLLEGE, FROM as CAMPUS, HIGH } from './college/plan.js';
 import { WEST } from './flat/rules.js';
 import { loadProps } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -31,16 +34,19 @@ const keys = new Set();
 const stick = { id: null, x: 0, y: 0 };
 let drag = null, calm = 1; // calm — насколько медленнее крутится взгляд (в бинокль)
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
+// слабый телефон узнаём по чипу и памяти сразу, не дожидаясь первых рывков
+const frail = matchMedia('(pointer: coarse)').matches ? { tiny: 1, low: 1.25 }[guess(true, navigator, chipName(renderer.getContext()))] : 0;
+renderer.setPixelRatio(Math.min(devicePixelRatio, frail || 2));
 renderer.debug.checkShaderErrors = false; // проверка заставляет процессор ждать видеокарту при каждом новом материале
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1600);
 // мягкие отражения на золоте, стекле и лаке
 await loadProps(new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture);
 const world = buildWorld(scene);
+if (frail) world.frail();
 const townNight = createTownNight(scene, renderer, { indoors: indoorAt, light: world.flash });
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = frail !== 1;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 
@@ -408,7 +414,7 @@ $('start').onsubmit = (e) => {
 // --- управление ---
 const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.z - HALL.z) <= HALL.d / 2;
 const seatDistance = (b) => Math.hypot(b.x - self.x, b.z - self.z);
-const nearBench = () => (flat.open ? flat.seats : metro.open ? metro.seats : benches).filter((b) => seatDistance(b) < 2.2 && Math.abs((b.y ?? self.y) - self.y) < 1.5).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
+const nearBench = () => (flat.open ? flat.seats : metro.open ? metro.seats : college.open ? college.seats : benches).filter((b) => seatDistance(b) < 2.2 && Math.abs((b.y ?? self.y) - self.y) < 1.5).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
 const toggleView = () => (first = !first);
 let satFrom = null;
 let viewBefore = null; // каким был вид до кинокресла
@@ -491,8 +497,8 @@ for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => {
 let serverAhead = 0; // на сколько часы сервера впереди наших: по ним едут машины-боты
 const daily = createDaily(note);
 const drive = createDrive({
-  renderer, send, note, id: () => me?.id,
-  onNear: (venue) => (venue.id === GATE.id ? tau : venue.id === HILL.id ? hill : venue.door ? flat : venue.metro !== undefined ? metro : null)?.load().catch(() => {}),
+  renderer, idle: world.rest, send, note, id: () => me?.id,
+  onNear: (venue) => (venue.id === GATE.id ? tau : venue.id === HILL.id ? hill : venue.id === COLLEGE.id ? college : venue.door ? flat : venue.metro !== undefined ? metro : null)?.load().catch(() => {}),
   onEnter: async (venue) => {
     clockShown = 0;
     if (venue.id === GATE.id) {
@@ -550,6 +556,15 @@ const drive = createDrive({
       }
       send({ t: 'flat', do: 'in', of: venue.flat.of });
     }
+    if (venue.id === COLLEGE.id) {
+      try {
+        await college.enter();
+      } catch (e) {
+        console.error(e);
+        note('Дверь не открылась, проверьте интернет');
+        return drive.back();
+      }
+    }
     inside = venue;
     [self.x, self.z] = venue.at;
     self.y = floorAt(self.x, self.z, 0);
@@ -574,6 +589,7 @@ const tau = createTau({
   view: { get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get pitch() { return pitch; }, set pitch(v) { pitch = v; }, get first() { return first; }, get dragging() { return !!drag; } },
 });
 const metro = createMetro({ scene, world, self, send, note, time: () => (Date.now() + serverAhead) / 1000 - 1.75e9, muted: () => drive.muted, exit: () => leave() });
+const college = createCollege({ scene, world, self, note, weak: () => frail });
 // видно ли другого игрока: он в том же месте, а в метро — на той же станции
 const seen = (p) => !p.drive && (metro.open ? metro.apart(p.at) !== null : p.at === flat.of);
 $('flat-piano').onclick = () => flat.piano();
@@ -606,6 +622,8 @@ function leave(anyway) {
   if (hill.active) hill.leave();
   tau.leave();
   flat.leave();
+  college.leave();
+  $('lesson-open').hidden = true;
   const gate = metro.leave();
   $('hud').hidden = true;
   for (const el of document.querySelectorAll('.sheet')) el.hidden = true;
@@ -747,7 +765,7 @@ for (const t of ['pointerup', 'pointercancel'])
 
 const onHill = (x) => x > X0 - 300 && hill.ready;
 const floorUnder = (x, z, y) => metro.open ? metro.floorAt(x, z) : x < WEST ? 0 : (onHill(x) ? hill.floorAt(x, z, y) : floorAt(x, z, y));
-const blocked = (x, z, y = 0) => metro.open ? metro.blocked(x, z) : x < WEST ? flat.blocked(x, z, y) : onHill(x) ? hill.blocked(x, z, y) :
+const blocked = (x, z, y = 0) => metro.open ? metro.blocked(x, z) : college.open && x > CAMPUS ? college.blocked(x, z, y) : x < WEST ? flat.blocked(x, z, y) : onHill(x) ? hill.blocked(x, z, y) :
   x < -60 || x > 105 || Math.abs(z) > 60 ||
   colliders.some((c) => y < c.h && y >= c.base - 1 && x > c.x1 - 0.45 && x < c.x2 + 0.45 && z > c.z1 - 0.45 && z < c.z2 + 0.45);
 
@@ -766,7 +784,7 @@ function tuneQuality(at) {
   measured = 91;
   renderer.shadowMap.enabled = false;
   scene.traverse((o) => o.isMesh && (o.material.needsUpdate = true));
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, frail === 1 ? 0.8 : 1));
   resize();
 }
 const speed = { x: 0, z: 0 }; // скольжение на льду
@@ -857,10 +875,10 @@ function frame() {
       head.y += 0.3;
       // не даём камере уйти в стену или под землю
       let dist = 0.5;
-      const far = metro.open ? metro.far : flat.open ? 4.2 : onRink(self.x, self.z) ? 4.4 : 8; // на льду камера ближе, чтобы видеть коньки
+      const far = metro.open ? metro.far : flat.open || college.open ? 4.2 : onRink(self.x, self.z) ? 4.4 : 8; // на льду камера ближе, чтобы видеть коньки
       for (let d = 0.5; d <= far; d += 0.25) {
         const x = head.x - dir.x * d, y = head.y - dir.y * d, z = head.z - dir.z * d;
-        if (metro.open ? metro.solid(x, z, y) : onHill(x) ? hill.solid(x, z, y) : y < 0.3 || blocked(x, z, y) || y > (flat.open ? flat.ceiling : ceilingAt(x, z, self.y))) break;
+        if (metro.open ? metro.solid(x, z, y) : onHill(x) ? hill.solid(x, z, y) : y < 0.3 || blocked(x, z, y) || y > (flat.open ? flat.ceiling : college.open ? HIGH : ceilingAt(x, z, self.y))) break;
         if (inside && inside.id !== 'park' && !inRoom(inside.room, { x, z }, -0.4) && inRoom(inside.room, self)) break; // не за дверь
         dist = d;
       }
@@ -940,10 +958,12 @@ function frame() {
     const [day, dusk] = world.setTime(date);
     hill.setTime(day, dusk);
     flat.setTime(day);
+    college.setTime(day);
     $('clock').textContent = `Астана ${astanaClock(date)}`;
   }
   if (hill.active) hill.after();
   flat.frame(dt);
+  college.frame(dt, t);
   metro.frame(dt);
   drunk.apply(camera, t);
   townNight.update(camera, Boolean(avatar));
