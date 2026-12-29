@@ -28,6 +28,9 @@ mat('rim', (166, 170, 176), 0.24, 0.9)
 mat('rim_dark', (38, 40, 44), 0.35, 0.8)
 mat('disc', (92, 94, 98), 0.4, 0.9)
 mat('tyre', (17, 17, 18), 0.88)
+mat('red_glass', (96, 5, 10), 0.06)
+
+mat('mirror', (190, 196, 204), 0.16, 0.95)
 mat('gold', (224, 176, 82), 0.25, 0.9)
 mat('lens', (120, 132, 142), 0.03, 0.0, 0.0, 0.16)
 mat('headlight', (236, 242, 250), 0.12, 0.1, 0.25)
@@ -103,6 +106,7 @@ class Car:
         self.wheels, self.arch, self.floor, self.hub = wheels, arch, floor, hub
         self.nose, self.tail, self.ends = nose, tail, ends
         self.sill, self.scoop, self.flare = sill, scoop, flare
+        self.sink = 0.0  # на сколько утоплено всё, что ставится сейчас (внутренности фар и решёток)
         self.front, self.rear = top[0][0], top[-1][0]
         self.build(1)
         self.tree = BVHTree.FromBMesh(self.mesh(3))
@@ -244,7 +248,8 @@ class Car:
         y0 = self.rear if back else self.front
         way = Vector((q, (1 if back else -1) * 0.85, 0)).normalized()
         centre = Vector((0, y0 - (1 if back else -1) * 0.85, z))
-        return self.hit(centre + way * 4, -way)
+        found = self.hit(centre + way * 4, -way)
+        return found if found and abs(found[0].y - y0) < 0.84 else None  # ниже бампера луч уходит под машину
 
     def patch(self, material, at, nu, nv, off=0.003, tuck=0.004, both=True):
         """Накладка: at(u, v) возвращает точку поверхности; края утоплены в кузов."""
@@ -262,7 +267,7 @@ class Car:
                         row.append(None)
                         continue
                     p, n = found
-                    p = p + n * (-tuck if edge else off)
+                    p = p + n * ((-tuck if edge else off) - self.sink)
                     row.append(bm.verts.new((p.x * s, p.y, p.z)))
                 grid.append(row)
             for a, b in zip(grid, grid[1:]):
@@ -283,6 +288,139 @@ class Car:
             bpy.context.collection.objects.link(o)
             PARTS.append(o)
 
+    def pocket(self, corners, depth, back=False, floor='gloss', wall='gloss', bow=(0, 0), both=True, n=(14, 6), rim='under', edge=0.004, round_=0.0):
+        """Настоящее углубление в кузове: прорезает в нём окно по четырём углам, ставит стенки и дно.
+        Так утоплены фары, решётки и воздухозаборники. Дальше внутренности ставятся при self.sink = глубина."""
+        def spot(u, v):
+            a, b, c, d = corners
+            q = [mix(mix(a[k], b[k], v), mix(d[k], c[k], v), u) for k in (0, 1)]
+            q[1] += math.sin(math.pi * u) * mix(bow[0], bow[1], v)
+            if round_:  # скруглённые углы: у краёв высота меньше
+                e = min(u, 1 - u) / round_
+                if e < 1:
+                    mid = [mix(mix(a[1], b[1], 0.5), mix(d[1], c[1], 0.5), u), 1 - (1 - math.sqrt(max(0, 1 - (1 - e) ** 2))) * 0.42]
+                    q[1] = mid[0] + (q[1] - mid[0]) * mid[1]
+            return q
+        nu, nv = max(n[0], 10), max(n[1], 4)
+        line = [spot(i / nu, 0) for i in range(nu)] + [spot(1, i / nv) for i in range(nv)] + [spot(1 - i / nu, 1) for i in range(nu)] + [spot(0, 1 - i / nv) for i in range(nv)]
+        y0, k = (self.rear, -1) if back else (self.front, 1)
+
+        def flat(p):
+            d = (y0 + k * 0.85 - p.y) * k
+            return (0.85 * p.x / d, p.z) if d > 0.25 and (p.y - y0) * k < 0.85 else None
+
+        def within(q, poly):
+            odd = False
+            for (x1, z1), (x2, z2) in zip(poly, poly[1:] + poly[:1]):
+                if (z1 > q[1]) != (z2 > q[1]) and q[0] < (x2 - x1) * (q[1] - z1) / (z2 - z1) + x1:
+                    odd = not odd
+            return odd
+        for s in (1, -1) if both else (1,):
+            poly = [(x * s, z) for x, z in line]
+            lo = [min(p[i] for p in poly) - 0.012 for i in (0, 1)]
+            hi = [max(p[i] for p in poly) + 0.012 for i in (0, 1)]
+            bm = bmesh.new()
+            bm.from_mesh(self.body.data)
+            for _ in range(3):  # мельче сетка у выреза, новые точки кладём на истинную поверхность
+                long = set()
+                for f in bm.faces:
+                    pts = [flat(v.co) for v in f.verts]
+                    if None in pts or max(p[0] for p in pts) < lo[0] or min(p[0] for p in pts) > hi[0] or max(p[1] for p in pts) < lo[1] or min(p[1] for p in pts) > hi[1]:
+                        continue
+                    if all(within(p, poly) for p in pts) and max(e.calc_length() for e in f.edges) < 0.05:
+                        continue
+                    long |= {e for e in f.edges if e.calc_length() > 0.03}
+                if not long:
+                    break
+                old = set(bm.verts)
+                bmesh.ops.subdivide_edges(bm, edges=list(long), cuts=1, use_grid_fill=True)
+                for v in bm.verts:
+                    if v not in old:
+                        q = flat(v.co)
+                        found = q and self.end(q[0], q[1], back)
+                        if found and (found[0] - v.co).length < 0.03:
+                            v.co = found[0]
+            bm.to_mesh(self.body.data)
+            bm.free()
+
+            def inside(p, _):
+                q = flat(p)
+                return bool(q) and lo[0] < q[0] < hi[0] and within(q, poly)
+            keep, self.holes = self.holes, [inside]
+            self.cut(self.body, 0)
+            self.holes = keep
+            for f in self.body.data.polygons:
+                f.use_smooth = True
+            mid = [sum(p[i] for p in poly) / len(poly) for i in (0, 1)]
+            rings = []
+            for q in poly:
+                away = Vector((q[0] - mid[0], q[1] - mid[1])).normalized() * edge
+                p, m = self.end(q[0], q[1], back) or (None, None)
+                o, on = self.end(q[0] + away.x, q[1] + away.y, back) or (p, m)
+                if p:
+                    rings.append((o - on * 0.002, o + on * 0.0012, p + m * 0.0012, p - m * depth))
+            for name, a, b in ((rim, 0, 2), (wall, 2, 3)):
+                bm = bmesh.new()
+                loops = [[bm.verts.new(r[i]) for r in rings] for i in range(a, b + 1)]
+                for p, q in zip(loops, loops[1:]):
+                    for i in range(len(p)):
+                        j = (i + 1) % len(p)
+                        bm.faces.new((p[i], p[j], q[j], q[i]) if (s * k > 0) else (p[j], p[i], q[i], q[j]))
+                o = obj_from(bm, name)
+                f = o.data.polygons[0]
+                near = min(rings, key=lambda r: (r[2] - f.center).length)
+                middle = sum((r[2] for r in rings), Vector()) / len(rings)
+                if name == wall and f.normal.dot(middle - near[2]) < 0:
+                    o.data.flip_normals()
+        was, self.sink = self.sink, 0.0
+        self.patch(floor, lambda u, v: self.end(*spot(u, v), back), *n, off=-depth, tuck=depth, both=both)
+        self.sink = was
+        return line
+
+    def trim(self, line, r, material='chrome', off=0.004, back=False, both=True):
+        """Объёмная окантовка по контуру (q, z): хромовая рамка решётки или фары."""
+        for s in (1, -1) if both else (1,):
+            pts = [h[0] + h[1] * (off - self.sink) for h in (self.end(q * s, z, back) for q, z in line) if h]
+            tube(material, pts + pts[:1], r, 7, 1)
+
+    def led(self, points, r, material='headlight', off=0.004, back=False, both=True, n=4):
+        """Светящаяся нить: объёмная трубка по точкам (q, z)."""
+        for s in (1, -1) if both else (1,):
+            path = [self.end(q.x * s, q.y, back) for q in kit3d.spline([(a, b, 0) for a, b in points], n)]
+            name = {'turn': 'indicator_l' if s > 0 else 'indicator_r'}.get(material, material)
+            tube(name, [h[0] + h[1] * (off - self.sink) for h in path if h], r, 6, 1)
+
+    def projector(self, q, z, r, back=False, glow='headlight', ring=True):
+        """Линза прожектора: чёрный стакан, хромовый ободок, выпуклое стекло и светящееся кольцо вокруг."""
+        p, n = self.end(q, z, back)
+        for s in (-1, 1):
+            at = Vector((p.x * s, p.y, p.z)) - Vector((n.x * s, n.y, n.z)) * self.sink
+            aim = Vector((n.x * s * 0.35, n.y, n.z * 0.3)).to_track_quat('Z', 'Y').to_matrix().to_4x4()
+            parts = [('gloss', [(r * 1.5, -0.02), (r * 1.46, 0.012), (r * 1.3, 0.016), (r * 1.18, -0.004)]), ('chrome', [(r * 1.18, -0.004), (r * 1.14, 0.012), (r * 1.0, 0.014), (r * 0.98, 0.004)]),
+                     (glow, [(r * 0.98, 0.006), (r * 0.8, 0.018), (r * 0.45, 0.026), (0.0, 0.029)])]
+            if ring:
+                parts.append((glow, [(r * 1.72, -0.004), (r * 1.7, 0.012), (r * 1.54, 0.012), (r * 1.5, -0.004)]))
+            for m, prof in parts:
+                o = lathe(m, prof, seg=26)
+                o.data.transform(Matrix.Translation(at) @ aim)
+
+    def mesh_grille(self, x0, x1, z0, z1, step, material='gloss', width=0.0032, back=False, wide=None):
+        """Сетка решётки ромбами; wide(z) — полуширина проёма на высоте z."""
+        wide = wide or (lambda z: x1)
+        h = step * 0.62
+        rows = int((z1 - z0) / h)
+        for i in range(rows):
+            a, b = z0 + i * h, z0 + (i + 1) * h
+            w = min(wide(a), wide(b))
+            k = int((w - max(x0, -w)) / step)
+            for j in range(k):
+                u = max(x0, -w) + j * step
+                m = u + step / 2
+                pts = [(u, a), (m, b)] if i % 2 else [(m, a), (u, b)]
+                self.seam(pts, 'back' if back else 'front', width, material, 0.003, both=x0 > -0.001, n=1)
+                pts = [(m, b), (u + step, a)] if i % 2 else [(m, a), (u + step, b)]
+                self.seam(pts, 'back' if back else 'front', width, material, 0.003, both=x0 > -0.001, n=1)
+
     def quad(self, material, corners, back=None, off=0.003, bow=(0, 0), both=True, n=(12, 5)):
         """Накладка по четырём углам: внутренний нижний, внутренний верхний, внешний верхний, внешний нижний.
         back: False — нос, True — корма, 'side' — борт (y, z), 'top' — сверху (x, y). bow — прогиб нижней и верхней кромок."""
@@ -298,7 +436,7 @@ class Car:
     def seam(self, points, kind='side', width=0.0035, material='under', off=0.0012, both=True, n=8):
         """Тонкая линия по кузову: стык панелей или молдинг."""
         pick = {'side': self.side, 'top': self.above, 'front': self.end, 'back': lambda q, z: self.end(q, z, True)}[kind]
-        path = [p for p in (pick(a.x, a.y) for a in kit3d.spline([(x, y, 0) for x, y in points], n)) if p]
+        path = [(p[0] - p[1] * self.sink, p[1]) for p in (pick(a.x, a.y) for a in kit3d.spline([(x, y, 0) for x, y in points], n)) if p]
         for s in (1, -1) if both else (1,):
             bm = bmesh.new()
             rows = []
@@ -481,7 +619,7 @@ class Car:
         p, n = self.end(0, z, back)
         s = 1 if back else -1
         angle = math.atan2(n.z, abs(n.y)) if tilt is None else tilt
-        y = max((s * self.end(q, h, back)[0].y for q in (0, 0.25) for h in (z - 0.055, z, z + 0.055))) * s
+        y = max((s * self.end(q, h, back)[0].y for q in (0, 0.25) for h in (z - 0.055, z, z + 0.055))) * s - s * self.sink
         rbox('plastic', (0.545, 0.014, 0.135), (0, y + s * 0.006, z), 0.006, 2, rot=(-s * angle, 0, 0))
         bm = bmesh.new()
         uv = bm.loops.layers.uv.new('UVMap')
@@ -516,7 +654,7 @@ class Car:
         """Линза ближнего света: хромовое кольцо и сам рассеиватель."""
         p, n = self.end(q, z)
         for s in (-1, 1):
-            c = Vector((p.x * s, p.y, p.z)) + Vector((n.x * s, n.y, n.z)) * off
+            c = Vector((p.x * s, p.y, p.z)) + Vector((n.x * s, n.y, n.z)) * (off - self.sink)
             lathe('satin', [(r * 1.25, 0.002), (r * 1.18, 0.012), (r * 1.0, 0.01), (r * 0.96, 0.0)], c, 24, rot=(math.radians(90), 0, 0))
             ball(material, r, c, (1, 0.42, 1), 3)
 
@@ -545,7 +683,7 @@ class Car:
 
     def pipes(self, spots, z, r=0.04, y=0.02):
         for x in spots:
-            p, _ = self.end(x, z, True)
+            p = (self.end(x, z, True) or self.end(x, z + 0.08, True))[0]
             for s in (-1, 1):
                 lathe('chrome', [(r * 0.92, -0.12), (r, 0.0), (r * 1.06, 0.012), (r * 0.94, 0.016), (r * 0.86, 0.0), (r * 0.8, -0.1), (0.0, -0.1)], (s * x, p.y + y, z), 20, rot=(math.radians(-90), 0, 0))
 
@@ -658,38 +796,47 @@ def barys():
     c.seam([(1.98, 0.68), (1.93, 0.6), (1.88, 0.52)], 'side')
     c.quad('plastic', [(-1.05, 0.2), (-1.05, 0.262), (1.02, 0.262), (1.02, 0.2)], 'side', 0.012, n=(26, 2))
     # нос: широкие двойные «ноздри», фары с крючками света, три больших воздухозаборника
-    c.quad('gloss', [(0.335, 0.555), (0.37, 0.672), (1.44, 0.742), (1.24, 0.622)], False, 0.004, (0, 0.006), n=(26, 6))
+    c.pocket([(0.325, 0.547), (0.36, 0.68), (1.46, 0.75), (1.25, 0.614)], 0.05, False, 'mirror', 'mirror', bow=(0, 0.006), n=(20, 5))
+    c.sink = 0.044
     for q, z in ((0.56, 0.617), (0.84, 0.645)):
-        c.bulb(q, z, 0.032)
+        c.projector(q, z, 0.0275, ring=False)
         c.quad('headlight', [(q - 0.1, z - 0.045), (q - 0.09, z - 0.031), (q + 0.12, z - 0.015), (q + 0.11, z - 0.029)], False, 0.013, n=(7, 1))
         c.quad('headlight', [(q + 0.1, z - 0.03), (q + 0.13, z + 0.042), (q + 0.146, z + 0.044), (q + 0.12, z - 0.03)], False, 0.013, n=(2, 4))
     c.quad('turn', [(0.4, 0.654), (0.4, 0.664), (1.34, 0.722), (1.33, 0.71)], False, 0.013, n=(20, 1))
-    c.quad('lens', [(0.325, 0.547), (0.36, 0.68), (1.46, 0.75), (1.25, 0.614)], False, 0.021, (0, 0.006), n=(26, 6))
+    c.sink = 0
+    c.quad('lens', [(0.325, 0.547), (0.36, 0.68), (1.46, 0.75), (1.25, 0.614)], False, 0.0025, (0, 0.006), n=(20, 5))
     kidney = [(0.022, 0.5), (0.02, 0.655), (0.3, 0.665), (0.325, 0.6), (0.27, 0.5)]
-    c.quad('under', [(0.022, 0.502), (0.02, 0.655), (0.312, 0.663), (0.272, 0.502)], False, 0.006, n=(9, 5))
+    c.pocket([(0.022, 0.502), (0.02, 0.655), (0.312, 0.663), (0.272, 0.502)], 0.06, False, 'under', 'plastic', n=(9, 5))
+    c.sink = 0.02
     for a, b in zip(kidney, kidney[1:] + kidney[:1]):
         c.seam([a, b], 'front', 0.014, 'chrome', 0.024, n=5)
     for k in range(7):
         x = 0.052 + k * 0.036
         c.seam([(x, 0.51), (x + 0.004, 0.652)], 'front', 0.011, 'gloss', 0.017, n=3)
-    c.quad('under', [(-0.5, 0.235), (-0.56, 0.405), (0.56, 0.405), (0.5, 0.235)], False, 0.004, both=False, n=(22, 5))
+    c.sink = 0
+    c.pocket([(-0.5, 0.235), (-0.56, 0.405), (0.56, 0.405), (0.5, 0.235)], 0.06, False, 'under', 'plastic', both=False, n=(22, 5))
+    c.sink = 0.02
     for k in range(-9, 10):
         c.seam([(k * 0.055 - 0.03, 0.245), (k * 0.055 + 0.03, 0.395)], 'front', 0.0035, 'gloss', 0.009, both=False, n=2)
         c.seam([(k * 0.055 + 0.03, 0.245), (k * 0.055 - 0.03, 0.395)], 'front', 0.0035, 'gloss', 0.0095, both=False, n=2)
-    c.quad('under', [(0.68, 0.235), (0.66, 0.4), (1.16, 0.485), (1.06, 0.25)], False, 0.004, n=(11, 7))
+    c.sink = 0
+    c.pocket([(0.68, 0.235), (0.66, 0.4), (1.16, 0.485), (1.06, 0.25)], 0.06, False, 'under', 'plastic', n=(11, 6))
     c.seam([(0.7, 0.34), (0.86, 0.345), (1.1, 0.4)], 'front', 0.012, 'gloss', 0.012, n=6)
     c.quad('gloss', [(-1.16, 0.205), (-1.18, 0.232), (1.18, 0.232), (1.16, 0.205)], False, 0.02, both=False, n=(34, 2))
     c.badge(0.7, r=0.038)
     c.plate(0.4)
     # корма: фонари буквой Г, тонкая полоска на крышке
-    c.quad('gloss', [(0.5, 0.81), (0.46, 0.9), (1.5, 0.93), (1.4, 0.78)], True, 0.014, n=(30, 7))
-    c.quad('taillight', [(0.49, 0.868), (0.475, 0.89), (1.46, 0.918), (1.45, 0.892)], True, 0.019, n=(26, 1))
-    c.quad('taillight', [(0.94, 0.796), (0.94, 0.815), (1.4, 0.815), (1.39, 0.792)], True, 0.019, n=(12, 1))
-    c.quad('taillight', [(1.32, 0.812), (1.35, 0.895), (1.44, 0.897), (1.4, 0.812)], True, 0.0185, n=(3, 4))
-    c.quad('turn', [(0.94, 0.828), (0.94, 0.856), (1.32, 0.862), (1.31, 0.828)], True, 0.019, n=(10, 1))
-    c.quad('reverse_light', [(0.54, 0.826), (0.535, 0.852), (0.87, 0.856), (0.87, 0.826)], True, 0.019, n=(9, 1))
+    c.pocket([(0.5, 0.81), (0.46, 0.9), (1.5, 0.93), (1.4, 0.78)], 0.03, True, 'red_glass', 'gloss', n=(24, 6))
+    c.sink = 0.024
+    c.quad('taillight', [(0.49, 0.868), (0.475, 0.89), (1.46, 0.918), (1.45, 0.892)], True, 0.004, n=(26, 1))
+    c.quad('taillight', [(0.94, 0.796), (0.94, 0.815), (1.4, 0.815), (1.39, 0.792)], True, 0.004, n=(12, 1))
+    c.quad('taillight', [(1.32, 0.812), (1.35, 0.895), (1.44, 0.897), (1.4, 0.812)], True, 0.004, n=(3, 4))
+    c.quad('turn', [(0.94, 0.828), (0.94, 0.856), (1.32, 0.862), (1.31, 0.828)], True, 0.004, n=(10, 1))
+    c.quad('reverse_light', [(0.54, 0.826), (0.535, 0.852), (0.87, 0.856), (0.87, 0.826)], True, 0.004, n=(9, 1))
+    c.sink = 0
+    c.quad('lens', [(0.5, 0.81), (0.46, 0.9), (1.5, 0.93), (1.4, 0.78)], True, 0.002, n=(24, 6))
     c.seam([(0.905, 0.79), (0.9, 0.93)], 'back', 0.005, n=5)
-    c.quad('gloss', [(-0.3, 0.6), (-0.33, 0.765), (0.33, 0.765), (0.3, 0.6)], True, 0.0015, both=False, n=(10, 4))
+    c.pocket([(-0.3, 0.6), (-0.33, 0.765), (0.33, 0.765), (0.3, 0.6)], 0.026, True, 'paint', 'paint', both=False, n=(12, 4))
     c.quad('plastic', [(-0.78, 0.23), (-0.9, 0.4), (0.9, 0.4), (0.78, 0.23)], True, 0.004, both=False, n=(22, 4))
     for x in (-0.24, -0.08, 0.08, 0.24):
         rbox('gloss', (0.012, 0.16, 0.12), (x, 2.36, 0.29), 0.004)
@@ -698,7 +845,9 @@ def barys():
     c.pipes((0.56, 0.69), 0.315)
     c.quad('gloss', [(-0.6, 2.18), (-0.58, 2.26), (0.58, 2.26), (0.6, 2.18)], 'top', 0.014, (0.02, 0.035), both=False, n=(24, 3))
     c.badge(0.945, True, 0.04)
+    c.sink = 0.02
     c.plate(0.685, True)
+    c.sink = 0
     c.mirror(-0.6, 0.93)
     c.wipers(-0.93)
     c.fin(0.92)
@@ -741,10 +890,12 @@ def sunqar():
         z = 0.592 + k * 0.02
         c.seam([(-0.4, z), (0, z), (0.4, z)], 'front', 0.0035, 'satin', 0.008, both=False, n=4)
     c.seam([(-0.43, 0.582), (-0.43, 0.708), (0.43, 0.708), (0.43, 0.582), (-0.43, 0.582)], 'front', 0.006, 'chrome', 0.009, both=False, n=1)
-    c.quad('satin', [(0.47, 0.588), (0.47, 0.7), (0.9, 0.7), (0.9, 0.588)], False, 0.004, n=(10, 3))
+    c.pocket([(0.465, 0.584), (0.465, 0.705), (0.91, 0.705), (0.91, 0.584)], 0.05, False, 'mirror', 'mirror', n=(10, 5))
+    c.sink = 0.044
     c.quad('headlight', [(0.49, 0.6), (0.49, 0.688), (0.66, 0.688), (0.66, 0.6)], False, 0.007, n=(5, 3))
     c.quad('headlight', [(0.69, 0.6), (0.69, 0.688), (0.88, 0.688), (0.88, 0.6)], False, 0.007, n=(5, 3))
-    c.quad('lens', [(0.465, 0.584), (0.465, 0.705), (0.91, 0.705), (0.91, 0.584)], False, 0.014, n=(10, 3))
+    c.sink = 0
+    c.quad('lens', [(0.465, 0.584), (0.465, 0.705), (0.91, 0.705), (0.91, 0.584)], False, 0.0025, n=(10, 5))
     c.quad('turn', [(0.93, 0.588), (0.93, 0.704), (1.75, 0.704), (1.75, 0.588)], False, 0.006, n=(12, 3))
     c.badge(0.645, r=0.038)
     c.plate(0.455, tilt=0)
@@ -787,11 +938,13 @@ def samal():
     c.quad('plastic', [(-0.83, 0.222), (-0.83, 0.29), (0.8, 0.29), (0.8, 0.222)], 'side', 0.012, n=(22, 2))
     for wy in c.wheels:  # накладки арок
         c.seam([(wy + math.cos(a) * 0.37, 0.33 + math.sin(a) * 0.37) for a in (math.radians(-8 + i * 19.6) for i in range(11))], 'side', 0.02, 'plastic', 0.008, n=4)
-    c.quad('gloss', [(0.46, 0.625), (0.5, 0.735), (1.3, 0.83), (1.22, 0.68)], False, 0.002, (0, 0.012), n=(18, 5))
-    c.bulb(0.72, 0.695, 0.042)
+    c.pocket([(0.455, 0.62), (0.495, 0.74), (1.31, 0.835), (1.23, 0.675)], 0.05, False, 'mirror', 'mirror', n=(18, 5))
+    c.sink = 0.044
+    c.projector(0.72, 0.695, 0.0361, ring=False)
     c.quad('headlight', [(0.5, 0.632), (0.5, 0.645), (1.2, 0.698), (1.2, 0.684)], False, 0.006, n=(14, 1))
     c.quad('turn', [(0.93, 0.72), (0.94, 0.762), (1.22, 0.79), (1.2, 0.735)], False, 0.006, n=(6, 2))
-    c.quad('lens', [(0.455, 0.62), (0.495, 0.74), (1.31, 0.835), (1.23, 0.675)], False, 0.018, n=(18, 5))
+    c.sink = 0
+    c.quad('lens', [(0.455, 0.62), (0.495, 0.74), (1.31, 0.835), (1.23, 0.675)], False, 0.0025, n=(18, 5))
     c.quad('gloss', [(-0.44, 0.62), (-0.42, 0.66), (0.42, 0.66), (0.44, 0.62)], False, 0.002, both=False, n=(14, 2))
     c.seam([(-0.44, 0.64), (0, 0.632), (0.44, 0.64)], 'front', 0.006, 'chrome', 0.006, both=False)
     c.quad('gloss', [(-0.5, 0.3), (-0.58, 0.44), (0.58, 0.44), (0.5, 0.3)], False, 0.002, both=False, n=(16, 4))
@@ -802,21 +955,26 @@ def samal():
     c.quad('plastic', [(-1.0, 0.235), (-1.02, 0.275), (1.02, 0.275), (1.0, 0.235)], False, 0.014, both=False, n=(26, 2))
     c.badge(0.71)
     c.plate(0.5)
-    c.quad('gloss', [(0.62, 0.78), (0.66, 0.965), (1.42, 1.0), (1.32, 0.8)], True, 0.002, n=(14, 5))
-    c.quad('taillight', [(0.68, 0.915), (0.69, 0.95), (1.38, 0.982), (1.36, 0.93)], True, 0.006, n=(12, 2))
-    c.quad('taillight', [(0.66, 0.855), (0.67, 0.9), (0.98, 0.91), (0.96, 0.86)], True, 0.006, n=(6, 2))
-    c.quad('turn', [(1.0, 0.86), (1.02, 0.908), (1.35, 0.918), (1.33, 0.868)], True, 0.006, n=(6, 2))
-    c.quad('reverse_light', [(0.66, 0.8), (0.66, 0.838), (1.3, 0.85), (1.28, 0.81)], True, 0.006, n=(10, 1))
+    c.pocket([(0.62, 0.78), (0.66, 0.965), (1.42, 1.0), (1.32, 0.8)], 0.03, True, 'red_glass', 'gloss', n=(14, 6))
+    c.sink = 0.024
+    c.quad('taillight', [(0.68, 0.915), (0.69, 0.95), (1.38, 0.982), (1.36, 0.93)], True, 0.004, n=(12, 2))
+    c.quad('taillight', [(0.66, 0.855), (0.67, 0.9), (0.98, 0.91), (0.96, 0.86)], True, 0.004, n=(6, 2))
+    c.quad('turn', [(1.0, 0.86), (1.02, 0.908), (1.35, 0.918), (1.33, 0.868)], True, 0.004, n=(6, 2))
+    c.quad('reverse_light', [(0.66, 0.8), (0.66, 0.838), (1.3, 0.85), (1.28, 0.81)], True, 0.004, n=(10, 1))
+    c.sink = 0
+    c.quad('lens', [(0.62, 0.78), (0.66, 0.965), (1.42, 1.0), (1.32, 0.8)], True, 0.002, n=(14, 6))
     c.quad('plastic', [(-0.7, 0.25), (-0.82, 0.44), (0.82, 0.44), (0.7, 0.25)], True, 0.004, both=False, n=(20, 4))
     c.quad('taillight', [(0.86, 0.44), (0.86, 0.465), (1.12, 0.475), (1.12, 0.45)], True, 0.006, n=(5, 1))
     c.seam([(-1.05, 0.6), (-0.5, 0.585), (0.5, 0.585), (1.05, 0.6)], 'back', both=False)
-    c.quad('gloss', [(-0.3, 0.63), (-0.33, 0.8), (0.33, 0.8), (0.3, 0.63)], True, 0.0015, both=False, n=(10, 4))
+    c.pocket([(-0.3, 0.63), (-0.33, 0.8), (0.33, 0.8), (0.3, 0.63)], 0.026, True, 'paint', 'paint', both=False, n=(12, 4))
     p = [c.above(x, 1.42) for x in (-0.52, -0.26, 0, 0.26, 0.52)]
     tube('paint', [v + Vector((0, 0.05, 0.004)) for v, _ in p], (0.028, 0.028), 8, 3)
     rbox('taillight', (0.3, 0.012, 0.014), (0, 1.5, p[2][0].z + 0.002), 0.004)
     tube('plastic', [(-0.02, 1.605, 1.1), (0.2, 1.63, 1.105), (0.42, 1.62, 1.12)], (0.011, 0.006), 6, 2)
     c.badge(0.87, True)
+    c.sink = 0.02
     c.plate(0.715, True)
+    c.sink = 0
     c.mirror(-0.68, 1.0)
     c.wipers(-1.05)
     c.fin(1.15)
@@ -854,19 +1012,23 @@ def tulpar():
         rail = [c.above(0.64, y)[0] for y in (-0.2, 0.3, 0.9, 1.5, 1.95)]
         tube('satin', [Vector((s * v.x, v.y, v.z + (0.012 if i in (0, 4) else 0.05))) for i, v in enumerate(rail)], 0.017, 8, 5)
     # решётка из толстых хромовых планок, которые переходят в фары
-    c.quad('under', [(-0.5, 0.76), (-0.55, 1.0), (0.55, 1.0), (0.5, 0.76)], False, 0.004, (0, 0.01), both=False, n=(20, 6))
+    c.pocket([(-0.5, 0.76), (-0.55, 1.0), (0.55, 1.0), (0.5, 0.76)], 0.06, False, 'under', 'plastic', bow=(0, 0.01), both=False, n=(20, 6))
+    c.sink = 0.02
     for z, w in ((0.795, 0.5), (0.865, 0.52), (0.935, 0.535)):
         c.quad('chrome', [(-w, z - 0.019), (-w, z + 0.019), (w, z + 0.019), (w, z - 0.019)], False, 0.026, both=False, n=(20, 2))
         c.quad('gloss', [(-w, z - 0.004), (-w, z + 0.004), (w, z + 0.004), (w, z - 0.004)], False, 0.03, both=False, n=(20, 1))
     for a, b in (((-0.5, 0.75), (0.5, 0.75)), ((-0.57, 1.012), (0.57, 1.012)), ((-0.5, 0.75), (-0.57, 1.012)), ((0.5, 0.75), (0.57, 1.012))):
         c.seam([a, b], 'front', 0.03, 'chrome', 0.022, both=False, n=14)
-    c.quad('gloss', [(0.6, 0.815), (0.63, 1.0), (1.46, 1.01), (1.36, 0.85)], False, 0.004, n=(22, 6))
-    c.bulb(0.74, 0.91, 0.04)
-    c.bulb(0.89, 0.915, 0.04)
+    c.sink = 0
+    c.pocket([(0.59, 0.805), (0.62, 1.008), (1.48, 1.018), (1.37, 0.842)], 0.05, False, 'mirror', 'mirror', n=(20, 5))
+    c.sink = 0.044
+    c.projector(0.74, 0.91, 0.0344, ring=False)
+    c.projector(0.89, 0.915, 0.0344, ring=False)
     c.quad('headlight', [(0.63, 0.978), (0.632, 0.992), (1.43, 1.0), (1.42, 0.985)], False, 0.013, n=(20, 1))
     c.quad('headlight', [(0.62, 0.83), (0.62, 0.842), (1.3, 0.872), (1.3, 0.86)], False, 0.013, n=(17, 1))
     c.quad('turn', [(1.02, 0.88), (1.02, 0.965), (1.4, 0.97), (1.36, 0.893)], False, 0.012, n=(9, 3))
-    c.quad('lens', [(0.59, 0.805), (0.62, 1.008), (1.48, 1.018), (1.37, 0.842)], False, 0.021, n=(22, 6))
+    c.sink = 0
+    c.quad('lens', [(0.59, 0.805), (0.62, 1.008), (1.48, 1.018), (1.37, 0.842)], False, 0.0025, n=(20, 5))
     for back in (False, True):
         c.quad('plastic', [(-1.45, 0.4), (-1.45, 0.56), (1.45, 0.56), (1.45, 0.4)], back, 0.012, both=False, n=(34, 3))
         c.quad('satin', [(-0.42, 0.385), (-0.48, 0.47), (0.48, 0.47), (0.42, 0.385)], back, 0.022, both=False, n=(12, 2))
@@ -875,13 +1037,16 @@ def tulpar():
     c.bulb(0.94, 0.628, 0.034)
     c.badge(0.865, r=0.062)
     c.plate(0.63, tilt=0)
-    c.quad('gloss', [(0.6, 0.93), (0.6, 1.115), (1.52, 1.12), (1.52, 0.9)], True, 0.012, n=(28, 6))
-    c.quad('taillight', [(0.62, 1.055), (0.62, 1.1), (1.5, 1.105), (1.5, 1.055)], True, 0.018, n=(24, 2))
-    c.quad('taillight', [(1.3, 0.92), (1.3, 1.05), (1.5, 1.05), (1.5, 0.915)], True, 0.0175, n=(6, 4))
-    c.quad('turn', [(0.88, 0.945), (0.88, 1.04), (1.28, 1.04), (1.28, 0.935)], True, 0.018, n=(12, 4))
-    c.quad('reverse_light', [(0.62, 0.95), (0.62, 1.04), (0.83, 1.04), (0.83, 0.947)], True, 0.018, n=(7, 4))
+    c.pocket([(0.6, 0.93), (0.6, 1.115), (1.52, 1.12), (1.52, 0.9)], 0.03, True, 'red_glass', 'gloss', n=(24, 6))
+    c.sink = 0.024
+    c.quad('taillight', [(0.62, 1.055), (0.62, 1.1), (1.5, 1.105), (1.5, 1.055)], True, 0.004, n=(24, 2))
+    c.quad('taillight', [(1.3, 0.92), (1.3, 1.05), (1.5, 1.05), (1.5, 0.915)], True, 0.004, n=(6, 4))
+    c.quad('turn', [(0.88, 0.945), (0.88, 1.04), (1.28, 1.04), (1.28, 0.935)], True, 0.004, n=(12, 4))
+    c.quad('reverse_light', [(0.62, 0.95), (0.62, 1.04), (0.83, 1.04), (0.83, 0.947)], True, 0.004, n=(7, 4))
+    c.sink = 0
+    c.quad('lens', [(0.6, 0.93), (0.6, 1.115), (1.52, 1.12), (1.52, 0.9)], True, 0.002, n=(24, 6))
     c.quad('chrome', [(-0.58, 0.995), (-0.58, 1.06), (0.58, 1.06), (0.58, 0.995)], True, 0.014, both=False, n=(18, 2))
-    c.quad('gloss', [(-0.32, 0.8), (-0.34, 0.985), (0.34, 0.985), (0.32, 0.8)], True, 0.0015, both=False, n=(10, 4))
+    c.pocket([(-0.32, 0.8), (-0.34, 0.985), (0.34, 0.985), (0.32, 0.8)], 0.026, True, 'paint', 'paint', both=False, n=(12, 4))
     c.seam([(0.86, 0.72), (0.9, 0.9), (0.9, 1.15)], 'back')
     c.seam([(-0.86, 0.72), (0, 0.715), (0.86, 0.72)], 'back', both=False)
     c.quad('taillight', [(0.8, 0.57), (0.8, 0.6), (1.12, 0.6), (1.12, 0.57)], True, 0.006, n=(5, 1))
@@ -890,7 +1055,9 @@ def tulpar():
     rbox('taillight', (0.34, 0.012, 0.014), (0, 2.242, p.z - 0.036), 0.004)
     tube('plastic', [(-0.05, 2.335, 1.25), (0.2, 2.34, 1.26), (0.5, 2.315, 1.29)], (0.012, 0.007), 6, 2)
     c.badge(1.105, True, 0.036)
+    c.sink = 0.02
     c.plate(0.885, True)
+    c.sink = 0
     c.mirror(-0.84, 1.17, 'paint', 1.22)
     c.wipers(-1.06)
     c.fin(1.75)
@@ -900,7 +1067,7 @@ def tulpar():
 def ring_lamp(c, q, z, r, material='taillight', back=True):
     """Круглый фонарь: светящееся кольцо в тёмном стакане."""
     p, n = c.end(q, z, back)
-    p = p + n * 0.012
+    p = p + n * (0.012 - c.sink)
     for s in (-1, 1):
         at = Vector((p.x * s, p.y, p.z))
         aim = Vector((n.x * s, n.y, n.z)).to_track_quat('Z', 'Y').to_matrix().to_4x4()
@@ -921,7 +1088,7 @@ def sultan():
         crease=[(-2.6, 0.64), (-1.7, 0.79), (0, 0.83), (1.5, 0.87), (2.6, 0.92)],
         wheels=(-1.7, 1.47), arch=0.4, floor=0.2, hub=0.37,
         nose=[(0.2, -0.07), (0.32, 0.0), (0.45, 0.012), (0.56, 0.006), (0.74, -0.012), (0.95, -0.06)],
-        tail=[(0.2, -0.09), (0.35, 0.0), (0.55, 0.015), (0.78, 0.0), (1.02, -0.02), (1.13, 0.004)], ends=(0.5, 3.2, 0.42, 3.4), sill=0.045, scoop=0.012)
+        tail=[(0.2, -0.09), (0.35, 0.0), (0.55, 0.015), (0.62, 0.0), (0.78, -0.012), (1.02, -0.012), (1.13, 0.01)], ends=(0.5, 3.2, 0.42, 3.4), sill=0.045, scoop=0.018)
     c.screen(-0.93, -0.06, 0.755, 0.595, -0.045, -0.02)
     c.screen(1.94, 1.2, 0.675, 0.57, 0.03, 0.03)
     c.windows([(-0.74, -0.26), (0.3, 0.34), (1.28, 1.2), (1.6, 1.36)], trim='chrome')
@@ -937,57 +1104,79 @@ def sultan():
     c.seam([(0.34, -2.36), (0.43, -1.8), (0.57, -1.1)], 'top', 0.013, 'paint', 0.004)
     c.seam([(0.73, 2.02), (0.74, 2.25), (0.7, 2.5)], 'top')
     c.quad('gloss', [(-1.2, 0.2), (-1.2, 0.25), (1.02, 0.25), (1.02, 0.2)], 'side', 0.012, n=(26, 2))
-    c.quad('under', [(-1.14, 0.575), (-1.13, 0.64), (-0.88, 0.655), (-0.88, 0.625)], 'side', 0.004, n=(6, 2))
-    c.quad('chrome', [(-1.13, 0.588), (-1.12, 0.632), (-0.885, 0.648), (-0.885, 0.628)], 'side', 0.012, n=(6, 2))  # хромовая жабра
-    # нос: две отдельные «ноздри» в хроме, фары с кольцами
-    shape = [(0.055, 0.52), (0.04, 0.65), (0.055, 0.775), (0.2, 0.785), (0.31, 0.765), (0.325, 0.68), (0.27, 0.54), (0.16, 0.515), (0.055, 0.52)]
-    c.quad('under', [(0.05, 0.52), (0.05, 0.78), (0.31, 0.775), (0.265, 0.525)], False, 0.003, n=(8, 8))
-    c.seam(shape, 'front', 0.013, 'chrome', 0.016, n=5)
-    for k in range(8):
-        t = (k + 0.5) / 8
-        c.seam([(mix(0.055, 0.262, t), 0.53), (mix(0.052, 0.3, t), 0.66), (mix(0.06, 0.305, t), 0.775)], 'front', 0.0055, 'satin', 0.012, n=4)
-    c.quad('gloss', [(0.44, 0.63), (0.45, 0.745), (1.5, 0.835), (1.4, 0.7)], False, 0.002, (-0.014, 0.004), n=(22, 6))
-    ring_lamp(c, 0.63, 0.69, 0.047, 'headlight', False)
-    ring_lamp(c, 0.86, 0.71, 0.047, 'headlight', False)
-    c.quad('gloss', [(0.46, 0.732), (0.46, 0.747), (1.46, 0.83), (1.44, 0.815)], False, 0.012, n=(18, 1))
-    c.quad('turn', [(1.0, 0.682), (1.0, 0.712), (1.43, 0.762), (1.39, 0.722)], False, 0.007, n=(10, 2))
-    c.quad('lens', [(0.435, 0.622), (0.445, 0.75), (1.51, 0.84), (1.41, 0.694)], False, 0.02, (-0.014, 0.004), n=(22, 6))
-    c.quad('under', [(-0.56, 0.255), (-0.62, 0.375), (0.62, 0.375), (0.56, 0.255)], False, 0.002, both=False, n=(18, 3))
-    for z in (0.285, 0.315, 0.345):
-        c.seam([(-0.56, z), (0, z), (0.56, z)], 'front', 0.004, 'plastic', 0.007, both=False)
-    c.quad('under', [(0.7, 0.265), (0.72, 0.4), (1.26, 0.43), (1.1, 0.285)], False, 0.002, n=(9, 4))
-    c.seam([(0.1, 0.392), (0.6, 0.4), (0.95, 0.415), (1.34, 0.47)], 'front', 0.009, 'chrome', 0.01)
-    c.bulb(0.98, 0.345, 0.036)
+    c.quad('under', [(-1.16, 0.572), (-1.14, 0.652), (-0.78, 0.672), (-0.8, 0.625)], 'side', 0.003, n=(8, 2))
+    c.quad('chrome', [(-1.15, 0.584), (-1.13, 0.643), (-0.79, 0.665), (-0.81, 0.632)], 'side', 0.012, n=(8, 2))  # хромовая жабра
+    # нос: две отдельные «ноздри» в толстом хроме, за ними глубина; фары светлые внутри, с кольцами
+    nose = c.pocket([(0.052, 0.53), (0.045, 0.79), (0.325, 0.785), (0.285, 0.54)], 0.07, False, 'under', 'gloss', (-0.006, 0.006), n=(14, 8), round_=0.22)
+    c.sink = 0.028
+    for k in range(9):
+        t = (k + 0.5) / 9
+        c.seam([(mix(0.055, 0.28, t), 0.54), (mix(0.05, 0.312, t), 0.66), (mix(0.05, 0.318, t), 0.785)], 'front', 0.0058, 'satin', 0.012, n=4)
+    c.sink = 0
+    c.trim(nose, 0.0125, 'chrome', 0.006)
+    lamp = [(0.425, 0.628), (0.44, 0.758), (1.52, 0.842), (1.4, 0.7)]
+    eye = c.pocket(lamp, 0.055, False, 'mirror', 'mirror', (-0.014, 0.006), n=(24, 6))
+    c.sink = 0.05
+    c.projector(0.62, 0.69, 0.031)
+    c.projector(0.86, 0.712, 0.031)
+    for k in range(5):  # поворотник — столбик светлых полосок у края
+        t = k / 4
+        c.led([(mix(1.04, 1.05, t), mix(0.69, 0.79, t)), (mix(1.32, 1.42, t), mix(0.722, 0.816, t))], 0.0048, 'turn', 0.016, n=5)
+    c.sink = 0.012
+    c.quad('gloss', [(0.44, 0.742), (0.44, 0.757), (1.5, 0.84), (1.49, 0.822)], False, 0.0, (0.004, 0.006), n=(20, 1))  # «бровь»
+    c.sink = 0
+    c.quad('lens', lamp, False, 0.0025, (-0.014, 0.006), n=(24, 6))
+    c.pocket([(-0.6, 0.282), (-0.655, 0.372), (0.655, 0.372), (0.6, 0.282)], 0.07, False, 'under', 'plastic', both=False, n=(24, 4))
+    c.sink = 0.02
+    for z in (0.3, 0.325, 0.35):
+        c.seam([(-0.62, z), (0, z), (0.62, z)], 'front', 0.0055, 'plastic', 0.007, both=False)
+    c.sink = 0
+    side = [(0.72, 0.284), (0.745, 0.388), (1.3, 0.425), (1.13, 0.3)]
+    c.pocket(side, 0.05, False, 'under', 'plastic', n=(14, 5))
+    c.sink = 0.035
+    c.projector(0.98, 0.342, 0.03, ring=False)
+    c.sink = 0
+    c.seam([(0.0, 0.392), (0.6, 0.396), (0.95, 0.41), (1.38, 0.455)], 'front', 0.0085, 'chrome', 0.012)
     c.lip(1.2, 0.235, 0.195, 0.012, 'plastic')
-    c.plate(0.45)
-    # корма: Г-образные фонари, хромовая линия между ними
-    c.quad('gloss', [(0.5, 0.82), (0.5, 0.965), (1.62, 1.0), (1.42, 0.75)], True, 0.002, n=(26, 8))
-    c.quad('taillight', [(0.53, 0.9), (0.53, 0.95), (1.56, 0.985), (1.55, 0.92)], True, 0.006, n=(18, 2))
-    c.quad('taillight', [(0.76, 0.83), (0.76, 0.878), (0.98, 0.878), (0.96, 0.815)], True, 0.006, n=(5, 2))
-    c.quad('turn', [(1.0, 0.805), (1.02, 0.88), (1.5, 0.9), (1.41, 0.785)], True, 0.006, n=(10, 3))
-    c.quad('reverse_light', [(0.53, 0.838), (0.53, 0.878), (0.73, 0.878), (0.73, 0.832)], True, 0.006, n=(3, 2))
-    c.quad('chrome', [(-0.52, 0.93), (-0.52, 0.955), (0.52, 0.955), (0.52, 0.93)], True, 0.008, both=False, n=(16, 1))
-    c.quad('under', [(-0.31, 0.68), (-0.33, 0.85), (0.33, 0.85), (0.31, 0.68)], True, 0.0015, both=False, n=(10, 4))
-    c.quad('plastic', [(-0.85, 0.23), (-0.95, 0.36), (0.95, 0.36), (0.85, 0.23)], True, 0.004, both=False, n=(22, 3))
+    c.quad('under', [(1.2, 0.5), (1.2, 0.505), (1.75, 0.515), (1.75, 0.51)], False, 0.001, n=(8, 1))
+    c.plate(0.455)
+    # корма: Г-образные фонари заходят на крышку, хромовая линия между ними, ниша номера
+    tail = [(0.5, 0.835), (0.5, 0.968), (1.66, 1.005), (1.46, 0.76)]
+    c.pocket(tail, 0.03, True, 'red_glass', 'gloss', n=(26, 8))
+    c.sink = 0.024
+    for k, z in enumerate((0.945, 0.92, 0.895)):
+        c.led([(0.53, z), (1.0, z + 0.006), (1.55, z + 0.026)], 0.0062, 'taillight', 0.004, True)
+    c.led([(1.0, 0.87), (1.3, 0.878), (1.52, 0.892)], 0.0062, 'taillight', 0.004, True)
+    c.quad('turn', [(1.02, 0.808), (1.02, 0.852), (1.5, 0.862), (1.44, 0.79)], True, 0.004, n=(10, 3))
+    c.quad('reverse_light', [(0.54, 0.846), (0.54, 0.876), (0.95, 0.876), (0.95, 0.838)], True, 0.004, n=(6, 2))
+    c.sink = 0
+    c.quad('lens', tail, True, 0.002, n=(26, 8))
+    c.seam([(0.985, 0.8), (0.985, 0.985)], 'back', 0.003, 'under', 0.004, n=6)
+    c.quad('chrome', [(-0.49, 0.925), (-0.49, 0.953), (0.49, 0.953), (0.49, 0.925)], True, 0.009, both=False, n=(16, 2))
+    c.pocket([(-0.32, 0.685), (-0.345, 0.9), (0.345, 0.9), (0.32, 0.685)], 0.03, True, 'paint', 'paint', both=False, n=(14, 5))
+    c.pocket([(-1.0, 0.284), (-1.08, 0.36), (1.08, 0.36), (1.0, 0.284)], 0.03, True, 'plastic', 'plastic', both=False, n=(26, 3))
     c.quad('taillight', [(0.96, 0.43), (0.96, 0.446), (1.28, 0.455), (1.28, 0.44)], True, 0.005, n=(5, 1))
     c.seam([(-1.3, 0.62), (-0.6, 0.605), (0.6, 0.605), (1.3, 0.62)], 'back', both=False)
-    c.seam([(0.93, 0.62), (0.95, 0.8), (0.95, 1.0)], 'back')
+    c.seam([(0.93, 0.62), (0.95, 0.8)], 'back')
     for s in (-1, 1):  # прямоугольные патрубки
         y = c.end(0.6, 0.3, True)[0].y
-        rbox('chrome', (0.2, 0.06, 0.07), (s * 0.6, y - 0.01, 0.295), 0.02, 3)
-        rbox('under', (0.172, 0.05, 0.046), (s * 0.6, y + 0.001, 0.295), 0.012, 2)
+        rbox('chrome', (0.21, 0.08, 0.078), (s * 0.62, y - 0.02, 0.288), 0.022, 3)
+        rbox('under', (0.18, 0.06, 0.05), (s * 0.62, y - 0.007, 0.288), 0.014, 2)
+    c.seam([(-1.2, 0.86), (-0.4, 0.858), (0.6, 0.875), (1.4, 0.905), (2.1, 0.95)], 'side', 0.016, 'paint', 0.007, n=8)  # плечевая линия через ручки
     c.mirror(-0.6, 1.0, 'paint', 1.02)
     c.wipers(-0.96)
     c.fin(1.02)
-    c.plate(0.765, True)
+    c.sink = 0.024
+    c.plate(0.775, True)
+    c.sink = 0
     return c, dict(front=0.2, rear=1.16, z=0.44, roof=1.43, leather='leather_tan')
 
 
 def altai():
     """«Алтай» — рамный внедорожник во всю полосу, по фото игрока."""
     c = Car(
-        top=[(-2.69, 1.06), (-2.65, 1.13), (-2.48, 1.2), (-2.0, 1.27), (-1.5, 1.315), (-1.4, 1.33), (-1.32, 1.35), (-0.95, 1.59), (-0.6, 1.785), (-0.35, 1.86), (0.0, 1.9), (0.8, 1.922), (1.7, 1.91), (2.2, 1.88), (2.36, 1.85), (2.44, 1.74), (2.53, 1.42), (2.58, 1.28), (2.66, 1.14), (2.69, 1.0)],
-        rail=[(-2.69, 0.86, 1.04), (-2.45, 0.92, 1.165), (-1.6, 0.94, 1.285), (-1.25, 0.935, 1.33), (-0.9, 0.86, 1.56), (-0.55, 0.795, 1.74), (-0.2, 0.765, 1.815), (0.7, 0.76, 1.845), (1.8, 0.76, 1.83), (2.2, 0.765, 1.79), (2.35, 0.78, 1.72), (2.47, 0.805, 1.45), (2.54, 0.825, 1.29), (2.69, 0.81, 0.98)],
+        top=[(-2.69, 1.1), (-2.665, 1.165), (-2.55, 1.215), (-2.0, 1.275), (-1.5, 1.315), (-1.4, 1.33), (-1.32, 1.35), (-0.95, 1.59), (-0.6, 1.785), (-0.35, 1.86), (0.0, 1.9), (0.8, 1.922), (1.7, 1.91), (2.2, 1.88), (2.36, 1.85), (2.44, 1.74), (2.53, 1.42), (2.58, 1.28), (2.66, 1.14), (2.69, 1.0)],
+        rail=[(-2.69, 0.88, 1.07), (-2.5, 0.925, 1.175), (-1.6, 0.94, 1.285), (-1.25, 0.935, 1.33), (-0.9, 0.86, 1.56), (-0.55, 0.795, 1.74), (-0.2, 0.765, 1.815), (0.7, 0.76, 1.845), (1.8, 0.76, 1.83), (2.2, 0.765, 1.79), (2.35, 0.78, 1.72), (2.47, 0.805, 1.45), (2.54, 0.825, 1.29), (2.69, 0.81, 0.98)],
         belt=[(-2.69, 0.95, 1.0), (-2.4, 0.98, 1.1), (-1.5, 0.99, 1.225), (-0.4, 0.99, 1.27), (0.9, 0.99, 1.28), (2.0, 0.985, 1.28), (2.5, 0.965, 1.27), (2.69, 0.94, 0.97)],
         wide=[(-2.69, 0.985), (-1.72, 1.03), (-0.3, 1.02), (0.6, 1.02), (1.35, 1.03), (2.69, 0.985)],
         crease=[(-2.69, 0.93), (-1.7, 1.03), (0, 1.07), (2.69, 1.09)],
@@ -1019,38 +1208,55 @@ def altai():
         rail = [c.above(0.69, y)[0] for y in (-0.3, 0.3, 1.0, 1.8, 2.15)]
         tube('gloss', [Vector((s * v.x, v.y, v.z + (0.01 if i in (0, 4) else 0.034))) for i, v in enumerate(rail)], 0.016, 8, 5)
     c.quad('gloss', [(-0.46, -0.32), (-0.46, 0.85), (0.46, 0.85), (0.46, -0.32)], 'top', 0.004, both=False, n=(12, 14))  # люк
-    # нос: огромная чёрная решётка, тонкие фары, вертикальные ходовые огни
-    c.quad('under', [(-0.5, 0.62), (-0.68, 1.085), (0.68, 1.085), (0.5, 0.62)], False, 0.002, both=False, n=(24, 10))
-    c.seam([(-0.5, 0.615), (-0.6, 0.85), (-0.69, 1.09), (0, 1.1), (0.69, 1.09), (0.6, 0.85), (0.5, 0.615), (0, 0.61), (-0.5, 0.615)], 'front', 0.014, 'gloss', 0.014, both=False, n=6)
-    for k in range(9):
-        z = 0.655 + k * 0.05
-        w = 0.49 + 0.18 * (z - 0.62) / 0.465
-        c.seam([(-w, z), (0, z), (w, z)], 'front', 0.005, 'gloss', 0.01, both=False, n=6)
-    for k in range(-6, 7):
-        c.seam([(k * 0.078, 0.63), (k * 0.09, 0.85), (k * 0.104, 1.08)], 'front', 0.004, 'satin', 0.008, both=False, n=4)
-    c.quad('gloss', [(0.76, 1.0), (0.77, 1.075), (1.56, 1.09), (1.5, 1.02)], False, 0.002, n=(18, 4))
-    for q in (0.86, 0.99, 1.12):
-        c.bulb(q, 1.04, 0.026)
-    c.quad('headlight', [(0.78, 1.058), (0.78, 1.068), (1.5, 1.08), (1.5, 1.07)], False, 0.007, n=(16, 1))
-    c.quad('turn', [(0.92, 1.012), (0.92, 1.046), (1.5, 1.062), (1.48, 1.026)], False, 0.006, n=(12, 1))
-    c.quad('lens', [(0.75, 0.995), (0.76, 1.08), (1.57, 1.095), (1.51, 1.014)], False, 0.016, n=(18, 4))
-    c.quad('gloss', [(1.0, 0.5), (1.13, 0.95), (1.27, 0.95), (1.14, 0.5)], False, 0.003, n=(4, 10))
-    c.quad('headlight', [(1.045, 0.53), (1.17, 0.93), (1.205, 0.93), (1.08, 0.53)], False, 0.008, n=(2, 10))
-    c.quad('under', [(-0.82, 0.41), (-0.86, 0.56), (0.86, 0.56), (0.82, 0.41)], False, 0.002, both=False, n=(22, 4))
-    for z in (0.44, 0.48, 0.52):
-        c.seam([(-0.82, z), (0, z), (0.82, z)], 'front', 0.004, 'gloss', 0.007, both=False)
+    # нос: огромный глубокий щит решётки, под капотом узкие фары, по углам бампера вертикальные огни
+    shield = c.pocket([(-0.47, 0.63), (-0.66, 1.1), (0.66, 1.1), (0.47, 0.63)], 0.075, False, 'under', 'gloss', (0, 0.008), both=False, n=(30, 12), round_=0.06)
+    c.sink = 0.03
+    c.mesh_grille(-1, 1, 0.65, 1.085, 0.062, 'rim_dark', 0.0042, wide=lambda z: 0.475 + 0.185 * (z - 0.63) / 0.47)
+    c.sink = 0.012
+    for z in (0.74, 0.86, 0.98):
+        w = 0.47 + 0.185 * (z - 0.63) / 0.47
+        c.seam([(-w, z), (0, z), (w, z)], 'front', 0.008, 'gloss', 0.004, both=False, n=8)
+    c.sink = 0
+    c.trim(shield, 0.017, 'gloss', 0.008, both=False)
+    lamp = [(0.755, 1.0), (0.735, 1.092), (1.66, 1.112), (1.6, 1.028)]
+    c.pocket(lamp, 0.045, False, 'gloss', 'gloss', n=(24, 5))
+    c.sink = 0.036
+    for q in (0.84, 0.98, 1.12, 1.26):
+        c.projector(q, mix(1.043, 1.058, (q - 0.84) / 0.42), 0.017, ring=False)
+    c.led([(1.34, 1.052), (1.6, 1.068)], 0.011, 'turn', 0.008)
+    c.sink = 0.01
+    c.led([(0.755, 1.084), (1.2, 1.092), (1.62, 1.102)], 0.0065, 'headlight', 0.0, n=8)
+    c.sink = 0
+    c.quad('lens', lamp, False, 0.0025, n=(24, 5))
+    blade = [(1.0, 0.5), (1.14, 0.965), (1.32, 0.965), (1.16, 0.5)]
+    c.pocket(blade, 0.04, False, 'gloss', 'gloss', n=(10, 12))
+    c.sink = 0.026
+    c.led([(1.08, 0.53), (1.15, 0.72), (1.235, 0.945)], 0.0125, 'headlight', 0.006, n=6)
+    c.led([(1.12, 0.53), (1.19, 0.72), (1.28, 0.945)], 0.006, 'turn', 0.006, n=6)
+    c.sink = 0
+    c.pocket([(-0.84, 0.425), (-0.88, 0.555), (0.88, 0.555), (0.84, 0.425)], 0.06, False, 'under', 'plastic', both=False, n=(28, 4))
+    c.sink = 0.02
+    for z in (0.445, 0.475, 0.505, 0.535):
+        c.seam([(-0.85, z), (0, z), (0.85, z)], 'front', 0.006, 'gloss', 0.007, both=False)
+    c.sink = 0
     c.lip(1.42, 0.42, 0.335, 0.03)
     c.plate(0.57, tilt=0)
     # корма: фонари от бампера до крыши
-    c.quad('gloss', [(1.12, 0.8), (1.14, 1.27), (1.42, 1.27), (1.42, 0.8)], True, 0.002, n=(8, 10))
-    c.quad('taillight', [(1.18, 0.84), (1.2, 1.25), (1.26, 1.25), (1.24, 0.84)], True, 0.007, n=(3, 8))
-    c.quad('taillight', [(1.31, 1.1), (1.32, 1.25), (1.38, 1.25), (1.37, 1.1)], True, 0.007, n=(3, 4))
-    c.quad('turn', [(1.3, 0.86), (1.31, 1.085), (1.39, 1.085), (1.38, 0.86)], True, 0.007, n=(3, 5))
-    c.quad('reverse_light', [(1.31, 0.83), (1.31, 0.89), (1.38, 0.89), (1.38, 0.83)], True, 0.007, n=(3, 2))
+    lamp = [(1.12, 0.8), (1.13, 1.262), (1.5, 1.262), (1.5, 0.8)]
+    c.pocket(lamp, 0.03, True, 'red_glass', 'gloss', n=(12, 12))
+    c.sink = 0.024
+    c.led([(1.19, 0.83), (1.195, 1.05), (1.2, 1.245)], 0.012, 'taillight', 0.006, True, n=6)
+    c.led([(1.28, 1.09), (1.28, 1.245)], 0.009, 'taillight', 0.006, True)
+    c.led([(1.36, 1.09), (1.36, 1.245)], 0.009, 'taillight', 0.006, True)
+    c.quad('turn', [(1.27, 0.93), (1.27, 1.07), (1.44, 1.07), (1.44, 0.93)], True, 0.004, n=(4, 5))
+    c.quad('reverse_light', [(1.27, 0.83), (1.27, 0.91), (1.44, 0.91), (1.44, 0.83)], True, 0.004, n=(4, 3))
+    c.sink = 0
+    c.quad('lens', lamp, True, 0.002, n=(12, 12))
     for s in (-1, 1):
-        tube('taillight', [c.hit((s * x, 5, z), (0, -1, 0))[0] + Vector((0, 0.004, 0)) for x, z in ((0.87, 1.29), (0.835, 1.45), (0.795, 1.62), (0.77, 1.74))], 0.014, 6, 4)
+        for r, m, d in ((0.024, 'gloss', -0.006), (0.014, 'taillight', 0.013)):
+            tube(m, [c.hit((s * x, 5, z), (0, -1, 0))[0] + Vector((0, d, 0)) for x, z in ((0.87, 1.29), (0.835, 1.45), (0.795, 1.62), (0.77, 1.74))], r, 7, 4)
     c.quad('chrome', [(-0.62, 1.16), (-0.62, 1.185), (0.62, 1.185), (0.62, 1.16)], True, 0.008, both=False, n=(16, 1))
-    c.quad('under', [(-0.34, 0.86), (-0.36, 1.05), (0.36, 1.05), (0.34, 0.86)], True, 0.0015, both=False, n=(10, 4))
+    c.pocket([(-0.33, 0.865), (-0.36, 1.075), (0.36, 1.075), (0.33, 0.865)], 0.032, True, 'paint', 'paint', both=False, n=(14, 5))
     c.seam([(0.93, 0.76), (0.98, 0.98), (0.98, 1.28)], 'back')
     c.seam([(-0.93, 0.76), (0, 0.755), (0.93, 0.76)], 'back', both=False)
     c.quad('gloss', [(-1.05, 0.36), (-1.1, 0.48), (1.1, 0.48), (1.05, 0.36)], True, 0.006, both=False, n=(24, 3))
@@ -1065,7 +1271,9 @@ def altai():
     rbox('gloss', (1.3, 0.3, 0.026), (0, 2.42, p.z + 0.002), 0.012, 3, rot=(0.06, 0, 0))
     rbox('taillight', (0.5, 0.012, 0.014), (0, 2.572, p.z + 0.008), 0.004)
     tube('plastic', [(-0.05, 2.54, 1.4), (0.2, 2.54, 1.41), (0.5, 2.52, 1.44)], (0.012, 0.007), 6, 2)
+    c.sink = 0.026
     c.plate(0.955, True)
+    c.sink = 0
     c.mirror(-0.86, 1.33, 'gloss', 1.3)
     c.wipers(-1.33)
     c.fin(1.9)
@@ -1104,23 +1312,25 @@ def dauyl():
     c.seam([(-0.89, 0.765), (-0.79, 0.57), (-0.7, 0.4), (-0.55, 0.365), (0.1, 0.355), (0.92, 0.35)], 'side', 0.009, 'paint', 0.01)
     c.quad('satin', [(-1.0, 0.765), (-1.0, 0.8), (-0.72, 0.81), (-0.78, 0.785)], 'side', 0.014, n=(8, 2))
     # нос: высокий тёмный проём с карбоновой перемычкой и красными вставками
-    c.quad('under', [(-0.47, 0.27), (-0.43, 0.645), (0.43, 0.645), (0.47, 0.27)], False, 0.002, (0, 0.008), both=False, n=(20, 9))
-    c.quad('gloss', [(-0.455, 0.435), (-0.44, 0.565), (0.44, 0.565), (0.455, 0.435)], False, 0.014, both=False, n=(18, 4))
-    c.seam([(-0.43, 0.61), (0, 0.615), (0.43, 0.61)], 'front', 0.007, 'satin', 0.01, both=False)
-    for k in range(-8, 9):
-        c.seam([(k * 0.05 - 0.02, 0.285), (k * 0.05 + 0.02, 0.43)], 'front', 0.0025, 'gloss', 0.007, both=False, n=2)
-        c.seam([(k * 0.05 + 0.02, 0.285), (k * 0.05 - 0.02, 0.43)], 'front', 0.0025, 'gloss', 0.007, both=False, n=2)
-    c.quad('red_line', [(0.4, 0.28), (0.34, 0.425), (0.455, 0.425), (0.462, 0.28)], False, 0.012, n=(3, 4))
-    c.quad('gloss', [(0.76, 0.45), (0.77, 0.482), (1.16, 0.5), (1.13, 0.465)], False, 0.004, n=(9, 2))
+    c.pocket([(-0.58, 0.265), (-0.53, 0.65), (0.53, 0.65), (0.58, 0.265)], 0.06, False, 'under', 'plastic', bow=(0, 0.008), both=False, n=(20, 6))
+    c.quad('gloss', [(-0.56, 0.435), (-0.54, 0.572), (0.54, 0.572), (0.56, 0.435)], False, 0.014, both=False, n=(18, 4))
+    c.seam([(-0.53, 0.61), (0, 0.617), (0.53, 0.61)], 'front', 0.007, 'satin', 0.01, both=False)
+    c.sink = 0.025
+    c.mesh_grille(-1, 1, 0.285, 0.43, 0.05, 'gloss', 0.0032, wide=lambda z: 0.56)
+    c.sink = 0
+    c.quad('red_line', [(0.49, 0.28), (0.42, 0.425), (0.555, 0.425), (0.565, 0.28)], False, 0.012, n=(3, 4))
+    c.pocket([(0.75, 0.448), (0.76, 0.486), (1.18, 0.504), (1.15, 0.463)], 0.03, False, 'gloss', 'gloss', n=(12, 4))
     c.quad('headlight', [(0.8, 0.462), (0.8, 0.473), (1.11, 0.488), (1.1, 0.476)], False, 0.01, n=(8, 1))
     for k in range(3):  # прорези на углу бампера
         c.quad('under', [(1.4 + k * 0.09, 0.32), (1.4 + k * 0.09, 0.53), (1.44 + k * 0.09, 0.53), (1.44 + k * 0.09, 0.32)], False, 0.003, n=(2, 5))
-    c.quad('gloss', [(0.62, 0.575), (0.64, 0.655), (1.68, 0.825), (1.5, 0.715)], False, 0.002, (-0.012, 0.02), n=(24, 6))
-    c.bulb(0.8, 0.627, 0.036)
-    c.bulb(0.98, 0.655, 0.034)
+    c.pocket([(0.61, 0.568), (0.63, 0.66), (1.69, 0.83), (1.51, 0.71)], 0.05, False, 'mirror', 'mirror', bow=(-0.012, 0.02), n=(20, 5))
+    c.sink = 0.044
+    c.projector(0.8, 0.627, 0.031, ring=False)
+    c.projector(0.98, 0.655, 0.0292, ring=False)
     c.seam([(0.65, 0.588), (0.95, 0.606), (1.25, 0.65), (1.5, 0.735)], 'front', 0.006, 'headlight', 0.008, n=6)
     c.quad('turn', [(1.06, 0.664), (1.06, 0.692), (1.52, 0.772), (1.47, 0.732)], False, 0.007, n=(10, 2))
-    c.quad('lens', [(0.61, 0.568), (0.63, 0.66), (1.69, 0.83), (1.51, 0.71)], False, 0.018, (-0.012, 0.02), n=(24, 6))
+    c.sink = 0
+    c.quad('lens', [(0.61, 0.568), (0.63, 0.66), (1.69, 0.83), (1.51, 0.71)], False, 0.0025, (-0.012, 0.02), n=(20, 5))
     c.quad('gloss', [(-1.36, 0.175), (-1.36, 0.255), (1.36, 0.255), (1.36, 0.175)], False, 0.006, both=False, n=(38, 2))
     c.lip(1.45, 0.24, 0.165, 0.035, line='red_line')
     c.plate(0.5)
@@ -1128,7 +1338,7 @@ def dauyl():
     ring_lamp(c, 0.64, 0.79, 0.068)
     ring_lamp(c, 0.92, 0.8, 0.082)
     c.quad('turn', [(0.6, 0.672), (0.6, 0.698), (1.24, 0.71), (1.22, 0.682)], True, 0.007, n=(12, 1))
-    c.quad('under', [(-0.32, 0.6), (-0.34, 0.76), (0.34, 0.76), (0.32, 0.6)], True, 0.0015, both=False, n=(10, 4))
+    c.pocket([(-0.32, 0.6), (-0.34, 0.76), (0.34, 0.76), (0.32, 0.6)], 0.026, True, 'paint', 'paint', both=False, n=(12, 4))
     c.seam([(-0.5, 0.9), (0, 0.905), (0.5, 0.9)], 'back', both=False)
     c.seam([(0.5, 0.905), (0.5, 0.7), (0.46, 0.57)], 'back')
     c.seam([(-0.46, 0.57), (0, 0.565), (0.46, 0.57)], 'back', both=False)
@@ -1157,7 +1367,9 @@ def dauyl():
         for i in range(8):
             bm.faces.new((a[i], a[(i + 1) % 8], b[(i + 1) % 8], b[i]))
     obj_from(bm, 'gloss')
+    c.sink = 0.02
     c.plate(0.68, True)
+    c.sink = 0
     c.mirror(-0.42, 0.965, 'gloss', 0.95)
     c.wipers(-0.7)
     return c, dict(front=0.24, rear=0.98, z=0.34, roof=1.33, leather='leather_red', back=True)
@@ -1274,7 +1486,7 @@ def qaisar():
         gutter = [c.above(0.745, y)[0] for y in (-0.36, 0.2, 0.9, 1.5, 2.06)]
         tube('paint', [Vector((s * (v.x + 0.012), v.y, v.z + 0.004)) for v in gutter], 0.013, 6, 5)
     # нос: прямая решётка с тремя планками между большими круглыми фарами
-    c.quad('under', [(-0.485, 0.865), (-0.485, 1.115), (0.485, 1.115), (0.485, 0.865)], False, 0.006, both=False, n=(16, 6))
+    c.pocket([(-0.485, 0.865), (-0.485, 1.115), (0.485, 1.115), (0.485, 0.865)], 0.06, False, 'under', 'plastic', both=False, n=(16, 6))
     frame(c, -0.485, 0.865, 0.485, 1.115, 0.02, 'gloss', 0.022)
     for z in (0.915, 0.99, 1.065):
         rbox('chrome', (0.95, 0.03, 0.034), (0, c.end(0, z)[0].y - 0.022, z), 0.008, 2)
@@ -1357,42 +1569,51 @@ def jorga():
         rail = [c.above(0.6, y)[0] for y in (-0.05, 0.3, 0.8, 1.3, 1.7)]
         tube('satin', [Vector((s * v.x, v.y, v.z + (0.01 if i in (0, 4) else 0.045))) for i, v in enumerate(rail)], 0.015, 8, 5)
     # нос: верхняя решётка сужается книзу, нижняя расширяется — «песочные часы»; фары острые, с уголком света
-    c.quad('under', [(-0.4, 0.765), (-0.49, 0.895), (0.49, 0.895), (0.4, 0.765)], False, 0.004, both=False, n=(22, 5))
+    c.pocket([(-0.4, 0.765), (-0.49, 0.895), (0.49, 0.895), (0.4, 0.765)], 0.06, False, 'under', 'plastic', both=False, n=(22, 5))
+    c.sink = 0.02
     for k in range(-7, 8):  # соты
         x = k * 0.058
         c.seam([(x - 0.03, 0.772), (x + 0.03, 0.888)], 'front', 0.005, 'gloss', 0.011, both=False, n=2)
         c.seam([(x + 0.03, 0.772), (x - 0.03, 0.888)], 'front', 0.005, 'gloss', 0.0115, both=False, n=2)
+    c.sink = 0
     c.quad('gloss', [(-0.49, 0.893), (-0.5, 0.915), (0.5, 0.915), (0.49, 0.893)], False, 0.012, both=False, n=(22, 1))
     c.quad('satin', [(-0.44, 0.728), (-0.41, 0.762), (0.41, 0.762), (0.44, 0.728)], False, 0.02, both=False, n=(20, 2))
-    c.quad('gloss', [(0.44, 0.808), (0.5, 0.915), (1.4, 0.95), (1.18, 0.83)], False, 0.004, n=(24, 6))
-    c.bulb(0.68, 0.862, 0.031)
-    c.bulb(0.81, 0.868, 0.031)
-    c.bulb(0.94, 0.874, 0.028)
+    c.pocket([(0.43, 0.8), (0.49, 0.922), (1.42, 0.958), (1.19, 0.822)], 0.05, False, 'mirror', 'mirror', n=(20, 5))
+    c.sink = 0.044
+    c.projector(0.68, 0.862, 0.0267, ring=False)
+    c.projector(0.81, 0.868, 0.0267, ring=False)
+    c.projector(0.94, 0.874, 0.0241, ring=False)
     c.quad('headlight', [(0.5, 0.822), (0.5, 0.833), (1.16, 0.853), (1.15, 0.842)], False, 0.013, n=(16, 1))
     c.quad('headlight', [(1.14, 0.842), (1.3, 0.928), (1.325, 0.93), (1.165, 0.842)], False, 0.013, n=(5, 4))
     c.quad('turn', [(0.54, 0.898), (0.54, 0.908), (1.26, 0.934), (1.25, 0.923)], False, 0.012, n=(16, 1))
-    c.quad('lens', [(0.43, 0.8), (0.49, 0.922), (1.42, 0.958), (1.19, 0.822)], False, 0.021, n=(24, 6))
-    c.quad('under', [(-0.68, 0.43), (-0.5, 0.71), (0.5, 0.71), (0.68, 0.43)], False, 0.004, both=False, n=(26, 8))
+    c.sink = 0
+    c.quad('lens', [(0.43, 0.8), (0.49, 0.922), (1.42, 0.958), (1.19, 0.822)], False, 0.0025, n=(20, 5))
+    c.pocket([(-0.68, 0.43), (-0.5, 0.71), (0.5, 0.71), (0.68, 0.43)], 0.06, False, 'under', 'plastic', both=False, n=(22, 6))
+    c.sink = 0.02
     for k in range(6):
         z = 0.46 + k * 0.045
         w = mix(0.66, 0.51, k / 5.4)
         c.seam([(-w, z), (0, z), (w, z)], 'front', 0.008, 'gloss', 0.012, both=False, n=8)
+    c.sink = 0
     c.quad('plastic', [(0.8, 0.44), (0.66, 0.7), (0.72, 0.7), (1.2, 0.47)], False, 0.012, n=(8, 7))
-    c.quad('under', [(0.84, 0.475), (0.79, 0.56), (0.98, 0.56), (1.1, 0.49)], False, 0.018, n=(7, 4))
+    c.pocket([(0.84, 0.475), (0.79, 0.56), (0.98, 0.56), (1.1, 0.49)], 0.06, False, 'under', 'plastic', n=(7, 4))
     c.bulb(0.91, 0.52, 0.03, 0.01)
     c.quad('plastic', [(-1.42, 0.325), (-1.4, 0.425), (1.4, 0.425), (1.42, 0.325)], False, 0.008, both=False, n=(44, 3))
     c.quad('satin', [(-0.5, 0.335), (-0.6, 0.41), (0.6, 0.41), (0.5, 0.335)], False, 0.024, both=False, n=(22, 2))
     c.badge(0.833, r=0.056)
     c.plate(0.565, tilt=0)
     # корма
-    c.quad('gloss', [(0.4, 0.94), (0.4, 1.06), (1.5, 1.09), (1.42, 0.9)], True, 0.014, n=(38, 7))
-    c.quad('taillight', [(0.42, 1.025), (0.42, 1.047), (1.46, 1.077), (1.45, 1.05)], True, 0.019, n=(32, 1))
-    c.quad('taillight', [(0.92, 0.925), (0.92, 1.01), (0.95, 1.011), (0.95, 0.923)], True, 0.019, n=(1, 3))
-    c.quad('taillight', [(0.98, 0.985), (0.98, 1.015), (1.44, 1.035), (1.43, 1.0)], True, 0.019, n=(12, 1))
-    c.quad('turn', [(0.98, 0.935), (0.98, 0.97), (1.42, 0.984), (1.4, 0.922)], True, 0.022, n=(18, 3))
-    c.quad('reverse_light', [(0.52, 0.965), (0.52, 0.995), (0.84, 0.997), (0.84, 0.962)], True, 0.022, n=(12, 2))
+    c.pocket([(0.4, 0.94), (0.4, 1.06), (1.5, 1.09), (1.42, 0.9)], 0.03, True, 'red_glass', 'gloss', n=(24, 6))
+    c.sink = 0.024
+    c.quad('taillight', [(0.42, 1.025), (0.42, 1.047), (1.46, 1.077), (1.45, 1.05)], True, 0.004, n=(32, 1))
+    c.quad('taillight', [(0.92, 0.925), (0.92, 1.01), (0.95, 1.011), (0.95, 0.923)], True, 0.004, n=(1, 3))
+    c.quad('taillight', [(0.98, 0.985), (0.98, 1.015), (1.44, 1.035), (1.43, 1.0)], True, 0.004, n=(12, 1))
+    c.quad('turn', [(0.98, 0.935), (0.98, 0.97), (1.42, 0.984), (1.4, 0.922)], True, 0.004, n=(18, 3))
+    c.quad('reverse_light', [(0.52, 0.965), (0.52, 0.995), (0.84, 0.997), (0.84, 0.962)], True, 0.004, n=(12, 2))
+    c.sink = 0
+    c.quad('lens', [(0.4, 0.94), (0.4, 1.06), (1.5, 1.09), (1.42, 0.9)], True, 0.002, n=(24, 6))
     c.quad('gloss', [(-0.41, 0.985), (-0.41, 1.02), (0.41, 1.02), (0.41, 0.985)], True, 0.01, both=False, n=(16, 2))
-    c.quad('gloss', [(-0.32, 0.77), (-0.34, 0.92), (0.34, 0.92), (0.32, 0.77)], True, 0.002, both=False, n=(10, 4))
+    c.pocket([(-0.32, 0.77), (-0.34, 0.92), (0.34, 0.92), (0.32, 0.77)], 0.026, True, 'paint', 'paint', both=False, n=(12, 4))
     c.quad('plastic', [(-1.4, 0.34), (-1.42, 0.58), (1.42, 0.58), (1.4, 0.34)], True, 0.01, both=False, n=(38, 5))
     c.quad('satin', [(-0.5, 0.33), (-0.56, 0.42), (0.56, 0.42), (0.5, 0.33)], True, 0.022, both=False, n=(16, 2))
     c.quad('taillight', [(0.9, 0.5), (0.9, 0.522), (1.24, 0.535), (1.24, 0.512)], True, 0.017, n=(6, 1))
@@ -1403,7 +1624,9 @@ def jorga():
     rbox('taillight', (0.3, 0.012, 0.014), (0, 2.037, p.z - 0.034), 0.004)
     tube('plastic', [(-0.02, 2.17, 1.25), (0.22, 2.18, 1.255), (0.48, 2.155, 1.28)], (0.011, 0.006), 6, 2)
     c.badge(1.125, True, 0.045)
+    c.sink = 0.02
     c.plate(0.845, True)
+    c.sink = 0
     c.mirror(-0.72, 1.11, 'paint', 1.08)
     c.wipers(-1.03)
     c.fin(1.5)
@@ -1438,36 +1661,45 @@ def naizagai():
     c.quad('turn', [(-1.02, 0.7), (-1.02, 0.715), (-0.93, 0.715), (-0.93, 0.7)], 'side', 0.004, n=(4, 1))
     c.quad('gloss', [(-1.03, 0.168), (-1.03, 0.228), (1.02, 0.228), (1.02, 0.168)], 'side', 0.012, n=(26, 2))
     # нос: узкие фары-лезвия, гладкий бампер, одна нижняя щель
-    c.quad('gloss', [(0.6, 0.58), (0.58, 0.612), (1.5, 0.742), (1.4, 0.652)], False, 0.004, (-0.012, 0.004), n=(26, 6))
-    c.bulb(0.86, 0.622, 0.021, 0.002)
-    c.bulb(0.98, 0.638, 0.022, 0.002)
-    c.bulb(1.1, 0.656, 0.022, 0.002)
+    c.pocket([(0.585, 0.572), (0.565, 0.618), (1.52, 0.752), (1.41, 0.642)], 0.05, False, 'mirror', 'mirror', bow=(-0.012, 0.004), n=(20, 5))
+    c.sink = 0.044
+    c.projector(0.86, 0.622, 0.0181, ring=False)
+    c.projector(0.98, 0.638, 0.0189, ring=False)
+    c.projector(1.1, 0.656, 0.0189, ring=False)
     c.quad('headlight', [(0.61, 0.6), (0.6, 0.609), (1.45, 0.73), (1.44, 0.718)], False, 0.012, (0.002, 0.002), n=(22, 1))
     c.quad('turn', [(0.68, 0.585), (0.68, 0.592), (1.36, 0.656), (1.35, 0.648)], False, 0.012, (-0.01, -0.01), n=(16, 1))
-    c.quad('lens', [(0.585, 0.572), (0.565, 0.618), (1.52, 0.752), (1.41, 0.642)], False, 0.02, (-0.012, 0.004), n=(26, 6))
-    c.quad('under', [(-0.78, 0.2), (-0.86, 0.285), (0.86, 0.285), (0.78, 0.2)], False, 0.004, both=False, n=(28, 4))
+    c.sink = 0
+    c.quad('lens', [(0.585, 0.572), (0.565, 0.618), (1.52, 0.752), (1.41, 0.642)], False, 0.0025, (-0.012, 0.004), n=(20, 5))
+    c.pocket([(-0.78, 0.2), (-0.86, 0.285), (0.86, 0.285), (0.78, 0.2)], 0.06, False, 'under', 'plastic', both=False, n=(22, 4))
+    c.sink = 0.02
     for z in (0.225, 0.245, 0.265):
         c.seam([(-0.76, z), (0, z), (0.76, z)], 'front', 0.004, 'gloss', 0.01, both=False, n=10)
+    c.sink = 0
     c.quad('gloss', [(-1.2, 0.172), (-1.22, 0.198), (1.22, 0.198), (1.2, 0.172)], False, 0.016, both=False, n=(34, 2))
     c.seam([(1.02, 0.3), (1.08, 0.36), (1.1, 0.46)], 'front', 0.018, 'under', 0.004, n=5)
     c.badge(0.655, r=0.036)
     c.plate(0.42)
     # корма: фонари скобой, крышка с острой кромкой, тёмный низ
-    c.quad('gloss', [(0.6, 0.8), (0.56, 0.945), (1.5, 0.965), (1.36, 0.8)], True, 0.014, n=(28, 8))
-    c.quad('taillight', [(0.59, 0.915), (0.585, 0.937), (1.48, 0.957), (1.46, 0.93)], True, 0.019, n=(26, 1))
-    c.quad('taillight', [(1.32, 0.81), (1.38, 0.925), (1.46, 0.93), (1.36, 0.81)], True, 0.0195, n=(4, 6))
-    c.quad('taillight', [(0.63, 0.81), (0.627, 0.832), (1.33, 0.832), (1.32, 0.81)], True, 0.019, n=(20, 1))
-    c.quad('turn', [(0.8, 0.848), (0.8, 0.87), (1.33, 0.872), (1.32, 0.848)], True, 0.019, n=(16, 1))
-    c.quad('reverse_light', [(0.65, 0.848), (0.65, 0.87), (0.77, 0.87), (0.77, 0.848)], True, 0.019, n=(4, 1))
-    c.quad('taillight', [(0.65, 0.882), (0.65, 0.898), (1.36, 0.912), (1.35, 0.884)], True, 0.0185, n=(20, 1))
+    c.pocket([(0.6, 0.8), (0.56, 0.945), (1.5, 0.965), (1.36, 0.8)], 0.03, True, 'red_glass', 'gloss', n=(24, 6))
+    c.sink = 0.024
+    c.quad('taillight', [(0.59, 0.915), (0.585, 0.937), (1.48, 0.957), (1.46, 0.93)], True, 0.004, n=(26, 1))
+    c.quad('taillight', [(1.32, 0.81), (1.38, 0.925), (1.46, 0.93), (1.36, 0.81)], True, 0.004, n=(4, 6))
+    c.quad('taillight', [(0.63, 0.81), (0.627, 0.832), (1.33, 0.832), (1.32, 0.81)], True, 0.004, n=(20, 1))
+    c.quad('turn', [(0.8, 0.848), (0.8, 0.87), (1.33, 0.872), (1.32, 0.848)], True, 0.004, n=(16, 1))
+    c.quad('reverse_light', [(0.65, 0.848), (0.65, 0.87), (0.77, 0.87), (0.77, 0.848)], True, 0.004, n=(4, 1))
+    c.quad('taillight', [(0.65, 0.882), (0.65, 0.898), (1.36, 0.912), (1.35, 0.884)], True, 0.004, n=(20, 1))
+    c.sink = 0
+    c.quad('lens', [(0.6, 0.8), (0.56, 0.945), (1.5, 0.965), (1.36, 0.8)], True, 0.002, n=(24, 6))
     c.seam([(0.88, 0.79), (0.9, 0.97)], 'back', 0.005, n=5)
-    c.quad('gloss', [(-0.3, 0.655), (-0.34, 0.8), (0.34, 0.8), (0.3, 0.655)], True, 0.0015, both=False, n=(10, 4))
+    c.pocket([(-0.3, 0.655), (-0.34, 0.8), (0.34, 0.8), (0.3, 0.655)], 0.026, True, 'paint', 'paint', both=False, n=(12, 4))
     c.quad('plastic', [(-0.92, 0.19), (-1.1, 0.345), (1.1, 0.345), (0.92, 0.19)], True, 0.005, both=False, n=(32, 5))
     c.quad('under', [(-0.5, 0.2), (-0.56, 0.29), (0.56, 0.29), (0.5, 0.2)], True, 0.011, both=False, n=(16, 3))
     c.quad('taillight', [(1.06, 0.385), (1.06, 0.4), (1.3, 0.41), (1.3, 0.395)], True, 0.006, n=(5, 1))
     c.seam([(-1.3, 0.6), (-0.6, 0.585), (0.6, 0.585), (1.3, 0.6)], 'back', both=False)
     c.badge(0.9, True, 0.036)
+    c.sink = 0.02
     c.plate(0.725, True)
+    c.sink = 0
     c.mirror(-0.66, 0.955, 'gloss', 0.95)
     c.wipers(-1.04)
     return c
@@ -1581,21 +1813,26 @@ def arlan():
     c.seam([(0.7, 1.9), (0.71, 2.15), (0.67, 2.36)], 'top')
     c.quad('plastic', [(-1.04, 0.2), (-1.04, 0.255), (0.92, 0.255), (0.92, 0.2)], 'side', 0.012, n=(26, 2))
     # нос: узкая верхняя щель с крыльями вокруг значка, под ней широкая решётка из тонких планок
-    c.quad('gloss', [(0.06, 0.585), (0.07, 0.638), (0.52, 0.69), (0.5, 0.655)], False, 0.002, n=(12, 3))
-    c.seam([(0.06, 0.58), (0.26, 0.606), (0.52, 0.652), (0.78, 0.672)], 'front', 0.011, 'chrome', 0.009)
-    c.seam([(0.07, 0.645), (0.3, 0.674), (0.52, 0.7)], 'front', 0.006, 'chrome', 0.006)
+    c.pocket([(0.055, 0.59), (0.065, 0.642), (0.455, 0.69), (0.44, 0.645)], 0.03, False, 'under', 'gloss', n=(12, 4))
+    c.seam([(0.05, 0.582), (0.26, 0.61), (0.45, 0.638)], 'front', 0.012, 'chrome', 0.01)
+    c.seam([(0.06, 0.65), (0.3, 0.678), (0.455, 0.7)], 'front', 0.0065, 'chrome', 0.007)
+    c.pocket([(0.465, 0.616), (0.485, 0.714), (1.51, 0.798), (1.37, 0.684)], 0.05, False, 'mirror', 'mirror', bow=(-0.01, 0.006), n=(20, 5))
+    c.sink = 0.044
     c.quad('gloss', [(0.47, 0.622), (0.49, 0.708), (1.5, 0.792), (1.36, 0.69)], False, 0.002, (-0.01, 0.006), n=(22, 6))
-    c.bulb(0.66, 0.672, 0.036)
-    c.bulb(0.82, 0.684, 0.036)
+    c.projector(0.66, 0.672, 0.031, ring=False)
+    c.projector(0.82, 0.684, 0.031, ring=False)
     for k, (a, b) in enumerate(((1.0, 1.36), (1.0, 1.4), (1.02, 1.44))):  # три световые ступеньки
         z = 0.683 + k * 0.021
         c.quad('headlight', [(a, z), (a, z + 0.007), (b, z + 0.035), (b, z + 0.026)], False, 0.007, n=(8, 1))
     c.quad('turn', [(0.52, 0.638), (0.52, 0.648), (1.32, 0.694), (1.31, 0.682)], False, 0.007, n=(16, 1))
-    c.quad('lens', [(0.465, 0.616), (0.485, 0.714), (1.51, 0.798), (1.37, 0.684)], False, 0.02, (-0.01, 0.006), n=(22, 6))
-    c.quad('under', [(-0.74, 0.262), (-0.6, 0.535), (0.6, 0.535), (0.74, 0.262)], False, 0.002, (0.004, 0.012), both=False, n=(26, 8))
+    c.sink = 0
+    c.quad('lens', [(0.465, 0.616), (0.485, 0.714), (1.51, 0.798), (1.37, 0.684)], False, 0.0025, (-0.01, 0.006), n=(20, 5))
+    c.pocket([(-0.74, 0.262), (-0.6, 0.535), (0.6, 0.535), (0.74, 0.262)], 0.06, False, 'under', 'plastic', bow=(0.004, 0.012), both=False, n=(22, 6))
+    c.sink = 0.02
     for k in range(7):
         z, w = 0.29 + k * 0.036, mix(0.7, 0.6, k / 6)
         c.seam([(-w, z), (-w / 2, z), (0, z), (w / 2, z), (w, z)], 'front', 0.0065, 'gloss', 0.012, both=False, n=6)
+    c.sink = 0
     c.seam([(0.0, 0.552), (0.4, 0.55), (0.63, 0.54), (0.7, 0.44), (0.785, 0.258)], 'front', 0.007, 'chrome', 0.008, n=8)
     c.quad('gloss', [(0.86, 0.29), (0.84, 0.47), (1.2, 0.52), (1.13, 0.315)], False, 0.002, n=(7, 4))
     c.seam([(0.845, 0.475), (0.94, 0.4), (1.13, 0.33)], 'front', 0.008, 'chrome', 0.009, n=6)
@@ -1604,23 +1841,28 @@ def arlan():
     c.badge(0.612, r=0.045)
     c.plate(0.41)
     # корма: фонари углом, хромовая планка между ними, номер в бампере
-    c.quad('gloss', [(0.44, 0.835), (0.46, 0.965), (1.52, 1.0), (1.42, 0.79)], True, 0.014, n=(48, 8))
-    c.quad('taillight', [(0.47, 0.922), (0.475, 0.952), (1.47, 0.986), (1.47, 0.95)], True, 0.018, n=(44, 1))
-    c.quad('taillight', [(1.26, 0.82), (1.3, 0.938), (1.47, 0.945), (1.415, 0.812)], True, 0.018, n=(5, 4))
-    c.quad('taillight', [(0.86, 0.873), (0.86, 0.905), (1.25, 0.925), (1.236, 0.882)], True, 0.018, n=(8, 2))
-    c.quad('turn', [(0.86, 0.834), (0.86, 0.864), (1.232, 0.872), (1.215, 0.826)], True, 0.018, n=(8, 2))
-    c.quad('taillight', [(0.485, 0.888), (0.487, 0.909), (0.755, 0.915), (0.755, 0.888)], True, 0.018, n=(5, 1))
-    c.quad('reverse_light', [(0.49, 0.85), (0.49, 0.878), (0.755, 0.878), (0.755, 0.845)], True, 0.018, n=(5, 1))
+    c.pocket([(0.44, 0.835), (0.46, 0.965), (1.52, 1.0), (1.42, 0.79)], 0.03, True, 'red_glass', 'gloss', n=(24, 6))
+    c.sink = 0.024
+    c.quad('taillight', [(0.47, 0.922), (0.475, 0.952), (1.47, 0.986), (1.47, 0.95)], True, 0.004, n=(44, 1))
+    c.quad('taillight', [(1.26, 0.82), (1.3, 0.938), (1.47, 0.945), (1.415, 0.812)], True, 0.004, n=(5, 4))
+    c.quad('taillight', [(0.86, 0.873), (0.86, 0.905), (1.25, 0.925), (1.236, 0.882)], True, 0.004, n=(8, 2))
+    c.quad('turn', [(0.86, 0.834), (0.86, 0.864), (1.232, 0.872), (1.215, 0.826)], True, 0.004, n=(8, 2))
+    c.quad('taillight', [(0.485, 0.888), (0.487, 0.909), (0.755, 0.915), (0.755, 0.888)], True, 0.004, n=(5, 1))
+    c.quad('reverse_light', [(0.49, 0.85), (0.49, 0.878), (0.755, 0.878), (0.755, 0.845)], True, 0.004, n=(5, 1))
+    c.sink = 0
+    c.quad('lens', [(0.44, 0.835), (0.46, 0.965), (1.52, 1.0), (1.42, 0.79)], True, 0.002, n=(24, 6))
     c.quad('chrome', [(-0.44, 0.88), (-0.445, 0.91), (0.445, 0.91), (0.44, 0.88)], True, 0.009, both=False, n=(16, 1))
-    c.quad('gloss', [(-0.32, 0.68), (-0.34, 0.83), (0.34, 0.83), (0.32, 0.68)], True, 0.0015, both=False, n=(10, 4))
+    c.pocket([(-0.32, 0.68), (-0.34, 0.83), (0.34, 0.83), (0.32, 0.68)], 0.026, True, 'paint', 'paint', both=False, n=(12, 4))
     c.quad('plastic', [(-0.8, 0.225), (-0.9, 0.345), (0.9, 0.345), (0.8, 0.225)], True, 0.004, both=False, n=(22, 3))
     c.quad('taillight', [(0.98, 0.42), (0.98, 0.437), (1.26, 0.45), (1.26, 0.433)], True, 0.005, n=(5, 1))
     c.seam([(-1.3, 0.6), (-0.6, 0.585), (0.6, 0.585), (1.3, 0.6)], 'back', both=False)
     c.seam([(0.88, 0.6), (0.9, 0.78), (0.9, 0.99)], 'back')
     c.pipes((0.6,), 0.285, 0.042)
-    c.quad('paint', [(-0.7, 2.3), (-0.68, 2.36), (0.68, 2.36), (0.7, 2.3)], 'top', 0.012, (0.02, 0.03), both=False, n=(24, 3))
+    c.quad('paint', [(-0.58, 2.3), (-0.56, 2.36), (0.56, 2.36), (0.58, 2.3)], 'top', 0.012, (0.02, 0.03), both=False, n=(24, 3))
     c.badge(0.975, True, 0.042)
+    c.sink = 0.02
     c.plate(0.755, True)
+    c.sink = 0
     c.mirror(-0.66, 0.985)
     c.wipers(-1.03)
     c.fin(1.02)
@@ -1847,7 +2089,7 @@ def wheel_lo(name, spokes, dark):
     finish(name, False)
 
 
-def join_copy():
+def join_copy(c=None):
     """Склеенная копия всех деталей, пока окна ещё глухие: из неё получается машина для потока."""
     copies = []
     for o in PARTS:
@@ -1855,6 +2097,12 @@ def join_copy():
         n.data = o.data.copy()
         bpy.context.collection.objects.link(n)
         copies.append(n)
+        if c and o in (c.body, *c.frames):  # краска под стёклами не нужна: после упрощения она вылезала осколками
+            bm = bmesh.new()
+            bm.from_mesh(n.data)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if any(all(hole(v.co, 0.012) for v in f.verts) for hole in c.holes)], context='FACES')
+            bm.to_mesh(n.data)
+            bm.free()
     keep = PARTS[:]
     PARTS[:] = copies
     low = finish('low', False)
@@ -1896,7 +2144,7 @@ if __name__ == '__main__':
             continue
         got = make()
         c, room = got if isinstance(got, tuple) else (got, CABINS[name])
-        lighter(join_copy(), f'car_{name}', 9500 if name == 'kuzet' else 5200, not draft)
+        lighter(join_copy(c), f'car_{name}', 9500 if name == 'kuzet' else 5200, not draft)
         c.cabin(**room)
         finish(f'car_{name}', not draft)
         made.append(name)
@@ -1907,7 +2155,7 @@ if __name__ == '__main__':
     wheel('wheel_sport', 5, 0.14, 0.017, 0.262)
     wheel('wheel_classic', 8, 0, 0.026, 0.236)
     wheel('wheel_suv', 6, 0, 0.036, 0.25)
-    wheel('wheel_blade', 7, 0.13, 0.021, 0.268)
+    wheel('wheel_blade', 10, 0.115, 0.024, 0.272)
     wheel('wheel_mono', 12, 0.07, 0.011, 0.272, True)
     wheel('wheel_six', 6, 0, 0.03, 0.264, True)
     wheel('wheel_wing', 10, 0.1, 0.014, 0.266)
