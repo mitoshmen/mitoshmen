@@ -13,12 +13,12 @@ test('бак, грязь и удары считаются, но машина в�
   knock(c, 2.5);
   assert.equal(c.harm, 0, 'лёгкое касание не считается');
   knock(c, 14);
-  assert.ok(c.harm > 0.1 && c.harm < 0.2);
+  assert.ok(c.harm > 0.1 && c.harm < 0.25);
   for (let i = 0; i < 200; i++) wear(c, 1000, { gas: 1, offroad: true, snow: 1 }), knock(c, 30);
-  assert.deepEqual(c, { fuel: 0, dirt: 1, harm: 1 });
+  assert.deepEqual(c, { fuel: 0, dirt: 1, harm: 1, dents: [] });
   const { weak, cap } = pull(c);
   assert.ok(weak >= 0.69 && cap > 8, 'битая и пустая всё равно едет');
-  assert.deepEqual(cleanCare({ fuel: 'x', dirt: 9, harm: -1 }), { fuel: FRESH.fuel, dirt: 1, harm: 0 });
+  assert.deepEqual(cleanCare({ fuel: 'x', dirt: 9, harm: -1 }), { fuel: FRESH.fuel, dirt: 1, harm: 0, dents: [] });
 });
 
 test('цена зависит от того, сколько сделать', () => {

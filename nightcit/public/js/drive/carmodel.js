@@ -1,5 +1,8 @@
 // Машина на экране: кузов из Blender, колёса, фары, поворотники, номер и тень
 import * as THREE from 'three';
+import { crumple, dimCards } from './crumple.js';
+import { CRACK } from './glass.js';
+import { press } from './dents.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CARS } from './physics.js';
@@ -54,7 +57,16 @@ function wink(source, kind, mine) {
 const FILM = [{}, { metalness: 0.2, roughness: 0.62, envMapIntensity: 0.9 }, {}, { metalness: 1, roughness: 0.05, envMapIntensity: 1.7 }];
 // Своя машина пачкается и бьётся: грязь ложится снизу вверх, царапины и вмятины — ближе к носу и корме.
 // home переводит точку мира в координаты машины, поэтому узор едет вместе с ней
-export const GRIME = { home: { value: new THREE.Matrix4() }, dirt: { value: 0 }, harm: { value: 0 } };
+export const GRIME = { home: { value: new THREE.Matrix4() }, dirt: { value: 0 }, harm: { value: 0 }, crack: { value: new THREE.Vector4() } };
+// стекло своей машины: после сильного удара по нему идут трещины
+function shatterGlass(shader) {
+  Object.assign(shader.uniforms, { uHome: GRIME.home, uCrack: GRIME.crack });
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uHome; varying vec3 vOwn;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\nvOwn = (uHome * modelMatrix * vec4(transformed, 1.0)).xyz;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec4 uCrack; varying vec3 vOwn;\n${CRACK}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+  if (uCrack.z > 0.0 && vOwn.z * sign(uCrack.w) > 0.0) { float c = cracks((vOwn.xy - uCrack.xy) * vec2(1.0, 1.5), abs(uCrack.w)) * uCrack.z; diffuseColor = mix(diffuseColor, vec4(0.86, 0.92, 0.96, 0.95), c); }`);
+}
 function soil(shader) {
   Object.assign(shader.uniforms, { uHome: GRIME.home, uDirt: GRIME.dirt, uHarm: GRIME.harm });
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uHome; varying vec3 vOwn;')
@@ -473,6 +485,16 @@ function dressing(kind, full) {
   };
 }
 
+// стекло своей машины: такое же, но умеет трескаться
+function brittle(own = false) {
+  if (!own && cache.has('brittle')) return cache.get('brittle');
+  const m = GLASS.clone();
+  m.onBeforeCompile = shatterGlass;
+  m.customProgramCacheKey = () => 'brittle';
+  if (!own) cache.set('brittle', m);
+  return m;
+}
+
 export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich = full, pooled = false, mine = false } = {}) {
   const root = new THREE.Group(), body = new THREE.Group(), fit = FIT[kind], use = common();
   const kit = full ? CARS[kind].model : `${CARS[kind].model}_lo`, lit = plan(kit, kits.get(kit));
@@ -487,7 +509,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     (name === 'paint' ? skin : rest).push(o);
     if (name === 'paint') o.material = paintMaterial(color, rich, 0, mine);
     else if (name === 'car_glass' && full && kind !== 'qyran') {
-      o.material = GLASS; // за стеклом виден салон
+      o.material = mine ? brittle() : GLASS; // за стеклом виден салон
       o.castShadow = false;
     }
     else if (GLOW[name]) lamps.push({ mesh: o, source: o.material, power: -1 });
@@ -513,7 +535,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     spin.scale.setScalar(fit.wheel);
     spin.traverse((o) => (o.castShadow = true));
     root.add(hub.add(turn.add(spin)));
-    return { hub, spin, side, front: z > 0 };
+    return { hub, spin, side, front: z > 0, home: z };
   });
 
   // сияние на каждой лампе; ночью поворотник ещё и подсвечивает дорогу рядом
@@ -531,7 +553,9 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
   }));
 
   // тюнинг: детали, плёнка, посадка. build — восемь чисел из tuning.js
-  const shop = dressing(kind, full), extra = new THREE.Group(), panes = rest.filter((o) => o.material === GLASS);
+  const shop = dressing(kind, full), extra = new THREE.Group(), panes = rest.filter((o) => o.material.name === GLASS.name && o.material.transparent && full && kind !== 'qyran');
+  const iron = [...skin, ...rest.filter((o) => !panes.includes(o)), ...panes, ...lamps.map((l) => l.mesh), ...beacons.map(([o]) => o)].map((o) => ({ o, whole: o.geometry, lamp: !!GLOW[o.material.name] || lamps.some((l) => l.mesh === o) })); // что мнётся
+  let seated = null, sight = 1;
   let worn = '', film = 0, custom = false, inside = false, low = 0, tube = null, floor = null, flash = null;
   body.add(extra);
   const recolor = () => {
@@ -555,8 +579,9 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       }
       w.spin.traverse((o) => (o.castShadow = true));
     }
-    if (tint && !cache.has(`tint:${tint}`)) cache.set(`tint:${tint}`, Object.assign(GLASS.clone(), { opacity: SHADES[tint] }));
-    for (const o of panes) o.material = tint ? cache.get(`tint:${tint}`) : GLASS;
+    const shade = `tint:${tint}:${mine}`;
+    if (tint && !cache.has(shade)) cache.set(shade, Object.assign(mine ? brittle(true) : GLASS.clone(), { opacity: SHADES[tint] }));
+    for (const o of panes) o.material = tint ? cache.get(shade) : mine ? brittle() : GLASS;
     low = DROP[drop];
     body.position.y = inside ? 0 : -low;
     for (const o of extra.children) if (skin.includes(o)) skin.splice(skin.indexOf(o), 1);
@@ -629,6 +654,39 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       color = next;
       recolor();
     },
+    // помять по списку вмятин (dents.js); пустой список — машина снова целая
+    dent(list) {
+      root.updateWorldMatrix(true, true);
+      const away = new THREE.Matrix4().copy(body.matrixWorld).invert(), was = [0, 0, 0];
+      for (const part of iron) {
+        const fresh = list.length ? crumple(part.whole, list, new THREE.Matrix4().multiplyMatrices(away, part.o.matrixWorld), part.lamp) : null;
+        if (part.o.geometry !== part.whole) part.o.geometry.dispose();
+        part.o.geometry = fresh ?? part.whole;
+      }
+      for (const [k, o] of Object.entries(shine)) {
+        if (o.geometry !== lit[k]) o.geometry.dispose();
+        const [geo, alive] = list.length ? dimCards(lit[k], list) : [lit[k], 1];
+        o.geometry = geo;
+        if (k === 'head') sight = alive;
+      }
+      for (const w of wheels) { // подвеску тоже ведёт
+        const bad = press(w.hub.position.x, 0.5, w.home, list, was);
+        w.hub.position.z = w.home + was[2] * 0.4;
+        w.hub.rotation.z = -w.side * Math.min(0.17, bad * 0.75);
+      }
+      if (mine) {
+        const worst = list.reduce((a, d) => (d[5] > (a?.[5] ?? 0.2) ? d : a), null);
+        GRIME.crack.value.set(worst ? Math.max(-0.45, Math.min(0.45, worst[0])) : 0, fit.eye[1] - 0.05, worst ? 1 : 0, worst ? (worst[2] < 0 ? -1 : 1) * (1 + Math.abs(worst[0] * 7 + worst[5] * 13)) : 1);
+      }
+      for (const k in front) {
+        body.remove(front[k]);
+        delete front[k];
+      }
+      if (inside) this.inner(true, seated);
+    },
+    get sight() { return sight; }, // сколько фар ещё светит, 0…1
+    // чужая машина уехала: свои копии железа больше не нужны
+    scrap() { for (const part of iron) if (part.o.geometry !== part.whole) part.o.geometry.dispose(); },
     // грязь и вмятины; зовут каждый кадр, когда машина уже стоит на месте
     care(dirt, harm) {
       root.updateMatrixWorld();
@@ -641,6 +699,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     inner(on, seat = true) {
       const which = seat ? 'seat' : 'hood';
       inside = on;
+      seated = seat;
       body.position.y = on ? 0 : -low; // из салона посадку не видно, а капот не должен проваливаться
       // из салона срез — не ближе дальнего края панели, с капота — у самого стекла
       if (on && !front[which]) body.add((front[which] = bonnet(body, fit, skin[0]?.material, seat ? Math.max(fit.cowl, fit.eye[2] + 1.16) : fit.cowl, seat)));

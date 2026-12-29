@@ -5,16 +5,28 @@ import { pulse } from './stock.js';
 const MID = -0.38, LOW = -0.25, FAR = 0.985, TALL = 1.0, HALF = [0.85, 0.7]; // ось машины, нижний край, до стекла; половина ширины внизу и вверху
 const WIPERS = [[0.72, 0.68], [-0.02, 0.6]], REST = 0.05, SWING = 1.75; // где ось щётки, её длина; угол в покое и размах
 
+// трещины от удара: лучи из точки и рваные кольца между ними. q — метры от точки удара
+export const CRACK = `float cracks(vec2 q, float seed) {
+  float r = length(q), a = (atan(q.y, q.x) / 6.2832 + 0.5) * 13.0 + seed, i = floor(a), f = fract(a);
+  float h = fract(sin(i * 91.7 + floor(seed * 10.0)) * 437.5), wide = max(r, 0.015) * 0.483;
+  float way = 0.5 + 0.3 * (h - 0.5) + 0.2 * sin(r * 21.0 + h * 40.0) * min(1.0, r * 4.0) * min(1.0, 0.07 / max(r, 0.01));
+  float ray = smoothstep(0.0034, 0.0008, abs(f - way) * wide) * smoothstep(0.24 + h * 0.6, 0.12 + h * 0.4, r);
+  float net = 0.0;
+  for (int k = 1; k < 4; k++) { float at = float(k) * 0.062 * (0.8 + 0.5 * fract(h * float(k) * 7.3)) * (1.0 - 0.12 * cos((f - 0.5) * 3.1)); net = max(net, smoothstep(0.003, 0.0006, abs(r - at)) * step(fract(h * float(k) * 13.7), 0.72)); }
+  return max(max(ray, net * 0.8), smoothstep(0.035, 0.012, r) * 0.75);
+}`;
+
 export function createGlass() {
   const root = new THREE.Group();
   root.position.set(MID, LOW, FAR);
   root.rotation.x = -Math.PI / 4;
-  const uniforms = { much: { value: 0 }, white: { value: 0 }, cycle: { value: 2 }, at: { value: 1e3 }, clock: { value: 0 }, blow: { value: 0 }, skyTone: pulse.skyTone, night: pulse.night };
+  const uniforms = { crack: { value: new THREE.Vector4() }, much: { value: 0 }, white: { value: 0 }, cycle: { value: 2 }, at: { value: 1e3 }, clock: { value: 0 }, blow: { value: 0 }, skyTone: pulse.skyTone, night: pulse.night };
   const shape = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-HALF[0], 0, 0, HALF[0], 0, 0, HALF[1], TALL, 0, -HALF[1], TALL, 0], 3)).setIndex([0, 1, 2, 0, 2, 3]);
   const pane = new THREE.Mesh(shape, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 p; void main() { p = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec2 p; uniform float much, white, cycle, at, clock, blow, night; uniform vec3 skyTone;
+    fragmentShader: `${CRACK}
+varying vec2 p; uniform vec4 crack; uniform float much, white, cycle, at, clock, blow, night; uniform vec3 skyTone;
 float hash(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
 // сколько секунд назад здесь прошла щётка: туда и обратно за 1,1 с, потом пауза
 float since(vec2 pivot, float len) {
@@ -35,7 +47,8 @@ vec4 drops(vec2 q, float size, float age, float seed) {
   return vec4(mix(lens, vec3(0.9, 0.93, 1.0) * mix(0.85, 0.22, night), white), edge * mix(0.62, 0.8, white));
 }
 void main() {
-  if (much < 0.01) discard;
+  float split = crack.z > 0.0 ? cracks(p - crack.xy, crack.w) * smoothstep(0.0, 0.04, p.y) : 0.0;
+  if (much < 0.01 && split < 0.01) discard;
   vec2 q = p + vec2(0.0, -blow * clock * 0.02);
   float age = min(since(vec2(${WIPERS[0][0]}, -0.02), ${WIPERS[0][1]}), since(vec2(${WIPERS[1][0]}, -0.02), ${WIPERS[1][1]}));
   vec4 a = drops(q, 0.034, age, 1.0), b = drops(q + 0.013, 0.019, age, 9.0), c = drops(q + 0.03, 0.011, age, 21.0);
@@ -43,6 +56,7 @@ void main() {
   float film = (1.0 - smoothstep(0.0, 0.25, age)) * 0.1; // мокрый след за щёткой
   if (o.a < 0.02) o = vec4(skyTone * mix(0.9, 0.3, night), film * much);
   o.a *= smoothstep(0.0, 0.05, p.y);
+  o = mix(o, vec4(vec3(0.82, 0.88, 0.93) * mix(1.0, 0.35, night), 0.85), split);
   if (o.a < 0.01) discard;
   gl_FragColor = o;
   #include <tonemapping_fragment>
@@ -64,6 +78,8 @@ void main() {
   turn(REST);
   return {
     root,
+    // трещина от удара: x — где по ширине, seed — рисунок; без x стекло целое
+    split(x, seed = 1) { uniforms.crack.value.set(Math.max(-0.6, Math.min(0.6, x ?? 0)), 0.36, x === null ? 0 : 1, seed); },
     update(dt, t, { rain, snow }, under, speed, night, sweep) {
       const fall = under ? 0 : Math.max(rain, snow * 0.45);
       wet += (fall - wet) * Math.min(1, dt * (fall > wet ? 0.8 : 0.35));

@@ -16,7 +16,7 @@ export async function dressTrees(season) {
   const map = await book(season).catch(() => null);
   if (!map || wanted !== season) return;
   dressed = season;
-  sheet.look.map = sheet.shade.map = sheet.far.map = map;
+  sheet.look.map = sheet.shade.map = sheet.far.map = sheet.down.map = map;
 }
 
 // дымка тонет в низине, а вершину холма видно издалека
@@ -48,6 +48,15 @@ diffuseColor *= sampledDiffuseColor;`);
   return material;
 };
 
+// у лежащего дерева обе плоскости освещены одинаково, как крона, а не как лист бумаги
+const lying = (material) => {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvNormal = normalize((viewMatrix * vec4(0.25, 0.8, 0.15, 0.0)).xyz);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal), nonPerturbedNormal = normal; float faceDirection = 1.0;');
+  };
+  return material;
+};
+
 export async function loadTrees() {
   if (sheet) return;
   const season = wanted, map = await book(season);
@@ -57,6 +66,7 @@ export async function loadTrees() {
     card,
     look: patch(new THREE.MeshLambertMaterial({ map, alphaTest: 0.36, side: THREE.DoubleSide }), false),
     far: patch(new THREE.MeshLambertMaterial({ map, alphaTest: 0.36, side: THREE.DoubleSide }), false, true),
+    down: lying(new THREE.MeshLambertMaterial({ map, alphaTest: 0.36, side: THREE.DoubleSide })),
     shade: patch(new THREE.MeshDepthMaterial({ map, alphaTest: 0.36, side: THREE.DoubleSide, depthPacking: THREE.RGBADepthPacking }), true),
   };
 }
@@ -75,4 +85,20 @@ export function plant(list, hill = false) {
   mesh.boundingSphere.radius += 10;
   mesh.castShadow = true;
   return mesh;
+}
+
+// Сваленное дерево: карточка сквозь ствол уже не поворачивается к водителю, поэтому плоскостей две. Начало — на срезе, крона вверх
+export const tallOf = (kind) => KINDS[kind][2];
+export function felled(kind, k, cut) {
+  const [col, row, tall] = KINDS[kind], h = tall * k, w = h / 3, from = cut / h, pos = [], uv = [], nor = [], index = [];
+  for (const [n, a] of [Math.PI / 4, -Math.PI / 4].entries()) {
+    const c = Math.cos(a) * w, s = Math.sin(a) * w;
+    pos.push(-c, 0, -s, c, 0, s, c, h - cut, s, -c, h - cut, -s);
+    for (const [u, v] of [[0, from], [1, from], [1, 1], [0, 1]]) uv.push((u * 0.996 + 0.002 + col) / 4, (v * 0.994 + 0.002 + 1 - row) / 2);
+    for (let i = 0; i < 4; i++) nor.push(-Math.sin(a) * 0.4, 0.9, Math.cos(a) * 0.4);
+    index.push(...[0, 1, 2, 0, 2, 3].map((i) => i + n * 4));
+  }
+  const geo = new THREE.BufferGeometry().setIndex(index);
+  for (const [name, list, size] of [['position', pos, 3], ['uv', uv, 2], ['normal', nor, 3]]) geo.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+  return Object.assign(new THREE.Mesh(geo, sheet.down), { castShadow: true });
 }

@@ -1,6 +1,7 @@
 // Заправка, мойка и СТО: состояние своей машины, значок на экране и лист с услугами
 import { KINDS, cleanCare, knock, need, price, pull, wear } from './care.js';
 import { STATIONS, venueNear } from './venues.js';
+import { addDent, dentOf } from './dents.js';
 
 const $ = (id) => document.getElementById(id), KEY = 'nightcit-care', SHOW = 3.2; // секунд идёт работа
 const TEXT = {
@@ -9,7 +10,7 @@ const TEXT = {
   fix: { title: 'Состояние', now: (c) => `${Math.round((1 - c.harm) * 100)} %`, act: 'Починить', busy: 'Мастер работает…', done: 'Как новая' },
 };
 
-export function createService({ me, here, coins, electric, send, note, sound, fx, route, racing }) {
+export function createService({ me, here, coins, electric, send, note, sound, fx, route, racing, bent = () => {} }) {
   let care, saved = 0, job = null, warned = 1, smoked = 0, seen = '';
   try { care = cleanCare(JSON.parse(localStorage.getItem(KEY))); } catch { care = cleanCare(null); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(care)); } catch { /* закрытый режим */ } };
@@ -60,8 +61,16 @@ export function createService({ me, here, coins, electric, send, note, sound, fx
       } else job = { kind: m.do, at: performance.now(), had: { ...care } };
       sheet();
     },
-    hit(speed) {
+    // at — куда пришлось (car.struck или то же самое), fit — размеры кузова, thin — столб или дерево
+    hit(speed, at = null, fit = null) {
       if (racing()) return;
+      if (at) {
+        const dents = addDent(care.dents, dentOf(speed, at, fit, at.thin));
+        if (dents !== care.dents) {
+          care.dents = dents;
+          bent(dents);
+        }
+      }
       const before = care.harm;
       knock(care, speed);
       if (before < 0.5 && care.harm >= 0.5) note('Машина побита и тянет хуже. Загляните на СТО', 5000);
@@ -81,6 +90,7 @@ export function createService({ me, here, coins, electric, send, note, sound, fx
           sound.work(kind);
         }
         if (k === 1) {
+          if (kind === 'fix') bent((care.dents = []));
           note(kind === 'fuel' && electric() ? 'Батарея заряжена' : TEXT[kind].done, 3000);
           job = null;
           save();
@@ -90,6 +100,7 @@ export function createService({ me, here, coins, electric, send, note, sound, fx
         smoked = t;
         const { x, z, y, heading: h } = me();
         fx.breath(x + Math.sin(h) * 1.7, y + 1.02, z + Math.cos(h) * 1.7, h, -0.4);
+        if (care.harm > 0.85) fx.burn(x + Math.sin(h) * 1.6, y + 1.05, z + Math.cos(h) * 1.6);
       }
       for (const level of [0.15, 0.05, 0]) if (care.fuel <= level && warned > level) {
         warned = level;

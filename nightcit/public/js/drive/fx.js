@@ -147,6 +147,14 @@ export function createFx(scene) {
     puff(x, z, heading) {
       for (let i = 0; i < 5; i++) smoke.add(x, 0.3, z, -Math.sin(heading) * (1 + Math.random() * 2), 0.2, -Math.cos(heading) * (1 + Math.random() * 2), { life: 1.1, size: 0.16, grow: 1.1, alpha: 0.32, fall: -0.3, shade: 0.42, drag: 2 });
     },
+    // облачко снега с веток или пыль от упавшего
+    heap(x, y, z, white) {
+      for (let i = 0; i < 3; i++) snow.add(x + rnd(0.4), y - snow.base, z + rnd(0.4), rnd(0.9), rnd(0.4), rnd(0.9), { life: 0.9 + Math.random() * 0.9, size: 0.5 + Math.random() * 0.5, grow: 0.9, alpha: white ? 0.5 : 0.2, shade: white ? 1 : 0.42, fall: white ? 2.6 : 0.3, drag: 1.6 });
+    },
+    // чёрный дым из-под разбитого капота
+    burn(x, y, z) {
+      smoke.add(x + rnd(0.25), y - smoke.base, z + rnd(0.2), rnd(0.25), 0.9 + Math.random() * 0.5, rnd(0.25), { life: 1.8 + Math.random(), size: 0.35, grow: 0.8, alpha: 0.34, fall: -0.35, shade: 0.2, drag: 0.8 });
+    },
     // wheels: передние левое и правое, задние левое и правое
     update(dt, eye, wheels, { speed, heading, steer = 0, slip = 0, gas = 0, spin = 0, offroad, sliding, under = false, snowy = false, gust = 0.6, sky, inside = false, renderer }) {
       // в тоннеле ни снега, ни дождя

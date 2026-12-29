@@ -250,6 +250,7 @@ const handlers = {
     me = m.me;
     if (m.now) serverAhead = m.now - Date.now();
     drive.weather(m.weather);
+    for (const one of m.wrecks ?? []) drive.wrecked(one);
     if (back) {
       scene.remove(avatar.root);
       for (const { a } of others.values()) scene.remove(a.root);
@@ -306,6 +307,8 @@ const handlers = {
     drive.money(m.coins, m.plate);
   },
   weather(m) { drive.weather(m.now); },
+  wreck(m) { drive.wrecked(m); },
+  dents(m) { drive.dented(m.id, m.list); },
   drift(m) { drive.paid(m.tenge); },
   plate(m) { drive.plated(m); },
   fine(m) { drive.fined(m); },

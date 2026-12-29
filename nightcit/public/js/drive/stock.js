@@ -122,7 +122,7 @@ export function plainOf(name) {
 export async function loadStock() {
   if (shapes.size) return;
   await MeshoptSimplifier.ready;
-  for (const { scene } of await Promise.all(['street', 'roadside', 'details', 'jobs', 'season', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
+  for (const { scene } of await Promise.all(['street', 'roadside', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
     for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
 }
 export const addShape = (name, geometry) => shapes.set(name, geometry);

@@ -1,6 +1,7 @@
 // Улицы Алматы: асфальт, арыки, тротуары, дома с фасадами из Blender, деревья, парки, фонари, машины во дворах.
 // Куски по 200 м строятся на ходу вокруг машины.
 import * as THREE from 'three';
+import { BEND, keyOf } from './wreck.js';
 import { festive, now } from '../astana.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -193,6 +194,13 @@ diffuseColor.rgb *= mix(mix(dry, snowy, smoothstep(melt, melt + 0.15, heap)), mi
   return m;
 }
 
+// насколько балку уже отогнуло на расстоянии on от середины секции; home — с какой стороны смотрим
+function bent(on, home) {
+  let most = 0;
+  for (const b of this.bends) most = Math.max(most, b.much * Math.exp(-(((on - b.on) / BEND) ** 2)) * -home * b.way);
+  return most;
+}
+
 export async function createStreets(scene, city, signals, plain = false, ready = async () => {}) {
   await loadTrees();
   const [facade, snowMap, asphaltMap, packedMap, panelMap, turfMap, marks] = await Promise.all([facadeTexture(plain), tiled('snow'), tiled('asphalt'), tiled('packed'), tiled('wall'), tiled('turf'), landmarks(scene, city, ready), loadStock()]);
@@ -210,7 +218,8 @@ export async function createStreets(scene, city, signals, plain = false, ready =
   const slush = seasonal(untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0x9a9894, ...DUG }), 0.8), 'slush');
   const paint = paintMaterial(asphaltMap, packedMap), lines = createLines(city);
   const halo = haloMaterial(), beam = beamMaterial();
-  for (const name of ['road_lamp', 'guard_rail', 'snow_drift', 'traffic_light']) {
+  addShape('guard_rail', shape('rail'));
+  for (const name of ['road_lamp', 'snow_drift', 'traffic_light']) {
     const holder = new THREE.Group();
     prop(holder, name, 0, 0, 0);
     const geo = fuse(holder);
@@ -250,7 +259,9 @@ export async function createStreets(scene, city, signals, plain = false, ready =
   const REACH = { aircon_far: 260, tunnel_box: 200, tunnel_fan: 260, antenna: 420, vent: 420, balcony: 520, balcony_open: 420, bench: 210, bin: 160, porch: 280, fence: 260, fence_bars: 280, fence_sheet: 420, fence_brick: 420, park_lamp: 320, parked_a: 330, parked_b: 330, parked_c: 330, play_swing: 260, play_tower: 330, kiosk: 380, sign_cross: 240, sign_yield: 240, sign_main: 200, sign_stop: 240, gate_open: 260, lift_base: 260, dumpster: 260, atm: 240, bikes: 260, charger: 220, stand: 220, art: 420, fountain_dry: 320, snow_drift: 260, guard_rail: 340, school_porch: 420, estate_stone: 300 };
   const POSTS = { road_lamp: 0.16, traffic_light: 0.16, billboard: 0.24, kiosk: 1.5, park_lamp: 0.13, play_tower: 0.9, sign_stop: 0.05, dumpster: 1.4, atm: 0.6, charger: 0.4, art: 0.9 };
   const LOOSE = { fence_bars: 1.5, fence_sheet: 1.5, fence_brick: 1.5, fence: 1.5, bench: 0.9, bin: 0.3 }; // это сносится: половина ширины
-  const gone = new THREE.Matrix4().makeScale(0, 0, 0);
+  // какой удар (м/с) выдержит вещь: сильнее — сломается. heavy — не ломается, а отъезжает
+  const HOLD = { road_lamp: 8, traffic_light: 8.5, park_lamp: 5, sign_stop: 1.2, atm: 9, charger: 6, dumpster: 2.5, parked: 2.5 };
+  const TRUNK = { spruce: [0.42, 14], silver: [0.36, 12], pine: [0.3, 11], elm: [0.24, 10], ash: [0.22, 9.5], poplar: [0.24, 11], birch: [0.18, 8.5] }; // радиус ствола и прочность
   const lensGeo = new THREE.CircleGeometry(0.125, 18), lens = new THREE.MeshBasicMaterial({ toneMapped: false, fog: false });
   const shine = new THREE.PointsMaterial({ map: glowTexture(), size: 1.9, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   shine.onBeforeCompile = (shader) => { // сияние светофора видно только спереди
@@ -378,7 +389,13 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       }
     };
     const items = {}; // вещи этого куска: имя → [x, z, поворот, размер, цвет, высота]
-    const solids = []; // во что можно врезаться: [x, z, радиус]
+    const solids = []; // во что можно врезаться: [x, z, радиус, высота земли, что это]
+    const breakables = new Map(), guards = []; // всё, что ломается, и секции отбойника (wreck.js)
+    const fragile = (n, v, more) => {
+      const what = { n, x: v[0], z: v[1], r: v[2], k: v[3], color: v[4], y: v[5] ?? 0, down: false, ...more };
+      breakables.set(keyOf(n, v[0], v[1]), what);
+      return what;
+    };
     const rails = (x, z, more = 0.3) => city.transit?.claimed(x, z, more);
     const put = (name, x, z, r = 0, k = 1, color = null, y = 0, pitch = 0) => { // k — размер, один или по трём осям
       if (y < 3 && rails(x, z)) return; // на рельсах и перронах ничего не стоит
@@ -388,8 +405,14 @@ export async function createStreets(scene, city, signals, plain = false, ready =
         lights.push([x, z, 9, 6, 0.85]);
         heads.push([x - ox, y + (shape(name)?.boundingBox?.max.y ?? 3.4) - 0.35, z - oz, 6]);
       }
-      if (name.startsWith('parked')) for (const d of [-1.3, 1.3]) solids.push([x + Math.sin(r) * d, z + Math.cos(r) * d, 0.86]);
-      else if (POSTS[name]) solids.push([x, z, POSTS[name], y]);
+      const item = items[name].at(-1), i = items[name].length - 1, parked = name.startsWith('parked');
+      if (parked || HOLD[name]) {
+        const what = fragile(name, item, { i, hold: HOLD[parked ? 'parked' : name], heavy: parked || name === 'dumpster', solids: [] });
+        for (const d of parked ? [-1.3, 1.3] : [0]) what.solids.push([x + Math.sin(r) * d, z + Math.cos(r) * d, parked ? 0.86 : POSTS[name], y, what]);
+        solids.push(...what.solids);
+      } else if (POSTS[name]) solids.push([x, z, POSTS[name], y]);
+      if (LOOSE[name]) item.what = fragile(name, item, { i, loose: true, flat: name.startsWith('fence') });
+      if (name === 'guard_rail') guards.push({ i, x, z, r, ux: Math.cos(r), uz: -Math.sin(r), bends: [], give: bent });
     };
     const free = (x, z, gap = 1.5) => city.roadAt(x, z).gap > gap && !city.decks.pit(x, z) && !city.blocked(x, z) && !city.claimed(x, z) && !city.paved(x, z, 1.5);
     const lots = city.venues.some((v) => Math.abs(v.x - ox - TILE / 2) < 190 && Math.abs(v.z - oz - TILE / 2) < 190);
@@ -404,8 +427,12 @@ export async function createStreets(scene, city, signals, plain = false, ready =
         if (taken.has(spot) || city.decks.pit(x, z) || halts.some((q) => Math.hypot(q.x - x, q.z - z) < 6.5)) return; // на остановке деревьев нет
         taken.add(spot);
       }
-      if (kind !== 'hedge') solids.push([x, z, kind === 'spruce' || kind === 'silver' ? 0.5 : 0.24]);
-      woods.push([kind, x - ox, z - oz, scale * (0.8 + dice(x, z, 1) * 0.4)]);
+      const size = scale * (0.8 + dice(x, z, 1) * 0.4);
+      if (kind !== 'hedge') {
+        const [r, hold] = TRUNK[kind], what = fragile('tree', [x, z, 0, size], { kind, i: woods.length, hold: hold * Math.sqrt(size), trunk: r });
+        solids.push([x, z, r, 0, what]);
+      }
+      woods.push([kind, x - ox, z - oz, size]);
     };
     const quadOn = (to, p, y) => {
       for (const i of [0, 2, 1, 0, 3, 2]) {
@@ -688,8 +715,8 @@ export async function createStreets(scene, city, signals, plain = false, ready =
         }
         if (road.one && level === 0 && !road.link)
           for (let d = Math.max(from, 2); d < till - 2; d += 4) {
-            const [x, z] = at(d, -(w / 2 + 0.5));
-            if (city.roadAt(x, z, road).gap > 0.4) put('guard_rail', x, z, ry + Math.PI / 2);
+            const [x, z] = at(d, -(w / 2 + 0.5)); // балка твёрдая: у съездов и выездов её быть не должно
+            if ([-2.4, 0, 2.4].every((k) => { const p = at(d + k, -(w / 2 + 0.5)); return city.roadAt(...p, road).gap > 0.5 && !city.paved(...p); })) put('guard_rail', x, z, ry - Math.PI / 2);
           }
       }
       const [kk, ru] = city.data.names[s.name];
@@ -936,6 +963,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       group.add(mesh);
       return mesh;
     };
+    const meshes = {};
     for (const [name, list] of Object.entries(items)) {
       if (++made % 5 === 0) yield;
       const mesh = many(shape(name), stockMaterial, list);
@@ -944,8 +972,14 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       if (plainOf(name)) Object.assign(mesh.userData, { fine: mesh.geometry, plain: plainOf(name) });
       if (name === 'aircon_far') group.userData.cool = list;
       if (LOOSE[name]) mesh.userData.loose = { list, half: LOOSE[name] };
+      meshes[name] = mesh;
     }
-    group.userData.solids = solids;
+    // торец отбойника, за которым балка кончается: в него тоже можно упереться
+    for (const g of guards) for (const k of [-2, 2]) {
+      const x = g.x + g.ux * k, z = g.z + g.uz * k;
+      if (!guards.some((q) => q !== g && Math.hypot(q.x - x, q.z - z) < 2.6)) solids.push([x, z, 0.06]);
+    }
+    Object.assign(group.userData, { solids, breakables, guards, meshes });
     if (barriers.length) {
       const mesh = new THREE.InstancedMesh(shape('lift_arm'), stockMaterial, barriers.length);
       group.userData.barriers = { mesh, list: barriers };
@@ -953,7 +987,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       group.add(mesh);
       lifts(group, null);
     }
-    if (woods.length) group.add(plant(woods));
+    if (woods.length) group.add((group.userData.woods = plant(woods)));
     if (heads3.length) {
       const mesh = new THREE.InstancedMesh(lensGeo, lens, heads3.length * 3);
       heads3.forEach((h, i) => Object.values(LENS).forEach(([dy], k) => {
@@ -972,8 +1006,9 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       group.userData.lamps = { mesh, dots, heads: heads3 };
     }
     group.userData.shines = lights;
-    if (heads.length) group.add(Object.assign(halos(heads, halo), { userData: { night: true } }));
-    if (heads.length && rich > 0.3) group.add(Object.assign(beams(heads, beam), { userData: { night: true } }));
+    group.userData.heads = heads; // нужны, чтобы погасить сбитый фонарь
+    if (heads.length) group.add((group.userData.halos = Object.assign(halos(heads, halo), { userData: { night: true } })));
+    if (heads.length && rich > 0.3) group.add((group.userData.beams = Object.assign(beams(heads, beam), { userData: { night: true } })));
     return group;
   }
 
@@ -1019,6 +1054,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     const { mesh, dots, heads } = group.userData.lamps, at = dots.geometry.attributes.position, col = dots.geometry.attributes.color, look = dots.geometry.attributes.look;
     let n = 0;
     heads.forEach((h, i) => {
+      if (h.dead) return;
       const s = signals.state(h.j, h.group, time);
       Object.entries(LENS).forEach(([name, [dy, hex]], k) => {
         const on = s === name || (s === 'ready' && name !== 'green');
@@ -1092,6 +1128,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
   }
   const own = new Set([smooth, raised, roofs, footMaterial, snow, asphalt, bore, hole, slush, paint, paving, curb, wallMaterial, ditch, court, rubber]);
   const forget = (group) => {
+    api.forgot?.(group);
     scene.remove(group);
     for (const o of group.children) hidden.delete(o);
     group.traverse((o) => {
@@ -1104,7 +1141,9 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     });
   };
 
-  return {
+  const api = {
+    built: null, forgot: null, // кусок появился и убран: слушает wreck.js
+    groups: () => shown.values(),
     // за кадр — не больше одного шага стройки, чтобы езда не дёргалась; all — построить сразу всё
     update(x, z, see, rich, all = false) {
       ground.position.set(Math.round(x / 8) * 8, 0, Math.round(z / 8) * 8);
@@ -1142,6 +1181,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
           stale.delete(job.k);
           shown.set(job.k, value);
           builds++;
+          api.built?.(value);
           value.updateMatrixWorld(true);
           value.traverse((o) => (o.matrixAutoUpdate = false)); // дома никуда не едут
           scene.add(value);
@@ -1150,26 +1190,38 @@ export async function createStreets(scene, city, signals, plain = false, ready =
         }
       } while (all ? job || order.length : performance.now() < till);
     },
-    // вещи рядом с машиной: hard(столб) и soft(x, z) — снесённое по дороге
+    // секции отбойника рядом
+    guards(x, z) {
+      const list = [];
+      for (const group of shown.values()) {
+        const gx = x - group.position.x, gz = z - group.position.z;
+        if (gx < -7 || gz < -7 || gx > TILE + 7 || gz > TILE + 7) continue;
+        for (const g of group.userData.guards) if (Math.abs(g.x - x) < 7 && Math.abs(g.z - z) < 7) list.push(g);
+      }
+      return list;
+    },
+    dirty() { builds++; }, // свет вокруг изменился
+    renew(x, z) { // построить кусок заново
+      const k = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
+      if (shown.has(k)) stale.add(k);
+    },
+    // вещи рядом с машиной: hard(столб) и soft(вещь) — снесённое по дороге
     touch(car, { x: half, nose, tail }, hard, soft) {
       const sin = Math.sin(car.heading), cos = Math.cos(car.heading);
       for (const group of shown.values()) {
         const gx = car.x - group.position.x, gz = car.z - group.position.z;
         if (gx < -5 || gz < -5 || gx > TILE + 5 || gz > TILE + 5) continue;
-        for (const [x, z, r, y = 0] of group.userData.solids) if (Math.abs((car.y ?? 0) - y) < 2 && Math.abs(x - car.x) < 4.5 && Math.abs(z - car.z) < 4.5) hard({ x, z, r });
+        for (const [x, z, r, y = 0, what] of group.userData.solids) if (!what?.down && Math.abs((car.y ?? 0) - y) < 2 && Math.abs(x - car.x) < 4.5 && Math.abs(z - car.z) < 4.5) hard({ x, z, r, hold: what?.hold, heavy: what?.heavy, what });
         if (Math.abs(car.speed) < 1.5 || Math.abs(car.y) > 1.5) continue;
-        for (const o of group.children) if (o.userData.loose) o.userData.loose.list.forEach((item, i) => {
+        for (const o of group.children) if (o.userData.loose) o.userData.loose.list.forEach((item) => {
           const dx = item[0] - car.x, dz = item[1] - car.z;
-          if (item.down || Math.abs(dx) > 5 || Math.abs(dz) > 5) return;
+          if (item.what.down || Math.abs(dx) > 5 || Math.abs(dz) > 5) return;
           // ближайшая к машине точка секции
           const ux = Math.cos(item[2]), uz = -Math.sin(item[2]), wide = o.userData.loose.half;
           for (const k of [-wide, -wide / 2, 0, wide / 2, wide]) {
             const px = dx + ux * k, pz = dz + uz * k, along = px * sin + pz * cos, side = px * cos - pz * sin;
             if (along > nose + 0.1 || along < tail - 0.1 || Math.abs(side) > half + 0.1) continue;
-            item.down = true;
-            o.setMatrixAt(i, gone);
-            o.instanceMatrix.needsUpdate = true;
-            soft(item[0], item[1]);
+            soft(item.what);
             break;
           }
         });
@@ -1200,4 +1252,5 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       for (const group of shown.values()) for (const o of group.children) if (o.userData.night) o.visible = k > 0.05;
     },
   };
+  return api;
 }

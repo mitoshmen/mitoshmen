@@ -363,6 +363,28 @@ export function createSound() {
       click(2800, 0.35 * force, 0.16, 1.2);
       tone(82, 0.5 * force, 0.25, 'sine', 0.5);
     },
+    // вещь сломалась: дерево трещит, железо скрежещет и звенит, кирпич сыплется; far — метров до неё
+    smash(what, force, far = 0) {
+      const k = force / (1 + far / 22);
+      if (k < 0.03) return;
+      if (what === 'wood') for (let i = 0; i < 7; i++) setTimeout(() => click(500 + Math.random() * 1900, k * (0.9 - i * 0.09), 0.03 + Math.random() * 0.05, 1.6), i * (18 + Math.random() * 45));
+      else if (what === 'stone') for (let i = 0; i < 9; i++) setTimeout(() => click(180 + Math.random() * 700, k * 0.6, 0.06, 1), i * 34);
+      else {
+        for (const [f, l] of [[196, 0.5], [331, 0.42], [587, 0.34], [1174, 0.22]]) tone(f * (0.94 + Math.random() * 0.12), k * 0.13, l, 'triangle', 0.97);
+        click(1500, 0.6 * k, 0.24, 0.8);
+        setTimeout(() => click(760, 0.4 * k, 0.2, 1), 70);
+      }
+    },
+    scrape(force) { click(1900 + Math.random() * 900, 0.3 * force, 0.2, 1.4); },
+    glass(force) { for (let i = 0; i < 8; i++) setTimeout(() => click(3600 + Math.random() * 4200, 0.35 * force * Math.random(), 0.03 + Math.random() * 0.05, 9), i * 26 * Math.random() * 3); },
+    // упало на землю
+    thud(size, far, tree) {
+      const k = size / (1 + far / 20);
+      if (k < 0.04) return;
+      tone(tree ? 58 : 74, 0.6 * k, 0.34, 'sine', 0.55);
+      click(tree ? 420 : 300, 0.7 * k, tree ? 0.42 : 0.16, 0.5);
+      if (tree) setTimeout(() => click(2600, 0.25 * k, 0.5, 0.4), 40);
+    },
     coins() { [1318, 1760, 2093].forEach((f, i) => setTimeout(() => tone(f, 0.09, 0.25, 'triangle'), i * 70)); },
     shutter() {
       click(3200, 0.5, 0.03, 2);

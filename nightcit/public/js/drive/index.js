@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { astanaClock, daylight, eve, festive, now, toNewYear } from '../astana.js';
 import { prop } from '../props.js';
 import { label } from '../kit.js';
-import { CARS, createCar, post, slide, step } from './physics.js';
+import { CARS, createCar, post, rails as rails_, slide, step } from './physics.js';
 import { createFriends } from './friends.js';
 import { autoFull, canFull, goFull, hintOnce, isApp, isFull, release, switchFull } from '../screen.js';
 import { blindSpot, createMirrors } from './mirrors.js';
@@ -29,6 +29,8 @@ import { createVoice } from './voice.js';
 import { CHANGE, REGIONS, parsePlate, platePrice, randomPlate } from './plates.js';
 import { createSky } from './sky.js';
 import { createFx } from './fx.js';
+import { createWreck } from './wreck.js';
+import { addDent, dentOf } from './dents.js';
 import { createGlow } from '../glow.js';
 import { sheen } from './shine.js';
 import { light as town0 } from './houses.js';
@@ -80,6 +82,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const touch = matchMedia('(pointer: coarse)').matches;
   let level = recall() ?? guess(touch, navigator);
 
+  const broken = [], scars = new Map(); // сломанное до загрузки улиц; вмятины других игроков: id → список
+  let wreck = null;
   const residents = { list: [], own: null }; // кто где живёт: приходит раньше, чем загрузится город
   let homes = null, service = null;
   let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, cabinLive, headlights, view2d, guide, sergek, people, pressed = 0;
@@ -89,7 +93,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   let man = null, leaving = false, wide = false, jobs = null, seatWas = 0, racer = null, gridding = false;
   const chasers = [], feet = { gas: 0, brake: 0 };
   let eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
-  let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
+  let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, bentAt = -10, scraped = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
   const choice = { kind: 'sultan', color: CARS.sultan.color };
   const sound = createSound(), radio = createRadio(sound, $('radio-video')), drift = createDrift();
@@ -191,6 +195,28 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     hill = createHill(scene, city, streets.snow, tower);
   }
 
+  // свои вмятины: на кузов, на стекло салона и другим игрокам
+  function dress(dents, tell = true) {
+    if (!rig) return;
+    rig.dent(dents);
+    const worst = dents.filter((d) => d[2] > 1 && d[5] > 0.2).sort((a, b) => b[5] - a[5])[0];
+    glass.split(worst ? worst[0] - FIT[me.kind].eye[0] + 0.38 : null, worst ? 1 + Math.abs(worst[0] * 7 + worst[5] * 13) : 1);
+    if (tell) send({ t: 'dents', list: dents });
+  }
+  // удар: звук, толчок, вмятина и осколки. at — car.struck
+  function smash(t, hit, at) {
+    crashed = t;
+    sound.crash(Math.min(1, hit / 16));
+    drift.drop();
+    jolt = Math.max(jolt, Math.min(1, hit / 14));
+    service.hit(hit, at, FIT[me.kind]);
+    navigator.vibrate?.(hit > 9 ? [60, 40, 90] : 40);
+    if (!at) return;
+    const sin = Math.sin(me.heading), cos = Math.cos(me.heading), x = me.x + sin * at.along + cos * at.side, z = me.z + cos * at.along - sin * at.side;
+    wreck.shed(x, z, Math.atan2(sin * at.nz + cos * at.nx, cos * at.nz - sin * at.nx), hit, choice.color, me.y + 0.6, at.nz < -0.6);
+    if (hit > 7) sound.glass(Math.min(1, hit / 18));
+  }
+
   // своя машина: сразу простая, как только скачалась подробная — она
   async function setCar() {
     const mine = ++pressed, { kind, color } = choice, simple = quality().lite;
@@ -206,6 +232,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       if (cockpit) rig.root.add(cockpit);
       rig.dress(tuner.build(kind))?.then?.(() => rig?.kind === kind && view(cam));
       scene.add(rig.root);
+      if (service) dress(service.care.dents, false);
       view(cam);
     };
     cockpit = wheelView = cabinLive = null;
@@ -563,6 +590,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         sky = createSky(scene, renderer);
         fx = createFx(scene);
         fx.dress(climate.season);
+        wreck = createWreck({
+          scene, streets, fx, sound, blocked: (x, z) => city.blocked(x, z), much: () => ({ tiny: 0.3, low: 0.55, mid: 0.85 }[level] ?? 1),
+          season: () => ({ name: climate.season, cover: climate.now.cover }),
+        });
+        for (const m of broken.splice(0)) wreck.put(m, m.ago ?? 0);
         sky2 = createFireworks(scene, { sparks: { tiny: 4500, low: 11000, mid: 26000 }[level] ?? 40000 });
         party = createNewYear({ sound, voice });
         lampMap = createGlow(settings.quality === 'tiny' ? 256 : 512);
@@ -599,6 +631,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       });
       service ??= createService({
         me: () => me, here, coins: () => who()?.coins ?? 0, electric: () => !!CARS[me.kind].engine.electric, send, note, sound, fx, racing: () => !!racer?.on,
+        bent: (dents) => dress(dents),
         route: (v) => {
           toggle('citymap', true);
           guide.open();
@@ -662,6 +695,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     warming = true;
     go.textContent = 'Почти готово…';
     setCar();
+    send({ t: 'dents', list: service.care.dents });
     if (!keep) {
       park(VENUES.find((v) => v.id === 'hall'));
       note('Это Алматы. Клуб, кино, библиотека, игры и каток есть на карте: выберите и езжайте по маршруту', 8000);
@@ -1331,6 +1365,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       root.rotation.y += turn * k;
       t.car.roll((root.position.x - ox) * Math.sin(d.h) + (root.position.z - oz) * Math.cos(d.h), -turn * 2);
       if (t.build !== d.u) t.car.dress((t.build = d.u));
+      if (t.dents !== scars.get(p.id)) t.car.dent((t.dents = scars.get(p.id)) ?? []);
       t.car.lights(d.l ?? 0, night, blink);
       const away = Math.hypot(d.x - eye.x, d.z - eye.z);
       root.visible = away < 700;
@@ -1359,6 +1394,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     for (const [id, t] of drivers) if (!seen.has(id)) {
       scene.remove(t.car.root);
+      t.car.scrap();
       if (t.man) scene.remove(t.man.root);
       sound.horn(id, false);
       drivers.delete(id);
@@ -1389,6 +1425,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     for (const [id, c] of cars) if (!alive.has(id)) {
       scene.remove(c.car.root);
+      c.car.scrap?.();
       cars.delete(id);
     }
     tyres ??= createWheels(scene);
@@ -1426,6 +1463,13 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     sound.around(near.filter((c) => c.far < 45 && !c.electric).sort((a, b) => a.far - b.far).slice(0, 3));
   }
 
+  // где коснулись: dx, dz — от нас к тому, во что врезались
+  function touchAt(dx, dz, h = me.heading, fit = FIT[me.kind]) {
+    const sin = Math.sin(h), cos = Math.cos(h), along = dx * sin + dz * cos, side = dx * cos - dz * sin, long = Math.hypot(dx, dz) || 1;
+    const end = Math.abs(along) / fit.nose > Math.abs(side) / fit.x;
+    return { along: end ? Math.sign(along) * fit.nose : Math.max(fit.tail, Math.min(fit.nose, along)), side: end ? Math.max(-fit.x, Math.min(fit.x, side)) : Math.sign(side) * fit.x, nx: end ? (-side / long) * 0.4 : -Math.sign(side), nz: end ? -Math.sign(along) : (-along / long) * 0.3 };
+  }
+
   // удар о машину: каждая — два круга, спереди и сзади
   function bump(t) {
     if (rails && me.y > -2) for (const { bodies, v, dir } of rails.trams) for (const b of bodies) {
@@ -1441,15 +1485,12 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         const force = Math.abs(me.speed * Math.cos(me.heading - b.h) - v) * (end < deep ? 1 : 0.35);
         crashed = t;
         if (force < 1) continue;
-        sound.crash(Math.min(1, 0.3 + force / 18));
         sound.bell();
-        drift.drop();
-        jolt = Math.max(jolt, Math.min(1, force / 14));
-        service.hit(force);
+        smash(t, force, touchAt(-ox, -oz));
         me.speed *= 0.3;
       }
     }
-    const near = [...[...cars.values()].map((c) => ({ x: c.bot.x, z: c.bot.z, h: c.bot.h, y: c.bot.y, bot: c.bot })), ...[...drivers.values()].map((d) => ({ x: d.car.root.position.x, z: d.car.root.position.z, h: d.car.root.rotation.y, y: d.car.root.position.y })), ...police.units.map((u) => ({ x: u.x, z: u.z, h: u.heading, y: u.y, unit: u }))];
+    const near = [...[...cars.values()].map((c) => ({ x: c.bot.x, z: c.bot.z, h: c.bot.h, y: c.bot.y, bot: c.bot, car: c.car, c })), ...[...drivers.values()].map((d) => ({ x: d.car.root.position.x, z: d.car.root.position.z, h: d.car.root.rotation.y, y: d.car.root.position.y })), ...police.units.map((u) => ({ x: u.x, z: u.z, h: u.heading, y: u.y, unit: u }))];
     for (const o of near) {
       if (Math.hypot(o.x - me.x, o.z - me.z) > (o.bot?.bus ? 9 : 6) || Math.abs(o.y - me.y) > 2) continue;
       for (const a of [-1.3, 1.3]) for (const b of o.bot?.bus ? [-4.8, -2.4, 0, 2.4, 4.8] : [-1.3, 1.3]) {
@@ -1459,14 +1500,13 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         const before = me.speed, nx = me.x + (dx / d) * (1.85 - d), nz = me.z + (dz / d) * (1.85 - d);
         if (!city.blocked(nx, nz)) [me.x, me.z] = [nx, nz];
         if (t - crashed > 0.6) {
-          sound.crash(Math.min(1, 0.3 + Math.abs(me.speed) / 18));
-          drift.drop();
           // чем прямее удар, тем больше теряем; задеть боком — почти не мешает
           const into = Math.max(0, -Math.sign(me.speed) * (Math.sin(me.heading) * dx + Math.cos(me.heading) * dz) / d);
-          jolt = Math.max(jolt, Math.min(1, (into * Math.abs(me.speed)) / 14));
-          service.hit(into * Math.abs(me.speed));
+          const force = into * Math.abs(me.speed - (o.bot?.v ?? 0) * Math.cos(me.heading - o.h)), mx = (me.x + Math.sin(me.heading) * a + o.x + Math.sin(o.h) * b) / 2, mz = (me.z + Math.cos(me.heading) * a + o.z + Math.cos(o.h) * b) / 2;
+          smash(t, Math.max(0.5, force), touchAt(mx - me.x, mz - me.z));
+          // чужой машине достаётся не меньше
+          if (o.c && !o.bot.bus && force > 4) o.car.dent((o.c.dents = addDent(o.c.dents ?? [], dentOf(force, touchAt(mx - o.x, mz - o.z, o.h, FIT[o.bot.kind]), FIT[o.bot.kind]))));
           me.speed *= 1 - 0.8 * into;
-          crashed = t;
         }
         if (o.bot) o.bot.hazard = 6;
         const fault = Math.abs(before) > 4 && (o.unit ? before > o.unit.speed + 4 || o.unit.block : o.bot);
@@ -1634,6 +1674,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     rails?.update(seconds(), p.x, p.z, { tiny: 2, low: 4 }[settings.quality === 'auto' ? level : settings.quality] ?? 8);
     tower.light(night, hour(), t);
     streets.update(p.x, p.z, Math.round(q.see), q.rich);
+    wreck.update(dt, p);
     pulse.time.value = sheen.time.value = t;
     const was = flashing;
     flashing = climate.step(dt);
@@ -1772,26 +1813,57 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       const way = Math.atan2(road.segment.ux, road.segment.uz), off = Math.abs(wrap(way - me.heading)) < Math.PI / 2 ? wrap(way - me.heading) : wrap(way + Math.PI - me.heading);
       if (Math.abs(off) < 0.22) me.heading += off * Math.min(1, dt * 1.6);
     }
+    me.struck = null;
     // стена дома: скользим вдоль неё
     let hit = slide(me, [[fitted.x, fitted.nose], [0, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, 0], [-fitted.x, 0], [fitted.x, fitted.tail], [0, fitted.tail], [-fitted.x, fitted.tail]], me.y < -2 ? () => null : (x, z) => city.push(x, z) ?? rails?.push(x, z));
     // перила эстакады и стенка насыпи
     hit = Math.max(hit, slide(me, [[fitted.x, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, fitted.tail], [-fitted.x, fitted.tail]], (x, z) => city.decks.wall(x, z, me.y) ?? hill.push(x, z)));
     // деревья, столбы и стоящие машины держат, заборы и скамейки разлетаются
     if (me.y > -2) for (const p of rails?.posts(me.x, me.z) ?? []) hit = Math.max(hit, post(me, fitted, p));
-    streets.touch(me, fitted, (p) => (hit = Math.max(hit, post(me, fitted, p))), (x, z) => {
-      me.speed *= 0.88;
-      jolt = Math.max(jolt, 0.35);
-      sound.crash(0.35);
-      for (let i = 0; i < 5; i++) fx.puff(x + (Math.random() - 0.5) * 2, z + (Math.random() - 0.5) * 2, me.heading + Math.PI);
-    });
-    if (hit > 3 && t - crashed > 0.4) {
-      crashed = t;
-      sound.crash(Math.min(1, hit / 16));
-      drift.drop();
-      jolt = Math.min(1, hit / 14);
-      service.hit(hit);
-      navigator.vibrate?.(40);
+    const way = () => me.course + (me.speed < 0 ? Math.PI : 0), tell = (one) => send({ t: 'wreck', ...one });
+    // отбойник твёрдый: держит машину и гнётся
+    if (Math.abs(me.y) < 1) {
+      const rail = rails_(me, fitted, before, streets.guards(me.x, me.z));
+      if (rail) {
+        hit = Math.max(hit, rail.hit);
+        if (rail.hit > 3.2 && t - bentAt > 0.35) {
+          bentAt = t;
+          tell(wreck.bend(rail.x, rail.z, Math.atan2(rail.nx, rail.nz), rail.hit));
+        }
+        if (Math.abs(me.speed) > 5) { // скребём бортом
+          wreck.sparks(3, rail.x, 0.6, rail.z, Math.sin(me.course) * me.speed * 0.5, Math.cos(me.course) * me.speed * 0.5);
+          if (t - scraped > 0.16) {
+            scraped = t;
+            sound.scrape(Math.min(1, Math.abs(me.speed) / 25));
+          }
+        }
+      }
     }
+    const hard = (p) => {
+      const course = way();
+      hit = Math.max(hit, post(me, fitted, p));
+      if (p.broke && p.what && t - (p.what.hitAt ?? -9) > 0.5) {
+        p.what.hitAt = t;
+        const along = (me.x - p.what.x) * Math.sin(p.what.r) + (me.z - p.what.z) * Math.cos(p.what.r); // в какое место стоящей машины
+        tell(wreck.smash(p.what, course, p.broke, Math.max(-2.3, Math.min(2.3, along))));
+      }
+    };
+    const soft = (what) => {
+      const fast = Math.abs(me.speed);
+      me.speed *= what.flat ? 0.86 : 0.95;
+      jolt = Math.max(jolt, 0.3);
+      tell(wreck.smash(what, way(), fast));
+      if (fast > 6) service.hit(Math.min(7, fast * 0.32), { along: me.speed > 0 ? fitted.nose : fitted.tail, side: 0, nx: 0, nz: me.speed > 0 ? -1 : 1 }, fitted);
+    };
+    // кадры редкие, машина быстрая: проверяем весь путь, а не только конец, иначе столб проскочим насквозь
+    const end = { x: me.x, z: me.z }, hops = Math.min(8, Math.ceil(Math.hypot(end.x - before.x, end.z - before.z) / 1.1));
+    for (let k = 1; k <= hops || k === 1; k++) {
+      if (hops > 1) [me.x, me.z] = [before.x + ((end.x - before.x) * k) / hops, before.z + ((end.z - before.z) * k) / hops];
+      const was = hit;
+      streets.touch(me, fitted, hard, soft);
+      if (hit > was && hops > 1) break; // ударились: дальше в этом кадре не едем
+    }
+    if (hit > 3 && t - crashed > 0.4) smash(t, hit, me.struck);
     const sin = Math.sin(me.heading), cos = Math.cos(me.heading);
     // эстакада: высота под передними и задними колёсами
     const front = city.decks.at(me.x + sin * 1.4, me.z + cos * 1.4, me.y, me.heading), rear = city.decks.at(me.x - sin * 1.4, me.z - cos * 1.4, me.y, me.heading);
@@ -1853,7 +1925,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     rig.body.rotation.z += (-me.steer * Math.min(1, Math.abs(me.speed) / 14) * 0.062 - rig.body.rotation.z) * Math.min(1, dt * 7);
     rig.roll(me.speed * dt, me.steer);
     rig.lights(mask, night, blink);
-    headlights.intensity = lit ? 30 + night * 60 : 0;
+    headlights.intensity = lit ? (30 + night * 60) * rig.sight : 0;
     if (wheelView) wheelView.rotation.z = me.steer * 2.2;
     fx.beam(me.x + Math.sin(me.heading) * fitted.nose, me.y, me.z + Math.cos(me.heading) * fitted.nose, me.heading, lit ? night : 0);
     town1(dt, t, q, others);
@@ -2005,6 +2077,9 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     money, paid, plated, fined, job: (m) => jobs?.answer(m), tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m),
     serviced: (m) => service?.answer(m),
     weather: (m) => m && climate.heard(m),
+    wrecked: ({ t, ...m }) => (wreck ? wreck.put(m, m.ago ?? 0) : broken.push(m)),
+    dented: (id, list) => scars.set(id, list),
+    get wreck() { return wreck; },
     get climate() { return climate; },
     homes: (list) => {
       residents.list = list;

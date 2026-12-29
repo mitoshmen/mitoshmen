@@ -106,7 +106,7 @@ export function slide(car, corners, push) {
     const sin = Math.sin(car.heading), cos = Math.cos(car.heading);
     for (const [side, along] of corners) {
       const out = push(car.x + sin * along + cos * side, car.z + cos * along - sin * side);
-      if (out && (!deep || out.depth > deep.depth)) deep = { ...out, along };
+      if (out && (!deep || out.depth > deep.depth)) deep = { ...out, along, side };
     }
     if (!deep) break;
     hit = Math.max(hit, shove(car, deep));
@@ -114,26 +114,38 @@ export function slide(car, corners, push) {
   return hit;
 }
 
+// самый сильный удар за кадр: где коснулись кузова и куда его вдавило, в координатах машины
+function strike(car, hit, x, z, along, side, thin) {
+  if (hit <= (car.struck?.hit ?? 0)) return;
+  const sin = Math.sin(car.heading), cos = Math.cos(car.heading);
+  car.struck = { hit, along, side, nx: x * cos - z * sin, nz: x * sin + z * cos, thin };
+}
+const inward = (car, x, z) => -(Math.sin(car.course) * x + Math.cos(car.course) * z) * Math.sign(car.speed || 1);
+
 // вытолкнуть машину из препятствия по нормали: в лоб останавливается, вскользь почти не теряет ход
-function shove(car, { x, z, depth }) {
+function shove(car, { x, z, depth, along = 0, side = 0, thin = false }) {
   car.x += x * (depth + 0.01);
   car.z += z * (depth + 0.01);
-  const way = Math.sign(car.speed || 1), into = -(Math.sin(car.course) * x + Math.cos(car.course) * z) * way;
+  const into = inward(car, x, z);
   if (into <= 0) return 0;
   const hit = into * Math.abs(car.speed);
+  strike(car, hit, x, z, along, side, thin);
   car.speed *= into > 0.8 ? -0.12 : 1 - 0.75 * into * into;
   if (into > 0.8) return hit;
   // нос разворачивает вдоль стены
-  const wall = Math.atan2(z, -x), along = Math.cos(car.heading - wall) >= 0 ? wall : wall + Math.PI;
-  const turn = Math.atan2(Math.sin(along - car.heading), Math.cos(along - car.heading));
+  const wall = Math.atan2(z, -x), course = Math.cos(car.heading - wall) >= 0 ? wall : wall + Math.PI;
+  const turn = Math.atan2(Math.sin(course - car.heading), Math.cos(course - car.heading));
   car.heading += Math.max(-0.06, Math.min(0.06, turn));
   car.course = car.heading;
   car.slip = 0;
   return hit;
 }
 
-// дерево, столб, стоящая машина: круг против прямоугольника кузова
-export function post(car, { x: half, nose, tail }, { x, z, r }) {
+// Дерево, столб, стоящая машина: круг против прямоугольника кузова.
+// hold — какой удар (м/с) вещь выдержит: сильнее — ломается, машина проходит дальше и теряет столько, сколько ушло на слом.
+// heavy — не ломается, а отъезжает (стоящая машина, бак). В обоих случаях p.broke — сила удара.
+export function post(car, { x: half, nose, tail }, p) {
+  const { x, z, r, hold = Infinity, heavy = false } = p;
   const sin = Math.sin(car.heading), cos = Math.cos(car.heading), dx = x - car.x, dz = z - car.z;
   const along = dx * sin + dz * cos, side = dx * cos - dz * sin;
   const a = Math.max(tail, Math.min(nose, along)), b = Math.max(-half, Math.min(half, side));
@@ -142,9 +154,42 @@ export function post(car, { x: half, nose, tail }, { x, z, r }) {
   if (d < 1e-4) { // центр столба уже внутри кузова: выходим через ближайший край
     const out = [[along - nose, 1, 0], [tail - along, -1, 0], [side - half, 0, 1], [-half - side, 0, -1]].sort((p, q) => q[0] - p[0])[0];
     [d, ga, gb] = [out[0], -out[1], -out[2]];
-    return shove(car, { x: sin * ga + cos * gb, z: cos * ga - sin * gb, depth: r - d });
+  } else {
+    ga /= d;
+    gb /= d;
   }
-  ga /= d;
-  gb /= d;
-  return shove(car, { x: sin * ga + cos * gb, z: cos * ga - sin * gb, depth: r - d });
+  const way = { x: sin * ga + cos * gb, z: cos * ga - sin * gb, depth: r - d, along: a, side: b, thin: !heavy };
+  const hit = Math.max(0, inward(car, way.x, way.z)) * Math.abs(car.speed);
+  if (hit > hold) {
+    p.broke = hit;
+    if (!heavy) {
+      const felt = Math.min(hit, hold + (hit - hold) * 0.3);
+      strike(car, felt, way.x, way.z, a, b, true);
+      car.speed *= Math.sqrt(1 - (hold / hit) ** 2) * 0.94;
+      return felt;
+    }
+  }
+  return shove(car, way);
+}
+
+// Отбойник: линия из секций по 4 м. from — где машина была кадр назад: по этому решаем, с какой она стороны.
+// sections: { x, z, ux, uz, give(вдоль, сторона) } — give: насколько балку уже отогнуло в этом месте
+export const RAIL = 2;
+export function rails(car, { x: half, nose, tail }, from, sections) {
+  if (!sections.length) return null;
+  let touched = null;
+  const hit = slide(car, [[half, nose], [0, nose], [-half, nose], [half, nose / 2], [-half, nose / 2], [half, 0], [-half, 0], [half, tail / 2], [-half, tail / 2], [half, tail], [0, tail], [-half, tail]], (x, z) => {
+    let out = null;
+    for (const s of sections) {
+      const on = (x - s.x) * s.ux + (z - s.z) * s.uz;
+      if (Math.abs(on) > RAIL + 0.05) continue;
+      const home = (from.x - s.x) * -s.uz + (from.z - s.z) * s.ux >= 0 ? 1 : -1; // с этой стороны машина и должна остаться
+      const off = ((x - s.x) * -s.uz + (z - s.z) * s.ux) * home + s.give(on, home), depth = 0.1 - off;
+      if (depth <= 0 || depth > 4 || (out && depth <= out.depth)) continue;
+      out = { x: -s.uz * home, z: s.ux * home, depth };
+      touched = { x: s.x + s.ux * on, z: s.z + s.uz * on, nx: -out.x, nz: -out.z };
+    }
+    return out;
+  });
+  return touched && { ...touched, hit };
 }

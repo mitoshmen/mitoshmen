@@ -17,6 +17,8 @@ import * as asyk from './lib/games/asyk.js';
 import { Moments } from './lib/moments.js';
 import { Races } from './lib/race.js';
 import { Slopes } from './lib/slopes.js';
+import { Wrecks } from './lib/wrecks.js';
+import { cleanDents } from './public/js/drive/dents.js';
 import { Wallet } from './lib/wallet.js';
 import { createStations } from './lib/stations.js';
 import { createWeather } from './lib/weather.js';
@@ -87,7 +89,7 @@ const sockets = new Map(); // id -> ws
 let timers = [];
 
 const send = (ws, msg) => ws.readyState === 1 && ws.send(JSON.stringify(msg));
-const broadcast = (msg) => sockets.forEach((ws) => send(ws, msg));
+const broadcast = (msg, except = null) => sockets.forEach((ws, id) => id !== except && send(ws, msg));
 const weather = createWeather({ changed: (now) => broadcast({ t: 'weather', now }) });
 // деньги, покупки или рекорд изменились: гостю — подписанный кошелёк в браузер, хозяину аккаунта — запись в базу
 const coins = (id) => {
@@ -104,6 +106,7 @@ const races = (room.races = new Races(JSON.parse(readFileSync(new URL('public/al
   tell: (id, m) => sockets.has(id) && send(sockets.get(id), m), paid: coins, crowd: () => [...room.players.values()].filter((p) => p.drive),
 }));
 const slopes = (room.slopes = new Slopes(JSON.parse(readFileSync(new URL('public/tau/plan.json', import.meta.url)))));
+const wrecks = new Wrecks(); // сломанное на улицах
 const moments = new Moments(); // живут, пока работает сервер
 const GAMES = { pool, cards, togyz, durak, chess, draughts, domino, asyk };
 const tables = Object.fromEntries(Object.keys(SPOTS).map((k) => [k, new Table(GAMES[k])]));
@@ -163,6 +166,7 @@ wss.on('connection', (ws, req) => {
       if (sockets.size >= MAX_PLAYERS) return ws.close(1013, 'full'), null;
       const p = room.join(m.name, m.look, from);
       Object.defineProperty(p, 'account', { value: account }); // наружу не уходит
+      Object.defineProperty(p, 'dents', { value: [], writable: true }); // вмятины рассылаются отдельно и редко
       sockets.set(p.id, ws);
       return (me = p);
     };
@@ -171,7 +175,8 @@ wss.on('connection', (ws, req) => {
       const kick = (why) => { bye(); ws.close({ removed: 4003, expired: 4004 }[why] ?? 4001, why); };
       if (!await door.settle(owner.id, req, (from) => enter(from, owner.id), kick)) return ws.close(4002, 'account');
     } else if (!enter(saved)) return;
-    send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now(), weather: weather.now(), account: me.account > 0 });
+    send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now(), wrecks: wrecks.all(), weather: weather.now(), account: me.account > 0 });
+    for (const p of room.players.values()) if (p !== me && p.dents.length) send(ws, { t: 'dents', id: p.id, list: p.dents });
     weather.tick();
     coins(me.id);
     if (me.flat.jk >= 0) {
@@ -235,6 +240,12 @@ wss.on('connection', (ws, req) => {
       if (!paid) return;
       coins(me.id);
       send(ws, { t: 'drift', tenge: paid });
+    } else if (m.t === 'wreck' && every('wreck', 60)) {
+      const one = wrecks.add(me, m);
+      if (one) broadcast({ t: 'wreck', ...one }, me.id);
+    } else if (m.t === 'dents' && every('dents', 150)) {
+      me.dents = cleanDents(m.list);
+      broadcast({ t: 'dents', id: me.id, list: me.dents }, me.id);
     } else if (m.t === 'metro' && every('metro', 300)) {
       if (room.descend(me.id, m.i) && room.fare(me.id)) coins(me.id);
     } else if (m.t === 'ride' && every('ride', 1500)) {
