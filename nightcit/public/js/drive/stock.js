@@ -182,11 +182,26 @@ export function dimmed(mesh) {
   mesh.onAfterShadow = (r, o, c, s, geo) => geo.userData.dim && geo.setDrawRange(0, geo.userData.dim[0]);
 }
 
+// у профлиста в модели одна сторона: добавляем изнанку, иначе со двора или с дороги видны только столбы
+function lined(geo) {
+  const { index, attributes: a } = geo, back = [];
+  for (let i = 0; i < index.count; i += 3) if (a.extra.getY(index.getX(i)) > 0.5) back.push(index.getX(i + 2), index.getX(i + 1), index.getX(i));
+  const n = a.position.count, out = new THREE.BufferGeometry();
+  for (const [name, v] of Object.entries(a)) {
+    const list = new Float32Array(v.array.length * 2);
+    list.set(v.array);
+    list.set(name === 'normal' ? v.array.map((k) => -k) : v.array, v.array.length);
+    out.setAttribute(name, new THREE.BufferAttribute(list, v.itemSize));
+  }
+  return out.setIndex([...index.array, ...back.map((i) => i + n)]);
+}
+
 export async function loadStock() {
   if (shapes.size) return;
   await MeshoptSimplifier.ready;
   for (const { scene } of await Promise.all(['street', 'yard', 'parked', 'roadside', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
     for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
+  shapes.set('fence_sheet', lined(shapes.get('fence_sheet')));
 }
 export const addShape = (name, geometry) => shapes.set(name, geometry);
 export const shape = (name) => shapes.get(name);
