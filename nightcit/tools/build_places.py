@@ -123,37 +123,6 @@ N.arch(m, 9, 33, 9, 'lm_white', 'lm_curtain', -0.6, 0.6, 0.6)
 tube('lm_red', [(0, -4, 40), (0, -4, 66)], (0.7, 0.15), 6, 1)
 finish('lm_tvstudio')
 
-# ---------- Национальный банк: длинный ребристый корпус ----------
-ring = outline('nbank')
-block(ring, 0, 4.6, 'lm_granite', 'lm_window', 4.6, 4.2, 0.6, 0.6, parapet=0)
-block(grow(ring, 0.6), 4.6, 24, 'lm_beige', 'lm_bronze', 3.9, 3.0, 0.6, 0.72, ('lm_white', 0.6), 1.0, cornice='lm_white')
-x0, y0, x1, y1 = bounds(ring)
-E = Side((15, y0), (13, y1))
-m = E.long * 0.5
-E.box('lm_white', m - 15, m + 15, 0, 27, -6, 3)
-E.glass(m - 12, m + 12, 0.6, 22, 8, 6, 3.1, frame='lm_dark')
-E.sign('ҰЛТТЫҚ БАНК', 'lm_gold', m, 24.6, 2.6, 3.2)
-finish('lm_nbank')
-
-# ---------- Центральный бассейн: ванна под складчатой крышей ----------
-ring = outline('pool')
-x0, y0, x1, y1 = bounds(ring)
-block(ring, 0, 9, 'lm_concrete', 'lm_curtain', 9, 4.4, 0.8, 0.76, ('lm_white', 0.6), 0.7, parapet=0.6)
-for i in range(7):  # складки крыши над чашей
-    a, b = 2 + i * 8.4, 2 + (i + 1) * 8.4
-    m = (a + b) / 2
-    for p, q, zp, zq in ((a, m, 10, 15), (m, b, 15, 10)):
-        quad('lm_snow', (x0 + 1, p, zp), (x1 - 3, p, zp), (x1 - 3, q, zq), (x0 + 1, q, zq))
-    for x, s in ((x0 + 1, -1), (x1 - 3, 1)):
-        tri = [(x, a, 9.6), (x, b, 9.6), (x, b, 10), (x, m, 15), (x, a, 10)]
-        t = tri if s > 0 else tri[::-1]
-        quad('lm_curtain', t[0], t[1], t[2], t[3], 0.4)
-        quad('lm_curtain', t[0], t[3], t[4], t[4], 0.4)
-N = Side((x1 - 3, y1), (x0 + 1, y1))
-N.glass(2, N.long - 2, 0.5, 8.6, 11, 2, 0.2, frame='lm_white')
-N.sign('БАССЕЙН', 'lm_sign_blue', N.long / 2, 11.4, 2.4, 0.2)
-finish('lm_pool')
-
 # ---------- «Форум»: светлые панели и стеклянный угол ----------
 ring = outline('forum')
 block(ring, 0, 7, 'lm_dark', 'lm_curtain', 7, 5, 0.9, 0.84, ('lm_white', 0.5), 0.4, parapet=0)
@@ -228,45 +197,6 @@ N.sign('ҰЛТТЫҚ КІТАПХАНА', 'lm_gold', m, 17.3, 1.7, 3.1)
 for i in range(4):
     N.box('lm_granite', m - 24 + i, m + 24 - i, i * 0.25, i * 0.25 + 0.25, 0, 9 - i)
 finish('lm_natlib')
-
-# ---------- музей имени Кастеева: ребристый каменный верх на стеклянном цоколе ----------
-ring = outline('kasteev')
-block(grow(rect(-22, -63, 34, 55), -3), 0, 4.6, 'lm_dark', 'lm_curtain', 4.6, 3.6, 0.9, 0.86, parapet=0)
-block(rect(-58, 14, -22, 26), 0, 4.6, 'lm_white', 'lm_curtain', 4.6, 3.6, 0.8, 0.7)
-body = rect(-22, -63, 34, 55)
-block(body, 4.6, 15, 'lm_white', None, parapet=0.9)
-for side in sides(-22, -63, 34, 55):
-    k = int(side.long / 1.9)
-    for i in range(k):  # каменные рёбра треугольного сечения
-        u = side.long * (i + 0.5) / k
-        a, b = side.at(u - 0.8, 4.6, 0), side.at(u + 0.8, 4.6, 0)
-        c = side.at(u, 4.6, 0.95)
-        up = lambda p: (p[0], p[1], 15.9)
-        quad('lm_white', a, c, up(c), up(a))
-        quad('lm_white', c, b, up(b), up(c))
-block(rect(-12, -30, 24, 20), 15, 19.5, 'lm_white', 'lm_curtain', 4.5, 3.6, 0.8, 0.7)
-for side in (sides(-22, -63, 34, 55)[1], sides(-22, -63, 34, 55)[3]):
-    m = side.long * 0.5
-    side.box('lm_white', m - 12, m + 12, 4.2, 5.4, 0, 7)
-    side.box('lm_granite', m - 13, m + 13, 0, 0.6, -3, 9)
-    side.glass(m - 10, m + 10, 0.6, 4.2, 7, 1, -2.6, frame='lm_dark')
-finish('lm_kasteev')
-
-# ---------- Дворец школьников: дуги корпусов вокруг ротонды и башня обсерватории ----------
-ring = outline('pupils')
-block(ring, 0, 13, 'lm_sand', 'lm_curtain', 4.3, 3.4, 0.56, 0.7, ('lm_white', 0.7), 1.1, parapet=0.9)
-rot = oval(21, 21, 2, 32, 2, 26)
-block(rot, 13, 21, 'lm_white', 'lm_curtain', 8, 4.1, 0.7, 0.8, ('lm_white', 0.9), 1.4, parapet=0.6)
-for i in range(16):  # кровля-цветок
-    a, b, m = (2 * math.pi * (i + k) / 16 for k in (0, 1, 0.5))
-    p, q = (2 + math.cos(a) * 22, 26 + math.sin(a) * 22, 21.6), (2 + math.cos(b) * 22, 26 + math.sin(b) * 22, 21.6)
-    top, tip = (2, 26, 34), (2 + math.cos(m) * 20, 26 + math.sin(m) * 20, 25.6)
-    for tri in ((p, tip, top), (tip, q, top), (p, q, tip)):
-        quad('lm_gold' if tri[2] is tip else 'lm_white', *tri, tri[2])
-tube('lm_gold', [(2, 26, 33.6), (2, 26, 42)], (0.5, 0.08), 8, 1)
-lathe('lm_sand', [(6.4, 0), (5.6, 24), (7.4, 26), (7.4, 28.4), (6.6, 28.4)], (52, 26, 0), 16)
-dome('lm_gold', 52, 26, 28.4, 6.6, 6.6, 'lm_white')
-finish('lm_pupils')
 
 # ---------- Дворец спорта имени Балуана Шолака: стеклянный фасад под висячей крышей ----------
 ring = outline('sholak')
@@ -460,36 +390,6 @@ block(rect(x0 + 24, y0 + 8, x1 - 16, y1 - 8), 19, 29, 'lm_sand', None, cornice='
 S = sides(x0 - 1, y0 - 1, x1 + 1, y1 + 1)[0]
 S.box('lm_beige', S.long / 2 - 16, S.long / 2 + 16, 4.4, 5.6, 0, 7)
 finish('lm_sats', T)
-
-# ---------- Музей искусств Алматы: два объёма, светлый камень и металл ----------
-T = -14.5
-ring = outline('arts', T)
-x0, y0, x1, y1 = bounds(ring)
-block(rect(x0 + 8, y0 + 20, x1 - 12, y1 - 12), 0, 7, 'lm_dark', 'lm_curtain', 7, 4, 0.94, 0.88, parapet=0)
-stone, metal = [(x0 + 6, y0 + 16), (x1 - 40, y0 + 16), (x1 - 40, y1 - 34), (x0 + 30, y1 - 34), (x0 + 30, y1 - 10), (x0 + 6, y1 - 10)], [(x0 + 34, y1 - 30), (x1 - 34, y1 - 30), (x1 - 34, y0 + 18), (x1 - 8, y0 + 18), (x1 - 8, y1 - 8), (x0 + 34, y1 - 8)]
-block(stone, 7, 21, 'lm_sand', None, parapet=1)
-block(metal, 5, 25, 'lm_grey', None, parapet=1, roof='lm_grey')
-for a, b in zip(stone, stone[1:] + stone[:1]):
-    side = Side(a, b)
-    for k in range(1, 5):  # швы каменной облицовки
-        side.panel('lm_beige', 0, side.long, 7 + k * 2.8, 7.12 + k * 2.8, 0.03)
-    if side.long > 40:
-        side.glass(side.long * 0.3, side.long * 0.44, 7, 20, 3, 4, 0.1, frame='lm_dark')
-for a, b in zip(metal, metal[1:] + metal[:1]):
-    side = Side(a, b)
-    side.fins('lm_white', 0.4, side.long - 0.4, 5, 26, max(3, int(side.long / 1.6)), 0.12, 0, 0.35)
-finish('lm_arts', T)
-
-# ---------- «Алматы Театр»: стеклянное фойе за белыми ламелями ----------
-ring = outline('theatre')
-block(ring, 0, 19, 'lm_grey', 'lm_curtain', 6.3, 3.2, 0.94, 0.9, parapet=0)
-for a, b in zip(ring, ring[1:] + ring[:1]):
-    side = Side(a, b)
-    if side.long > 1.2:
-        side.fins('lm_white', 0, side.long, 4.6, 20, max(2, round(side.long / 1.5) + 1), 0.22, 0.4, 1.9)
-block(grow(ring, 2.2), 20, 21.4, 'lm_white', None, parapet=0)
-block(rect(-22, -34, 22, 16), 21.4, 31, 'lm_brown', None, parapet=0.8)
-finish('lm_theatre')
 
 # ---------- Консерватория: светлый классический корпус с портиком ----------
 ring = outline('conservatory')

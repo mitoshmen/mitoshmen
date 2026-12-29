@@ -672,3 +672,162 @@ if need('officers'):
         else:
             block(ring, 0, high, stone, 'lm_window', 4, 3.6, 0.6, 0.6, parapet=0.6)
     finish('lm_officers')
+
+# ---------- Дворец школьников: дуги корпусов, круглые башенки, золотой купол и башня обсерватории ----------
+if need('pupils'):
+    Q = parts('pupils')
+    shell, light, slate = tint('#E3CF96', 0.75), tint('#EFE7D4', 0.6), tint('#6A6A6A', 0.6)
+    for i, q in enumerate(Q):
+        ring, low, high = q['ring'], q['low'], q['high']
+        x, y = middle(ring)
+        if i in (1, 2, 23):
+            continue
+        area = size(ring)
+        if q.get('wall') == '#BABABA' and area < 60 or not q.get('wall'):  # круглые башенки вдоль дуги
+            r = math.sqrt(area / math.pi)
+            lathe(light, [(r, 0), (r, high - 1.6), (r * 1.12, high - 1.2), (r * 1.12, high), (r * 0.9, high)], (x, y, 0), 18)
+            lathe(slate, [(r * 0.96, high), (0, high + r * 0.8)], (x, y, 0), 18)
+            for k in range(6):
+                a = 2 * math.pi * (k + 0.5) / 6
+                rbox('lm_bronze', (0.14, 0.8, high - 6), (x + math.cos(a) * r, y + math.sin(a) * r, high / 2 - 0.4), 0.0, rot=(0, 0, a))
+        else:
+            block(ring, low, high, light if i in (22, 28) else shell, None if low > 9 else 'lm_window', 4.4, 3.6, 0.52, 0.66, None if low > 9 else (light, 0.6), 0.6, parapet=0.9)
+            if not low:
+                band(ring, light, high - 1, high + 1, 0.5, 1)
+    x, y = middle(Q[23]['ring'])
+    r = math.sqrt(size(Q[23]['ring']) / math.pi)
+    lathe(light, [(r + 1.2, 16.8), (r + 1.2, 18.6), (r, 18.6)], (x, y, 0), 40)
+    for k in range(20):  # складчатый золотой шатёр
+        a, b, m = (2 * math.pi * (k + t) / 20 for t in (0, 1, 0.5))
+        p, q_ = ((x + math.cos(t) * r, y + math.sin(t) * r, 18.4) for t in (a, b))
+        tip, top = (x + math.cos(m) * r * 0.96, y + math.sin(m) * r * 0.96, 22.4), (x, y, 35)
+        quad('lm_leaf', p, tip, top, top)
+        quad('lm_leaf', tip, q_, top, top)
+        quad('lm_window', p, q_, tip, tip, random.random())
+    lathe('lm_gold', [(0.6, 34.4), (0.1, 41)], (x, y, 0), 8)
+    x, y = middle(Q[1]['ring'])  # башня обсерватории
+    lathe(shell, [(3.4, 0), (3.2, 27), (5, 28.4), (5, 32), (3.4, 32)], (x, y, 0), 24)
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        rbox('lm_window', (0.1, 1.5, 1.9), (x + math.cos(a) * 5, y + math.sin(a) * 5, 30.2), 0.0, rot=(0, 0, a))
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        rbox(light, (0.5, 0.5, 27), (x + math.cos(a) * 3.4, y + math.sin(a) * 3.4, 13.5), 0.0, rot=(0, 0, a))
+    dome('lm_leaf', x, y, 32, 3.7, 4.4, 'lm_gold', 24)
+    finish('lm_pupils')
+
+# ---------- музей имени Кастеева: зубчатая каменная лента нависает над тёмным цоколем, на крыше синие фонари ----------
+if need('kasteev'):
+    Q = parts('kasteev')
+    stone, brown, blue = tint('#D2CBB6', 0.7), tint('#775F50', 0.8), tint('#5A8099', 0.7, 0.3)
+    block(Q[30]['ring'], 0, 4.4, brown, 'lm_curtain', 4.4, 3.8, 0.86, 0.8, parapet=0, roof=None)
+    hull = Q[28]['ring']
+    block(hull, 4, 14.4, stone, None, parapet=1)
+    cap(brown, hull[::-1], 4)
+    for s in edges(hull, 9):  # на гладких участках — каменные складки
+        n = max(2, round(s.long / 2.1))
+        for k in range(n):
+            u, w = s.long * k / n, s.long / n
+            quad(stone, s.at(u, 4, 0), s.at(u + w / 2, 4, 0.95), s.at(u + w / 2, 15.4, 0.95), s.at(u, 15.4, 0))
+            quad(stone, s.at(u + w / 2, 4, 0.95), s.at(u + w, 4, 0), s.at(u + w, 15.4, 0), s.at(u + w / 2, 15.4, 0.95))
+    band(hull, stone, 3.6, 4.4, 0.35, 4)
+    slab(stone, -59, 9, -28, 24, 4.1, 5.3)
+    columns([(-57, 10.6), (-57, 22.4), (-44, 10.6), (-44, 22.4)], 0, 4.1, 0.4, stone, False)
+    slab('lm_granite', -61, 7, -28, 26, 0, 0.4)
+    for i, q in enumerate(Q):
+        x, y = middle(q['ring'])
+        if i in (16, 28, 30):
+            continue
+        ring = q['ring']
+        if i in (20, 49):
+            block(ring, 14.4, 17 if i == 20 else 16, stone, 'lm_window', 2.6, 2.4, 0.8, 0.6, parapet=0, roof=None if i == 20 else 'lm_snow')
+            if i == 20:
+                for a, b in zip(ring, ring[1:] + ring[:1]):
+                    quad(blue, (*a, 17), (*b, 17), (x, y, 24), (x, y, 24))
+            continue
+        for a, b in zip(ring, ring[1:] + ring[:1]):  # световые фонари
+            quad(stone, (*a, 14.4), (*b, 14.4), (*b, 15.4), (*a, 15.4))
+            quad(blue, (*a, 15.4), (*b, 15.4), (x, y, 17), (x, y, 17))
+    finish('lm_kasteev')
+
+# ---------- Национальный банк: длинный золотистый корпус с тёмно-зелёными поясами ----------
+if need('nbank'):
+    Q = parts('nbank')
+    gold, green, light = tint('#C9A868', 0.8), tint('#66756A', 0.6, 0.5), tint('#E2D6BA', 0.6)
+    block(Q[0]['ring'], 0, 3.6, light, 'lm_curtain', 3.6, 3, 0.8, 0.7)
+    body = Q[3]['ring']
+    block(body, 0, 4.4, 'lm_granite', 'lm_curtain', 4.4, 3.8, 0.74, 0.74, ('lm_granite', 0.7), 0.4, parapet=0, roof=None)
+    block(body, 4.4, 21.4, gold, 'lm_window', 3.4, 2.9, 0.56, 0.66, (light, 0.6), 0.9, parapet=0)
+    for i, (low, high) in ((2, (13, 14.6)), (1, (21.2, 24))):
+        ring = Q[i]['ring']
+        block(ring, low, high, green, None, parapet=0.3)
+        cap(green, ring[::-1], low)
+    finish('lm_nbank')
+
+# ---------- Центральный бассейн: два полукруглых свода и светлый корпус ----------
+if need('pool'):
+    Q = parts('pool')
+    white, blue = tint('#E4E6E4', 0.6), tint('#5F93AE', 0.75, 0.45)
+    for i in (1, 2, 4, 6):
+        block(Q[i]['ring'], 0, Q[i]['high'], white, 'lm_curtain', 3.6, 3, 0.8, 0.7, (white, 0.35), 0.35, parapet=0.5)
+    block(Q[3]['ring'], 0, 11, white, 'lm_curtain', 5.4, 3, 0.82, 0.8, (white, 0.4), 0.9, cornice=white)
+    for i, base, rise, paint in ((5, 5, 7.4, blue), (0, 1.2, 6.4, 'lm_steel')):
+        ring = Q[i]['ring']
+        block(ring, 0, base, white, 'lm_curtain' if base > 3 else None, 5, 3.2, 0.86, 0.8, parapet=0, roof=None)
+        for p, q_ in pitched(ring, base, rise, 'round', paint, 0):
+            quad('lm_curtain', (p[0], p[1], base), (q_[0], q_[1], base), q_, p, random.random())
+            quad('lm_louver', (q_[0], q_[1], base), (p[0], p[1], base), p, q_)
+        (cx, cy), (ux, uy), a, b = frame(ring)
+        for k in range(int(a / 4) + 1):  # рёбра свода
+            d = -a + 2 * a * k / int(a / 4)
+            tube('lm_white', [(cx + ux * d - uy * b * math.sin(t), cy + uy * d + ux * b * math.sin(t), base + 0.12 + rise * math.cos(t)) for t in (math.radians(-90 + 15 * j) for j in range(13))], 0.16, 4, 1)
+    finish('lm_pool')
+
+# ---------- «Алматы Театр»: светлые ступени объёмов, круглая сцена и волна стеклянного фойе ----------
+if need('theatre'):
+    Q = parts('theatre')
+    white, pale = tint('#E6EAEC', 0.6), tint('#B9CCD4', 0.6)
+    for i, q in enumerate(Q):
+        ring, high = q['ring'], q['high']
+        if q.get('stuff') == 'glass':
+            block(ring, 0, high - 2, 'lm_louver', None, parapet=0)
+            for s in edges(ring):
+                s.glass(0, s.long, 0.2, high - 2, max(1, round(s.long / 2.2)), 4, 0.08, 'lm_curtain', 0.12)
+                s.fins('lm_white', 0, s.long, 0, high - 1, max(2, round(s.long / 2.2) + 1), 0.16, 0.05, 1.1)
+            block(grow(ring, 1.6), high - 2, high, white, None, parapet=0.2)
+        elif i in (3, 9):  # круглая сцена и зал: вертикальные ламели
+            block(ring, 0, high, pale, None, parapet=0.8)
+            for s in edges(ring, 1):
+                s.fins(white, 0, s.long, 18, high + 0.8, max(2, round(s.long / 1.6) + 1), 0.3, 0, 0.7)
+        else:
+            block(ring, 0, high, white if i in (0, 7, 8, 10) else pale, 'lm_window' if i in (8, 10) else None, 4.5, 4.4, 0.34, 0.5, parapet=0.9)
+    finish('lm_theatre')
+
+# ---------- Музей искусств Алматы: два сцепленных угла — ракушечник и ребристый металл ----------
+if need('arts'):
+    Q = parts('arts')
+    lime = tint('#D8CEB6', 0.7)
+    for i, q in enumerate(Q):
+        ring, high = q['ring'], q['high'] * 1.45
+        if i == 0:
+            block(ring, 0, 4, 'lm_concrete', None, parapet=0.3)
+        elif i == 5:  # стеклянная улица между объёмами
+            block(ring, 0, high, 'lm_louver', 'lm_curtain', 4.4, 3, 0.94, 0.92, parapet=0, roof='lm_mirror')
+        elif q.get('wall') == '#D3C48D':
+            block(ring, 0, high, lime, None, parapet=0.8)
+            for s in edges(ring, 6):
+                for k in range(1, 7):
+                    s.panel('lm_sand', 0, s.long, high * k / 7 - 0.05, high * k / 7 + 0.05, 0.03)
+                for k in range(int(s.long / 11)):
+                    u = 4 + k * 11 + random.random() * 3
+                    s.panel('lm_window', u, u + 1.1, 1, high - 3 - random.random() * 5, 0.06, random.random())
+        else:
+            block(ring, 0, high, 'lm_steel', None, parapet=0.8)
+            for s in edges(ring, 3):
+                s.panel('lm_curtain', 0.5, s.long - 0.5, 0.2, 3.8, 0.1, random.random())
+                n = max(2, round(s.long / 1.3))
+                for k in range(n):
+                    u, w = s.long * k / n, s.long / n
+                    quad('lm_steel', s.at(u, 4, 0.05), s.at(u + w * 0.5, 4, 0.5), s.at(u + w * 0.5, high + 0.8, 0.5), s.at(u, high + 0.8, 0.05))
+                    quad('lm_steel', s.at(u + w * 0.5, 4, 0.5), s.at(u + w, 4, 0.05), s.at(u + w, high + 0.8, 0.05), s.at(u + w * 0.5, high + 0.8, 0.5))
+    finish('lm_arts')
