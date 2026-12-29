@@ -129,7 +129,7 @@ function landmarks(scene, city, ready) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uCover;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(vec3(0.21, 0.205, 0.2), diffuseColor.rgb, uCover);');
       };
     }
-    const pane = /^lm_(window|curtain|bronze|skin|shop)$/.test(m.name), stone = /^lm_(white|concrete|beige|yellow|sand|granite|grey|turquoise|brown|cream|rose|peach)$/.test(m.name);
+    const pane = /^lm_(window|curtain|bronze|skin|shop)$/.test(m.name), stone = /^lm_(white|concrete|beige|yellow|sand|granite|grey|turquoise|brown|cream|rose|peach|c_[0-9a-f]+)$/.test(m.name);
     if ((!pane && !stone) || m.userData.lit) return;
     m.userData.lit = true;
     if (pane) m.envMapIntensity = 1.6;

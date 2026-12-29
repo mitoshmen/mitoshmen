@@ -106,25 +106,6 @@ for i in range(5):
     S.panel(('lm_blue', 'lm_sand')[i % 2], S.long * (0.11 + i * 0.07), S.long * (0.165 + i * 0.07), 1.2, 2.4, 0.78)
 finish('lm_mitu_glass', T)
 
-# ---------- политехнический университет Сәтбаева: длинный белый корпус с рёбрами ----------
-ring = outline('satbayev')
-x0, y0, x1, y1 = bounds(ring)
-block(ring, 0, 5, 'lm_granite', 'lm_curtain', 5, 4.4, 0.76, 0.72, parapet=0)
-block(ring, 5, 20.4, 'lm_white', 'lm_window', 3.85, 3.4, 0.6, 0.62, ('lm_white', 0.5), 1.1, parapet=1.2)
-hall = rect(0, -20, 80, 40)
-block(hall, 20.4, 26, 'lm_white', 'lm_curtain', 5.6, 4, 0.8, 0.6, ('lm_white', 0.5), 0.5)
-N = Side((74, y1 - 1), (4, y1 - 1))
-m = N.long / 2
-N.glass(m - 20, m + 20, 0.6, 18, 18, 4, 0.4, frame='lm_dark')
-for i in range(8):
-    u = m - 21 + i * 6
-    N.box('lm_white', u - 0.6, u + 0.6, 0, 20.4, 4.4, 5.8)
-N.box('lm_white', m - 23, m + 23, 20.4, 23.4, -2, 6.4)
-N.sign('ПОЛИТЕХНИКАЛЫҚ УНИВЕРСИТЕТ', 'lm_gold', m, 21.9, 1.6, 6.5)
-for i in range(5):
-    N.box('lm_granite', m - 25 + i, m + 25 - i, i * 0.22, i * 0.22 + 0.22, 0, 11 - i)
-finish('lm_satbayev')
-
 # ---------- энергоуниверситет: пятиэтажный угловой корпус ----------
 ring = outline('aues')
 block(ring, 0, 4.4, 'lm_granite', 'lm_window', 4.4, 3.6, 0.6, 0.6, parapet=0)

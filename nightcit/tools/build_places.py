@@ -36,30 +36,6 @@ for side in (S, W):
     side.sign('ЦУМ', 'lm_sign_red', m, 30, 6.4, -0.8, 0.4)
 finish('lm_tsum')
 
-# ---------- Көк Базар: широкая бетонная крыша над цветными витражами ----------
-ring = outline('bazaar')
-x0, y0, x1, y1 = bounds(ring)
-block(ring, 0, 6, 'lm_concrete', 'lm_window', 6, 4.6, 0.7, 0.7, ('lm_white', 0.6), 0.6)
-hall = rect(-58, -52, 60, 30)
-block(hall, 6, 15, 'lm_white', None, parapet=0)
-block(grow(hall, 3.4), 15, 18.4, 'lm_white', None, parapet=0.6)
-for side in sides(-58, -52, 60, 30):
-    n = int(side.long / 5.9)
-    for i in range(n):
-        a, b = side.long * i / n, side.long * (i + 1) / n
-        for k in range(3):
-            side.panel(('lm_curtain', 'lm_green', 'lm_gold', 'lm_curtain', 'lm_blue')[(i * 2 + k) % 5], a + 0.5, b - 0.5, 7.2 + k * 2.4, 9.4 + k * 2.4, 0.1, random.random())
-    side.fins('lm_white', 0, side.long, 6, 15, n + 1, 0.6, 0, 3.0)
-for i in range(4):
-    for k in range(3):
-        x, y = -40 + i * 27, -36 + k * 25
-        lathe('lm_white', [(6.4, 18.4), (6.2, 19.4), (0.6, 22.6), (0, 22.8)], (x, y, 0), 4)
-for side in (sides(-58, -52, 60, 30)[0], sides(x0, y0, x1, y1)[2]):
-    m = side.long / 2
-    z, o = (16.7, 3.9) if side.long < 120 else (8.4, 0.6)
-    side.sign('КӨК БАЗАР', 'lm_green', m, z, 3.0, o, 0.25)
-finish('lm_bazaar')
-
 # ---------- кинотеатр «Арман»: стеклянное фойе между глухими стенами с рельефами ----------
 ring = outline('arman')
 x0, y0, x1, y1 = bounds(ring)
@@ -98,23 +74,6 @@ S.sign('ТЕАТР ЛЕРМОНТОВА', 'lm_gold', m, 15.2, 1.9, 6.15, 0.12)
 for i in range(4):
     S.box('lm_granite', m - 25 + i * 0.7, m + 25 - i * 0.7, i * 0.3, i * 0.3 + 0.3, 0, 10 - i * 0.9)
 finish('lm_lermontov')
-
-# ---------- Резиденция Президента: белый камень, синее стекло и купол ----------
-ring = outline('residence')
-x0, y0, x1, y1 = bounds(ring)
-block(ring, 0, 15, 'lm_white', 'lm_curtain', 4.8, 4.2, 0.6, 0.72, ('lm_white', 0.8), 0.7, cornice='lm_sand')
-block(grow(ring, -9), 15, 20, 'lm_white', 'lm_curtain', 5, 3.8, 0.66, 0.7, ('lm_white', 0.6), 0.5, cornice='lm_sand')
-block(oval(13, 13, 2, 32), 20, 25, 'lm_white', 'lm_curtain', 5, 2.6, 0.6, 0.76, ('lm_white', 0.5), 0.5, parapet=0, cornice='lm_gold')
-dome('lm_blue', 0, 0, 25.4, 12.6, 9.6, 'lm_gold')
-tube('lm_gold', [(0, 0, 35), (0, 0, 46)], (0.24, 0.07), 8, 1)
-quad('lm_blue', (0.1, 0, 43), (4.6, 0, 43), (4.6, 0, 45.6), (0.1, 0, 45.6))
-quad('lm_blue', (4.6, 0, 43), (0.1, 0, 43), (0.1, 0, 45.6), (4.6, 0, 45.6))
-for side in sides(x0, y0, x1, y1)[::2]:
-    m = side.long / 2
-    side.columns(m - 15, m + 15, 6, 0.8, 13.4, 0.8, 4.4)
-    side.box('lm_white', m - 17.4, m + 17.4, 13.4, 16.4, -1, 6)
-    side.box('lm_granite', m - 19, m + 19, 0, 0.8, 0, 8)
-finish('lm_residence')
 
 # ---------- филармония имени Жамбыла: жёлтый дом с колоннадой ----------
 ring = outline('philharmonic')
@@ -176,18 +135,6 @@ E.glass(m - 12, m + 12, 0.6, 22, 8, 6, 3.1, frame='lm_dark')
 E.sign('ҰЛТТЫҚ БАНК', 'lm_gold', m, 24.6, 2.6, 3.2)
 finish('lm_nbank')
 
-# ---------- Дом офицеров: высокие белые пилоны и тяжёлый аттик ----------
-ring = outline('officers')
-block(ring, 0, 21, 'lm_concrete', 'lm_bronze', 4.2, 4.0, 0.72, 0.76, ('lm_white', 1.0), 1.6, parapet=0)
-block(grow(ring, 1.4), 21, 25, 'lm_white', None, parapet=0.4)
-k = max(range(len(ring)), key=lambda i: math.dist(ring[i], ring[(i + 1) % len(ring)]) - ring[i][0] * 0.2)  # длинная сторона к мемориалу
-side = Side(ring[k], ring[(k + 1) % len(ring)])
-m = side.long / 2
-side.box('lm_white', m - 13, m + 13, 0, 27.5, -4, 3.2)
-side.arch(m, 0.4, 20, 12, 'lm_sand', 'lm_bronze', 3.3, 0.9, 0.8)
-side.box('lm_granite', m - 15, m + 15, 0, 0.6, 0, 7)
-finish('lm_officers')
-
 # ---------- Центральный бассейн: ванна под складчатой крышей ----------
 ring = outline('pool')
 x0, y0, x1, y1 = bounds(ring)
@@ -231,32 +178,6 @@ for x, s, z in ((34, 1, 15.6), (86, -1, 23.5), (158, 1, 35)):
     rbox('lm_window', (2.64, 2.04, 0.9), (x, s * 3.6, z - 2.9), 0.2, 1)
     tube('lm_dark', [(x, s * 3.6, z - 2), (x, s * 3.6, z)], 0.07, 4, 1)
 finish('lm_cablecar')
-
-# ---------- гостиница «Алматы»: изогнутая пластина напротив оперы ----------
-ring = outline('almaty_hotel')
-block(ring, 0, 7.4, 'lm_granite', 'lm_curtain', 3.7, 4, 0.84, 0.72, ('lm_white', 0.4), 0.3)
-
-
-def bend(t, off):  # дуга главного корпуса, вогнутая к театру
-    return (-46 + 100 * t + 0.0, -31 + 21 * (2 * t - 1) ** 2 + off)
-
-
-n = 14
-front, back = [bend(i / n, 0) for i in range(n + 1)], [bend(i / n, 14) for i in range(n, -1, -1)]
-block(front + back, 7.4, 33.4, 'lm_white', 'lm_window', 3.25, 3.4, 0.66, 0.6, parapet=1.2)
-for i in range(n):
-    side = Side(front[i], front[i + 1])
-    for f in range(8):  # сплошные ленты балконов
-        z = 7.6 + f * 3.25
-        side.box('lm_white', 0, side.long, z, z + 1.0, 0.9, 1.1)
-        side.box('lm_concrete', 0, side.long, z - 0.15, z, 0, 1.1)
-    side.box('lm_concrete', -0.14, 0.14, 7.4, 33.4, 0, 1.1)
-block([bend(0.36, 4), bend(0.64, 4), bend(0.64, 13), bend(0.36, 13)], 33.4, 37.4, 'lm_dark', None)
-side = Side(bend(0.3, -0.2), bend(0.7, -0.2))
-side.sign('АЛМАТЫ', 'lm_sign_red', side.long / 2, 36.6, 3.6, 0, 0.3)
-side.box('lm_dark', 4, side.long - 4, 4.6, 5.3, 0, 6)
-ornament(side, 'lm_gold', 6, side.long - 6, 6.6, 0.9, 0.5)
-finish('lm_almaty_hotel')
 
 # ---------- гостиница «Отырар»: длинный корпус с лоджиями и восточными арками, круглый ресторан ----------
 ring = outline('otyrar')
@@ -404,20 +325,6 @@ for sx in (-1, 1):
         tube('lm_grey', [(x, y, 0), (x, y, 46)], (0.9, 0.45), 8, 1)
         rbox('lm_sign', (7, 0.6, 5), (x, y, 47), 0.05, rot=(0.25 * sy, 0, math.atan2(-sx, sy)))
 finish('lm_stadium')
-
-# ---------- «Достық Плаза»: стекло, светлые волны и скруглённый угол ----------
-ring = outline('dostyk_plaza')
-block(ring, 0, 6.6, 'lm_dark', 'lm_curtain', 6.6, 5, 0.92, 0.86, ('lm_white', 0.4), 0.3, parapet=0)
-for i in range(3):
-    z = 6.6 + i * 6.4
-    block(grow(ring, 2.2 - i * 0.5), z, z + 2.6, 'lm_white', None, parapet=0)
-    block(grow(ring, -0.6 - i * 0.5), z + 2.6, z + 6.4, 'lm_grey', 'lm_curtain', 3.8, 3.6, 0.95, 0.9, parapet=0)
-block(grow(ring, 1.0), 25.8, 27.6, 'lm_white', None, parapet=0)
-x0, y0, x1, y1 = bounds(ring)
-corner = oval(17, 17, 2, 28, x0 + 19, y1 - 20)
-block(corner, 0, 33, 'lm_grey', 'lm_curtain', 4.1, 3.2, 0.95, 0.9, ('lm_white', 0.2), 0.3, parapet=1)
-block(oval(18.6, 18.6, 2, 28, x0 + 19, y1 - 20), 33, 34.4, 'lm_white', None, parapet=0)
-finish('lm_dostyk_plaza')
 
 # ---------- КазНУ: башня ректората над ступенчатым основанием ----------
 ring = outline('kaznu')
