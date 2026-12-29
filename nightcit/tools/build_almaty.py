@@ -73,6 +73,7 @@ LOCAL = {'Al-Farabi Avenue': 'Әл-Фараби даңғылы', 'әл-Фара�
          'Rozybakiev Street': 'Розыбакиев көшесі', 'Birzhan Street': 'Біржан көшесі', 'Mustafin Street': 'Мұстафин көшесі', 'Nurgis Tlendiev Street': 'Тілендиев көшесі',
          'Aytiyev Street': 'Айтиев көшесі', 'Ashimbaev Street': 'Әшімбаев көшесі', 'Utepov Street': 'Өтепов көшесі', 'Luganskiy Street': 'Луганский көшесі',
          'Eastern Bypass Highway': 'Шығыс айналма жолы'}
+road_lines = []
 names, index, roads, major, major_half, small = [], {}, [], [], [], []
 pieces, wishes, raised = collections.defaultdict(list), [], []  # pieces: участок → [(узел в начале, узел в конце, номер дороги)]
 for row, high, roofed in rows:
@@ -107,6 +108,7 @@ for row, high, roofed in rows:
             raised.append([len(roads), lift] + ([1] if lift < 0 and any(x - 1e-6 <= (a + b) / 2 <= y + 1e-6 for x, y in roofed) else []))
         pieces[row['id']].append((start, end, len(roads)))
         roads.append([level, index[kk], flags, pack(coords)])
+        road_lines.append(shape)
         if level < 3:
             major.append(shape)
             major_half.append((ONEWAY if way else WIDTH)[level] / 2)
@@ -261,11 +263,15 @@ spot_names, spot_tree = list(spots), STRtree(list(spots.values()))
 house_tree = STRtree(houses)
 special = [next((houses[i] for i in sorted(house_tree.query(p, predicate='dwithin', distance=1))), None) for p in spots.values()]
 special_tree = STRtree([g for g in special if g is not None])
-buildings = []
+buildings, rest = [], []  # rest: дома в глубине кварталов и дворовые постройки, они едут отдельным файлом
 for number, (shape, row) in enumerate(zip(houses, info)):
     if shape.geom_type == 'MultiPolygon':
         shape = max(shape.geoms, key=lambda g: g.area)
-    if shape.area < 70 or HILL.intersects(shape):
+    if shape.area < 28 or HILL.intersects(shape):
+        continue
+    if shape.area < 70:
+        if number not in home_of and not len(special_tree.query(shape, predicate='dwithin', distance=30)):
+            rest.append((shape, row, kind_of(shape, row)))
         continue
     known = next((k for k in (spot_names[i] for i in sorted(spot_tree.query(shape, predicate='dwithin', distance=45))) if shape.distance(spots[k]) < (45 if k.startswith('nurly') and shape.area > 5000 else 1) and k not in outlines), None)
     if known:
@@ -294,8 +300,10 @@ for number, (shape, row) in enumerate(zip(houses, info)):
         # второй ряд: из-за первых домов видны только большие
         # корпуса студгородков стоят далеко от улиц, но пустого поля вокруг быть не должно
         if shape.area < 420 or kind == 5 or not len(tree.query(shape, predicate='dwithin', distance=440 if shape.area > 900 else 190)):
+            rest.append((shape, row, kind))
             continue
     elif shape.area < 160 and min(shape.distance(major[i]) for i in near) > 32:
+        rest.append((shape, row, kind))
         continue
     if any(shape.distance(major[i]) < major_half[i] + 1.5 for i in near):  # не на проезжей части
         continue
@@ -309,6 +317,37 @@ for number, (shape, row) in enumerate(zip(houses, info)):
     if not height:
         height = (3.6 if kind == 5 else (3.4, 3.4, 6.2, 6.2, 8.6)[round(abs(coords[0][0])) % 5] if shape.area < 330 else floors_near(shape, kind) * 3.1)
     buildings.append([max(3, round(height)), pack(coords), kind])
+
+
+# дома в глубине кварталов: почти все прямоугольные, поэтому на каждый хватает восьми байт (читает public/js/drive/city.js)
+lanes = [(s, (ONEWAY if r[2] & 1 else WIDTH)[r[0]] / 2) for r, s in zip(roads, road_lines)]
+lane_tree = STRtree([s for s, _ in lanes])
+small_ones, lost = [], 0
+for shape, row, kind in rest:
+    if any(shape.distance(lanes[i][0]) < lanes[i][1] + (0.4 if roads[i][0] < 4 else -0.6) for i in lane_tree.query(shape, predicate='dwithin', distance=12).tolist()):
+        lost += 1  # стоял бы на дороге
+        continue
+    height = row['height'] or (row['num_floors'] or 0) * 3.1
+    x, z = shape.centroid.coords[0]
+    if not height:
+        height = 3 if kind == 5 or shape.area < 60 else ((3.4, 3.4, 6.2, 6.2, 8.6)[round(abs(x)) % 5] if shape.area < 330 else floors_near(shape, kind) * 3.1)
+    box = shape.minimum_rotated_rectangle
+    ring = list(box.exterior.coords)
+    a, b = math.dist(ring[0], ring[1]), math.dist(ring[1], ring[2])
+    if shape.area > 330 or shape.area / box.area < 0.62 or max(a, b) > 60:
+        coords = list(shapely.geometry.polygon.orient(shape.simplify(1.2), -1).exterior.coords)[:-1]
+        if 2 < len(coords) <= 60:
+            buildings.append([max(3, round(height)), pack(coords), 1 if kind == 2 and height >= 20 else kind])  # «частный дом» в двадцать этажей — ошибка карты
+        continue
+    k = math.sqrt(shape.area / box.area)  # площадь остаётся настоящей
+    turn = math.atan2(ring[1][1] - ring[0][1], ring[1][0] - ring[0][0]) % math.pi
+    x, z = box.centroid.coords[0]
+    if abs(x) < 16300 and abs(z) < 16300:
+        small_ones.append((math.floor(x / 200), math.floor(z / 200), round(x * 2), round(z * 2), round(a * k * 4), round(b * k * 4), round(turn / math.pi * 256) % 256, min(31, max(3, round(height))) | (kind if kind < 6 else 2) << 5))
+small_ones.sort()
+_, _, *cols = zip(*small_ones)
+OUT.with_name('houses.bin').write_bytes(np.array([len(small_ones)], '<u4').tobytes() + b''.join(np.array(c, t).tobytes() for c, t in zip(cols, ('<i2', '<i2', 'u1', 'u1', 'u1', 'u1'))))
+print('в глубине кварталов', len(small_ones), 'на дороге', lost, 'байт', OUT.with_name('houses.bin').stat().st_size)
 
 
 def areas(name, keep, tolerance=6, least=2500, reach=0):

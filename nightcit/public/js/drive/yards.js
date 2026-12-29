@@ -8,7 +8,7 @@ const COATS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x5e141a, 0x1a2f55, 0xc9c2b2, 0x2f4
 const SHEET = [0x5b3a2c, 0x2f4a3c, 0x4a5260, 0x6b6157, 0x7a3a32]; // железо заборов частного сектора
 const RAILS = [0x3f6f58, 0x3d5f8c, 0xd9dce0, 0x4a4f58];
 
-export function furnish(t, { city, rich, put, free, inTile, area }) {
+export function furnish(t, { city, rich, put, free, inTile, area, beacon }) {
   const x0 = t.i * TILE, z0 = t.j * TILE;
   const ringOf = (p) => Array.from({ length: p.length / 2 }, (_, i) => [p[i * 2], p[i * 2 + 1]]);
   const middle = (ring) => ring.reduce(([x, z], p) => [x + p[0] / ring.length, z + p[1] / ring.length], [0, 0]);
@@ -56,6 +56,28 @@ export function furnish(t, { city, rich, put, free, inTile, area }) {
     }
   }
   if (rich < 0.2) return;
+  // стройки: каркас растёт этажами, низ уже заложен блоками; рядом кран, бытовки, бетон и песок
+  for (const f of t.frames) {
+    const c = Math.cos(f.turn), s = Math.sin(f.turn), at = (a, b) => [f.x + c * a - s * b, f.z + s * a + c * b], n = (k) => dice(f.x, f.z, k), walled = Math.floor(f.floors * 0.45);
+    for (let k = 0; k < f.floors; k++) put(k < walled ? 'site_wall' : 'site_floor', f.x, f.z, -f.turn, 1, null, k * 3.1);
+    put('site_top', f.x, f.z, -f.turn, 1, null, f.floors * 3.1);
+    const side = n(1) < 0.5 ? 1 : -1, near = (name, a, b, r) => free(...at(a, b), 2) && put(name, ...at(a, b), r - f.turn);
+    if (f.crane && free(...at(3, side * 11.4), 3)) {
+      put('site_crane', ...at(3, side * 11.4), n(2) * Math.PI * 2);
+      beacon(...at(3, side * 11.4), 54);
+    }
+    near('site_cabin', -13 + n(3) * 6, -side * 13.4, side > 0 ? 0 : Math.PI);
+    if (n(4) < 0.7) near('site_heap', 9, -side * 14, n(4) * 6);
+    if (n(5) < 0.8) near('site_pallets', -6, side * 11.5, n(5));
+    if (n(6) < 0.45) near('site_mixer', 17.5, side * 3, n(6) < 0.2 ? 0 : Math.PI);
+  }
+  t.hoards.forEach(([ax, az, bx, bz]) => {
+    const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, blue = dice(Math.floor(ax / 400), Math.floor(az / 400), 7) < 0.5;
+    for (let d = 1.5; d < len; d += 3) {
+      const x = ax + ux * d, z = az + uz * d;
+      if (inTile(x, z) && city.roadAt(x, z).gap > 1.6 && !city.blocked(x, z) && !city.claimed(x, z)) put('fence_sheet', x, z, Math.atan2(-uz, ux), 1, Math.floor(d / 3) % 4 ? (blue ? 0x2c5f9e : 0x3f7a55) : 0xe4e6e8);
+    }
+  });
   // ограды школ, садиков и новых комплексов
   for (const [ax, az, bx, bz] of t.fences) {
     const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, color = RAILS[Math.floor(dice(Math.floor(ax / 90), Math.floor(az / 90), 6) * RAILS.length)];

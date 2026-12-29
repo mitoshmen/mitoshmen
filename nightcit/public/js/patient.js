@@ -14,18 +14,21 @@ for (const Loader of [THREE.FileLoader, THREE.ImageLoader]) {
 }
 
 // свой запрос: если ответа нет дольше limit, спрашиваем снова
-export async function getJson(url, limit = 70000) {
+async function get(url, limit, read) {
   for (let n = 0; ; n++) {
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout?.(limit) });
       if (!r.ok) throw new Error(`${url}: ${r.status}`);
-      return await r.json();
+      return await read(r);
     } catch (e) {
       if (n >= PAUSES.length) throw e;
       await wait(PAUSES[n]);
     }
   }
 }
+
+export const getJson = (url, limit = 70000) => get(url, limit, (r) => r.json());
+export const getBytes = (url, limit = 70000) => get(url, limit, (r) => r.arrayBuffer());
 
 // сколько файлов уже пришло, от 0 до 1; показываем только рост
 export function watch(show) {

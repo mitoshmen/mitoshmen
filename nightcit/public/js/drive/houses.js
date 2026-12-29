@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { L, dice, styleOf } from './style.js';
 import { TILE } from './city.js';
 import { PARKED } from './stock.js';
+import { garden } from './plots.js';
 import { air } from './season.js';
 
 export const light = { night: { value: 0 }, sky: { value: new THREE.Color(0x9fc4ee) }, sun: { value: new THREE.Vector3(0.4, 0.6, 0.6) }, day: { value: 1 }, awake: { value: 0.6 }, festive: { value: 0 }, clock: { value: 0 } }; // общие для всех материалов
@@ -252,6 +253,7 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
     const floors = Math.max(1, Math.round((h - base) / storey)), top = Math.max(h, base + 2.6);
     const sides = ring.map(([ax, az], i) => Math.hypot(ring[(i + 1) % n][0] - ax, ring[(i + 1) % n][1] - az)), longest = Math.max(...sides);
     const pitched = n === 4 && h < 17 && !shed && (small || style === L.stalin || (style === L.brick && block < 0.6));
+    if (small && size > 45 && rich > 0.3) for (const [x, z] of garden(house, free)) tree(x, z, 0.62, 'ash');
     ring.forEach(([ax, az], i) => {
       const [bx, bz] = ring[(i + 1) % n], len = sides[i];
       if (len < 0.1) return;

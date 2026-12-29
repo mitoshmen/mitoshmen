@@ -9,10 +9,11 @@ import { prop } from '../props.js';
 import { RED, awakeAt, beamMaterial, beams, haloMaterial, halos, sheen } from './shine.js';
 import { TILE, sidewalk } from './city.js';
 import { FLOOR, OPEN, topOf } from './decks.js';
+import { wild } from './plots.js';
 import { HALF, PATH, arrows, lanesOf, without } from './joints.js';
 import { createLots, createSquares } from './lots.js';
 import { roofed } from './sink.js';
-import { addShape, fuse, loadStock, plainOf, pulse, shape, stockMaterial } from './stock.js';
+import { addShape, fuse, dimmed, loadStock, pairOf, plainOf, pulse, shape, stockMaterial } from './stock.js';
 import { facadeMaterial, facadeTexture, footMaterial, light, raise } from './houses.js';
 import { HOMES } from './places.js';
 import { asphaltMaterial, boreMaterial, paintMaterial } from './asphalt.js';
@@ -235,7 +236,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
   const [facade, snowMap, asphaltMap, packedMap, panelMap, turfMap, marks] = await Promise.all([facadeTexture(plain), tiled('snow'), tiled('asphalt'), tiled('packed'), tiled('wall'), tiled('turf'), landmarks(scene, city, ready), loadStock()]);
   packedMap.colorSpace = turfMap.colorSpace = THREE.NoColorSpace; // это высота снега и рисунок травы, а не цвет
   air.uTurf.value = turfMap;
-  await createLots(scene, city, asphaltMap);
+  const lots = await createLots(scene, city, asphaltMap);
   const smooth = facadeMaterial(facade, false), raised = facadeMaterial(facade, true);
   let walls = plain ? smooth : raised;
   const snow = untile(new THREE.MeshLambertMaterial({ map: snowMap }), 0.8);
@@ -285,8 +286,10 @@ export async function createStreets(scene, city, signals, plain = false, ready =
   const adGeo = new THREE.PlaneGeometry(6, 3);
 
   // дальше этого расстояния мелочь не видно: незачем рисовать
-  const REACH = { aircon_far: 260, tunnel_box: 200, tunnel_fan: 260, antenna: 420, vent: 420, balcony: 520, balcony_open: 420, bench: 210, bin: 160, porch: 280, fence: 260, fence_bars: 280, fence_sheet: 420, fence_brick: 420, park_lamp: 320, parked_a: 330, parked_b: 330, parked_c: 330, parked_d: 330, parked_e: 330, parked_f: 330, play_swing: 260, play_tower: 330, kiosk: 380, sign_cross: 240, sign_yield: 240, sign_main: 200, sign_stop: 240, gate_open: 260, lift_base: 260, dumpster: 260, atm: 240, bikes: 260, charger: 220, stand: 220, art: 420, fountain_dry: 320, snow_drift: 260, guard_rail: 340, school_porch: 420, estate_stone: 300 };
-  const POSTS = { road_lamp: 0.16, traffic_light: 0.16, billboard: 0.24, kiosk: 1.5, park_lamp: 0.13, play_tower: 0.9, sign_stop: 0.05, dumpster: 1.4, atm: 0.6, charger: 0.4, art: 0.9 };
+  const REACH = { aircon_far: 260, site_pallets: 260, site_heap: 330, site_mixer: 330, site_cabin: 400, tunnel_box: 200, tunnel_fan: 260, antenna: 420, vent: 420, balcony: 520, balcony_open: 420, bench: 210, bin: 160, porch: 280, fence: 260, fence_bars: 280, fence_sheet: 420, fence_brick: 420, park_lamp: 320, parked_a: 330, parked_b: 330, parked_c: 330, parked_d: 330, parked_e: 330, parked_f: 330, play_swing: 260, play_tower: 330, kiosk: 380, sign_cross: 240, sign_yield: 240, sign_main: 200, sign_stop: 240, gate_open: 260, lift_base: 260, dumpster: 260, atm: 240, bikes: 260, charger: 220, stand: 220, art: 420, fountain_dry: 320, snow_drift: 260, guard_rail: 340, school_porch: 420, estate_stone: 300 };
+  const SHEETS = { hole: 330, slush: 330, paint: 360, curb: 260, ditch: 260, paving: 440, court: 440, rubber: 440 };
+  const SHADELESS = /^(site_top|snow_drift|aircon_far|vent|antenna|ny_string|ny_flake|tunnel_|bin$)/; // их тени не видно, а рисовать пришлось бы дважды
+  const POSTS = { site_crane: 1.8, site_cabin: 2.2, site_heap: 2.6, site_pallets: 1.4, site_mixer: 1.9, road_lamp: 0.16, traffic_light: 0.16, billboard: 0.24, kiosk: 1.5, park_lamp: 0.13, play_tower: 0.9, sign_stop: 0.05, dumpster: 1.4, atm: 0.6, charger: 0.4, art: 0.9 };
   const LOOSE = { fence_bars: 1.5, fence_sheet: 1.5, fence_brick: 1.5, fence: 1.5, bench: 0.9, bin: 0.3 }; // это сносится: половина ширины
   // какой удар (м/с) выдержит вещь: сильнее — сломается. heavy — не ломается, а отъезжает
   const HOLD = { road_lamp: 8, traffic_light: 8.5, park_lamp: 5, sign_stop: 1.2, atm: 9, charger: 6, dumpster: 2.5, parked: 2.5 };
@@ -940,18 +943,29 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       if (!city.blocked(x, z) && !city.claimed(x, z) && !city.paved(x, z, 1.5) && city.roadAt(x, z).gap > 1) tree(x, z);
     }
     yield;
-    furnish(t, { city, rich, put, free, inTile, area });
+    const inRing = (list, x, z) => list.some((p) => {
+      let on = false;
+      for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) on = !on;
+      return on;
+    });
+    const flatPlots = [...city.around(ox + 1, oz + 1)].flatMap(([, q]) => [...q.parking, ...q.play, ...q.pitch]);
+    if (rich > 0.3) for (const [x, z, n] of wild(t, TILE, city, free, (a, b) => inRing(flatPlots, a, b) || inRing(city.parks, a, b) || inRing(city.hoards, a, b))) {
+      if (++made % 24 === 0) yield;
+      if (n < rich) tree(x, z, 0.7 + n * 0.45);
+    }
+    yield;
+    furnish(t, { city, rich, put, free, inTile, area, beacon: (x, z, y) => heads.push([x - ox, y, z - oz, RED]) });
     yield;
     const cables = [];
     if (rich > 0.3) wires(t, { at: (s, d, o) => [s.ax + s.ux * d - s.uz * o - ox, s.az + s.uz * d + s.ux * o - oz], line: (a, b, y) => cables.push(a[0], y, a[1], b[0], y, b[1]) });
-    if (cables.length) group.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cables, 3)), wireMaterial));
+    if (cables.length) group.add(Object.assign(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(cables, 3)), wireMaterial), { userData: { reach: 260 } }));
     yield;
 
     const shell = yield* raise(t, { city, rich, put, tree, free, yard, shine: (...v) => lights.push(v), beacon: (x, y, z) => heads.push([x - ox, y, z - oz, RED]) });
     if (shell) {
       group.add(Object.assign(new THREE.Mesh(shell.walls, walls), { castShadow: true, receiveShadow: true }));
       group.add(new THREE.Mesh(shell.roofs, roofs));
-      group.add(new THREE.Mesh(shell.foot, footMaterial));
+      group.add(Object.assign(new THREE.Mesh(shell.foot, footMaterial), { userData: { reach: 260 } }));
     }
     yield;
     for (const [name, material] of [['hole', hole], ['slush', slush], ['road', asphalt], ['bore', bore], ['paint', paint], ['paving', paving], ['curb', curb], ['wall', wallMaterial], ['ditch', ditch], ['court', court], ['rubber', rubber]]) {
@@ -968,6 +982,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
         geo.setAttribute('rim', new THREE.Float32BufferAttribute(rim, 1));
       }
       const sheet = Object.assign(new THREE.Mesh(geo, material), { receiveShadow: true, castShadow: !!nor, renderOrder: material === hole ? -5 : edge ? -1 : 0 });
+      sheet.userData.reach = SHEETS[name];
       if (edge) sheet.onBeforeRender = (renderer) => renderer.getDrawingBufferSize(paint.userData.size.value);
       group.add(sheet); // выемки отмечаются раньше земли
     }
@@ -997,8 +1012,13 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       if (++made % 5 === 0) yield;
       const mesh = many(shape(name), stockMaterial, list);
       mesh.userData.reach = REACH[name];
+      mesh.userData.casts = !SHADELESS.test(name);
+      mesh.castShadow = false;
       mesh.userData.merry = name.startsWith('ny_');
-      if (plainOf(name)) Object.assign(mesh.userData, { fine: mesh.geometry, plain: plainOf(name) });
+      if (plainOf(name)) {
+        Object.assign(mesh.userData, { near: pairOf(name), plain: plainOf(name) });
+        dimmed(mesh);
+      }
       if (name === 'aircon_far') group.userData.cool = list;
       if (LOOSE[name]) mesh.userData.loose = { list, half: LOOSE[name] };
       meshes[name] = mesh;
@@ -1176,13 +1196,15 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     // за кадр — не больше одного шага стройки, чтобы езда не дёргалась; all — построить сразу всё
     update(x, z, see, rich, all = false) {
       ground.position.set(Math.round(x / 8) * 8, 0, Math.round(z / 8) * 8);
+      for (const lot of lots) lot.visible = Math.hypot(lot.position.x - x, lot.position.z - z) < see * TILE + 140; // дальше всё равно туман
       for (const group of shown.values()) {
         const away = Math.hypot(Math.max(0, Math.abs(group.position.x + TILE / 2 - x) - TILE / 2), Math.max(0, Math.abs(group.position.z + TILE / 2 - z) - TILE / 2));
         if (group.userData.barriers && away < 30) lifts(group, { x, z });
         for (const o of group.children) {
+          if (o.userData.casts) o.castShadow = away < 64; // дальше карта теней не достаёт
           if (o.userData.reach) o.visible = away < o.userData.reach * (0.45 + rich * 0.55);
           if (o.userData.merry) o.visible = !!light.festive.value; // выбрали лето — гирлянд нет
-          if (o.userData.plain) o.geometry = away < 30 && rich > 0.3 ? o.userData.fine : o.userData.plain;
+          if (o.userData.plain) o.geometry = away < 30 && rich > 0.3 ? o.userData.near : o.userData.plain;
           if (hidden.size && hidden.has(o)) o.visible = false;
         }
       }

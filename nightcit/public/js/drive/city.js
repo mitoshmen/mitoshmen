@@ -23,17 +23,38 @@ function unpack(list) {
   return out;
 }
 
+// дома в глубине кварталов (tools/build_almaty.py → houses.bin): 122 тысячи прямоугольников по восемь байт
+function readSmall(buffer) {
+  const n = new DataView(buffer).getUint32(0, true), at = (Type, from, size) => new Type(buffer.slice(4 + from * n, 4 + (from + size) * n));
+  return { n, x: at(Int16Array, 0, 2), z: at(Int16Array, 2, 2), w: at(Uint8Array, 4, 1), d: at(Uint8Array, 5, 1), turn: at(Uint8Array, 6, 1), look: at(Uint8Array, 7, 1) };
+}
+
 const within = (v, x, z) => {
   const [a, b] = localOf(v, x, z);
   return Math.abs(a) < v.w / 2 + 5 && b > -v.d / 2 - 5 && b < v.edge;
 };
 
-export function createCity(data, venues = [...VENUES, ...STATIONS]) {
+// кусок карты: дома из глубины кварталов раскрываются, когда до него дошло дело, — в памяти телефона только те, что рядом
+class Tile {
+  constructor(i, j) {
+    Object.assign(this, { i, j, main: [], deep: null, roads: [], trees: [], paths: [], things: [], stops: [], corners: [], zebras: [], pools: [], decks: new Set(), fences: [], frames: [], hoards: [], parking: [], play: [], pitch: [] });
+  }
+  get houses() {
+    if (this.deep) {
+      const more = this.deep;
+      this.deep = null;
+      more(this.main);
+    }
+    return this.main;
+  }
+}
+
+export function createCity(data, venues = [...VENUES, ...STATIONS], small = null) {
   const names = data.names.map((n) => n[0]);
   const tiles = new Map(), segments = [];
   const tile = (x, z) => {
     const k = key(cell(x), cell(z));
-    if (!tiles.has(k)) tiles.set(k, { i: cell(x), j: cell(z), roads: [], houses: [], trees: [], paths: [], things: [], stops: [], corners: [], zebras: [], pools: [], decks: new Set(), fences: [], parking: [], play: [], pitch: [] });
+    if (!tiles.has(k)) tiles.set(k, new Tile(cell(x), cell(z)));
     return tiles.get(k);
   };
   const node = (x, z) => `${x},${z}`;
@@ -78,7 +99,26 @@ export function createCity(data, venues = [...VENUES, ...STATIONS]) {
     const n = pts.length / 2;
     // на участках заведений стоят наши здания
     if (venues.some((v) => Math.hypot(cx / n - v.x, cz / n - v.z) < 90 && pts.some((_, i) => i % 2 === 0 && within(v, pts[i], pts[i + 1])))) continue;
-    tile(cx / n, cz / n).houses.push({ h, kind, pts, box, area: area / 2, x: cx / n, z: cz / n });
+    tile(cx / n, cz / n).main.push({ h, kind, pts, box, area: area / 2, x: cx / n, z: cz / n });
+  }
+  const transit = data.transit ? createTransit(data.transit.lrt) : null;
+  const deep = small && readSmall(small), near = [...venues, ...(data.transit?.metro ?? []).map(([, , , x, z]) => ({ x, z }))];
+  const unfold = (from, till) => (houses) => {
+    for (let k = from; k < till; k++) {
+      const x = deep.x[k] / 2, z = deep.z[k] / 2;
+      if (near.some((v) => Math.abs(v.x - x) < 60 && Math.abs(v.z - z) < 60 && (v.w ? Math.abs(localOf(v, x, z)[0]) < v.w / 2 + 14 && Math.abs(localOf(v, x, z)[1]) < v.edge + 14 : Math.hypot(v.x - x, v.z - z) < 16)) || transit?.claimed(x, z, 6)) continue;
+      const a = (deep.turn[k] * Math.PI) / 256, c = Math.cos(a), s = Math.sin(a), w = deep.w[k] / 8, d = deep.d[k] / 8;
+      const pts = [], box = [x - Math.abs(c * w) - Math.abs(s * d), z - Math.abs(s * w) - Math.abs(c * d), x + Math.abs(c * w) + Math.abs(s * d), z + Math.abs(s * w) + Math.abs(c * d)];
+      for (const [p, q] of [[-w, -d], [w, -d], [w, d], [-w, d]]) pts.push(x + c * p - s * q, z + s * p + c * q);
+      houses.push({ h: deep.look[k] & 31, kind: deep.look[k] >> 5, pts, box, area: w * d * 4, x, z, deep: true });
+    }
+  };
+  for (let k = 0, from = 0; deep && k < deep.n; k++) {
+    const here = [cell(deep.x[k] / 2), cell(deep.z[k] / 2)];
+    if (k + 1 < deep.n && cell(deep.x[k + 1] / 2) === here[0] && cell(deep.z[k + 1] / 2) === here[1]) continue;
+    const t = tile(deep.x[k] / 2, deep.z[k] / 2), was = t.deep, own = unfold(from, k + 1);
+    t.deep = was ? (list) => { was(list); own(list); } : own; // на границе кусков один дом мог округлиться к соседям
+    from = k + 1;
   }
   // зелень и дворы с открытой карты
   const green = unpack(data.trees ?? []);
@@ -92,8 +132,10 @@ export function createCity(data, venues = [...VENUES, ...STATIONS]) {
     }
     tile(x, z)[name].push(pts);
   }
-  for (const packed of data.fences ?? []) {
-    const p = unpack(packed);
+  // стройки (tools/build_sites.py): каркасы домов и забор вокруг
+  for (const [x, z, turn, floors, crane] of data.sites?.frames ?? []) tile(x / 2, z / 2).frames.push({ x: x / 2, z: z / 2, turn: (turn * Math.PI) / 512, floors, crane: !!crane });
+  const hoards = (data.sites?.hoard ?? []).map(unpack);
+  for (const [name, p] of [...(data.fences ?? []).map((packed) => ['fences', unpack(packed)]), ...hoards.map((p) => ['hoards', p])]) {
     for (let i = 0; i + 3 < p.length; i += 2) {
       const len = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
       if (len < 1) continue;
@@ -101,7 +143,7 @@ export function createCity(data, venues = [...VENUES, ...STATIONS]) {
       const seen = new Set();
       for (let d = 0; d <= len; d += Math.min(len, 40)) {
         const t = tile(p[i] + ((p[i + 2] - p[i]) * d) / len, p[i + 1] + ((p[i + 3] - p[i + 1]) * d) / len);
-        if (!seen.has(t)) t.fences.push([p[i], p[i + 1], p[i + 2], p[i + 3]]);
+        if (!seen.has(t)) t[name].push([p[i], p[i + 1], p[i + 2], p[i + 3]]);
         seen.add(t);
       }
     }
@@ -112,14 +154,14 @@ export function createCity(data, venues = [...VENUES, ...STATIONS]) {
     for (const [x, z, w, d] of [[0, 0, v.w, v.d], ...parkedAt(v).map(([a, b]) => [a, b, 1.7, 4.2]), ...(v.station ? ISLANDS : [])]) {
       const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => spotOf(v, x + (a * w) / 2, z + (b * d) / 2));
       const xs = c.map((p) => p.x), zs = c.map((p) => p.z), mid = spotOf(v, x, z);
-      tile(mid.x, mid.z).houses.push({ h: 0, venue: true, pts: c.flatMap((p) => [p.x, p.z]), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], area: w * d, x: mid.x, z: mid.z });
+      tile(mid.x, mid.z).main.push({ h: 0, venue: true, pts: c.flatMap((p) => [p.x, p.z]), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], area: w * d, x: mid.x, z: mid.z });
     }
   }
 
   // входы в метро: сквозь них не пройти, заходят спереди
   for (const [, , , x, z, h] of data.transit?.metro ?? []) {
     const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => spotOf({ x, z, h }, a * 2.6, b * 5.5)), xs = c.map((p) => p.x), zs = c.map((p) => p.z);
-    tile(x, z).houses.push({ h: 0, venue: true, pts: c.flatMap((p) => [p.x, p.z]), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], area: 57, x, z });
+    tile(x, z).main.push({ h: 0, venue: true, pts: c.flatMap((p) => [p.x, p.z]), box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], area: 57, x, z });
   }
 
   for (const [k, list] of Object.entries(data.things ?? {})) for (let i = 0; i < list.length; i += 2) tile(list[i] / 2, list[i + 1] / 2).things.push([k, list[i] / 2, list[i + 1] / 2]);
@@ -213,13 +255,25 @@ export function createCity(data, venues = [...VENUES, ...STATIONS]) {
 
   const pavedAt = (x, z, more) => venues.some((v) => Math.abs(v.x - x) < 90 && Math.abs(v.z - z) < 90 && paved(v, x, z, more));
   // весь участок заведения и полотно трамвая: здесь не растут чужие деревья
-  const transit = data.transit ? createTransit(data.transit.lrt) : null;
   if (transit) transit.metro = data.transit.metro;
   const claimed = (x, z) => transit?.claimed(x, z, 0.6) || data.transit?.metro.some(([, , , a, b]) => Math.hypot(a - x, b - z) < 7.5) || venues.some((v) => {
     const [a, b] = localOf(v, x, z);
     return Math.abs(a) < v.w / 2 + 4 && b > -v.d / 2 - 3 && b < v.edge + (v.station ? 1 : -5); // у заправки вывеску видно с дороги
   });
-  const city = { tile, tileAt: (x, z) => tiles.get(key(cell(x), cell(z))), data, names, roads, segments, venues, transit, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water: data.water.map(unpack) };
+  const water = data.water.map(unpack), wet = water.map((p) => [Math.min(...p.filter((_, i) => !(i % 2))), Math.min(...p.filter((_, i) => i % 2)), Math.max(...p.filter((_, i) => !(i % 2))), Math.max(...p.filter((_, i) => i % 2))]);
+  const swim = (x, z) => water.some((p, n) => { // озёра и пруды
+    const b = wet[n];
+    if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) return false;
+    let on = false;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) on = !on;
+    return on;
+  });
+  // клетка без дорог и домов тоже нужна: на ней растёт парк или роща, а не голый снег
+  for (const k of [...tiles.keys()]) {
+    const [i, j] = k.split(',').map(Number);
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) tile((i + a + 0.5) * TILE, (j + b + 0.5) * TILE);
+  }
+  const city = { swim, hoards, tile, tileAt: (x, z) => tiles.get(key(cell(x), cell(z))), data, names, roads, segments, venues, transit, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water };
   city.joints = createJoints(city);
   city.decks = createDecks(city);
   // переход под мостом на плоской карте мог попасть на сам мост: оттуда его убираем

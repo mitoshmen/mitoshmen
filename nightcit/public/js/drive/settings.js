@@ -16,6 +16,14 @@ export const QUALITY = {
   mid: { people: 26, ratio: 1.5, see: 2, bots: 14, rich: 0.7, flakes: 9000, shadow: 0, puffs: 1, dials: 1, mirror: { every: 2, size: 1, see: 160 }, lens: { ao: 5, rays: 10, taps: 5, hops: 12 } },
   high: { people: 50, ratio: 2, see: 3, bots: 24, rich: 1, flakes: 16000, shadow: 2048, puffs: 1, dials: 1, mirror: { every: 1, size: 1.5, see: 420 }, lens: { ao: 10, rays: 18, taps: 9, hops: 26 } },
 };
+// выбранная вручную графика остаётся, но если телефон не успевает, сначала чуть падает чёткость, а потом — то, чего не видно на ходу
+export function ease(q, down, touch = false) {
+  const out = { ...q };
+  if (touch && q.shadow) Object.assign(out, { shadow: Math.min(q.shadow, 1536), lens: { ao: 7, rays: 12, taps: 6, hops: 18 } }); // на экране телефона разницы с компьютером не видно
+  if (down > 0) Object.assign(out, { lens: q.lens && { ao: 5, rays: 10, taps: 5, hops: 12 }, shadow: Math.min(q.shadow, 1024), mirror: { ...q.mirror, every: Math.max(2, q.mirror.every), size: Math.min(1, q.mirror.size) } });
+  if (down > 1) Object.assign(out, { see: Math.min(q.see, 2), bots: Math.min(q.bots, 16), people: Math.min(q.people, 26), flakes: Math.min(q.flakes, 9000) });
+  return out;
+}
 const START = { quality: 'auto', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', weather: 'auto', drift: 'off', blur: 'on', size: 100, radio: 60, station: '', voice: 'ru' };
 
 export function loadSettings() {

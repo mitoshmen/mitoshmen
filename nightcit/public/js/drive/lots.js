@@ -37,6 +37,7 @@ export async function createLots(scene, city, asphaltMap) {
   pen.fillStyle = fade;
   pen.fillRect(0, 0, 64, 64);
   const glow = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0xdfe9ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const all = [];
   for (const v of city.venues) {
     const g = new THREE.Group(), { from, to, half } = lot(v);
     g.position.set(v.x, 0, v.z);
@@ -74,7 +75,11 @@ export async function createLots(scene, city, asphaltMap) {
     }
     place(g, items);
     scene.add(g);
+    g.updateMatrixWorld(true);
+    g.traverse((o) => (o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false)); // участки никуда не едут
+    all.push(g);
   }
+  return all; // за туманом их прячет streets.update
 }
 
 // Площади вокруг известных зданий: плитка, фонари, скамейки, ели и кусты

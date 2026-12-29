@@ -17,7 +17,7 @@ import { BUS, makeBus } from './bus.js';
 import { createHill } from './hill.js';
 import { createTower } from './tower.js';
 import { createTraffic } from './traffic.js';
-import { getJson, watch } from '../patient.js';
+import { getBytes, getJson, watch } from '../patient.js';
 import { ON, PERIOD } from './clicks.js';
 import { beat } from './lamps.js';
 import { createWheels, RISE, makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, roofOf, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
@@ -42,7 +42,7 @@ import { createClimate } from './climate.js';
 import { slippery } from '../weather.js';
 import { dressTrees } from './trees.js';
 import { createGlass } from './glass.js';
-import { loadSettings, saveSettings, guess, LEVELS, QUALITY, recall, thrifty, remember } from './settings.js';
+import { loadSettings, saveSettings, guess, LEVELS, QUALITY, ease, recall, thrifty, remember } from './settings.js';
 import { createMapView } from './mapview.js';
 import { busy } from './jams.js';
 import { createNavigator } from './navigator.js';
@@ -124,7 +124,13 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   const live = (canvas) => Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace, flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, anisotropy: 4 });
   const dialsTexture = live(dash.inside), mapTexture = live(mapCanvas), radioTexture = live(dash.radio.canvas);
   let dialsWide = 0;
-  const quality = () => QUALITY[settings.quality === 'auto' ? level : settings.quality] ?? QUALITY.mid;
+  let thrift = 0; // на сколько ступеней облегчили выбранную вручную графику
+  const eased = new Map();
+  const quality = () => {
+    const name = settings.quality === 'auto' ? level : settings.quality, down = settings.quality === 'auto' ? 0 : thrift, key = `${name}:${down}`;
+    if (!eased.has(key)) eased.set(key, ease(QUALITY[name] ?? QUALITY.mid, down, touch));
+    return eased.get(key);
+  };
 
   const press = (id, on) => ($(id).ariaPressed = String(!!on));
 
@@ -155,7 +161,16 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   // если кадры идут медленно, сами снижаем чёткость, а потом и подробность (pace.js)
   let pace = null, sharp = 1, start0 = null, plain = !!recall() && thrifty();
   function tune(dt) {
-    if (settings.quality !== 'auto' || document.hidden) return;
+    if (document.hidden) return;
+    if (settings.quality !== 'auto') { // выбрали сами: ступень не меняем, а чёткость подстраиваем под телефон
+      pace ??= createPace(2);
+      const next = pace.feed(dt);
+      if (!next) return;
+      const far = quality().see;
+      [sharp, thrift] = [next.scale, next.down];
+      if (quality().see !== far) streets.rebuild();
+      return fit();
+    }
     if (!pace) {
       start0 = level;
       pace = createPace(LEVELS.indexOf(level));
@@ -200,7 +215,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
 
   let hill = null, tower = null, tyres = null;
   const mirrors = createMirrors(renderer, scene);
-  const lens = createLens(renderer);
+  const lens = createLens(renderer, touch ? 2 : 4);
   // кадр: своя машина для объектива неподвижна, соседние — со своей скоростью
   function shoot(dt, t) {
     const list = [], add = (kind, x, z, h, v) => {
@@ -546,7 +561,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   // карта и машины качаются, пока выбирают машину; если не вышло — спросим снова по кнопке
   let map = null;
   const prepare = () => {
-    map ??= getJson('almaty/map.json').catch((e) => {
+    map ??= Promise.all([getJson('almaty/map.json'), getBytes('almaty/houses.bin').catch(() => null)]).catch((e) => {
       map = null;
       throw e;
     });
@@ -610,11 +625,11 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     let quiet = null;
     try {
       if (!city) {
-        const data = await prepare();
+        const [data, small] = await prepare();
         clearTimeout(slow);
         go.textContent = 'Строим город…';
         await painted();
-        const loaded = createCity(data);
+        const loaded = createCity(data, undefined, small);
         quiet = watch((k) => (go.textContent = `Загружаем улицы… ${Math.round(k * 100)}%`));
         signals = createSignals(loaded);
         [streets, , tower, rails] = await Promise.all([createStreets(scene, loaded, signals, touch || quality().lite, (group) => renderer.compileAsync(group, camera, scene)), loadCars(), createTower(0.13), createRails(scene, loaded).catch((e) => (console.error(e), null))]);
@@ -1108,6 +1123,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       }
       pace = null;
       sharp = 1;
+      thrift = 0;
       streets.rebuild();
       setCar();
     }

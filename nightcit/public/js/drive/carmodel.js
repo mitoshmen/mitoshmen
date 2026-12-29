@@ -496,6 +496,7 @@ function brittle(own = false) {
   return m;
 }
 
+const CASTS = /^(paint|under|gloss|car_glass|tyre)/; // тень машины дают кузов и днище; фары, хром и салон в неё ничего не добавляют
 export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich = full, pooled = false, mine = false } = {}) {
   const root = new THREE.Group(), body = new THREE.Group(), fit = FIT[kind], use = common();
   const kit = full ? CARS[kind].model : `${CARS[kind].model}_lo`, lit = plan(kit, kits.get(kit));
@@ -505,8 +506,8 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
   body.add(glowing);
   body.traverse((o) => {
     if (!o.isMesh) return;
-    o.castShadow = true;
     const { name } = o.material;
+    o.castShadow = CASTS.test(name);
     (name === 'paint' ? skin : rest).push(o);
     if (name === 'paint') o.material = paintMaterial(color, rich, 0, mine);
     else if (name === 'car_glass' && full && kind !== 'qyran') {

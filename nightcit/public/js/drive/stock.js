@@ -121,31 +121,71 @@ export function fuse(node, seasonal = false) {
 
 // упрощённая копия для дали — только для того, чего на улицах сотни; у остановок и киосков пропал бы рисунок
 export const PARKED = ['parked_a', 'parked_b', 'parked_c', 'parked_d', 'parked_e', 'parked_f']; // tools/build_parked.mjs: те же кузова, что в потоке
-const MANY = new Set(['fence', ...PARKED, 'guard_rail', 'bench', 'snow_drift', 'bikes']), plains = new Map();
-export function plainOf(name) {
-  if (!MANY.has(name)) return null;
-  if (plains.has(name)) return plains.get(name);
+// какая доля граней остаётся вдали и насколько может сдвинуться край
+const MANY = { fence: [0.28, 0.04], guard_rail: [0.14, 0.06], bench: [0.28, 0.04], snow_drift: [0.28, 0.04], bikes: [0.28, 0.04], fence_sheet: [0.2, 0.08], fence_brick: [0.2, 0.08], fence_bars: [0.45, 0.06], ny_string: [0.2, 0.06], ny_flake: [0.3, 0.06], bridge_side: [0.3, 0.05], tunnel_ring: [0.3, 0.04], stop_warm: [0.35, 0.04], road_lamp: [0.5, 0.05], porch: [0.5, 0.05], site_crane: [0.4, 0.05], site_mixer: [0.35, 0.05], site_top: [0.3, 0.06], site_wall: [0.4, 0.04], ...Object.fromEntries(PARKED.map((name) => [name, [0.5, 0.08]])) };
+const CLOSE = { guard_rail: [0.45, 0.015], ny_string: [0.5, 0.02], tunnel_ring: [0.6, 0.015], ny_tree: [0.45, 0.02], flowerbed: [0.6, 0.015], bench: [0.6, 0.015], ...Object.fromEntries(PARKED.map((name) => [name, [0.72, 0.012]])) }; // этого много и вблизи
+const cuts = new Map();
+// вместо вещи — коробка тех же размеров и среднего цвета
+function slab(geo) {
+  geo.computeBoundingBox();
+  const { min, max } = geo.boundingBox, { color, extra } = geo.attributes, n = color.count, mean = [0, 0, 0], tint = Array.from({ length: n }, (_, i) => extra.getY(i)).filter((v) => v > 0.5).length > n / 3;
+  let from = 0;
+  for (let i = 0; i < n; i++) if (!tint || extra.getY(i) > 0.5) mean[0] += color.getX(i), mean[1] += color.getY(i), mean[2] += color.getZ(i), from++;
+  const out = new THREE.BoxGeometry(max.x - min.x, max.y - min.y, Math.min(0.12, max.z - min.z)).translate((min.x + max.x) / 2, (min.y + max.y) / 2, (min.z + max.z) / 2), m = out.attributes.position.count;
+  out.deleteAttribute('uv');
+  out.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m * 3).map((_, i) => mean[i % 3] / from), 3));
+  out.setAttribute('extra', new THREE.BufferAttribute(new Float32Array(m * 4).map((_, i) => (i % 4 === 1 && tint ? 1 : 0)), 4));
+  return out;
+}
+function cut(name, [part, slack], key) {
+  if (cuts.has(key)) return cuts.get(key);
   const geo = shapes.get(name);
   let out = null;
-  if (geo.index && geo.index.count > 180 * 3) {
+  if (/^fence_(sheet|brick)$/.test(name) && part < 0.3) out = slab(geo); // издали профнастил и кирпич — ровная стенка
+  else if (geo?.index && geo.index.count > 140 * 3) {
     const { position: pos, color, normal } = geo.attributes, index = new Uint32Array(geo.index.array), car = name.startsWith('parked'), look = new Float32Array(pos.count * 6);
     for (let v = 0; v < pos.count; v++) look.set([color.getX(v), color.getY(v), color.getZ(v), normal.getX(v), normal.getY(v), normal.getZ(v)], v * 6);
     // цвет и наклон граней берегём: стёкла, фары и колёса машин остаются на месте
-    const aim = Math.floor((index.length * (car ? 0.5 : 0.28)) / 3) * 3, [list] = MeshoptSimplifier.simplifyWithAttributes(index, pos.array, 3, look, 6, car ? [3, 3, 3, 1, 1, 1] : [0.5, 0.5, 0.5, 0.2, 0.2, 0.2], null, aim, car ? 0.08 : 0.04);
+    const aim = Math.floor((index.length * part) / 3) * 3, [list] = MeshoptSimplifier.simplifyWithAttributes(index, pos.array, 3, look, 6, car ? [3, 3, 3, 1, 1, 1] : [0.5, 0.5, 0.5, 0.2, 0.2, 0.2], null, aim, slack);
     if (list.length && list.length < index.length * 0.8) {
       out = new THREE.BufferGeometry();
-      for (const [key, value] of Object.entries(geo.attributes)) out.setAttribute(key, value);
+      for (const [key2, value] of Object.entries(geo.attributes)) out.setAttribute(key2, value);
       out.setIndex(new THREE.BufferAttribute(pos.count > 65535 ? list : new Uint16Array(list), 1));
     }
   }
-  plains.set(name, out);
+  cuts.set(key, out);
   return out;
+}
+export const plainOf = (name) => (MANY[name] ? cut(name, MANY[name], name) : null);
+export const nearOf = (name) => (CLOSE[name] && cut(name, CLOSE[name], `${name}:near`)) || shapes.get(name);
+
+// вблизи вещь подробная, а в карту теней идёт простая: обе в одном списке граней, меняется только отрезок
+const pairs = new Map();
+export function pairOf(name) {
+  if (pairs.has(name)) return pairs.get(name);
+  const near = nearOf(name), plain = plainOf(name);
+  let out = near;
+  if (near?.index && plain?.index && plain.attributes.position === near.attributes.position) {
+    out = new THREE.BufferGeometry();
+    for (const [key, value] of Object.entries(near.attributes)) out.setAttribute(key, value);
+    const list = new (near.attributes.position.count > 65535 ? Uint32Array : Uint16Array)(near.index.count + plain.index.count);
+    list.set(near.index.array);
+    list.set(plain.index.array, near.index.count);
+    out.setIndex(new THREE.BufferAttribute(list, 1)).setDrawRange(0, near.index.count);
+    out.userData.dim = [near.index.count, plain.index.count];
+  }
+  pairs.set(name, out);
+  return out;
+}
+export function dimmed(mesh) {
+  mesh.onBeforeShadow = (r, o, c, s, geo) => geo.userData.dim && geo.setDrawRange(...geo.userData.dim);
+  mesh.onAfterShadow = (r, o, c, s, geo) => geo.userData.dim && geo.setDrawRange(0, geo.userData.dim[0]);
 }
 
 export async function loadStock() {
   if (shapes.size) return;
   await MeshoptSimplifier.ready;
-  for (const { scene } of await Promise.all(['street', 'parked', 'roadside', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
+  for (const { scene } of await Promise.all(['street', 'yard', 'parked', 'roadside', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
     for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
 }
 export const addShape = (name, geometry) => shapes.set(name, geometry);
@@ -155,7 +195,7 @@ export const shape = (name) => shapes.get(name);
 export function bake(list) {
   const spot = new THREE.Object3D(), tint = new THREE.Color();
   return mergeGeometries(list.map(([name, x, z, r = 0, k = 1, color = null, y = 0]) => {
-    const geo = shapes.get(name).clone(), { color: paint, extra } = geo.attributes;
+    const geo = nearOf(name).clone(), { color: paint, extra } = geo.attributes;
     spot.position.set(x, y, z);
     spot.rotation.y = r;
     spot.scale.setScalar(k);

@@ -144,7 +144,8 @@ void main() {
 const full = 'varying vec2 at; void main() { at = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const triangle = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
 
-export function createLens(renderer) {
+// samples — сглаживание краёв: на телефоне точки мелкие, двух проб хватает, а памяти и работы вдвое меньше
+export function createLens(renderer, samples = 4) {
   const share = { depth: { value: null }, range: { value: new THREE.Vector2() }, wide: { value: new THREE.Vector2() } };
   const mistOnly = { ...share, sun: { value: new THREE.Vector3() }, beams: { value: 0 }, night: { value: 0 } };
   const own = {
@@ -172,7 +173,7 @@ export function createLens(renderer) {
     if (picture?.width === size.x && picture.height === size.y) return;
     drop();
     // «XR» — чтобы three взял те же программы, что для экрана (как в mirrors.js)
-    picture = new THREE.WebGLRenderTarget(size.x, size.y, { samples: 4, stencilBuffer: true, generateMipmaps: false, depthTexture: new THREE.DepthTexture(size.x, size.y, THREE.UnsignedInt248Type, undefined, undefined, undefined, THREE.NearestFilter, THREE.NearestFilter, undefined, THREE.DepthStencilFormat) });
+    picture = new THREE.WebGLRenderTarget(size.x, size.y, { samples, stencilBuffer: true, generateMipmaps: false, depthTexture: new THREE.DepthTexture(size.x, size.y, THREE.UnsignedInt248Type, undefined, undefined, undefined, THREE.NearestFilter, THREE.NearestFilter, undefined, THREE.DepthStencilFormat) });
     picture.isXRRenderTarget = true;
     Object.assign(picture.texture, { colorSpace: THREE.SRGBColorSpace, internalFormat: 'RGBA8' });
     half = new THREE.WebGLRenderTarget(Math.ceil(size.x / 2), Math.ceil(size.y / 2), { depthBuffer: false, generateMipmaps: false });
