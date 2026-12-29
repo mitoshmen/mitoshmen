@@ -1,17 +1,17 @@
 // Заправка, мойка и СТО: состояние своей машины, значок на экране и лист с услугами
-import { KINDS, cleanCare, knock, need, price, pull, wear } from './care.js';
+import { KINDS, cleanCare, hurt, knock, need, price, pull, wear } from './care.js';
 import { STATIONS, venueNear } from './venues.js';
 import { addDent, dentOf } from './dents.js';
 
-const $ = (id) => document.getElementById(id), KEY = 'nightcit-care', SHOW = 3.2; // секунд идёт работа
+const $ = (id) => document.getElementById(id), KEY = 'nightcit-care', SHOW = 3.2, MEND = 1.8; // секунд идёт работа и бесплатный ремонт на ходу
 const TEXT = {
   fuel: { title: 'Бак', now: (c) => `${Math.round(c.fuel * 100)} %`, act: 'Заправить', busy: 'Льётся…', done: 'Полный бак' },
   wash: { title: 'Чистота', now: (c) => `${Math.round((1 - c.dirt) * 100)} %`, act: 'Помыть', busy: 'Щётки крутятся…', done: 'Машина блестит' },
-  fix: { title: 'Состояние', now: (c) => `${Math.round((1 - c.harm) * 100)} %`, act: 'Починить', busy: 'Мастер работает…', done: 'Как новая' },
+  fix: { title: 'Состояние', now: (c) => `${Math.round((1 - c.harm) * 100)} %`, act: 'Починить', busy: 'Чиним…', done: 'Как новая' },
 };
 
 export function createService({ me, here, coins, electric, send, note, sound, fx, route, racing, bent = () => {} }) {
-  let care, saved = 0, job = null, warned = 1, smoked = 0, seen = '';
+  let care, saved = 0, job = null, warned = 1, smoked = 0, seen = '', mending = null, clinked = 0, shown = '';
   try { care = cleanCare(JSON.parse(localStorage.getItem(KEY))); } catch { care = cleanCare(null); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(care)); } catch { /* закрытый режим */ } };
   const station = () => venueNear(STATIONS, here().x, here().z);
@@ -29,11 +29,23 @@ export function createService({ me, here, coins, electric, send, note, sound, fx
       row.querySelector('output').textContent = TEXT[kind].now(care);
       row.querySelector('i').style.scale = `${1 - left} 1`;
       row.dataset.low = left > 0.8;
+      if (kind === 'fix') {
+        button.disabled = !!mending || !hurt(care);
+        button.textContent = mending ? TEXT.fix.busy : hurt(care) ? 'Починить · 0\u00a0₸' : 'Порядок';
+        continue;
+      }
       button.disabled = !at || !!job || left < 0.02;
       button.textContent = busy ? (kind === 'fuel' && electric() ? 'Заряжаем…' : TEXT[kind].busy) : left < 0.02 ? 'Порядок' : `${kind === 'fuel' && electric() ? 'Зарядить' : TEXT[kind].act} · ${cost}\u00a0₸`;
     }
   }
-  for (const kind of KINDS) $(`service-${kind}`).querySelector('button').onclick = () => {
+  // ремонт бесплатный, где угодно и на ходу: педали не отнимаем
+  function mend() {
+    if (mending || racing() || !hurt(care)) return;
+    mending = { at: performance.now(), harm: care.harm };
+    if (!$('service').hidden) sheet();
+  }
+  $('d-mend').onclick = $('service-fix').querySelector('button').onclick = mend;
+  for (const kind of KINDS.filter((k) => k !== 'fix')) $(`service-${kind}`).querySelector('button').onclick = () => {
     const left = need(care, kind), cost = price(kind, left, electric());
     if (job) return;
     if (coins() < cost) return note(`Не хватает ${cost - coins()} ₸. Заработайте в такси, доставке или на дрифте`, 4500);
@@ -73,7 +85,7 @@ export function createService({ me, here, coins, electric, send, note, sound, fx
       }
       const before = care.harm;
       knock(care, speed);
-      if (before < 0.5 && care.harm >= 0.5) note('Машина побита и тянет хуже. Загляните на СТО', 5000);
+      if (before < 0.5 && care.harm >= 0.5) note('Машина побита и тянет хуже. Нажмите «Починить» — это бесплатно', 5000);
     },
     // metres — сколько проехали за кадр
     frame(dt, t, metres, road) {
@@ -82,7 +94,6 @@ export function createService({ me, here, coins, electric, send, note, sound, fx
         const k = Math.min(1, (performance.now() - job.at) / 1000 / SHOW), { had, kind } = job, car = me();
         if (kind === 'fuel') care.fuel = had.fuel + (1 - had.fuel) * k;
         if (kind === 'wash') care.dirt = had.dirt * (1 - k);
-        if (kind === 'fix') care.harm = had.harm * (1 - k);
         if (t - smoked > 0.12) {
           smoked = t;
           const a = Math.random() * 7;
@@ -90,7 +101,6 @@ export function createService({ me, here, coins, electric, send, note, sound, fx
           sound.work(kind);
         }
         if (k === 1) {
-          if (kind === 'fix') bent((care.dents = []));
           note(kind === 'fuel' && electric() ? 'Батарея заряжена' : TEXT[kind].done, 3000);
           job = null;
           save();
@@ -101,6 +111,28 @@ export function createService({ me, here, coins, electric, send, note, sound, fx
         const { x, z, y, heading: h } = me();
         fx.breath(x + Math.sin(h) * 1.7, y + 1.02, z + Math.cos(h) * 1.7, h, -0.4);
         if (care.harm > 0.85) fx.burn(x + Math.sin(h) * 1.6, y + 1.05, z + Math.cos(h) * 1.6);
+      }
+      if (mending) {
+        const k = Math.min(1, (performance.now() - mending.at) / 1000 / MEND);
+        care.harm = mending.harm * (1 - k);
+        if (t - clinked > 0.16 || clinked > t) {
+          clinked = t;
+          sound.work('fix');
+        }
+        if (k === 1) {
+          mending = null;
+          bent((care.dents = []));
+          note(TEXT.fix.done, 3000);
+          save();
+        }
+        if (!$('service').hidden) sheet();
+      }
+      const state = mending ? 'busy' : hurt(care) ? 'on' : '';
+      if (state !== shown) {
+        shown = state;
+        $('d-mend').hidden = !state;
+        $('d-mend').disabled = state === 'busy';
+        $('d-mend').querySelector('b').textContent = state === 'busy' ? TEXT.fix.busy : TEXT.fix.act;
       }
       for (const level of [0.15, 0.05, 0]) if (care.fuel <= level && warned > level) {
         warned = level;

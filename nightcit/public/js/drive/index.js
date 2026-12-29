@@ -1446,7 +1446,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   const KEYS = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand', KeyB: 'behind', ShiftLeft: 'run', ShiftRight: 'run' };
   const STROLL = ['d-cam', 'd-map', 'd-door', 'd-enter']; // что из клавиш работает пешком
   const GEARS = { Digit1: 'R', Digit2: 'N', Digit3: 'D' };
-  const TAPS = { KeyC: 'd-cam', KeyV: 'd-cam', KeyF: 'd-door', KeyT: 'd-drift', KeyR: 'd-radio', KeyM: 'd-map', KeyQ: 'd-left', KeyE: 'd-right', KeyX: 'd-hazard', KeyL: 'd-lights', Enter: 'd-enter' };
+  const TAPS = { KeyC: 'd-cam', KeyV: 'd-cam', KeyF: 'd-door', KeyT: 'd-drift', KeyR: 'd-radio', KeyM: 'd-map', KeyQ: 'd-left', KeyE: 'd-right', KeyX: 'd-hazard', KeyL: 'd-lights', KeyP: 'd-mend', Enter: 'd-enter' };
   addEventListener('keydown', (e) => {
     if (!active || /^(INPUT|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range') return;
     if (e.code === 'KeyH') return void (e.repeat || walk.on || honk(true));

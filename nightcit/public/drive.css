@@ -226,3 +226,7 @@ body.cabin:not(.afoot) #d-fast { display: flex; left: var(--l); top: calc(var(--
 body.cabin:not(.tall) #drive #d-door { top: 62px; right: var(--r); bottom: auto; }
 body.onrail :is(#f-stick, #f-run, #d-door) { display: none !important; }
 #sky-temp { font-variant-numeric: tabular-nums; } #weather-now { font-size: 20px; font-weight: 700; opacity: 1; margin: 6px 0 2px; } #weather [hidden] { display: none; } #weather a { color: #9cc7ff; }
+/* бесплатный ремонт: виден, только когда машина побита */
+#drive #d-mend { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 13px 0 10px; border: 0; border-radius: 10px; background: #1f9d5c; color: #fff; font-size: 14px; } #drive #d-mend svg { width: 18px; height: 18px; } #drive #d-mend:disabled { opacity: .75; } #drive #d-mend[hidden], body.afoot #drive #d-mend, body.onrail #drive #d-mend { display: none; }
+body.touch #drive:has(#d-mend:not([hidden])) #d-sky { display: none; }
+@media (min-width: 621px) and (max-width: 720px) { body.touch:not(.tall) #drive #d-strip { left: calc(50% + 24px); gap: 3px; } body.touch:not(.tall) #drive #d-strip button { width: calc(34px * var(--k)); height: calc(34px * var(--k)); } body.touch:not(.tall) #drive #d-enter { left: calc(50% + 40px); } }
