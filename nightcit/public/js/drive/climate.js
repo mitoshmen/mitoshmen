@@ -1,9 +1,9 @@
 // Погода в городе у этого игрока: что сказал сервер, что игрок выбрал сам, как одно плавно переходит в другое. Плюс кнопка с градусником и окно «Погода».
-import { KINDS, SEASONS, USUAL, createSky, dateIn, invent, seasonOf, suit, usual } from '../weather.js';
+import { KINDS, SEASON, createSky, dateIn, invent, seasonOf, suit, usual } from '../weather.js';
 import { air, dressSeason } from './season.js';
 
 const $ = (id) => document.getElementById(id);
-const ICON = { clear: 'i-sun', clouds: 'i-cloud', fog: 'i-fog', rain: 'i-rain', storm: 'i-storm', snow: 'i-snow', blizzard: 'i-snow' };
+const ICON = { clear: 'i-sun', clouds: 'i-cloud', fog: 'i-fog', rain: 'i-rain', storm: 'i-storm', snow: 'i-snow', sleet: 'i-sleet', blizzard: 'i-snow' };
 const degrees = (t) => `${t > 0 ? '+' : t < 0 ? '−' : ''}${Math.abs(t)}°`;
 
 export function createClimate({ settings, now, thunder }) {
@@ -11,7 +11,7 @@ export function createClimate({ settings, now, thunder }) {
   // что должно быть сейчас: выбор игрока, иначе как на улице
   function want() {
     const date = now(), real = heard ?? { ...invent(date), season: seasonOf(date), real: false };
-    const season = settings.season === 'auto' ? real.season : settings.season;
+    const season = SEASON ?? real.season;
     const own = settings.weather !== 'auto', kind = own ? suit(settings.weather, season) : season === real.season ? real.kind : suit(real.kind, season);
     return { season, kind, temp: !own && season === real.season ? real.temp : usual(season, kind, dateIn(season, date)), real: !own && season === real.season && !!real.real };
   }
@@ -37,10 +37,9 @@ export function createClimate({ settings, now, thunder }) {
       $('d-sky').ariaLabel = `Погода: ${KINDS[wish.kind].title}, ${degrees(wish.temp)}`;
     }
     if ($('weather').hidden) return;
-    $('weather-now').textContent = `${KINDS[wish.kind].title}, ${degrees(wish.temp)}. ${SEASONS[wish.season]}`;
+    $('weather-now').textContent = `${KINDS[wish.kind].title}, ${degrees(wish.temp)}`;
     const from = heard?.real ? `В Алматы сейчас ${degrees(heard.temp)}, ${KINDS[heard.kind].title.toLowerCase()}` : 'Настоящая погода в Алматы пока не пришла, показываем обычную для этого времени года';
     $('weather-real').textContent = from;
-    for (const b of $('weather-kinds').children) b.hidden = b.dataset.value !== 'auto' && !(b.dataset.value in USUAL[wish.season]);
   }
   aim();
   return {
@@ -60,7 +59,7 @@ export function createClimate({ settings, now, thunder }) {
     // возвращает яркость молнии 0…1
     step(dt) {
       const old = { ...sky.now }, s = sky.step(dt);
-      moving = Object.keys(old).some((k) => typeof s[k] === 'number' && Math.abs(s[k] - old[k]) > 1e-5);
+      moving = Object.keys(old).some((k) => k !== 'cover' && typeof s[k] === 'number' && Math.abs(s[k] - old[k]) > 1e-5);
       air.uCover.value = s.cover;
       air.uSoak.value = s.soak;
       air.uRain.value = s.rain;

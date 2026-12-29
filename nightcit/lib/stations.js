@@ -1,4 +1,5 @@
-// Настоящие радиостанции Казахстана. Список берём из открытого каталога Radio Browser, звук идёт с серверов самих станций.
+// Настоящие радиостанции Казахстана. Список берём из открытого каталога Radio Browser, каждую станцию проверяем: в игру попадают только те, что сейчас звучат.
+// Звук идёт с серверов самих станций.
 const HOSTS = ['de1', 'de2', 'fi1', 'nl1', 'at1'].map((h) => `https://${h}.api.radio-browser.info`);
 const QUERY = '/json/stations/search?countrycode=KZ&hidebroken=true&order=clickcount&reverse=true&limit=150';
 const HOUR = 3600e3;
@@ -18,17 +19,40 @@ export function pick(list) {
   return out;
 }
 
-export function createStations({ get = fetch, now = Date.now, log = console.log } = {}) {
+// станция отвечает и шлёт звук, а не страницу с ошибкой
+export async function plays({ url }, get = fetch) {
+  const stop = new AbortController(), late = setTimeout(() => stop.abort(), 7000);
+  try {
+    const res = await get(url, { headers: { 'user-agent': 'NightCit/1.0' }, signal: stop.signal });
+    if (!res.ok || !/^(audio\/|application\/(ogg|octet-stream))/i.test(res.headers.get('content-type') ?? '')) return false;
+    const { value } = await res.body.getReader().read();
+    return value?.length > 0;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(late);
+    stop.abort(); // поток бесконечный: дальше не качаем
+  }
+}
+// по нескольку сразу: сервер маленький
+async function sift(list, check) {
+  const good = [], queue = [...list.entries()];
+  await Promise.all(Array.from({ length: 6 }, async () => { for (let next; (next = queue.shift());) if (await check(next[1])) good[next[0]] = next[1]; }));
+  return good.filter(Boolean);
+}
+
+export function createStations({ get = fetch, check = plays, now = Date.now, log = console.log } = {}) {
   let list = [], fresh = 0, asking = null;
   async function ask() {
     for (const host of HOSTS) {
       try {
         const res = await get(host + QUERY, { headers: { 'user-agent': 'NightCit/1.0' }, signal: AbortSignal.timeout(6000) });
-        const got = res.ok ? pick(await res.json()) : [];
-        if (!got.length) continue;
-        list = got;
+        const found = res.ok ? pick(await res.json()) : [];
+        if (!found.length) continue;
+        const got = await sift(found, check);
+        if (got.length) list = got;
         fresh = now() + HOUR;
-        log(`радио: ${got.length} станций, ${host}`);
+        log(`радио: звучат ${got.length} из ${found.length} станций, ${host}`);
         return;
       } catch { /* следующий сервер каталога */ }
     }

@@ -24,7 +24,7 @@ import { createWheels, RISE, makeCar, loadCars, loadCar, hasCar, makeCockpit, dr
 import { createSignals, CYCLE } from './signals.js';
 import { createDrift } from './drift.js';
 import { createSound } from './sound.js';
-import { createRadio, STATIONS } from './radio.js';
+import { createRadio } from './radio.js';
 import { createVoice } from './voice.js';
 import { CHANGE, REGIONS, parsePlate, platePrice, randomPlate } from './plates.js';
 import { createLens } from './lens.js';
@@ -97,7 +97,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, bentAt = -10, scraped = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
   const choice = { kind: 'sultan', color: CARS.sultan.color };
-  const sound = createSound(), radio = createRadio(sound, $('radio-video')), drift = createDrift();
+  const sound = createSound(), radio = createRadio((st, blocked) => silentStation(st, blocked)), drift = createDrift();
   const tuner = createTuner({
     send, note, sound, choice, rig: () => rig, fit: () => FIT[choice.kind], money: () => tenge,
     ready: () => !walk.on && !leaving && Math.abs(me.speed) < 0.6 && !jobs.busy && !police.units.length && !racer?.on,
@@ -217,7 +217,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         list.unshift(list.pop());
       }
     }
-    lens.draw(scene, camera, { dt, time: t, air: under ? { ...sky.view, beams: 0, wet: 0 } : sky.view, cars: list, floor: walk.on ? walk.body.y : me.y, blur: settings.blur === 'on', speed: walk.on ? 0 : Math.abs(me.speed), mine: !walk.on });
+    lens.draw(scene, camera, { dt, time: t, air: under ? { ...sky.view, beams: 0, wet: 0 } : sky.view, cars: list, floor: walk.on ? walk.body.y : me.y, blur: settings.blur === 'on' && (cam === 0 || cam === 3), speed: walk.on ? 0 : Math.abs(me.speed), mine: !walk.on });
   }
   function scenery() {
     hill = createHill(scene, city, streets.snow, tower);
@@ -231,6 +231,14 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     glass.split(worst ? worst[0] - FIT[me.kind].eye[0] + 0.38 : null, worst ? 1 + Math.abs(worst[0] * 7 + worst[5] * 13) : 1);
     if (tell) send({ t: 'dents', list: dents });
   }
+  // края экрана краснеют и бьются в такт сердцу: чем сильнее удар, тем ярче и дольше
+  function hurt(k) {
+    if (k <= 0) return;
+    const red = 0.35 + 0.65 * k, el = $('d-hurt');
+    el.getAnimations().forEach((a) => a.cancel());
+    el.animate([{ opacity: red }, { opacity: red * 0.55, offset: 0.16 }, { opacity: red * 0.95, offset: 0.3 }, { opacity: red * 0.4, offset: 0.52 }, { opacity: red * 0.6, offset: 0.64 }, { opacity: 0 }], 900 + 2700 * k);
+    if (k > 0.45) sound.stun(k);
+  }
   // удар: звук, толчок, вмятина и осколки. at — car.struck
   function smash(t, hit, at) {
     crashed = t;
@@ -239,6 +247,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     jolt = Math.max(jolt, Math.min(1, hit / 14));
     service.hit(hit, at, FIT[me.kind]);
     navigator.vibrate?.(hit > 9 ? [60, 40, 90] : 40);
+    hurt(Math.min(1, (hit - 2) / 11));
     if (!at) return;
     const sin = Math.sin(me.heading), cos = Math.cos(me.heading), x = me.x + sin * at.along + cos * at.side, z = me.z + cos * at.along - sin * at.side;
     wreck.shed(x, z, Math.atan2(sin * at.nz + cos * at.nx, cos * at.nz - sin * at.nx), hit, choice.color, me.y + 0.6, at.nz < -0.6);
@@ -875,39 +884,63 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   money(0, plate);
 
   // ---------- радио ----------
+  let stations = [], deaf = 0;
   function showRadio() {
     press('d-radio', radio.on);
     $('radio-power').textContent = radio.on ? 'Выключить' : 'Включить';
-    for (const b of document.querySelectorAll('#radio-real button, #radio-list button')) b.ariaChecked = String(radio.on && radio.playing === b.dataset.id);
+    for (const b of $('radio-list').children) b.ariaChecked = String(radio.on && radio.playing === b.dataset.id);
     $('d-tune').textContent = radio.on ? `♪ ${radio.title}` : '';
   }
-  const station = ({ id, fm = '', title, about }, tune) => {
-    const b = Object.assign(document.createElement('button'), { type: 'button', role: 'radio' });
-    b.dataset.id = id;
-    b.append(Object.assign(document.createElement('i'), { textContent: fm }), Object.assign(document.createElement('b'), { textContent: title }), Object.assign(document.createElement('small'), { textContent: about }));
-    b.onclick = () => {
-      $('radio-note').textContent = '';
-      tune();
-      showRadio();
-    };
-    return b;
-  };
-  $('radio-list').replaceChildren(...STATIONS.map((st) => station(st, () => radio.tune(st.id))));
-  // настоящие станции: список даёт наш сервер
-  let known = false;
-  async function realStations() {
-    if (known) return;
-    known = true;
+  function listenTo(st) {
+    $('radio-note').textContent = '';
+    settings.station = st.id;
+    saveSettings(settings);
+    radio.live(st);
+    showRadio();
+  }
+  // станция замолчала: сами переходим на следующую
+  function silentStation(st, blocked) {
+    if (blocked) {
+      radio.toggle(false);
+      $('radio-note').textContent = 'Нажмите «Включить» ещё раз: браузер ждёт касания.';
+      return showRadio();
+    }
+    stations = stations.filter((s) => s !== st);
+    drawStations();
+    const next = ++deaf < 6 && stations[0];
+    if (next) listenTo(next);
+    else radio.toggle(false);
+    $('radio-note').textContent = next ? `«${st.title}» молчит, включили «${next.title}».` : 'Станции сейчас не отвечают. Попробуйте чуть позже.';
+    showRadio();
+  }
+  function drawStations() {
+    $('radio-list').replaceChildren(...stations.map((st) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', role: 'radio' });
+      b.dataset.id = st.id;
+      b.append(Object.assign(document.createElement('b'), { textContent: st.title }), Object.assign(document.createElement('small'), { textContent: st.about }));
+      b.onclick = () => {
+        deaf = 0;
+        listenTo(st);
+      };
+      return b;
+    }));
+  }
+  // список даёт наш сервер: только станции Казахстана, которые сейчас звучат
+  async function askStations() {
+    if (stations.length) return;
     $('radio-wait').textContent = 'Ищем станции…';
-    let list = [];
-    try { list = await (await fetch('radio.json')).json(); } catch { /* ниже скажем, что не вышло */ }
-    known = list.length > 0;
-    $('radio-wait').textContent = known ? '' : 'Каталог станций сейчас не отвечает. Откройте радио ещё раз чуть позже.';
-    $('radio-real').replaceChildren(...list.map((st) => station(st, () => radio.live(st))));
+    try { stations = await (await fetch('radio.json')).json(); } catch { /* ниже скажем, что не вышло */ }
+    $('radio-wait').textContent = stations.length ? '' : 'Список станций сейчас не отвечает. Откройте радио ещё раз чуть позже.';
+    drawStations();
     showRadio();
   }
   $('radio-power').onclick = () => {
-    radio.toggle();
+    deaf = 0;
+    if (radio.on) radio.toggle(false);
+    else {
+      const st = stations.find((s) => s.id === settings.station) ?? stations[0];
+      if (st) listenTo(st);
+    }
     showRadio();
   };
   $('radio-volume').value = settings.radio;
@@ -917,14 +950,6 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     radio.volume(settings.radio / 100);
     saveSettings(settings);
   };
-  $('radio-link').onsubmit = (e) => {
-    e.preventDefault();
-    const ok = radio.open($('radio-url').value.trim());
-    $('radio-note').textContent = ok ? '' : 'Нужна ссылка YouTube или прямой адрес потока, начинается с https://';
-    if (ok) $('radio-url').blur();
-    showRadio();
-  };
-  $('radio-video').addEventListener('fail', () => ($('radio-note').textContent = 'Станция сейчас не отвечает, выберите другую.'));
 
   // ---------- карта ----------
   const toggle = (id, open) => {
@@ -1091,7 +1116,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (key === 'screen' && settings.screen === 'free') release();
     if (key === 'voice') guide?.hello();
     if (key === 'drift') drift.drop();
-    if (key === 'season' || key === 'weather') climate.refresh();
+    if (key === 'weather') climate.refresh();
     held.clear();
     fit();
   };
@@ -1104,7 +1129,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
   $('setup-close').onclick = () => toggle('setup', false);
   $('d-radio').onclick = () => {
     $('radio').hidden = !toggle('radio');
-    if (!$('radio').hidden) realStations();
+    if (!$('radio').hidden) askStations();
   };
   $('radio-close').onclick = () => toggle('radio', false);
   showSettings();

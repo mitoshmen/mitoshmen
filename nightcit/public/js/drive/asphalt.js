@@ -40,7 +40,7 @@ export function asphaltMaterial(map, packed) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lane; varying vec4 vLane; varying vec2 vSpot; varying vec3 vEyeway;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = lane; vSpot = (modelMatrix * vec4(position, 1.0)).xz; vEyeway = cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-uniform vec3 skyTone; uniform float night; varying vec3 vEyeway; float pool;
+uniform vec3 skyTone; uniform float night; varying vec3 vEyeway; float pool, damp;
 ${HEAD}
 ${TILT}
 // круги от капель: в каждой клетке своя
@@ -54,13 +54,15 @@ if (uFine > 0.5) {
   if (uCover > 0.01) frost = texture2D(crust, vMapUv * 2.0).rgb;
   diffuseColor.rgb *= 1.12 - 0.42 * abs(stone.b - 0.55);
 }
-${SNOW}wet = (1.0 - white) * mix(uSoak * (0.62 + 0.3 * rut), 0.35 + 0.65 * rut, uCover);
+${SNOW}wet = (1.0 - white) * max(uSoak * (0.62 + 0.3 * rut), (0.35 + 0.65 * rut) * uCover);
 // лужи: в низинах, в колеях и у бордюра; после дождя сохнут от краёв
-pool = uSoak * (1.0 - uCover) * smoothstep(0.86 - 0.24 * uSoak, 0.98 - 0.24 * uSoak, soft(place * 0.16) * 0.62 + soft(place * 0.8) * 0.2 + rut * 0.12 + bank * 0.16 + tall * 0.12);
+float bare = max(1.0 - uCover, 0.75 * (1.0 - white)); // между снежной кашей вода стоит и зимой
+pool = uSoak * bare * smoothstep(0.86 - 0.24 * uSoak, 0.98 - 0.24 * uSoak, soft(place * 0.16) * 0.62 + soft(place * 0.8) * 0.2 + rut * 0.12 + bank * 0.16 + tall * 0.12);
 diffuseColor.rgb *= (1.0 - 0.34 * wet) * (1.0 - 0.35 * pool); // мокрое темнее
 vec3 snowy = vec3(0.60, 0.615, 0.65) * (0.42 + 0.86 * heap.g) * (0.9 + 0.2 * wide.g);
-snowy = mix(snowy, vec3(0.40, 0.385, 0.37) * (0.6 + 0.7 * heap.g), clamp(rut * 0.75 + (1.0 - white) * 0.5 + (0.55 - much) * 0.5, 0.0, 0.8)); // у колеи снег серый от соли и песка
-diffuseColor.rgb = mix(diffuseColor.rgb, snowy, white);`)
+snowy = mix(snowy, vec3(0.40, 0.385, 0.37) * (0.6 + 0.7 * heap.g), clamp(rut * 0.75 + (1.0 - white) * 0.5 + (0.55 - much) * 0.5, 0.0, 0.8)) * mix(vec3(1.0), vec3(0.62, 0.61, 0.62), uSoak * uCover); // у колеи снег серый от соли и песка
+diffuseColor.rgb = mix(diffuseColor.rgb, snowy, white);
+damp = bare;`)
       .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nspecularStrength = mix((0.4 + 1.9 * wet) * mix(1.5 - 1.4 * stone.b, 1.0, 0.5 * wet), 0.12 + 0.5 * step(0.8, heap.b), white) + pool * 1.4;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 if (uFine > 0.5) {
@@ -68,7 +70,7 @@ normal = tilt(tilt(normal, stone.rg, 0.5 * (1.0 - white) * (1.0 - 0.55 * wet) * 
 snowMass = white * 0.8;
 snowGlint = white * smoothstep(0.55, 0.9, frost.b) * pow(fract(frost.b * 37.0 + dot(normalize(vEyeway), vec3(5.0, 9.0, 7.0))), 14.0);
 }`)
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1.0 - (1.0 - uCover) * clamp(pool * 0.95 + wet * 0.42, 0.0, 0.97) * step(0.01, uSoak);') // объектив по прозрачности узнаёт, где мокро (lens.js)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1.0 - damp * clamp(pool * 0.95 + wet * 0.42, 0.0, 0.97) * step(0.01, uSoak);') // объектив по прозрачности узнаёт, где мокро (lens.js)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (uSoak > 0.01 && uCover < 0.99) { // небо в мокром асфальте и в лужах
   float away = length(vEyeway), flat1 = max(0.0, vEyeway.y / away), glance = pow(1.0 - flat1, 5.0), ripple = 0.0;

@@ -3,7 +3,7 @@ import { HORNS, PERIOD, RATE as FINE, boomLoop, hornLoop, relayLoop, sirenLoop }
 import { BANDS, RATE, engineLoop, mix } from './engine.js';
 
 export function createSound() {
-  let ctx = null, out, main, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, idle = 0, load = 0, flying = 0, shower = null, chirpAt = 0;
+  let ctx = null, out, main, ears, soft, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, idle = 0, load = 0, flying = 0, shower = null, chirpAt = 0;
   const records = new Map(); // готовые записи гудков
 
   function noise(seconds = 2) {
@@ -27,12 +27,15 @@ export function createSound() {
     out = ctx.createDynamicsCompressor();
     main = ctx.createGain();
     // последняя ступень: громкие места скругляются, а не хрипят
-    const soft = ctx.createWaveShaper();
+    soft = ctx.createWaveShaper();
     soft.curve = Float32Array.from({ length: 1025 }, (_, i) => {
       const v = i / 512 - 1, a = Math.abs(v);
       return a < 0.6 ? v : Math.sign(v) * (0.6 + 0.35 * Math.tanh((a - 0.6) / 0.35));
     });
-    out.connect(main).connect(soft).connect(ctx.destination);
+    ears = ctx.createBiquadFilter(); // после сильного удара уши закладывает
+    ears.type = 'lowpass';
+    ears.frequency.value = 20000;
+    out.connect(main).connect(ears).connect(soft).connect(ctx.destination);
     air = noise();
     const low = ctx.createBiquadFilter(), bass = ctx.createBiquadFilter(), gain = ctx.createGain();
     low.type = 'lowpass';
@@ -358,6 +361,23 @@ export function createSound() {
       setTimeout(() => (click(150, 0.9, 0.14, 0.8), click(1700, 0.2, 0.04, 1)), 330);
     },
     lever() { click(1300, 0.3, 0.03, 3); },
+    // оглушило: всё глухо, в ушах звенит, потом слух возвращается
+    stun(k) {
+      if (!ctx || muted) return;
+      const at = ctx.currentTime, long = 1.2 + 2.2 * k;
+      ears.frequency.cancelScheduledValues(at);
+      ears.frequency.setValueAtTime(420, at);
+      ears.frequency.setValueAtTime(420, at + long * 0.35);
+      ears.frequency.exponentialRampToValueAtTime(20000, at + long);
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 3900;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.linearRampToValueAtTime(0.02 * k, at + 0.12);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + long);
+      o.connect(g).connect(soft);
+      o.start(at);
+      o.stop(at + long + 0.05);
+    },
     crash(force) {
       click(240, 0.9 * force, 0.32, 0.6);
       click(2800, 0.35 * force, 0.16, 1.2);

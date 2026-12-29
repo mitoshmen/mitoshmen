@@ -84,7 +84,7 @@ void main() {
       const fall = under ? 0 : Math.max(rain, snow * 0.45);
       wet += (fall - wet) * Math.min(1, dt * (fall > wet ? 0.8 : 0.35));
       uniforms.much.value = wet < 0.02 ? 0 : wet;
-      uniforms.white.value = snow > rain ? 1 : 0;
+      uniforms.white.value = snow > 0.02 ? snow / (snow + rain * 1.6) : 0;
       uniforms.clock.value = t % 600;
       uniforms.blow.value = Math.min(1, speed / 20);
       const cycle = (uniforms.cycle.value = wet > 0.75 ? 1.35 : wet > 0.4 ? 2 : 3.6);

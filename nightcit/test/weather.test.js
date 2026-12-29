@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { KINDS, SEASONS, USUAL, createSky, dateIn, invent, read, seasonOf, slippery, suit, usual } from '../public/js/weather.js';
+import { KINDS, SEASON, SEASONS, USUAL, createSky, dateIn, invent, read, seasonOf, slippery, suit, usual } from '../public/js/weather.js';
 import { createWeather } from '../lib/weather.js';
 import { astanaClock, daylight } from '../public/js/astana.js';
 
@@ -27,7 +27,7 @@ test('в чужом сезоне часы те же, а солнце его', ()
 test('летом снег не идёт, зимой не бывает дождя', () => {
   for (const season of Object.keys(SEASONS)) for (const kind of Object.keys(KINDS)) {
     const v = KINDS[suit(kind, season)];
-    if (season === 'winter') assert.equal(v.rain, 0);
+    if (season === 'winter') assert.ok(!v.rain || v.snow > 0); // зимой дождь бывает только со снегом
     else assert.equal(v.snow, 0);
     for (const k of Object.keys(USUAL[season])) assert.equal(suit(k, season), k);
   }
@@ -102,10 +102,22 @@ test('сервер спрашивает погоду раз в четверть 
   assert.ok(calls.every((url) => !/name|mail|id=/.test(url)));
 });
 
-test('кнопки окна «Погода» знают все сезоны и виды, у каждого сезона есть деревья', () => {
+test('в окне «Погода» только зимние виды: ясно, снег, снег с дождём и метель', () => {
   const page = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  const row = (key) => [...page.match(new RegExp(`data-set="${key}".*`))[0].matchAll(/data-value="(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(row('season'), ['auto', ...Object.keys(SEASONS)]);
-  assert.deepEqual(row('weather'), ['auto', ...Object.keys(KINDS)]);
-  for (const s of ['', '_spring', '_summer', '_autumn']) assert.ok(readFileSync(new URL(`../public/img/almaty/trees${s}.webp`, import.meta.url)).length > 1e5);
+  const row = [...page.match(/data-set="weather".*/)[0].matchAll(/data-value="(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(row, ['auto', 'clear', 'snow', 'sleet', 'blizzard']);
+  assert.equal(SEASON, 'winter');
+  for (const kind of Object.keys(KINDS)) assert.ok(suit(kind, SEASON) in USUAL.winter, kind);
+});
+
+test('снег с дождём: дорога мокрая и в каше, мороза нет; в снегопад её заметает', () => {
+  const sky = createSky('winter', 'sleet').now;
+  assert.ok(sky.rain > 0.3 && sky.snow > 0.3 && sky.soak > 0.5 && sky.cover > 0.5 && sky.cover < 0.8);
+  assert.ok(usual('winter', 'sleet', at('2026-12-28T22:00:00Z')) >= 0);
+  const falls = createSky('winter', 'clear');
+  falls.aim('winter', 'snow');
+  for (let i = 0; i < 100; i++) falls.step(0.1);
+  assert.ok(falls.now.cover < 0.98); // не мгновенно
+  for (let i = 0; i < 600; i++) falls.step(0.1);
+  assert.equal(falls.now.cover, 1);
 });

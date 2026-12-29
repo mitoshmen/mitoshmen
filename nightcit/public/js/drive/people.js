@@ -37,7 +37,7 @@ export function createPeople(scene, city) {
   return {
     // во что одеты: winter — пуховики, дождь — зонты, жара — футболки
     dress({ season, now, temp }) {
-      const next = season === 'winter' ? 'warm' : now.rain > 0.15 ? 'rain' : temp > 17 ? 'light' : 'jacket';
+      const next = now.rain > 0.15 ? 'rain' : season === 'winter' ? 'warm' : temp > 17 ? 'light' : 'jacket';
       if (next === worn) return;
       worn = next;
       meshes.forEach((mesh, i) => (mesh.geometry = shape(WEAR[next][i])));

@@ -16,7 +16,7 @@ export const QUALITY = {
   mid: { people: 26, ratio: 1.5, see: 2, bots: 14, rich: 0.7, flakes: 9000, shadow: 0, puffs: 1, dials: 1, mirror: { every: 2, size: 1, see: 160 }, lens: { ao: 5, rays: 10, taps: 5, hops: 12 } },
   high: { people: 50, ratio: 2, see: 3, bots: 24, rich: 1, flakes: 16000, shadow: 2048, puffs: 1, dials: 1, mirror: { every: 1, size: 1.5, see: 420 }, lens: { ao: 10, rays: 18, taps: 9, hops: 26 } },
 };
-const START = { quality: 'auto', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', season: 'auto', weather: 'auto', drift: 'off', blur: 'on', size: 100, radio: 60, voice: 'ru' };
+const START = { quality: 'auto', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', weather: 'auto', drift: 'off', blur: 'on', size: 100, radio: 60, station: '', voice: 'ru' };
 
 export function loadSettings() {
   try {
@@ -26,6 +26,7 @@ export function loadSettings() {
     // новый плавный руль под палец ставим один раз и тем, кто ездил со стрелками или колесом
     if ((saved.v ?? 0) < 3) out.steer = 'stick';
     if (saved.snow === 'off' && saved.weather === undefined) out.weather = 'clear'; // снегопад был выключен в старых настройках
+    if (!['auto', 'clear', 'snow', 'sleet', 'blizzard'].includes(out.weather)) out.weather = 'auto'; // дождь, туман и гроза пока убраны
     if (!['ru', 'kk', 'off'].includes(out.voice)) out.voice = 'ru';
     out.size = Math.max(80, Math.min(140, out.size));
     return out;

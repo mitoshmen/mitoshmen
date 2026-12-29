@@ -1,4 +1,6 @@
 // Погода и времена года. Без графики и зависимостей: тот же расчёт на сервере, в игре и в проверках.
+// пока в городе всегда зима: другие времена года готовы, но выключены; null вернёт их по календарю
+export const SEASON = 'winter';
 export const SEASONS = { winter: 'Зима', spring: 'Весна', summer: 'Лето', autumn: 'Осень' };
 // cloud — облачность, rain и snow — сила осадков, fog — туман, wind — ветер, storm — гроза; всё 0…1
 export const KINDS = {
@@ -8,18 +10,21 @@ export const KINDS = {
   rain: { title: 'Дождь', cloud: 0.92, rain: 0.6, snow: 0, fog: 0.2, wind: 0.45, storm: 0 },
   storm: { title: 'Гроза', cloud: 1, rain: 1, snow: 0, fog: 0.26, wind: 0.8, storm: 1 },
   snow: { title: 'Снег', cloud: 0.8, rain: 0, snow: 0.65, fog: 0.14, wind: 0.35, storm: 0 },
+  sleet: { title: 'Снег с дождём', cloud: 0.95, rain: 0.42, snow: 0.45, fog: 0.18, wind: 0.5, storm: 0 },
   blizzard: { title: 'Метель', cloud: 1, rain: 0, snow: 1, fog: 0.72, wind: 1, storm: 0 },
 };
 // что бывает в это время года: выбор в игре и доли для придуманной погоды
 export const USUAL = {
-  winter: { clear: 3, clouds: 2, fog: 1, snow: 4, blizzard: 1 },
+  winter: { clear: 3, clouds: 2, snow: 4, sleet: 1.5, blizzard: 1 },
   spring: { clear: 4, clouds: 2, fog: 0.5, rain: 3, storm: 1 },
   summer: { clear: 7, clouds: 1, rain: 1, storm: 1 },
   autumn: { clear: 4, clouds: 3, fog: 1, rain: 2 },
 };
 // обычная температура ночью и днём
 const WARM = { winter: [-9, -1], spring: [8, 19], summer: [18, 32], autumn: [6, 17] };
-const COOL = { clear: 0, clouds: -2, fog: -3, rain: -5, storm: -7, snow: -1, blizzard: -5 };
+const COOL = { clear: 0, clouds: -2, fog: -3, rain: -5, storm: -7, snow: -1, sleet: 3, blizzard: -5 };
+// сколько снега лежит зимой: без снегопада дорогу раскатывают и чистят, в мокрый снег она в каше
+const LIE = { clear: 0.93, clouds: 0.93, sleet: 0.76 };
 
 const HOUR = 3600e3, local = (date) => new Date(+date + 5 * HOUR); // Алматы и Астана живут по UTC+5
 export const seasonOf = (date) => ['winter', 'spring', 'summer', 'autumn'][Math.floor(((local(date).getUTCMonth() + 1) % 12) / 3)];
@@ -34,8 +39,8 @@ export function dateIn(season, date) {
 
 // снегом летом не засыплет: осадки остаются, но становятся дождём, и наоборот
 export function suit(kind, season) {
-  if (season === 'winter') return { rain: 'snow', storm: 'blizzard' }[kind] ?? kind;
-  return { snow: 'rain', blizzard: 'storm' }[kind] ?? kind;
+  if (season === 'winter') return { rain: 'sleet', storm: 'sleet', fog: 'clouds' }[kind] ?? kind;
+  return { snow: 'rain', sleet: 'rain', blizzard: 'storm' }[kind] ?? kind;
 }
 
 const dice = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -48,7 +53,8 @@ export function invent(date, season = seasonOf(date)) {
 }
 export function usual(season, kind, date) {
   const [night, day] = WARM[season], h = local(date).getUTCHours() + local(date).getUTCMinutes() / 60;
-  return Math.round(night + (day - night) * (0.5 + 0.5 * Math.cos(((h - 15) / 12) * Math.PI)) + COOL[kind]);
+  const temp = Math.round(night + (day - night) * (0.5 + 0.5 * Math.cos(((h - 15) / 12) * Math.PI)) + COOL[kind]);
+  return kind === 'sleet' ? Math.max(0, temp) : temp; // в мороз дождя не бывает
 }
 
 // ответ Open-Meteo → наша погода; непонятный ответ — null. Коды: https://open-meteo.com/en/docs (WMO)
@@ -67,7 +73,8 @@ export function slippery({ cover, soak, snow }, rough, gust = 0.5) {
 
 // состояние, которое плавно догоняет цель: дождь начинается, лужи высыхают, снег тает не сразу
 export function createSky(season, kind) {
-  const now = { ...KINDS[kind], cover: +(season === 'winter'), soak: KINDS[kind].rain ? 1 : 0, season, kind };
+  const lie = (s, k) => (s === 'winter' ? LIE[k] ?? 1 : 0), damp = (s, to) => (to.rain ? (s === 'winter' ? 0.7 : 1) : s === 'winter' ? 0 : to.fog > 0.5 ? 0.35 : 0);
+  const now = { ...KINDS[kind], cover: lie(season, kind), soak: damp(season, { ...KINDS[kind], fog: 0 }), season, kind };
   delete now.title;
   return {
     now,
@@ -76,8 +83,8 @@ export function createSky(season, kind) {
       const to = KINDS[now.kind], k = fast ? 1 : 1 - Math.exp(-dt / 5);
       for (const key of ['cloud', 'rain', 'snow', 'fog', 'wind', 'storm']) now[key] += (to[key] - now[key]) * k;
       const move = (key, goal, time) => { now[key] = fast ? goal : now[key] + Math.max(-dt / time, Math.min(dt / time, goal - now[key])); };
-      move('cover', now.season === 'winter' ? 1 : 0, 4);
-      move('soak', to.rain ? 1 : now.season === 'winter' ? 0 : to.fog > 0.5 ? 0.35 : 0, to.rain ? 14 : 70); // намокает быстро, сохнет дольше минуты
+      move('cover', lie(now.season, now.kind), now.season === 'winter' && now.cover > 0.7 ? 400 : 4); // снегопад заметает улицу минуту с небольшим
+      move('soak', damp(now.season, to), to.rain ? 14 : 70); // намокает быстро, сохнет дольше минуты
       return now;
     },
   };
