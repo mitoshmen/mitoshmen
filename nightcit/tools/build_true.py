@@ -831,3 +831,63 @@ if need('arts'):
                     quad('lm_steel', s.at(u, 4, 0.05), s.at(u + w * 0.5, 4, 0.5), s.at(u + w * 0.5, high + 0.8, 0.5), s.at(u, high + 0.8, 0.05))
                     quad('lm_steel', s.at(u + w * 0.5, 4, 0.5), s.at(u + w, 4, 0.05), s.at(u + w, high + 0.8, 0.05), s.at(u + w * 0.5, high + 0.8, 0.5))
     finish('lm_arts')
+
+# ---------- «Форум»: стеклянный барабан на углу, белые панели в каменной раме, изогнутый козырёк ----------
+if need('forum'):
+    lime, white, dark = tint('#CDBE9F', 0.7), tint('#E8E8E4', 0.5, 0.5), 'lm_louver'
+    ring = outline('forum')
+    block(ring, 0, 24, lime, None, parapet=1.2)
+    cx, cy, r = 49.5, 93, 18.6
+    for s in edges(ring, 9):
+        x, y, _ = s.at(s.long / 2, 0, 0)
+        if math.hypot(x - cx, y - cy) < 46:  # тёмный стеклянный проём с белыми плитами этажей
+            s.panel(dark, 0, s.long, 0, 24, 0.05)
+            s.glass(0.6, s.long - 0.6, 0.2, 23.8, max(2, round(s.long / 2.4)), 6, 0.09, 'lm_curtain', 0.12)
+            for f in (1, 2, 3):
+                s.box(white, 0, s.long, f * 6 - 0.4, f * 6 + 0.4, 0, 1.2)
+            s.box(lime, 0, s.long, 24, 25.6, 0, 1.3)
+            continue
+        nw = s.uy < -0.3 and s.ux < 0  # длинная сторона вдоль проспекта
+        n = max(1, round(s.long / 9.5))
+        w = s.long / n
+        for k in range(n):
+            a, b = k * w, (k + 1) * w
+            for u in (a + 0.6, b - 0.6):
+                s.box(lime, u - 0.6, u + 0.6, 0, 25.2, 0, 1.0)
+            if nw and k % 9 < 5 or not nw and k % 3 == 1:
+                s.box(white, a + 1.4, b - 1.4, 0.8, 19.6, 0, 0.6)  # белая плита
+                s.panel(dark, a + 1.4, b - 1.4, 20.2, 23.6, 0.05)
+                for f in range(4):
+                    s.panel('lm_skin', a + 1.5 + f * (w - 3) / 4, a + 1.4 + (f + 0.94) * (w - 3) / 4, 20.3, 23.5, 0.09, random.random())
+            else:
+                s.panel(dark, a + 1.2, b - 1.2, 0, 24, 0.05)
+                s.glass(a + 1.3, b - 1.3, 0.2, 23.8, 4, 6, 0.09, 'lm_curtain', 0.12)
+                if nw and k % 3 == 0:  # цветные короба-витрины
+                    s.box(('lm_dye_red', 'lm_dye_yellow', white)[(k // 3) % 3], a + 1.6, b - 1.6, 9, 19, 0, 1.4)
+                    s.panel(dark, a + 2.3, b - 2.3, 9.7, 18.3, 1.43)
+        s.box(lime, 0, s.long, 24, 25.6, 0, 1.3)
+    drum = oval(r, r, 2, 40, cx, cy)
+    block(drum, 0, 31, dark, None, parapet=0)
+    for s in edges(drum):
+        s.glass(0, s.long, 0.2, 31, 2, 19, 0.08, 'lm_skin', 0.1)
+    for f in range(1, 20):
+        lathe('lm_steel', [(r + 0.14, f * 1.63 - 0.06), (r + 0.26, f * 1.63), (r + 0.14, f * 1.63 + 0.06)], (cx, cy, 0), 40)
+    # козырёк: белая лента от барабана вниз к каменному корпусу
+    lathe(white, [(r - 1.5, 31), (r + 0.9, 31.2), (r + 1.1, 32), (r + 0.4, 32.6), (0, 32.6)], (cx, cy, 0), 48)
+    (ax, ay), (bx, by) = (12, 78), (30, 58)
+    top = [(ax, ay, 25.6), (bx, by, 25.6), (cx - 2, cy - r + 1, 32.4), (cx - r + 2, cy + 6, 32.4)]
+    for k in range(8):
+        t0, t1 = k / 8, (k + 1) / 8
+        lift = lambda t: 25.6 + 6.8 * t ** 1.7
+        p = lambda t, a, b: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        L0, L1 = p(t0, top[0], top[3]), p(t1, top[0], top[3])
+        R0, R1 = p(t0, top[1], top[2]), p(t1, top[1], top[2])
+        for m, dz, flip in ((white, 0, False), (white, -0.9, True)):
+            q = [(*L0, lift(t0) + dz), (*R0, lift(t0) + dz), (*R1, lift(t1) + dz), (*L1, lift(t1) + dz)]
+            quad(m, *(q[::-1] if flip else q))
+        for a0, a1, flip in ((L0, L1, True), (R0, R1, False)):
+            q = [(*a0, lift(t0) - 0.9), (*a1, lift(t1) - 0.9), (*a1, lift(t1)), (*a0, lift(t0))]
+            quad(white, *(q[::-1] if flip else q))
+            g = [(*a0, 24), (*a1, 24), (*a1, lift(t1) - 0.9), (*a0, lift(t0) - 0.9)]
+            quad('lm_curtain', *(g[::-1] if flip else g), random.random())
+    finish('lm_forum')

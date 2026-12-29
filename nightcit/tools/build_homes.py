@@ -12,6 +12,8 @@ from landmark_kit import HERE, OUT, WANT, Side, block, bounds, cap, finish, grow
 mat('lm_cream', (200, 192, 177), 0.8)
 mat('lm_rose', (166, 140, 126), 0.8)
 mat('lm_peach', (190, 150, 130), 0.8)
+mat('lm_c_b4a690', (188, 178, 160), 0.8)
+mat('lm_lamp', (255, 214, 140), 0.5, glow=0.8)
 HOMES = json.loads((HERE / 'homes.json').read_text())
 
 
@@ -144,6 +146,36 @@ def beige_tower(ring, floors, storey=3.1):
     return top
 
 
+def slot_tower(ring, floors, storey=3.1):
+    """«Комфорт Сити» по фото: песочный камень, тёмные щели окон в шахматном порядке, тёплая подсветка простенков и верха."""
+    stone, base = 'lm_c_b4a690', 4.2
+    top = base + floors * storey
+    block(ring, 0, base, 'lm_dark', 'lm_curtain', base, 3.6, 0.86, 0.78, parapet=0, roof=None)
+    block(ring, base, top, stone, None, parapet=2.6)
+    for s in walls(ring, 3):
+        n = max(1, round(s.long / 3.1))
+        w = s.long / n
+        for k in range(n + 1):
+            u = min(max(k * w, 0.35), s.long - 0.35)
+            s.box(stone, u - 0.35, u + 0.35, base, top + 2.6, 0, 0.4)
+            for f in range(1 + k % 3, floors, 6):  # подсветка простенков
+                s.panel('lm_lamp', u - 0.24, u + 0.24, base + f * storey, base + f * storey + 2.2, 0.44)
+        for k in range(n):
+            shift = k % 2
+            for f in range(floors):
+                z = base + f * storey
+                wide = 0.5 if (f // 2 + shift) % 2 else 0.86
+                a, b = (k + 0.5 - wide / 2 * 0.9) * w, (k + 0.5 + wide / 2 * 0.9) * w
+                s.panel('lm_dark', a - 0.12, b + 0.12, z, z + storey, 0.04)
+                s.panel('lm_window', a, b, z + 0.42, z + storey - 0.14, 0.08, random.random())
+            for u in ((k + 0.3) * w, (k + 0.7) * w):
+                s.panel('lm_lamp', u - 0.24, u + 0.24, top + 0.7, top + 2.0, 0.06)
+    x0, y0, x1, y1 = bounds(ring)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    slab(stone, cx - 5, cy - 5, cx + 5, cy + 5, top, top + 4)
+    return top
+
+
 def mall(ring, floors, wall='lm_grey', accent='lm_white'):
     top = max(2, floors) * 4.6
     block(ring, 0, top, wall, 'lm_curtain', 4.6, 5.2, 0.8, 0.66, ('lm_dark', 0.35), 0.3, cornice=accent, parapet=1)
@@ -153,7 +185,7 @@ def mall(ring, floors, wall='lm_grey', accent='lm_white'):
 W, G, B, D = 'lm_white', 'lm_grey', 'lm_beige', 'lm_dark'
 LOOKS = {
     'mega_towers': (25, None),  # beige_tower
-    'comfort_city': (20, [dict(wall=W, accent='lm_yellow', front='lm_yellow', crown='plain', second='lm_sand'), dict(wall=W, accent='lm_red', front='lm_red', crown='plain', second='lm_beige'), dict(wall=W, accent='lm_green', front='lm_green', crown='plain', second='lm_concrete')]),
+    'comfort_city': (20, 'slot'),  # slot_tower
     'legenda': (16, [dict(wall='lm_brown', accent=B, front='lm_curtain', crown='penthouse', bands=4), dict(wall=B, accent='lm_brown', front='lm_curtain', crown='penthouse', bands=4)]),
     'zhastar': (20, [dict(wall=B, accent='lm_yellow', front='lm_yellow', crown='frame', every=9)]),
     'tengiz': (22, [dict(wall=B, accent='lm_brown', front='lm_curtain', second=W, crown='spire', every=9)]),
@@ -198,6 +230,9 @@ for name, parts in HOMES.items():
         area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1]))) / 2
         if (floors or usual) < 5 or (not floors and area > 5000):
             mall(ring, min(floors or 3, 5))
+            continue
+        if looks == 'slot':
+            slot_tower(ring, floors or usual)
             continue
         if not looks:
             beige_tower(ring, floors or usual)

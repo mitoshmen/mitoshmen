@@ -118,8 +118,9 @@ function landmarks(scene, city, ready) {
     if (!o.isMesh) return;
     if (stuff.has(o.material.name)) o.material = stuff.get(o.material.name);
     else stuff.set(o.material.name, o.material);
-    o.castShadow = o.receiveShadow = true;
     const m = o.material;
+    o.receiveShadow = true;
+    o.castShadow = !/^lm_(window|shop|lamp)$/.test(m.name); // окна лежат на стенах: тень дают сами стены
     m.envMapIntensity = 0.8;
     if (m.name === 'lm_snow' && !m.userData.lit) { // летом под снегом кровля
       m.userData.lit = true;

@@ -123,13 +123,6 @@ N.arch(m, 9, 33, 9, 'lm_white', 'lm_curtain', -0.6, 0.6, 0.6)
 tube('lm_red', [(0, -4, 40), (0, -4, 66)], (0.7, 0.15), 6, 1)
 finish('lm_tvstudio')
 
-# ---------- «Форум»: светлые панели и стеклянный угол ----------
-ring = outline('forum')
-block(ring, 0, 7, 'lm_dark', 'lm_curtain', 7, 5, 0.9, 0.84, ('lm_white', 0.5), 0.4, parapet=0)
-block(grow(ring, 1.2), 7, 26, 'lm_white', 'lm_curtain', 6.4, 8, 0.36, 0.34, ('lm_sand', 0.3), 0.3, parapet=1.4)
-block(grow(ring, -22), 26, 31, 'lm_grey', 'lm_curtain', 5, 5, 0.8, 0.7)
-finish('lm_forum')
-
 # ---------- нижняя станция канатной дороги ----------
 ring = outline('cablecar')
 block(ring, 0, 5, 'lm_grey', 'lm_curtain', 5, 3.4, 0.9, 0.86, ('lm_white', 0.3), 0.3, parapet=0)
