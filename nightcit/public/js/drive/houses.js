@@ -3,11 +3,12 @@ import * as THREE from 'three';
 import { L, dice, styleOf } from './style.js';
 import { TILE } from './city.js';
 import { PARKED } from './stock.js';
+import { air } from './season.js';
 
 export const light = { night: { value: 0 }, sky: { value: new THREE.Color(0x9fc4ee) }, sun: { value: new THREE.Vector3(0.4, 0.6, 0.6) }, day: { value: 1 }, awake: { value: 0.6 }, festive: { value: 0 }, clock: { value: 0 } }; // общие для всех материалов
 const COATS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x5e141a, 0x1a2f55, 0xc9c2b2, 0x2f4d42, 0x5a6470]; // краска машин во дворах
-const PANELS = [0xc4785a, 0x7896b0, 0xcec6b4, 0x96a88c, 0xe3dfd6, 0x8a5a46]; // цвет балконов
-const RENEWED = 0xb4684a;
+const PANELS = [0x8a7264, 0x70828e, 0xc2bcae, 0x87927f, 0xd4d0c8, 0x74563f]; // цвет балконов: краска выгорела
+const RENEWED = 0x8c6656;
 const METAL = [[0.36, 0.13, 0.1], [0.13, 0.27, 0.2], [0.2, 0.25, 0.33], [0.4, 0.22, 0.13]]; // крашеное железо крыш
 const TIN = [[0.3, 0.085, 0.055], [0.09, 0.17, 0.105], [0.19, 0.11, 0.07], [0.1, 0.15, 0.22], [0.3, 0.31, 0.32]], TAR = [[0.15, 0.145, 0.14], [0.2, 0.19, 0.18], [0.24, 0.23, 0.215], [0.17, 0.155, 0.14]]; // летом: железо скатов и битум плоских крыш
 const LAYERS = 20, TOP = 3.4; // высота нижнего этажа
@@ -47,13 +48,13 @@ export function facadeMaterial(facade, relief) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true });
   m.customProgramCacheKey = () => `facade-${relief}`;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { facade: { value: facade.color }, relief: { value: facade.relief }, night: light.night, skyTone: light.sky, sunWay: light.sun, awakeNow: light.awake, festive: light.festive, clock: light.clock });
+    Object.assign(shader.uniforms, { facade: { value: facade.color }, relief: { value: facade.relief }, night: light.night, skyTone: light.sky, sunWay: light.sun, awakeNow: light.awake, festive: light.festive, clock: light.clock, uCover: air.uCover });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 wall; varying vec4 vWall; varying vec3 vSpot; varying vec3 vOut;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWall = wall; vSpot = (modelMatrix * vec4(position, 1.0)).xyz; vOut = normal;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform highp sampler2DArray facade; uniform highp sampler2DArray relief; uniform float night, awakeNow, festive, clock; uniform vec3 skyTone, sunWay;
+uniform highp sampler2DArray facade; uniform highp sampler2DArray relief; uniform float night, awakeNow, festive, clock, uCover; uniform vec3 skyTone, sunWay;
 varying vec4 vWall; varying vec3 vSpot; varying vec3 vOut;
 float roll(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -66,7 +67,33 @@ diffuseColor.rgb *= pow(tex.rgb, vec3(2.2));
 float along = dot(vSpot.xz, vec2(-vOut.z, vOut.x));
 diffuseColor.rgb *= 0.86 + 0.2 * soft(vec2(along * 0.35, vSpot.y * 0.06) + vWall.w * 40.0);
 diffuseColor.rgb *= mix(vec3(0.62, 0.6, 0.58), vec3(1.0), smoothstep(-0.2, 1.6, vSpot.y + soft(vec2(along * 1.3, 1.0)) * 0.7));
-float glass = tex.a;`)
+float glass = tex.a, afar = distance(cameraPosition, vSpot);
+bool shopfront = (layer > 6.5 && layer < 7.5) || (layer > 10.5 && layer < 11.5);
+diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 0.84 - 0.34 * glass);
+diffuseColor.rgb *= 1.0 - glass * 0.45; // за стеклом темнее, чем на улице
+${relief ? `
+if (afar < 110.0) { // износ виден вблизи
+  float fine = smoothstep(110.0, 45.0, afar), fresh = layer > 12.5 || layer == 3.0 || layer == 9.0 ? 0.35 : 1.0, tallest = shopfront || (layer > 7.5 && layer < 9.5) ? 3.4 : 12.0;
+  vec2 at = vec2(along, vSpot.y);
+  // вода стекает с подоконников и оставляет тёмные полосы
+  float over = 0.0;
+  for (int i = 1; i <= 3; i++) over = max(over, texture(facade, vec3(vWall.x, vWall.y + float(i) * 0.36 / tallest, layer)).a * (1.0 - float(i) * 0.24));
+  float drip = smoothstep(0.42, 0.85, soft(vec2(along * 7.0, vSpot.y * 0.35 + vWall.w * 9.0))), wash = smoothstep(0.5, 0.9, soft(vec2(along * 1.9 + 7.0, vSpot.y * 0.12)));
+  float dirt = (over * drip * 0.42 + wash * drip * 0.2) * fresh;
+  // штукатурка и бетон: зерно, заплаты другого тона, волосяные трещины
+  float grain = soft(at * 38.0) * 0.6 + soft(at * 90.0) * 0.4, patchy = smoothstep(0.7, 0.72, soft(at * vec2(0.32, 0.45) + vWall.w * 21.0));
+  float vein = abs(soft(at * 0.9 + vec2(soft(at * 3.1), soft(at.yx * 2.7)) * 0.9) - 0.5), crack = smoothstep(0.012, 0.002, vein) * smoothstep(0.55, 0.75, soft(at * 0.23 + 4.0)) * fresh * smoothstep(40.0, 15.0, afar);
+  // у земли — соль, брызги и слякоть
+  float splash = smoothstep(1.1, 0.0, vSpot.y + (soft(vec2(along * 3.0, 2.0)) - 0.5) * 0.9);
+  vec3 worn = diffuseColor.rgb * (1.0 - dirt) * (1.0 + (grain - 0.5) * 0.2) * mix(vec3(1.0), vec3(1.09, 1.07, 1.02), patchy * fresh) * (1.0 - crack * 0.5);
+  worn = mix(worn, vec3(0.16, 0.15, 0.14) * (0.7 + 0.6 * grain), splash * 0.5);
+  diffuseColor.rgb = mix(diffuseColor.rgb, worn, fine * (1.0 - glass));
+  // снег лежит на всём, что выступает: подоконники, плиты балконов, козырьки
+  float lod = max(0.0, log2(afar / 14.0)), here = textureLod(relief, vec3(vWall.xy, layer), lod).r, rise = textureLod(relief, vec3(vWall.x, vWall.y + 0.11 / tallest, layer), lod).r;
+  float cap = smoothstep(0.045, 0.11, here - rise) * (1.0 - glass) * uCover * (0.75 + 0.35 * soft(vec2(along * 2.3, floor(vSpot.y / 3.0) * 5.0))) * smoothstep(90.0, 50.0, afar);
+  cap = max(cap, uCover * smoothstep(0.24, 0.1, vSpot.y + (soft(vec2(along * 1.7, 5.0)) - 0.5) * 0.24) * step(-0.3, vSpot.y)); // наметённый у стены
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.92), clamp(cap, 0.0, 0.95));
+}` : ''}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 ${relief ? `{ // грани рам, плит и балконов: наклон считаем по той же карте высот
   float away = distance(cameraPosition, vSpot);
@@ -124,6 +151,39 @@ if (near > 0.0 && awake > 0.0 && !street) {
   vec3 cloth = mix(vec3(0.95, 0.8, 0.55), mix(vec3(0.85, 0.45, 0.35), vec3(0.6, 0.72, 0.6), roll(room + 15.0)), step(0.5, roll(room + 14.0)));
   inside = mix(inside, cloth * (0.5 + 0.12 * sin(cell.x * 95.0)), drape * 0.92);
   inside = mix(vec3(0.72 + 0.4 * tex.r), inside, near);
+}
+// витрина: за стеклом магазин с полками, светильниками и прилавком
+if (shopfront && glass > 0.3 && afar < 70.0) {
+  vec3 n0 = normalize(vOut), look = normalize(vSpot - cameraPosition), ray = vec3(dot(look, vec3(n0.z, 0.0, -n0.x)), look.y, max(0.08, -dot(look, n0)));
+  ray += step(abs(ray), vec3(1e-4)) * 1e-4;
+  float shop = floor(vWall.x * 4.0), sort = mod(shop, 4.0) + (layer > 9.0 ? 4.0 : 0.0);
+  vec3 from = vec3(cell.x * 3.0, vWall.y * 3.4, 0.0), wide = vec3(3.0, 3.0, 4.6);
+  vec3 t = vec3(((ray.x > 0.0 ? wide.x : 0.0) - from.x) / ray.x, ((ray.y > 0.0 ? wide.y : 0.0) - from.y) / ray.y, wide.z / ray.z);
+  float reach = min(t.x, min(t.y, t.z));
+  vec3 hit = from + ray * reach, wood = sort == 1.0 || sort == 2.0 || sort == 7.0 ? vec3(0.34, 0.2, 0.11) : vec3(0.78, 0.77, 0.74), tone;
+  if (reach == t.y) tone = ray.y > 0.0 ? vec3(0.8) + 2.2 * step(abs(fract(hit.x / 1.5) - 0.5), 0.12) * step(abs(fract(hit.z / 1.6) - 0.5), 0.36)
+    : mix(vec3(0.5, 0.48, 0.45), vec3(0.42, 0.4, 0.38), mod(floor(hit.x / 0.5) + floor(hit.z / 0.5), 2.0)) * 0.8;
+  else {
+    vec2 q = reach == t.z ? vec2(hit.x, hit.y) : vec2(hit.z + 11.0, hit.y);
+    float row = floor((q.y - 0.25) / 0.42), up = fract((q.y - 0.25) / 0.42), slot = q.x / (0.11 + 0.09 * roll(vec2(row, sort))), thing = floor(slot), fx = abs(fract(slot) - 0.5);
+    float dice1 = roll(vec2(thing, row + sort * 7.0)), dice2 = roll(vec2(floor(thing / 3.0), row + sort * 5.0));
+    // краски товара: аптека, кофейня, пекарня, цветы, книги, продукты, оптика, столовая
+    vec3 good = sort == 0.0 ? mix(vec3(0.9), mix(vec3(0.25, 0.6, 0.45), vec3(0.3, 0.45, 0.8), dice1), step(0.45, dice2) * 0.8) : sort == 1.0 ? mix(vec3(0.16, 0.09, 0.05), vec3(0.75, 0.66, 0.5), dice1)
+      : sort == 2.0 ? mix(vec3(0.75, 0.45, 0.18), vec3(0.45, 0.22, 0.08), dice1) : sort == 3.0 ? mix(mix(vec3(0.8, 0.12, 0.25), vec3(0.95, 0.8, 0.85), dice1), vec3(0.14, 0.32, 0.1), step(0.6, dice2))
+      : 0.2 + 0.6 * cos(6.283 * (dice2 + vec3(0.0, 0.33, 0.62))) * vec3(0.5) + 0.3 * dice1;
+    float tall = 0.45 + 0.42 * roll(vec2(thing, row + 3.0)), is = step(fx, 0.44) * step(up, tall) * step(0.0, row) * step(row, 4.0) * step(0.07, dice1);
+    tone = wood * (row >= 0.0 && row <= 4.0 && up < 0.06 ? 1.15 : 0.5);
+    tone = mix(tone, max(good, 0.03) * (0.75 + 0.5 * (0.44 - fx)), is);
+    tone *= row > 4.0 ? 1.5 : 1.0;
+  }
+  // прилавок посреди зала
+  float tk = (2.6 - from.z) / ray.z; vec3 k0 = from + ray * tk;
+  if (tk < reach && k0.y < 1.02 && k0.x > 0.55 && k0.x < 2.3 && k0.y > 0.0) tone = k0.y > 0.97 ? vec3(0.9) : wood * (0.55 + 0.2 * step(0.5, fract(k0.x * 2.3)));
+  tone *= 0.35 + 0.9 / (1.0 + 0.1 * dot(hit - vec3(1.5, 2.9, 2.0), hit - vec3(1.5, 2.9, 2.0)));
+  float show = smoothstep(70.0, 45.0, afar) * smoothstep(0.3, 0.8, glass);
+  diffuseColor.rgb *= 1.0 - show;
+  inside = mix(inside, tone * (0.42 + 0.14 * night) / max(0.4, bright), show);
+  lamp = mix(lamp, vec3(1.0, 0.95, 0.88), show);
 }
 totalEmissiveRadiance += lamp * inside * glass * awake * bright * (street ? 1.0 : 1.15);
 // перед Новым годом в окнах мигают гирлянды

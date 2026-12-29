@@ -62,7 +62,8 @@ if (vCar > 0.5) {
   float rough9 = sin(vPlace.x * 7.0) * sin(vPlace.z * 6.0) * 0.08;
   laid = smoothstep(0.72, 0.86, normalize(vSide).y + rough9 + (vLoad - 1.0) * 0.3) * step(0.02, vLoad);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), laid);
-} else if (vShine < -2.5) diffuseColor.a = vShine < -3.5 ? 0.6 : 0.3;
+} else if (vShine < -0.5 && vShine > -1.5) diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.33))), diffuseColor.rgb, 0.35) * 0.75; // стекло почти бесцветное
+else if (vShine < -2.5) diffuseColor.a = vShine < -3.5 ? 0.6 : 0.3;
 if (vShine > 2.5) diffuseColor.rgb *= 0.2;`)
       .replace('#include <emissivemap_fragment>', `if (vCar > 0.5) { // лак и стекло стоящей машины: небо, полоса домов у горизонта и дорога
   vec3 look = normalize(vPlace - cameraPosition), n = normalize(vSide), r = reflect(look, n);
@@ -77,7 +78,7 @@ else if (vShine > 0.0) totalEmissiveRadiance += vColor.rgb * vShine * (0.15 + ni
 else if (vShine < -0.5) {
   vec3 ray = normalize(cameraPosition - vPlace), n = normalize(vSide);
   float slant = pow(1.0 - abs(dot(ray, n)), 3.0), cloud = 0.6 + 0.4 * sin(vPlace.x * 0.7 + vPlace.y * 1.9 + vPlace.z * 0.6);
-  totalEmissiveRadiance += skyTone * (0.06 * cloud + 0.45 * slant) * (1.0 - night * 0.85);
+  totalEmissiveRadiance += mix(vec3(dot(skyTone, vec3(0.33))), skyTone, 0.6) * (0.06 * cloud + 0.45 * slant) * (1.0 - night * 0.85);
   if (vShine < -1.5 && vShine > -2.5) totalEmissiveRadiance += vec3(1.0, 0.78, 0.5) * night * (0.2 + 0.25 * cloud);
 }`);
   };
