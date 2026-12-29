@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { crumple, dimCards } from './crumple.js';
 import { CRACK } from './glass.js';
 import { press } from './dents.js';
+import { pane } from './lacquer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CARS } from './physics.js';
@@ -77,7 +78,7 @@ float grain1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
     .replace('#include <color_fragment>', `#include <color_fragment>
   vec2 side = vec2(vOwn.z + vOwn.x * 0.37, vOwn.y);
   float mud = grain1(side * vec2(4.0, 5.0)) * 0.5 + grain1(side * vec2(15.0, 12.0)) * 0.3 + grain1(side * 46.0) * 0.2, ends = smoothstep(0.9, 2.1, abs(vOwn.z));
-  float cover = clamp(uDirt * (1.75 - 1.25 * smoothstep(0.2, 1.15, vOwn.y)) + (mud - 0.62) * (0.35 + uDirt) , 0.0, 1.0) * smoothstep(0.0, 0.25, uDirt) * 0.94;
+  float cover = clamp(uDirt * (1.75 - 1.25 * smoothstep(0.2, 1.15, vOwn.y)) + (mud - 0.62) * (0.35 + uDirt) , 0.0, 1.0) * smoothstep(0.08, 0.45, uDirt) * 0.94;
   float scar = smoothstep(0.7, 0.78, grain1(vec2(side.x * 2.2 + side.y * 9.0, side.y * 58.0 - side.x * 6.0))) * smoothstep(0.55 - 0.3 * uHarm, 0.75 - 0.3 * uHarm, grain1(side * vec2(1.7, 2.6) + 5.0)) * smoothstep(0.05, 0.5, uHarm) * (0.3 + 0.7 * ends);
   scar = max(scar, smoothstep(0.66, 0.74, grain1(side * vec2(3.4, 7.0) + 31.0) * 0.72 + grain1(side * 38.0) * 0.28) * smoothstep(0.3, 1.0, uHarm) * ends);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33)) > 0.22 ? 0.09 : 0.45), scar * 0.85);
@@ -167,7 +168,7 @@ function plateMaterial(text) {
 
 // ---------- модели (tools/build_cars.py) ----------
 const kits = new Map(), asked = new Map();
-const GLASS = new THREE.MeshStandardMaterial({ name: 'car_glass', color: 0x0b0f14, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false, envMapIntensity: 1.6 });
+const GLASS = pane(new THREE.MeshStandardMaterial({ name: 'car_glass', color: 0x0b0f14, roughness: 0.03, metalness: 0, transparent: true, opacity: SHADES[0], depthWrite: false, envMapIntensity: 1.6 }));
 // каждый файл скачивается один раз и только тогда, когда понадобился
 function load(file, melted = false) {
   if (!asked.has(file)) {
@@ -488,7 +489,7 @@ function dressing(kind, full) {
 // стекло своей машины: такое же, но умеет трескаться
 function brittle(own = false) {
   if (!own && cache.has('brittle')) return cache.get('brittle');
-  const m = GLASS.clone();
+  const m = pane(GLASS.clone());
   m.onBeforeCompile = shatterGlass;
   m.customProgramCacheKey = () => 'brittle';
   if (!own) cache.set('brittle', m);
@@ -580,7 +581,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       w.spin.traverse((o) => (o.castShadow = true));
     }
     const shade = `tint:${tint}:${mine}`;
-    if (tint && !cache.has(shade)) cache.set(shade, Object.assign(mine ? brittle(true) : GLASS.clone(), { opacity: SHADES[tint] }));
+    if (tint && !cache.has(shade)) cache.set(shade, Object.assign(mine ? brittle(true) : pane(GLASS.clone()), { opacity: SHADES[tint] }));
     for (const o of panes) o.material = tint ? cache.get(shade) : mine ? brittle() : GLASS;
     low = DROP[drop];
     body.position.y = inside ? 0 : -low;
@@ -721,6 +722,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
         const [bit] = GLOW[l.source.name], turn = bit === LEFT || bit === RIGHT;
         let power = mask & bit ? 1 : 0;
         if (bit === BRAKE && !power && mask & HEAD) power = 0.3;
+        if (bit === HEAD && !power) power = 0.42; // ходовые огни: в Казахстане с ними ездят и днём
         if (l.power !== power) l.mesh.material = turn && power ? wink(l.source, kind, full) : lampMaterial(l.source, power);
         l.power = power;
       }

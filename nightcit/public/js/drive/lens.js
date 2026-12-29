@@ -8,12 +8,14 @@ const DEPTH = `uniform sampler2D depth; uniform vec2 range, wide; varying vec2 a
 float deep(vec2 p) { return range.x * range.y / (range.y - texture2D(depth, p).r * (range.y - range.x)); }
 vec3 place(vec2 p, float z) { return vec3((p * 2.0 - 1.0) * wide * z, -z); }
 vec2 onto(vec3 p) { return p.xy / (wide * -p.z) * 0.5 + 0.5; }
+const int BAYER[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+float tile4(vec2 p) { ivec2 i = ivec2(p) & 3; return (float(BAYER[i.x + i.y * 4]) + 0.5) / 16.0; }
 float grit(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
 
 // половинный размер: красный — насколько тесно вокруг точки, зелёный — лучи, синий — глубина, чтобы не размазать через край
 const MIST = `${DEPTH} uniform vec3 sun; uniform float beams, night;
 void main() {
-  float z = deep(at), open = 1.0, ray = 0.0, dice = grit(gl_FragCoord.xy);
+  float z = deep(at), open = 1.0, ray = 0.0, dice = tile4(gl_FragCoord.xy);
   if (z < 90.0 && z > 1.7) {
     vec2 px = 1.5 / vec2(textureSize(depth, 0));
     vec3 p = place(at, z), l = place(at - vec2(px.x, 0.0), deep(at - vec2(px.x, 0.0))), r = place(at + vec2(px.x, 0.0), deep(at + vec2(px.x, 0.0))), d = place(at - vec2(0.0, px.y), deep(at - vec2(0.0, px.y))), u = place(at + vec2(0.0, px.y), deep(at + vec2(0.0, px.y)));
@@ -124,7 +126,7 @@ void main() {
   // тени в углах и лучи: берём из половинной картинки четыре точки, край чужой вещи не берём
   float ao = 0.0, ray = 0.0, own = sqrt(min(1.0, z / 90.0)), sum = 1e-4;
   for (int i = 0; i < 4; i++) {
-    vec4 m = texture2D(mist, at + (vec2(i & 1, i >> 1) * 2.0 - 1.0) * grain);
+    vec4 m = texture2D(mist, (floor(at / grain + 0.5) + vec2(i & 1, i >> 1) * 2.0 - 1.0) * grain);
     float fair = 1e-3 + max(0.0, 1.0 - abs(m.b - own) * 22.0);
     ao += m.r * fair; ray += m.g * 0.25; sum += fair;
   }

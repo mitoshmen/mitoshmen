@@ -16,7 +16,7 @@ export const patch = (material) => {
     Object.assign(shader.uniforms, pulse, { uCover: air.uCover, uFine: relief.uFine });
     // extra: x — чем светится: 1 и 0.42 ночью, 3 и 4 всегда (тоннели), −1 стекло с отражением неба, −2 оно же с тёплым светом внутри, −3 и −4 прозрачное и заиндевевшее; y — перекрашивается у каждой копии, z — чем качает прохожий (нога +, рука −), w — высота сустава
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 extra; varying float vShine, vSnowy; varying vec3 vPlace, vSide; uniform float time, uCover, uFine;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 extra; varying float vShine, vSnowy, vCar, vLoad; varying vec3 vPlace, vSide; uniform float time, uCover, uFine;')
       .replace('#include <color_vertex>', `vColor = vec4(1.0);
 #ifdef USE_COLOR
   vColor.rgb *= color;
@@ -25,6 +25,7 @@ export const patch = (material) => {
   vColor.rgb *= mix(vec3(1.0), instanceColor, extra.y);
 #endif
 vShine = extra.x > -5.5 ? extra.x : 0.0;
+vCar = extra.x < -4.5 && extra.x > -5.5 ? 1.0 : 0.0;
 vSnowy = uFine * (extra.x < -7.5 ? uCover : extra.x < -5.5 && extra.x > -6.5 ? 1.0 : 0.0);
 if (extra.x < -7.5) vColor.rgb = mix(vec3(0.17, 0.165, 0.16), vColor.rgb, uCover);`)
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -33,6 +34,11 @@ vec3 turned = normal;
 #ifdef USE_INSTANCING
 placed = instanceMatrix * placed;
 turned = mat3(instanceMatrix) * turned;
+#endif
+vLoad = 0.0;
+#ifdef USE_INSTANCING
+// сколько снега на машине: одни стоят со вчера, другие только что приехали
+if (vCar > 0.5) vLoad = uCover * smoothstep(0.35, 0.95, fract(sin(dot(floor(instanceMatrix[3].xz * 4.0), vec2(12.9898, 78.233))) * 43758.5453));
 #endif
 vPlace = (modelMatrix * placed).xyz;
 vSide = mat3(modelMatrix) * turned;`)
@@ -48,12 +54,24 @@ if (extra.z != 0.0) {
 }
 #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShine, vSnowy; varying vec3 vPlace, vSide; uniform float night, time; uniform vec3 skyTone;')
+      .replace('#include <common>', '#include <common>\nvarying float vShine, vSnowy, vCar, vLoad; varying vec3 vPlace, vSide; uniform float night, time; uniform vec3 skyTone;')
       .replace('#include <color_fragment>', `#include <color_fragment>
 snowMass = vSnowy;
-if (vShine < -2.5) diffuseColor.a = vShine < -3.5 ? 0.6 : 0.3;
+float laid = 0.0;
+if (vCar > 0.5) {
+  float rough9 = sin(vPlace.x * 7.0) * sin(vPlace.z * 6.0) * 0.08;
+  laid = smoothstep(0.72, 0.86, normalize(vSide).y + rough9 + (vLoad - 1.0) * 0.3) * step(0.02, vLoad);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.94), laid);
+} else if (vShine < -2.5) diffuseColor.a = vShine < -3.5 ? 0.6 : 0.3;
 if (vShine > 2.5) diffuseColor.rgb *= 0.2;`)
-      .replace('#include <emissivemap_fragment>', `if (vShine > 4.5) totalEmissiveRadiance += vColor.rgb * (0.35 + 1.5 * smoothstep(-0.2, 0.5, sin(time * 2.6 + vShine * 1.26)));
+      .replace('#include <emissivemap_fragment>', `if (vCar > 0.5) { // лак и стекло стоящей машины: небо, полоса домов у горизонта и дорога
+  vec3 look = normalize(vPlace - cameraPosition), n = normalize(vSide), r = reflect(look, n);
+  float fres = 0.05 + 0.95 * pow(1.0 - abs(dot(look, n)), 5.0), run = dot(vPlace.xz, vec2(0.35, 0.21)) + atan(r.x, r.z) * 3.0;
+  float roof = 0.16 + 0.12 * step(0.5, fract(run * 0.5)) + 0.05 * sin(run * 2.1);
+  vec3 seen = mix(vec3(0.1, 0.095, 0.09), mix(skyTone * vec3(0.3, 0.28, 0.27), skyTone, smoothstep(roof - 0.03, roof + 0.03, r.y)), smoothstep(-0.03, 0.02, r.y));
+  totalEmissiveRadiance += seen * (vShine < -5.1 ? fres * 1.1 + 0.03 : fres * 0.85) * (1.0 - night * 0.88) * (1.0 - laid);
+}
+else if (vShine > 4.5) totalEmissiveRadiance += vColor.rgb * (0.35 + 1.5 * smoothstep(-0.2, 0.5, sin(time * 2.6 + vShine * 1.26)));
 else if (vShine > 2.5) totalEmissiveRadiance += vColor.rgb * (vShine > 3.5 ? 2.2 : 0.62);
 else if (vShine > 0.0) totalEmissiveRadiance += vColor.rgb * vShine * (0.15 + night * 1.5);
 else if (vShine < -0.5) {
@@ -67,7 +85,7 @@ else if (vShine < -0.5) {
 };
 export const stockMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true, alphaToCoverage: true })); // прозрачное стекло — через сглаживание, без сортировки
 
-const SHINE = [[/^glow_/, 1], [/^blink_red/, 5], [/^blink_gold/, 6], [/^blink_blue/, 7], [/^blink_green/, 8], [/^blink_/, 9], [/^dim_/, 0.42], [/^lit_lamp/, 4], [/^lit_/, 3], [/^glass/, -1], [/^cabin_/, -2], [/^pane_frost/, -4], [/^pane_/, -3], [/^water_/, -6.8], [/^bloom_/, -7.2]];
+const SHINE = [[/^tint_gloss/, -5], [/^gloss_pane/, -5.2], [/^gloss_trim/, -4.8], [/^glow_/, 1], [/^blink_red/, 5], [/^blink_gold/, 6], [/^blink_blue/, 7], [/^blink_green/, 8], [/^blink_/, 9], [/^dim_/, 0.42], [/^lit_lamp/, 4], [/^lit_/, 3], [/^glass/, -1], [/^cabin_/, -2], [/^pane_frost/, -4], [/^pane_/, -3], [/^water_/, -6.8], [/^bloom_/, -7.2]];
 // снег на вещах летом исчезает, а на крышах больших зданий под ним кровля
 const snowOf = (thing, name) => (/^(snow|ice)/.test(name) ? (/^(venue_|metro_|tram_|tower_|bus$|kiosk|tunnel|portal)/.test(thing) ? -8 : -6) : undefined);
 
@@ -101,7 +119,8 @@ export function fuse(node, seasonal = false) {
 }
 
 // упрощённая копия для дали — только для того, чего на улицах сотни; у остановок и киосков пропал бы рисунок
-const MANY = new Set(['fence', 'parked_a', 'parked_b', 'parked_c', 'guard_rail', 'bench', 'snow_drift', 'bikes']), plains = new Map();
+export const PARKED = ['parked_a', 'parked_b', 'parked_c', 'parked_d', 'parked_e', 'parked_f']; // tools/build_parked.mjs: те же кузова, что в потоке
+const MANY = new Set(['fence', ...PARKED, 'guard_rail', 'bench', 'snow_drift', 'bikes']), plains = new Map();
 export function plainOf(name) {
   if (!MANY.has(name)) return null;
   if (plains.has(name)) return plains.get(name);
@@ -125,7 +144,7 @@ export function plainOf(name) {
 export async function loadStock() {
   if (shapes.size) return;
   await MeshoptSimplifier.ready;
-  for (const { scene } of await Promise.all(['street', 'roadside', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
+  for (const { scene } of await Promise.all(['street', 'parked', 'roadside', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
     for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
 }
 export const addShape = (name, geometry) => shapes.set(name, geometry);

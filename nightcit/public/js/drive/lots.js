@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { bake, fuse, pulse, stockMaterial } from './stock.js';
+import { PARKED, bake, fuse, pulse, stockMaterial } from './stock.js';
 import { festive, now } from '../astana.js';
 import { plant } from './trees.js';
 import { ENTRY, lot, parkedAt } from './venues.js';
@@ -15,7 +15,7 @@ function place(group, items) {
   if (solid.length) group.add(Object.assign(new THREE.Mesh(bake(solid), stockMaterial), { castShadow: true }));
   if (green.length) group.add(plant(green.map(([name, x, z, , k = 1]) => [GREEN[name], x, z, k]), false, true));
 }
-const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7d1a22, 0x1d3f7a, 0xc9c2b2];
+const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x3a3d44, 0x1a2f55, 0xdfe2e6];
 
 export async function createLots(scene, city, asphaltMap) {
   const files = (await Promise.all(['venues', 'station'].map((name) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/${name}.glb`)))).map((f) => f.scene), models = new Map();
@@ -54,7 +54,7 @@ export async function createLots(scene, city, asphaltMap) {
     slab(plaza, -half, half, v.d / 2 - 8, from, 0.03);
     slab(asphalt, -half, half, from, to, 0.05);
     for (const s of [-1, 1]) slab(asphalt, s * (half - 6) - ENTRY / 2, s * (half - 6) + ENTRY / 2, to - 0.1, v.edge + 0.5, 0.05);
-    const items = parkedAt(v).map(([x, z, r, model, paint]) => [['parked_a', 'parked_b', 'parked_c'][model], x, z, r, 1, PAINTS[paint]]), n = Math.floor((half - 7) / 2.9);
+    const items = parkedAt(v).map(([x, z, r, model, paint]) => [PARKED[model], x, z, r, 1, PAINTS[paint]]), n = Math.floor((half - 7) / 2.9);
     for (const s of v.station ? [] : [-1, 1]) {
       for (let k = 0; k <= n; k++) slab(white, s * (7 + k * 2.9) - 0.06, s * (7 + k * 2.9) + 0.06, from + 0.2, from + 5, 0.065);
       items.push(['park_lamp', s * 5.4, from - 1.2], ['park_lamp', s * (half - 0.8), from - 1.2], ['bench', s * (half - 6), from - 1.6, 0], ['bin', s * (half - 7.6), from - 1.6]);

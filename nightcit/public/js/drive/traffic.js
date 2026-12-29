@@ -5,7 +5,7 @@ import { busy, piled, share } from './jams.js';
 const PACE = [16.5, 13.5, 11], SPACING = [95, 120, 190], DENSE = [13, 17, 60];
 const CRAWL = 0.62; // на сколько падает скорость, когда улица забита полностью
 export const FLEET = ['arlan', 'sunqar', 'samal', 'arlan', 'tulpar', 'barys', 'sultan', 'arlan', 'sunqar', 'altai', 'barys', 'samal', 'sunqar', 'tulpar', 'dauyl', 'samal', 'altai', 'sultan', 'qyran', 'jorga', 'tarlan', 'jorga', 'naizagai', 'qaisar', 'jorga', 'tarlan', 'naizagai', 'jorga'];
-export const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0xb3121f, 0x1d4fa8, 0xd8d2c2, 0x2f5d4a, 0x5b2333];
+export const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7a0f18, 0x1b3560, 0xd8d2c2, 0x2f5d4a, 0x5b2333];
 
 const PATROL = 0xf4f6fa; // патруль всегда белый
 const BUSES = [0x2f9e5b, 0x2f9e5b, 0xe9ecf2], DWELL = 7; // сколько секунд автобус стоит на остановке

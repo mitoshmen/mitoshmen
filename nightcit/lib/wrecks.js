@@ -1,6 +1,6 @@
 // Что игроки сломали на улицах: деревья, столбы, отбойники. Список общий, запись живёт четыре минуты, хранится только в памяти.
 const LIFE = 240_000, MOST = 160, REACH = 16;
-const NAMES = new Set(['tree', 'rail', 'road_lamp', 'traffic_light', 'park_lamp', 'sign_stop', 'atm', 'charger', 'dumpster', 'parked_a', 'parked_b', 'parked_c', 'fence', 'fence_bars', 'fence_sheet', 'fence_brick', 'bench', 'bin']);
+const NAMES = new Set(['tree', 'rail', 'road_lamp', 'traffic_light', 'park_lamp', 'sign_stop', 'atm', 'charger', 'dumpster', 'parked_a', 'parked_b', 'parked_c', 'parked_d', 'parked_e', 'parked_f', 'fence', 'fence_bars', 'fence_sheet', 'fence_brick', 'bench', 'bin']);
 
 export class Wrecks {
   constructor() { this.list = new Map(); }

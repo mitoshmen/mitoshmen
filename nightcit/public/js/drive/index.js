@@ -36,6 +36,7 @@ import { createGlow } from '../glow.js';
 import { sheen } from './shine.js';
 import { light as town0 } from './houses.js';
 import { createDash } from './dash.js';
+import { lacquer } from './lacquer.js';
 import { air } from './season.js';
 import { createClimate } from './climate.js';
 import { slippery } from '../weather.js';
@@ -217,6 +218,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         list.unshift(list.pop());
       }
     }
+    lacquer.on(!under && !quality().lite);
     lens.draw(scene, camera, { dt, time: t, air: under ? { ...sky.view, beams: 0, wet: 0 } : sky.view, cars: list, floor: walk.on ? walk.body.y : me.y, blur: settings.blur === 'on' && (cam === 0 || cam === 3), speed: walk.on ? 0 : Math.abs(me.speed), mine: !walk.on });
   }
   function scenery() {
@@ -811,7 +813,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     for (const id of ['drive', 'citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats', 'service']) $(id).hidden = true;
     document.body.classList.remove('driving', 'turned', 'tall', 'cabin', 'afoot', 'onrail');
     release(); // полный экран остаётся, а повернуть телефон в заведении можно
-    lens.drop();
+    (lens.drop(), lacquer.on(false));
     renderer.setPixelRatio(town.ratio);
     renderer.toneMapping = town.tone;
     renderer.toneMappingExposure = town.exposure;
@@ -1791,7 +1793,9 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     const step = ride ? 0 : walk.footfall(dt);
     if (step) {
-      const road = city.roadAt(p.x, p.z, null, p.y), snowy = climate.now.cover > 0.5 && (road.gap > 0 || (road.segment?.level ?? 4) > 1);
+      const road = city.roadAt(p.x, p.z, null, p.y);
+      lacquer.follow(dt, p.x, p.z, road.gap < 30 ? road.segment : null);
+      const snowy = climate.now.cover > 0.5 && (road.gap > 0 || (road.segment?.level ?? 4) > 1);
       sound.step(p.speed > 3.6 ? 1 : 0.6, snowy);
       if (snowy) fx.print(p.x + Math.cos(p.heading) * 0.11 * step, p.y, p.z - Math.sin(p.heading) * 0.11 * step, p.heading);
     }
@@ -1857,7 +1861,9 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (leaving && me.speed < 0.3 && me.speed > -1.5) return stepOut();
     const input = tuner.open || racer.hold || service.busy ? { gas: 0, brake: 0, steer: 0, hand: 1, drift: false } : { gas: leaving ? 0 : feet.gas || (!stopped && stick?.gas) || 0, brake: stopped || leaving ? +(me.speed > 0.2) : feet.brake || stick?.brake || 0, steer, hand: on('hand') || (!stopped && stick?.hand) || 0, drift: settings.drift === 'on' || racer.slides, fine: free !== false && free !== null };
     const before = { x: me.x, z: me.z, speed: me.speed, heading: me.heading };
-    const road = city.roadAt(me.x, me.z, null, me.y ?? 0), lotHere = city.paved(me.x, me.z), offroad = road.gap > 0.3 && !lotHere;
+    const road = city.roadAt(me.x, me.z, null, me.y ?? 0);
+    lacquer.follow(dt, me.x, me.z, road.gap < 30 ? road.segment : null);
+    const lotHere = city.paved(me.x, me.z), offroad = road.gap > 0.3 && !lotHere;
     // зимой скользко: проспекты чистят и солят, в переулках укатанный снег, во дворах почти каток; в тоннеле сухо
     const ice = settings.ice !== 'on' || me.y < -2 ? 0 : slippery(climate.now, lotHere ? 0.7 : [0.32, 0.38, 0.55, 0.75, 0.8][road.segment?.level ?? 4] * (offroad ? 1.15 : 1), gust);
     me.ice = ice;

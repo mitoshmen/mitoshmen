@@ -10,7 +10,7 @@ export const SLOTS = [
   { id: 'film', title: 'Плёнка', items: [['Глянец'], ['Мат', 300], ['Перламутр', 900], ['Хром', 1500]] },
   { id: 'wing', title: 'Спойлер', items: [['Нет'], ['Губа', 200], ['Спорт', 500], ['Трасса', 900]] },
 ];
-export const RAINBOW = 6, DROP = [0, 0.03, 0.05, 0.08], GLASS = [0.5, 0.72, 0.88, 0.97];
+export const RAINBOW = 6, DROP = [0, 0.03, 0.05, 0.08], GLASS = [0.66, 0.8, 0.9, 0.97];
 export const STOCK = SLOTS.map(() => 0);
 export const COLORS = ['#1d4fa8', '#e9ecf2', '#0a0a0c', '#b3121f', '#9a9da3', '#2a9d8f', '#e08a1e', '#0f3d2e', '#5b1a8c', '#d9b43a', '#e5548f', '#3aa7e0', '#5a2d1a', '#46494f', '#7a0f24', '#8bc34a'];
 

@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { L, dice, styleOf } from './style.js';
 import { TILE } from './city.js';
+import { PARKED } from './stock.js';
 
 export const light = { night: { value: 0 }, sky: { value: new THREE.Color(0x9fc4ee) }, sun: { value: new THREE.Vector3(0.4, 0.6, 0.6) }, day: { value: 1 }, awake: { value: 0.6 }, festive: { value: 0 }, clock: { value: 0 } }; // общие для всех материалов
-const COATS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7d1a22, 0x1d3f7a, 0xc9c2b2, 0x2f4d42, 0x5a6470]; // краска машин во дворах
+const COATS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x5e141a, 0x1a2f55, 0xc9c2b2, 0x2f4d42, 0x5a6470]; // краска машин во дворах
 const PANELS = [0xc4785a, 0x7896b0, 0xcec6b4, 0x96a88c, 0xe3dfd6, 0x8a5a46]; // цвет балконов
 const RENEWED = 0xb4684a;
 const METAL = [[0.36, 0.13, 0.1], [0.13, 0.27, 0.2], [0.2, 0.25, 0.33], [0.4, 0.22, 0.13]]; // крашеное железо крыш
@@ -242,7 +243,7 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
           const [x, z] = spotAt(k, row < 0.6 ? 7.6 : 5.6), m = dice(x, z, 11), here = city.roadAt(x, z);
           if (row < 0.6) {
             if (m > 0.62 * Math.min(1, rich + 0.2) || !free(x, z, 1.2) || here.gap < (here.segment?.level < 3 ? 9 : 1.2) || !free(x + nx * 2, z + nz * 2, 0.6)) continue;
-            put(['parked_a', 'parked_b', 'parked_c'][Math.floor(m * 31) % 3], x, z, face + (m < 0.3 ? 0 : Math.PI), 1, COATS[Math.floor(m * 173) % COATS.length]);
+            put(PARKED[Math.floor(m * 311) % 6], x, z, face + (m < 0.3 ? 0 : Math.PI), 1, COATS[Math.floor(m * 173) % COATS.length]);
           } else if (Math.floor(k) % 2 && m < 0.6 * rich + 0.1 && free(x, z, 2.5) && here.gap > (here.segment?.level < 3 ? 9 : 2)) tree(x, z, 0.85);
         }
         if (rich > 0.2) for (let k = 0.5; k < whole; k += 0.85) {

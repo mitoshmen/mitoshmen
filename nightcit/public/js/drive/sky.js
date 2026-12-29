@@ -5,6 +5,7 @@ import { prop } from '../props.js';
 import { GRADE } from '../grade.js';
 import { light } from './streets.js';
 import { AIR, air } from './season.js';
+import { lacquer } from './lacquer.js';
 import { shades } from './trees.js';
 
 const DAY = { top: 0x3f7cc4, low: 0xd3dbe2 }, DUSK = { top: 0x3b4a86, low: 0xf0a878 }, NIGHT = { top: 0x0b1020, low: 0x393a48 }; // зимой ночное небо над городом рыжее: облака подсвечены снизу
@@ -249,6 +250,7 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
         old?.dispose();
       }
       light.sky.value.copy(low).lerp(top, 0.35);
+      lacquer.light(low, day, cover);
       for (const { material, own } of rock) {
         material.color.copy(own).lerp(low, 0.35);
         material.emissive?.copy(low).multiplyScalar(0.28);

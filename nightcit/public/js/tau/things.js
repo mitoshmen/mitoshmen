@@ -332,7 +332,7 @@ export function createThings(scene, relief, plan, nodes, fine = true) {
   }
   // машины на парковках: те же, что в городе
   if (shape('parked_a')) {
-    const cars = { parked_a: [], parked_b: [], parked_c: [] }, names = Object.keys(cars);
+    const cars = { parked_a: [], parked_b: [], parked_c: [], parked_d: [], parked_e: [], parked_f: [] }, names = Object.keys(cars);
     let i = 0;
     for (const flat of plan.park) {
       const xs = flat.filter((_, k) => k % 2 === 0), zs = flat.filter((_, k) => k % 2), inside = (x, z) => {
@@ -340,7 +340,7 @@ export function createThings(scene, relief, plan, nodes, fine = true) {
         for (let a = 0, b = xs.length - 1; a < xs.length; b = a++) if (zs[a] > z !== zs[b] > z && x < ((xs[b] - xs[a]) * (z - zs[a])) / (zs[b] - zs[a]) + xs[a]) odd = !odd;
         return odd;
       };
-      for (let z = Math.min(...zs) + 3; z < Math.max(...zs) && i < 260; z += 11) for (let x = Math.min(...xs) + 2; x < Math.max(...xs); x += 2.9) if (++i % 3 && inside(x, z) && inside(x, z + 4) && Math.hypot(x + 1745, z + 2352) > 12) cars[names[i % 3]].push([x, up(x, z), z, i % 5 ? 0 : Math.PI, 1, 1, 1, JACKETS[(i * 7) % 8]]);
+      for (let z = Math.min(...zs) + 3; z < Math.max(...zs) && i < 260; z += 11) for (let x = Math.min(...xs) + 2; x < Math.max(...xs); x += 2.9) if (++i % 3 && inside(x, z) && inside(x, z + 4) && Math.hypot(x + 1745, z + 2352) > 12) cars[names[(i * 5 + (i >> 2)) % 6]].push([x, up(x, z), z, i % 5 ? 0 : Math.PI, 1, 1, 1, JACKETS[(i * 7) % 8]]);
     }
     for (const name of names) if (shape(name)) many(name, cars[name], { geometry: shape(name) });
   }

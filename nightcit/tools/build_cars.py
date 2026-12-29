@@ -94,6 +94,9 @@ def spin(material, profile, seg, loc=(0, 0, 0)):
     return o
 
 
+RIBS = [(0, 0), (1, 0.1), (2, 0.19), (3, 0.275), (4, 0.42), (5, 0.6), (6, 0.78), (7, 0.905), (8, 0.977), (9, 1)]  # где по высоте борта ложатся точки
+
+
 class Car:
     """Кривые вдоль машины (y от носа к корме):
     top — силуэт по оси; rail — (y, x, z) линия стойки, крыши и края капота; belt — (y, x, z) плечо кузова;
@@ -136,17 +139,20 @@ class Car:
         zc = min(curve(self.crease, y), bz - 0.05)
         zt = max(curve(self.top, y), rz)
         bulge = sum(max(0, 1 - ((y - wy) / (self.arch * 1.35)) ** 2) ** 2 for wy in self.wheels) * self.flare
-        key = [(self.floor, w - self.sill), (self.floor + 0.07, w - self.sill * 0.45), (mix(self.floor, zc, 0.55), w - 0.012), (zc - 0.05, w - self.scoop)]
+        # борт штампованный: внизу двери ребро, над ним вогнутость, под верхним ребром резкая полка — на них и ломается отражение
+        cut = self.scoop + min(self.scoop * 1.6, 0.011)
+        key = [(self.floor, w - self.sill), (self.floor + 0.07, w - self.sill * 0.45), (self.floor + 0.125, w - 0.005), (self.floor + 0.165, w - 0.006 - cut * 0.8), (mix(self.floor, zc, 0.6), w - 0.004 - cut * 0.75), (zc - 0.06, w - cut), (zc - 0.014, w - cut * 0.82)]
+        key = [k for i, k in enumerate(key) if not i or k[0] > key[i - 1][0] + 0.004]
         out = []
         n = 9 * fine
-        for i in range(n):  # низ борта
-            z = mix(zb, max(zb + 0.004, zc), i / n)
+        for i in range(n):  # низ борта: точки сидят на рёбрах
+            z = mix(zb, max(zb + 0.004, zc), curve(RIBS, i / fine))
             out.append((curve(key + [(zc, w)], z) + bulge * min(1, max(0, (z - 0.3) / 0.25)), z))
         n = 5 * fine
-        for i in range(n):  # от ребра до плеча, чуть выпукло
+        for i in range(n):  # от ребра до плеча: сразу наклон к крыше, у плеча круче
             t = i / n
             z = mix(max(zb + 0.004, zc), bz, t)
-            out.append((mix(w, bx, t ** 1.9) + bulge * (1 - t), z))
+            out.append((mix(w, bx, 0.5 * t + 0.5 * t ** 2.4) + bulge * (1 - t), z))
         n = 3 * fine
         for i in range(n):  # скругление плеча
             t = i / n
@@ -2120,6 +2126,17 @@ def lighter(low, name, faces, ao=True):
     bpy.ops.object.select_all(action='DESELECT')
     low.select_set(True)
     bpy.ops.object.modifier_apply(modifier='d')
+    # кузов стал грубее, и решётки, стёкла и накладки местами ушли под краску: приподнимаем их на 5 мм
+    raised = {i for i, m in enumerate(low.data.materials) if m.name.split('.')[0] in ('gloss', 'car_glass', 'lens', 'plastic', 'chrome', 'red_glass', 'headlight', 'taillight', 'indicator_l', 'indicator_r', 'reverse_light')}
+    panes = {i for i, m in enumerate(low.data.materials) if m.name.startswith('car_glass')}
+    bm = bmesh.new()
+    bm.from_mesh(low.data)
+    bm.normal_update()
+    for v in bm.verts:
+        if v.link_faces and all(f.material_index in raised for f in v.link_faces) and all(f.normal.dot(v.normal) > 0.5 for f in v.link_faces):
+            v.co += v.normal * (0.009 if all(f.material_index in panes for f in v.link_faces) else 0.005)
+    bm.to_mesh(low.data)
+    bm.free()
     if ao:
         shade(low, 24)
     low.data.calc_loop_triangles()
@@ -2144,7 +2161,7 @@ if __name__ == '__main__':
             continue
         got = make()
         c, room = got if isinstance(got, tuple) else (got, CABINS[name])
-        lighter(join_copy(c), f'car_{name}', 9500 if name == 'kuzet' else 5200, not draft)
+        lighter(join_copy(c), f'car_{name}', 9500 if name == 'kuzet' else 6400, not draft)
         c.cabin(**room)
         finish(f'car_{name}', not draft)
         made.append(name)

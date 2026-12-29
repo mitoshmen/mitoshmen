@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { TILE } from './city.js';
 import { dice } from './style.js';
+import { PARKED } from './stock.js';
 
-const COATS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7d1a22, 0x1d3f7a, 0xc9c2b2, 0x2f4d42, 0x5a6470];
+const COATS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x5e141a, 0x1a2f55, 0xc9c2b2, 0x2f4d42, 0x5a6470];
 const SHEET = [0x5b3a2c, 0x2f4a3c, 0x4a5260, 0x6b6157, 0x7a3a32]; // железо заборов частного сектора
 const RAILS = [0x3f6f58, 0x3d5f8c, 0xd9dce0, 0x4a4f58];
 
@@ -34,7 +35,7 @@ export function furnish(t, { city, rich, put, free, inTile, area }) {
       if (len < 9) return;
       for (let d = 1.8; d < len - 1.6; d += 2.7) {
         const x = ax + ux * d + ix * 2.8, z = az + uz * d + iz * 2.8, n = dice(x, z, 11);
-        if (n < 0.62 && free(x, z, 1.4) && free(x + ix * 2, z + iz * 2, 0.8)) put(['parked_a', 'parked_b', 'parked_c'][Math.floor(n * 31) % 3], x, z, Math.atan2(ix, iz) + (n < 0.3 ? 0 : Math.PI), 1, COATS[Math.floor(n * 173) % COATS.length]);
+        if (n < 0.62 && free(x, z, 1.4) && free(x + ix * 2, z + iz * 2, 0.8)) put(PARKED[Math.floor(n * 311) % 6], x, z, Math.atan2(ix, iz) + (n < 0.3 ? 0 : Math.PI), 1, COATS[Math.floor(n * 173) % COATS.length]);
       }
     });
   }

@@ -40,7 +40,7 @@ export function parkedAt(v) {
   const { from, half } = lot(v), n = Math.floor((half - 7) / 2.9), out = [];
   for (const s of [-1, 1]) for (let k = 0; k < n; k++) {
     const roll = Math.abs(Math.sin(v.x + k * 7.7 + s * 3.1) * 997) % 1;
-    if (roll <= 0.62) out.push([s * (8.45 + k * 2.9), from + 2.7, roll < 0.3 ? 0 : Math.PI, Math.floor(roll * 31) % 3, Math.floor(roll * 97) % 6]);
+    if (roll <= 0.62) out.push([s * (8.45 + k * 2.9), from + 2.7, roll < 0.3 ? 0 : Math.PI, Math.floor(roll * 311) % 6, Math.floor(roll * 97) % 6]);
   }
   return out;
 }
