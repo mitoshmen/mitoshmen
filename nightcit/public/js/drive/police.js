@@ -3,8 +3,10 @@ import { createCar, slide, step } from './physics.js';
 
 export const DEEDS = { speed: 'Превышение скорости', drift: 'Дрифт в городе', red: 'Проезд на красный', crash: 'Авария', ram: 'Таран патруля', wanted: 'Машина в розыске', flee: 'Неподчинение патрулю' };
 export const STARS = 5;
-const UNITS = [0, 1, 2, 2, 3, 3], TOP = [0, 135, 160, 185, 210, 240], SEE = 95; // машин в погоне и их скорость, км/ч, по звёздам; как далеко видит патруль, м
+const UNITS = [0, 1, 2, 2, 3, 3], SEE = 95; // машин в погоне по звёздам; как далеко видит патруль, м
 const GRACE = 14, WANTED = 150; // сколько секунд можно остановиться «по-хорошему»; сколько помнят номер
+const GRIP = 8.5, STOP = 6.5; // с каким боковым ускорением патруль проходит поворот и как тормозит перед ним, м/с²
+const WRECK = 26; // сколько ударов (м/с в сумме) машина патруля выдержит
 const CORNERS = [[0.8, 2.44], [0, 2.44], [-0.8, 2.44], [0.8, 0], [-0.8, 0], [0.8, -2.44], [-0.8, -2.44]];
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -34,7 +36,7 @@ export function createPolice(city, random = Math.random) {
     if (Math.floor(heat) > stars) events.push({ type: 'stars', n: (stars = Math.floor(heat)) });
   };
   const join = (x, z, heading, y = 0, speed = 0) => {
-    const u = Object.assign(createCar('kuzet', x, z, heading), { id: `p${nextId++}`, y, speed, at: -1, seen: false, stuck: 0, reverse: 0, far: Math.hypot(x, z), climb: 0 });
+    const u = Object.assign(createCar('kuzet', x, z, heading), { id: `p${nextId++}`, y, speed, at: -1, seen: false, stuck: 0, reverse: 0, far: Math.hypot(x, z), climb: 0, hurt: 0, out: 0, lost: 0 });
     u.at = closest(u);
     units.push(u);
     return u;
@@ -79,7 +81,7 @@ export function createPolice(city, random = Math.random) {
     if (mode === 'chase') {
       cool[why] = time + 9;
       add(why, over);
-      rise({ ram: 1, crash: 0.5 }[why] ?? 0.34);
+      rise({ ram: 1, crash: 0.4, red: 0.25 }[why] ?? 0.12); // в погоне и так едут быстро: за саму скорость звёзды почти не растут
     } else if (mode === 'calm') {
       const bot = patrols.find((b) => sees(b, me));
       if (bot) begin(why, time, me, bot, over);
@@ -105,17 +107,45 @@ export function createPolice(city, random = Math.random) {
     }
   }
 
+  // с какой скоростью можно идти по следу дальше: перед поворотом тормозит заранее, как живой водитель
+  function plan(i, u, reach) {
+    let most = Infinity, way = Math.hypot(trail[i].x - u.x, trail[i].z - u.z);
+    for (let k = Math.max(1, i); k + 1 < trail.length && way < reach; k++) {
+      const a = trail[k - 1], b = trail[k], c = trail[k + 1], l = Math.hypot(c.x - b.x, c.z - b.z) || 1, bend = Math.abs(wrap(Math.atan2(c.x - b.x, c.z - b.z) - Math.atan2(b.x - a.x, b.z - a.z)));
+      if (bend > 0.05) most = Math.min(most, Math.sqrt((GRIP * Math.max(6, l)) / bend + 2 * STOP * way));
+      way += l;
+    }
+    return most;
+  }
+
+  // Места в погоне: первый держится сзади и требует остановиться, второй (с двух звёзд) идёт рядом, третий (с трёх) обгоняет и тормозит впереди
+  function post(u, me, pace) {
+    const sin = Math.sin(me.heading), cos = Math.cos(me.heading), dx = u.x - me.x, dz = u.z - me.z, ahead = dx * sin + dz * cos, side = dx * cos - dz * sin; // side > 0 — слева
+    let role = u.role;
+    if (role && (pace < 6 || Math.abs(me.slip ?? 0) > 0.3)) role = 0;
+    const way = side >= 0 ? 1 : -1, spot = (f, l) => ({ x: me.x + sin * f + cos * l, z: me.z + cos * f - sin * l });
+    if (role) for (const w of [way, -way]) {
+      const open = [0, 8, 16].every((f) => { const p = spot(f, w * 3.3); return !city.blocked(p.x, p.z) && city.roadAt(p.x, p.z).gap < 0.4; });
+      if (!open) continue;
+      if (role === 2 && ahead > 7.5) return { ...spot(26, 0), cap: Math.max(0, pace - 2.4 + (11 - ahead) * 0.35) }; // встал впереди и прижимает ход
+      const f = role === 2 ? 14 : 0.5;
+      return { ...spot(Math.max(f, ahead) + 9 + pace * 0.35, w * 3.3), cap: pace + clamp((f - ahead) * 0.45, -5, 9) };
+    }
+    const lead = Math.min(1, u.far / 45) * 0.8, gap = stars > 2 ? 11 : 15;
+    return { x: me.x + Math.sin(me.course) * me.speed * lead, z: me.z + Math.cos(me.course) * me.speed * lead, cap: pace + clamp((u.far - gap) * 0.32, -7, 14) };
+  }
+
   function drive(u, dt, time, me, bots) {
     const dx = me.x - u.x, dz = me.z - u.z, pace = Math.abs(me.speed);
     u.far = Math.hypot(dx, dz);
     if (u.block) return;
     let goal = null, cap = 0;
-    if (mode === 'stopped' || mode === 'leave') cap = 0;
+    if (u.out || mode === 'stopped' || mode === 'leave') cap = 0;
     else if (mode === 'chase' && u.seen && u.far < 60) {
-      const lead = Math.min(1, u.far / 45) * 0.8;
-      goal = { x: me.x + Math.sin(me.course) * me.speed * lead, z: me.z + Math.cos(me.course) * me.speed * lead };
-      cap = u.far > 24 ? pace + 5 + u.far * 0.22 : stars > 2 ? pace + 4 : pace + (u.far - 15) * 0.6; // сначала держится сзади и требует остановиться, с трёх звёзд прижимает
-      if (pace < 6) cap = Math.min(cap, Math.sqrt(9 * Math.max(0, u.far - 7.6))); // к стоящей машине подъезжает и встаёт позади, не вплотную
+      goal = post(u, me, pace);
+      cap = goal.cap;
+      if (pace < 6) cap = Math.min(cap + 3, Math.sqrt(9 * Math.max(0, u.far - 7.6))); // к стоящей машине подъезжает и встаёт позади, не вплотную
+      if (!u.role && Math.abs(pace - u.speed) < 25) cap = Math.min(cap, Math.sqrt(pace * pace + 2 * 7 * Math.max(0, u.far - 7))); // догоняет, но успевает затормозить
     } else {
       // по следу: игрок здесь проехал, значит, проедет и патруль
       const end = trail.length - 1, stop = mode === 'search' ? Math.min(end, u.last - base) : end;
@@ -123,36 +153,44 @@ export function createPolice(city, random = Math.random) {
       while (i < stop && Math.hypot(trail[i].x - u.x, trail[i].z - u.z) < 8 + Math.abs(u.speed) * 0.45) i++;
       u.at = base + i;
       goal = trail[i];
-      cap = Math.max(9, (goal?.v ?? 0) * 1.25 + 5);
+      cap = Math.min(plan(i, u, 20 + (u.speed * u.speed) / (2 * STOP)), Math.max(pace, goal?.v ?? 0, 14) + 7 + Math.min(12, u.far * 0.05));
       if (mode === 'search') cap = i >= stop && Math.hypot(goal.x - u.x, goal.z - u.z) < 10 ? 0 : Math.min(cap, 16);
     }
-    cap = clamp(cap, 0, TOP[Math.max(1, stars)] / 3.6);
-    const input = { gas: 0, brake: 0, steer: 0, fine: true };
-    if (goal) {
+    const input = { gas: 0, brake: 0, steer: 0, fine: true, quick: true };
+    if (goal && !u.out) {
       let err = wrap(Math.atan2(goal.x - u.x, goal.z - u.z) - u.heading);
-      // чужую машину впереди объезжаем слева
+      // чужую машину впереди объезжаем с той стороны, где свободнее
       for (const b of bots) {
         const bx = b.x - u.x, bz = b.z - u.z, f = bx * Math.sin(u.heading) + bz * Math.cos(u.heading), s = bx * Math.cos(u.heading) - bz * Math.sin(u.heading);
-        if (f > 1 && f < 8 + Math.abs(u.speed) * 0.7 && Math.abs(s) < 2.3) {
-          err += s > 0 ? -0.22 : 0.22;
+        if (f > 1 && f < 10 + Math.abs(u.speed) * 0.9 && Math.abs(s) < 2.4) {
+          err += (s > 0 ? -1 : 1) * Math.min(0.24, 3.4 / f);
+          if (f < 9) cap = Math.min(cap, (b.v ?? 0) + 5);
           break;
         }
       }
-      const want = cap * (1 - Math.min(0.8, Math.abs(err) * 1.1)) + (cap > 3 ? 3 : 0);
+      const want = Math.max(0, cap) * (1 - Math.min(0.8, Math.abs(err) * (u.speed > 14 ? 1.1 : 0.7)));
       u.stuck = Math.abs(u.speed) < 0.9 && want > 3 ? u.stuck + dt : 0;
       if (u.stuck > 1.2) [u.reverse, u.stuck] = [1.3, 0];
       u.reverse = Math.max(0, u.reverse - dt);
       if (u.reverse) Object.assign(input, { brake: 1, steer: clamp(err * 2, -1, 1) });
       else {
         input.steer = clamp(-err * 2.2, -1, 1);
-        if (u.speed < want) input.gas = 1;
-        else input.brake = u.speed - want > 2.5 ? 0.8 : 0;
+        // газ и тормоз плавные: ровно столько, сколько не хватает до нужной скорости
+        const need = want - u.speed;
+        if (need > 0) input.gas = Math.min(1, 0.25 + need * 0.3);
+        else if (need < -1.2) input.brake = Math.min(u.far < 11 ? 0.8 : 0.55, -need * 0.08);
       }
-    } else input.brake = u.speed > 0.3 ? 0.7 : 0;
-    if (!input.gas && !u.reverse && u.speed <= 0.35) [input.brake, u.speed] = [0, 0];
-    for (let left = Math.min(dt, 0.1); left > 1e-4; left -= 1 / 30) step(u, input, Math.min(left, 1 / 30));
-    if (input.gas && u.far > 70) u.speed += 5 * dt; // отстал — догоняет
-    if (u.y > -2) slide(u, CORNERS, city.push);
+    } else input.brake = u.speed > 0.3 ? 0.6 : 0;
+    if (!input.gas && !u.reverse && Math.abs(u.speed) <= 0.35) [input.brake, u.speed] = [0, 0];
+    for (let left = Math.min(dt, 0.1); left > 1e-4; left -= 1 / 30) step(u, input, Math.min(left, 1 / 30), { weak: u.far > 90 ? 1.25 : 1 });
+    if (u.y > -2) {
+      const hit = slide(u, CORNERS, city.push);
+      if (hit > 4) u.hurt += hit;
+      if (u.hurt > WRECK && !u.out) {
+        u.out = time;
+        events.push({ type: 'out', id: u.id });
+      }
+    }
     const ground = city.decks.at(u.x, u.z, u.y, u.heading), nose = city.decks.at(u.x + Math.sin(u.heading) * 2, u.z + Math.cos(u.heading) * 2, u.y, u.heading);
     u.y += (ground - u.y) * Math.min(1, dt * 12);
     u.climb += (Math.atan2(nose - ground, 2) - u.climb) * Math.min(1, dt * 8);
@@ -167,17 +205,9 @@ export function createPolice(city, random = Math.random) {
       const nx = u.x + (ox / d) * (room - d) * 0.5, nz = u.z + (oz / d) * (room - d) * 0.5;
       if (!city.blocked(nx, nz)) [u.x, u.z] = [nx, nz];
       const front = ox * Math.sin(u.heading) + oz * Math.cos(u.heading) < 0; // чужая машина впереди, а не сбоку сзади
-      if (front && u.speed > Math.abs(o.speed) + 0.6) u.speed = Math.max(0, Math.abs(o.speed) + 0.6);
+      if (front && u.speed > Math.abs(o.speed) + 0.6) u.speed = Math.max(0, Math.max(Math.abs(o.speed) + 0.6, u.speed - 26 * dt));
     }
-    // заблудился или застрял вдали — возвращается на след
-    u.lost = u.far > 190 && !u.seen || u.far > 60 && Math.abs(u.speed) < 1.5 && mode === 'chase' ? (u.lost ?? 0) + dt : 0;
-    if (u.lost > 4 && mode === 'chase') {
-      const spot = behind(me, 120);
-      if (spot) {
-        Object.assign(u, { x: spot.x, z: spot.z, y: spot.y, heading: spot.heading, course: spot.heading, slip: 0, speed: 14, lost: 0 });
-        u.at = closest(u);
-      }
-    }
+    u.lost = !u.seen && (u.far > 260 || (u.far > 60 && Math.abs(u.speed) < 1.5)) && mode === 'chase' ? u.lost + dt : 0; // отстал или застрял: эта машина из погони выбывает
   }
 
   // две машины поперёк улицы впереди, сбоку остаётся проезд
@@ -229,24 +259,26 @@ export function createPolice(city, random = Math.random) {
           add('flee');
           rise(1);
         }
-        if (heat < 3.99) rise(dt / 34); // чем дольше бежим, тем больше машин
-        const chasing = units.filter((u) => !u.block), many = Math.min(most, UNITS[stars]);
-        if (chasing.length < many && time - spawned > 4) {
+        if (heat < 2.99) rise(dt / 60); // чем дольше бежим, тем больше машин; дальше трёх звёзд — только за новые нарушения
+        const chasing = units.filter((u) => !u.block && !u.out && u.lost < 5), many = Math.min(most, UNITS[stars]);
+        chasing.sort((a, b) => a.far - b.far + ((a.role ?? 3) - (b.role ?? 3)) * 6); // местами без нужды не меняются
+        chasing.forEach((u, i) => (u.role = Math.min(i, stars > 2 ? 2 : stars > 1 ? 1 : 0)));
+        if (chasing.length < many && time - spawned > (chasing.length ? 11 : 7)) { // рация — и только потом подъезжает подмога
           spawned = time;
-          const spot = behind(me, 120 + random() * 50);
+          const spot = behind(me, 150 + random() * 50);
           if (spot) {
-            join(spot.x, spot.z, spot.heading, spot.y, Math.max(12, pace));
+            join(spot.x, spot.z, spot.heading, spot.y, clamp(pace, 12, 28));
             events.push({ type: 'join' });
           }
         }
         if (most > 2) roadblock(time, me);
         blind = units.some((u) => u.seen) ? 0 : blind + dt;
-        if (blind > 3 && time - since > 5) {
+        if (blind > 4.5 && time - since > 6) {
           finish('search', time + 9 + stars * 4);
           events.push({ type: 'lost' });
         }
         // остановился, патруль рядом — приехали
-        const caught = pace < 1.3 && units.some((u) => u.far < 11);
+        const caught = pace < 1.3 && units.some((u) => u.far < 11 && !u.out);
         hold = caught ? hold + dt : Math.max(0, hold - dt * 2);
         if (hold > 1.7) {
           finish('stopped', time);
@@ -269,7 +301,7 @@ export function createPolice(city, random = Math.random) {
       for (const u of units) drive(u, dt, time, me, bots);
       for (let i = units.length - 1; i >= 0; i--) {
         const u = units[i];
-        if (u.block ? u.far > 260 || (time - u.born > 4 && u.far > 70 && (u.x - me.x) * Math.sin(me.course) + (u.z - me.z) * Math.cos(me.course) < 0) : mode === 'calm' && (u.far > 45 || time > peace)) units.splice(i, 1);
+        if (u.lost > 5 || (u.out && (u.far > 160 || time - u.out > 40)) || u.block ? u.lost > 5 || u.out || u.far > 260 || (time - u.born > 4 && u.far > 70 && (u.x - me.x) * Math.sin(me.course) + (u.z - me.z) * Math.cos(me.course) < 0) : mode === 'calm' && (u.far > 45 || time > peace)) units.splice(i, 1);
       }
       return events;
     },

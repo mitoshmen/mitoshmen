@@ -79,6 +79,11 @@ body.driving #hud, body.driving #actions { display: none; }
 #drive #d-pedals button { background: none; border: 0; border-radius: 18px; transform-origin: 50% 100%; transition: transform .08s; } #d-pedals img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; pointer-events: none; filter: drop-shadow(0 5px 8px #0009); }
 #drive #d-pedals button.down { transform: perspective(300px) rotateX(24deg) scale(.96); } #d-pedals .down img { filter: brightness(1.35) drop-shadow(0 0 8px #ffb347); }
 #drive [data-key="gas"] { width: calc(74px * var(--k)); height: calc(126px * var(--k)); } #drive [data-key="brake"] { width: calc(84px * var(--k)); height: calc(96px * var(--k)); }
+/* рычаг коробки: над рулём, под большим пальцем */
+#d-box { position: absolute; left: 0; bottom: calc(100% + 9px); display: flex; gap: 3px; padding: 3px; border-radius: 14px; background: var(--glass); border: 1px solid #ffffff30; pointer-events: auto; }
+#drive #d-box button { width: calc(44px * var(--k)); height: calc(38px * var(--k)); border: 0; border-radius: 11px; background: none; font-size: 17px; font-weight: 700; color: #ffffffb0; } #drive #d-box button[aria-checked="true"] { background: var(--amber); color: #1c1204; } #drive #d-box [data-gear="R"][aria-checked="true"] { background: #ff5a4a; color: #fff; }
+#drive #d-wink.down { background: #cfe6ff; color: #14306b; }
+.levels { display: grid; grid-template-columns: auto minmax(90px, 1fr) 3em; gap: 8px 12px; align-items: center; font-size: 14px; } .levels output { text-align: right; font-variant-numeric: tabular-nums; }
 #d-strip { position: absolute; left: 50%; bottom: var(--d); translate: -50% 0; display: flex; gap: 7px; }
 #d-strip button { width: calc(42px * var(--k)); height: calc(42px * var(--k)); border-radius: 50%; }
 #drive #d-lights[aria-pressed="true"] { color: #9fd0ff; border-color: #9fd0ff; } #drive #d-drift[aria-pressed="true"] { background: #ff4fa3; border-color: #ff4fa3; color: #fff; }
@@ -117,7 +122,7 @@ body.driving #hud, body.driving #actions { display: none; }
 #garage-plate input { width: 76px; text-align: center; } #garage-plate select { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid #ffffff30; background: #1a2130; color: inherit; font: inherit; padding: 0 8px; } #garage-plate p { font-size: 13px; margin: 4px 0 0; }
 #d-credit { position: absolute; left: var(--l); bottom: 1px; font-size: 9px; opacity: .6; text-shadow: 0 1px 2px #000; }
 /* компьютер: руль и педали на клавиатуре, прибор крупный */
-body:not(.touch) :is(#d-wheel, #d-stick, #d-arrows, #d-hand, #d-pedals) { display: none; }
+body:not(.touch) :is(#d-wheel, #d-stick, #d-arrows, #d-hand, #d-pedals) { display: none; } body:not(.touch) #d-box { position: static; }
 body:not(.touch) #drive { --map: clamp(120px, 26vh, 190px); --dial: clamp(150px, 34vh, 240px); } body:not(.touch) #d-gauge { bottom: var(--d); }
 body:not(.touch) #d-limit { width: 58px; height: 58px; border-width: 7px; font-size: 22px; right: calc(100% - 14px); bottom: calc(100% - 50px); } body:not(.touch) #d-eye { right: 0; bottom: calc(100% + 14px); font-size: 14px; } body:not(.touch) #d-gauge.inside #d-limit { bottom: 60px; } body:not(.touch) #d-gauge.inside #d-eye { bottom: 124px; }
 /* телефон стоя */
@@ -125,12 +130,16 @@ body.tall #drive { --map: 104px; --tops: 54px; --dial: calc(136px * var(--k)); }
 body.tall #d-head { flex-wrap: wrap; } body.tall #d-where { max-width: calc(100% - var(--map) - 8px); } body.tall #d-nav { flex: 1 1 100%; }
 body.tall #d-top { flex-direction: column; }
 body.tall #d-stick { width: min(calc(214px * var(--k)), calc(100vw - var(--l) - var(--r) - 178px * var(--k))); } /* рядом с педалями */
-body.tall.touch #d-strip { left: var(--l); translate: none; bottom: calc(var(--d) + 172px * var(--k)); display: grid; grid-template-columns: repeat(3, auto); } body.tall.touch #d-hazard { order: -1; } body.tall.touch #d-left { order: -2; } body.tall.touch #d-right { order: -1; }
+body.tall.touch #d-strip { left: var(--l); translate: none; bottom: calc(var(--d) + 196px * var(--k)); display: grid; grid-template-columns: repeat(3, auto); } body.tall.touch #d-hazard { order: -1; } body.tall.touch #d-left { order: -2; } body.tall.touch #d-right { order: -1; }
 body.tall #d-ticket { top: 34%; } body.tall #d-score { top: 46%; }
 
-@media (max-width: 389px) { body.tall #d-stick { width: min(calc(214px * var(--k)), calc(100vw - var(--l) - var(--r) - 134px * var(--k))); } body.tall #d-wheel { width: calc(132px * var(--k)); height: calc(132px * var(--k)); } body.tall #drive [data-key="brake"] { width: calc(68px * var(--k)); } body.tall #drive [data-key="gas"] { width: calc(56px * var(--k)); } }
+@media (max-width: 389px) { body.tall #drive #d-box button { width: calc(38px * var(--k)); } body.tall #d-stick { width: min(calc(214px * var(--k)), calc(100vw - var(--l) - var(--r) - 134px * var(--k))); } body.tall #d-wheel { width: calc(132px * var(--k)); height: calc(132px * var(--k)); } body.tall #drive [data-key="brake"] { width: calc(68px * var(--k)); } body.tall #drive [data-key="gas"] { width: calc(56px * var(--k)); } }
 body.touch:not(.tall) #nav-foot { gap: 5px; } body.touch:not(.tall) #drive #nav-foot button { min-width: 32px; padding: 0 4px; } body.touch:not(.tall) #nav-eta { font-size: 11px; }
-@media (max-width: 660px) { body.touch:not(.tall):not(.turned) #d-strip { bottom: calc(var(--d) + 108px * var(--k)); } }
+@media (max-width: 720px) { body.touch:not(.tall) #d-strip { gap: 5px; } body.touch:not(.tall) #drive #d-strip button { width: calc(36px * var(--k)); height: calc(36px * var(--k)); } }
+@media (max-width: 620px) { body.touch:not(.tall):not(.turned) #d-strip { bottom: calc(var(--d) + 108px * var(--k)); } }
+/* совсем маленький экран: у дверей заведения — только «Войти», мелочь у карты прячем */
+@media (max-width: 720px) { body.touch:not(.tall) #drive:has(#d-enter:not([hidden])) #d-door { display: none; } }
+@media (max-width: 620px) { body.touch:not(.tall) #drive:has(#d-enter:not([hidden])) #d-strip, body.touch:not(.tall) #drive :is(#d-care, #d-sky) { display: none; } }
 /* низкий экран: телефон лёжа */
 @media (max-height: 420px) { #garage { gap: 6px; top: 8px; max-height: calc(100dvh - 16px); } #garage-cars { grid-template-columns: repeat(7, 1fr); } #garage-about { font-size: 14px; } #garage-cars button { padding: 3px 4px 4px; } #garage-cars b { font-size: 13px; } #garage-cars img { height: 46px; object-fit: contain; } #garage-colors button { width: 36px; height: 36px; min-height: 0; } #map-frame { height: 66dvh; } #citymap.picked:not(.finding) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 46%); align-items: start; width: min(96dvmax, 820px); } #citymap.picked:not(.finding) > * { grid-column: 1 / -1; } #citymap.picked:not(.finding) > #map-frame { grid-column: 1; } #citymap.picked:not(.finding) > #map-choice { grid-column: 2; padding: 8px; gap: 7px; } #citymap.picked #map-head img { width: 64px; } }
 /* телефон держат лёжа, но поворот экрана запрещён: поворачиваем картинку сами */
@@ -155,7 +164,7 @@ body.afoot #drive #d-door, body.afoot.touch:not(.tall) #drive #d-door { right: v
 #drive #d-offer button, #drive #d-call button, #drive #d-guest button { flex: none; height: 46px; min-width: 42px; border-radius: 12px; } #drive #offer-yes, #drive #call-yes, #drive #guest-yes { padding: 0 15px; background: var(--amber); color: #1c1204; font-weight: 700; }
 #d-say { position: absolute; left: 50%; bottom: calc(var(--d) + 58px); translate: -50% 0; width: max-content; max-width: min(56vw, 420px); padding: 6px 13px; border-radius: 12px; background: #0b0e16cc; font-size: 14px; text-align: center; text-wrap: balance; }
 #drive #d-act { position: absolute; left: 50%; bottom: calc(var(--d) + 112px); translate: -50% 0; padding: 0 28px; height: 54px; border: 0; border-radius: 18px; background: #17a08a; color: #fff; font-size: 18px; font-weight: 700; box-shadow: 0 6px 22px #0c5c4f99; z-index: 2; } #drive #d-act[hidden] { display: none; }
-body.tall #d-offer, body.tall #d-call, body.tall #d-guest { top: auto; bottom: calc(var(--d) + 330px * var(--k)); right: auto; left: var(--l); } body.tall #d-say { max-width: 88vw; bottom: calc(var(--d) + 398px * var(--k)); } body.tall #drive #d-act { bottom: calc(var(--d) + 240px * var(--k)); }
+body.tall #d-offer, body.tall #d-call, body.tall #d-guest { top: auto; bottom: calc(var(--d) + 352px * var(--k)); right: auto; left: var(--l); } body.tall #d-say { max-width: 88vw; bottom: calc(var(--d) + 420px * var(--k)); } body.tall #drive #d-act { bottom: calc(var(--d) + 240px * var(--k)); }
 body.tall.afoot #d-offer, body.tall.afoot #d-call, body.tall.afoot #d-guest { bottom: calc(var(--d) + 170px * var(--k)); } body.tall.afoot #d-say { bottom: calc(var(--d) + 310px * var(--k)); }
 #work { width: min(94vw, 760px); } #work-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; } #work-kinds button { display: grid; align-content: start; gap: 4px; padding: 0 0 10px; text-align: left; overflow: hidden; background: #ffffff12; border: 0; } #work-kinds img { width: 100%; height: auto; max-height: 24vh; object-fit: cover; } #work-kinds :is(b, small, span) { margin: 0 11px; } #work-kinds b { font-size: 17px; } #work-kinds small { font-size: 12.5px; line-height: 1.3; opacity: .8; min-height: 2.6em; } #work-kinds span { padding: 9px 6px; border-radius: 11px; text-align: center; font-weight: 700; background: var(--amber); color: #1c1204; } #work-kinds [aria-pressed="true"] span { background: #ffffff24; color: #fff; }
 /* гонки */
@@ -178,7 +187,7 @@ body.tall #tune { left: 8px; right: 8px; top: auto; width: auto; height: 46%; } 
 #drive #d-enter { position: absolute; left: 50%; bottom: 84px; translate: -50% 0; display: grid; justify-items: center; gap: 1px; width: max-content; height: auto; max-width: min(80vw, 320px); padding: 9px 28px 10px; border: 1px solid #ffffff55; border-radius: 18px; background: linear-gradient(#ff5fb0, #c22a7d); color: #fff; font-size: 18px; box-shadow: 0 6px 22px #c22a7d66; z-index: 2; }
 #drive #d-enter[hidden] { display: none; }
 #d-enter span { font-weight: 700; } #d-enter b { font-size: 14px; font-weight: 600; } #d-enter small { font-size: 12px; opacity: .9; }
-body.tall #drive #d-enter { bottom: 42%; }
+body.tall #drive #d-enter { bottom: 50%; } @media (max-width: 860px) { body.touch:not(.tall) #drive #d-enter { left: 44%; } }
 #drive:has(#d-gauge.inside) #d-enter { bottom: 60%; } /* в салоне не закрываем приборы */
 #garage-go { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 10px #10151f, 0 20px 0 10px #10151f; }
 #map-places .venue { box-shadow: 0 0 0 2px #ff6ec7 inset; }

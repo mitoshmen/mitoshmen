@@ -1,11 +1,11 @@
 // Приборы. На экране — круглый спортивный прибор, в салоне — щиток с четырьмя циферблатами.
-import { CARS } from './physics.js';
+import { CARS, lever } from './physics.js';
 import { amberFaces, amberPanel, createRadioFace } from './amber.js';
 
 const FONT = 'system-ui, sans-serif';
 const LEFT = 1, RIGHT = 2, HEAD = 4;
 const steps = (top) => (top > 280 ? [320, 40] : top > 200 ? [260, 20] : [220, 20]);
-const gearName = (car) => (car.gear < 0 ? 'R' : Math.abs(car.speed) < 0.1 && !car.stopped ? 'P' : CARS[car.kind]?.engine.electric ? 'D' : `D${car.gear}`);
+const gearName = (car) => (lever(car) !== 'D' ? lever(car) : CARS[car.kind]?.engine.electric || Math.abs(car.speed) < 0.1 ? 'D' : `D${car.gear}`);
 // правый прибор: обороты, а у электромобиля — сколько киловатт берёт мотор
 const effort = ({ redline, engine }) => (engine.electric
   ? { top: engine.kw, mark: 50, fine: 10, half: 25, red: engine.kw, unit: 'kW', of: (car) => (car.load ?? 0) * engine.kw }
@@ -62,7 +62,7 @@ export function createDash(canvas) {
     if (!W) return;
     const kmh = Math.abs(car.speed) * 3.6;
     shown += (kmh - shown) * 0.35;
-    const state = `${W} ${Math.round(shown)} ${Math.round(car.rpm / 60)} ${Math.round((car.load ?? 0) * 60)} ${car.gear} ${mask} ${blink} ${hand} ${drift} ${limit} ${spec.redline}`;
+    const state = `${W} ${Math.round(shown)} ${Math.round(car.rpm / 60)} ${Math.round((car.load ?? 0) * 60)} ${gearName(car)} ${mask} ${blink} ${hand} ${drift} ${limit} ${spec.redline}`;
     if (state === seen) return; // стрелка на месте: рисовать нечего
     seen = state;
     if (canvas.width !== W || canvas.height !== W) Object.assign(canvas, { width: W, height: W });

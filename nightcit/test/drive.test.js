@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CARS, createCar, post, slide, step } from '../public/js/drive/physics.js';
+import { CARS, createCar, post, slide, step, lever, shift } from '../public/js/drive/physics.js';
 
 const run = (car, input, seconds, ground) => {
   for (let i = 0; i < seconds * 60; i++) step(car, input, 1 / 60, ground);
@@ -22,17 +22,49 @@ test('газ разгоняет, коробка переключает пере�
   assert.ok(car.z > 100 && Math.abs(car.x) < 1e-6);
 });
 
-test('тормоз останавливает и той же педалью сразу сдаёт назад, газ — снова вперёд', () => {
+test('тормоз останавливает; если держать дальше, рычаг сам переходит в R, газ — снова вперёд', () => {
   const car = run(createCar('tulpar'), { gas: 1 }, 4);
   let t = 0;
   for (; car.speed > 0 && t < 5; t += 1 / 60) step(car, { brake: 1 }, 1 / 60);
   assert.ok(t < 2.5, `тормозил ${t} с`);
-  run(car, { brake: 1 }, 0.6);
-  assert.ok(car.speed < -1 && car.gear === -1, `через 0,6 с ${car.speed}`);
+  run(car, { brake: 1 }, 0.3);
+  assert.ok(Math.abs(car.speed) < 0.5 && lever(car) === 'D', 'коротким нажатием назад не поедем');
+  run(car, { brake: 1 }, 0.9);
+  assert.ok(car.speed < -1 && car.gear === -1 && lever(car) === 'R', `через 1,2 с ${car.speed}`);
   run(car, { brake: 1 }, 5);
   assert.ok(kmh(car) > -45);
   run(car, { gas: 1 }, 1.5);
   assert.ok(car.speed > 1 && car.gear > 0);
+});
+
+test('рычаг: в R газ везёт назад, а тормоз тормозит; в N мотор крутится, машина катится', () => {
+  const car = createCar('arlan');
+  assert.equal(shift(car, 'R'), null);
+  run(car, { gas: 1 }, 6);
+  assert.ok(kmh(car) < -25 && kmh(car) > -45, `назад ${kmh(car)}`);
+  assert.ok(shift(car, 'D'), 'на ходу назад D не включить');
+  run(car, { brake: 1 }, 2);
+  assert.ok(Math.abs(car.speed) < 0.05 && lever(car) === 'R', `остановился ${car.speed}`);
+  shift(car, 'D');
+  run(car, { gas: 1 }, 6);
+  const fast = car.speed;
+  assert.ok(shift(car, 'R'), 'на ходу R не включить');
+  assert.equal(shift(car, 'N'), null);
+  run(car, { gas: 1 }, 2);
+  assert.ok(car.speed < fast && car.speed > fast - 3, `накат ${fast} → ${car.speed}`);
+  assert.ok(car.rpm > CARS.arlan.redline * 0.8, `обороты ${car.rpm}`);
+  shift(car, 'D');
+  run(car, { gas: 1 }, 1.5);
+  assert.ok(car.speed > fast - 2 && car.gear > 1);
+});
+
+test('автомат на спокойном ходу переключается раньше, чем под полным газом', () => {
+  const at = (gas) => {
+    const car = createCar('arlan');
+    for (let i = 0; i < 900 && car.speed < 15; i++) step(car, { gas }, 1 / 60);
+    return car.gear;
+  };
+  assert.ok(at(0.4) > at(1), `${at(0.4)} и ${at(1)}`);
 });
 
 test('руль на любой скорости слушается, но не бросает машину', () => {

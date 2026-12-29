@@ -140,6 +140,7 @@
   <symbol id="i-blink" viewBox="0 0 48 48"><path class="solid" d="M4 24 22 8v9h22v14H22v9Z"/></symbol>
   <symbol id="i-hazard" viewBox="0 0 48 48"><path d="M24 6 44 40H4ZM24 17l11 18H13Z"/></symbol>
   <symbol id="i-lights" viewBox="0 0 48 48"><path d="M26 10c12 0 18 6 18 14s-6 14-18 14c3-9 3-19 0-28ZM4 12l14 3M4 21h14M4 30l14-3M4 39l14-5"/></symbol>
+  <symbol id="i-wink" viewBox="0 0 48 48"><path d="M28 12c9 0 14 5 14 12s-5 12-14 12c2-8 2-16 0-24ZM16 5l-4 11h7l-4 9M5 30h15M8 38h12"/></symbol>
   <symbol id="i-horn" viewBox="0 0 48 48"><path d="M6 19h9l15-10v30L15 29H6ZM36 17c4 4 4 10 0 14M41 11c7 7 7 19 0 26"/></symbol>
   <symbol id="i-door" viewBox="0 0 48 48"><path d="M8 26 20 8h20v32H8ZM8 26h32M30 32h5"/></symbol>
   <symbol id="i-sun" viewBox="0 0 48 48"><circle cx="24" cy="24" r="9"/><path d="M24 4v5M24 39v5M4 24h5M39 24h5M10 10l3.5 3.5M34.5 34.5 38 38M38 10l-3.5 3.5M13.5 34.5 10 38"/></symbol>
@@ -175,7 +176,7 @@
     <p id="plate-note" role="status">Обычный номер 100 ₸, красивый (777, 001, AAA) от 500 ₸. Тенге дают за дрифт.</p>
   </details>
   <div id="garage-end"><button id="garage-tune" type="button">Тюнинг</button><button id="garage-go" class="main" type="button">Поехали</button></div>
-  <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, дрифт F, радио R, камера C, взгляд назад B, сигнал H, карта M. Подходит и геймпад.</p>
+  <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, моргнуть G, коробка 1 — R, 2 — N, 3 — D, дрифт F, радио R, камера C, взгляд назад B, сигнал H, карта M. Подходит и геймпад.</p>
 </section>
 <div id="d-newyear" role="status" hidden></div>
 <section id="drive" aria-label="Езда по Алматы" hidden>
@@ -198,11 +199,13 @@
   <div id="d-steer">
     <div id="d-stick" role="slider" aria-label="Руль: ведите пальцем влево и вправо" aria-valuenow="0"><svg><use href="#i-steer"/></svg><svg class="flip"><use href="#i-steer"/></svg><i></i></div>
     <div id="d-wheel" role="slider" aria-label="Руль" aria-valuenow="0" hidden><img src="img/controls/wheel.webp" alt="" draggable="false"></div>
+    <div id="d-box" role="radiogroup" aria-label="Коробка передач"><button type="button" role="radio" data-gear="R" aria-label="R, задний ход">R</button><button type="button" role="radio" data-gear="N" aria-label="N, нейтраль">N</button><button type="button" role="radio" data-gear="D" aria-label="D, вперёд">D</button></div>
     <div id="d-arrows"><button type="button" data-key="left" aria-label="Влево"><svg><use href="#i-steer"/></svg></button><button type="button" data-key="right" aria-label="Вправо"><svg class="flip"><use href="#i-steer"/></svg></button></div>
   </div>
   <div id="d-strip">
     <button id="d-left" type="button" aria-label="Левый поворотник"><svg><use href="#i-blink"/></svg></button>
     <button id="d-lights" type="button" aria-label="Фары"><svg><use href="#i-lights"/></svg></button>
+    <button id="d-wink" type="button" aria-label="Моргнуть дальним"><svg><use href="#i-wink"/></svg></button>
     <button id="d-hazard" type="button" aria-label="Аварийка"><svg><use href="#i-hazard"/></svg></button>
     <button id="d-right" type="button" aria-label="Правый поворотник"><svg class="flip"><use href="#i-blink"/></svg></button>
     <button id="d-drift" type="button" aria-label="Дрифт" aria-pressed="false"><svg><use href="#i-drift"/></svg></button>
@@ -237,6 +240,15 @@
   <div class="row" data-set="screen" role="radiogroup" aria-label="Экран"><button type="button" role="radio" data-value="free">Как держу телефон</button><button type="button" role="radio" data-value="land">Всегда горизонтально</button></div>
   <h3>Руль</h3>
   <div class="row" data-set="steer" role="radiogroup" aria-label="Руль"><button type="button" role="radio" data-value="stick">Плавно под палец</button><button type="button" role="radio" data-value="tilt">Наклон телефона</button><button type="button" role="radio" data-value="buttons">Стрелки</button><button type="button" role="radio" data-value="wheel">Колесо</button></div>
+  <h3>Громкость</h3>
+  <div class="levels">
+    <label for="v-all">Вся игра</label><input id="v-all" type="range" min="0" max="100" step="5" data-level="vAll"><output for="v-all"></output>
+    <label for="v-car">Моя машина</label><input id="v-car" type="range" min="0" max="100" step="5" data-level="vCar"><output for="v-car"></output>
+    <label for="v-city">Город, сирены, удары</label><input id="v-city" type="range" min="0" max="100" step="5" data-level="vCity"><output for="v-city"></output>
+    <label for="v-voice">Навигатор и патруль</label><input id="v-voice" type="range" min="0" max="100" step="5" data-level="vVoice"><output for="v-voice"></output>
+    <label for="v-radio">Радио</label><input id="v-radio" type="range" min="0" max="100" step="5" data-level="radio"><output for="v-radio"></output>
+  </div>
+  <p id="volume-ios" hidden>На iPhone громкость радио меняют кнопки телефона, а ноль здесь его выключает.</p>
   <h3>Дрифт</h3>
   <div class="row" data-set="drift" role="radiogroup" aria-label="Дрифт"><button type="button" role="radio" data-value="off">Выключен</button><button type="button" role="radio" data-value="on">Включён, за занос платят</button></div>
   <h3>Дорога</h3>
@@ -333,7 +345,7 @@
   <header><h2>Радио</h2><button id="radio-close" type="button" aria-label="Закрыть">✕</button></header>
   <p id="radio-wait" role="status"></p>
   <div id="radio-list" role="radiogroup" aria-label="Радио Казахстана"></div>
-  <div class="row"><button id="radio-power" type="button">Включить</button><input id="radio-volume" type="range" min="0" max="100" aria-label="Громкость"></div>
+  <div class="row"><button id="radio-power" type="button">Включить</button><input id="radio-volume" type="range" min="0" max="100" step="5" data-level="radio" aria-label="Громкость радио"><output></output></div>
   <p id="radio-note" role="status"></p>
 </section>
 <section id="citymap" class="sheet" aria-label="Карта Алматы" hidden>

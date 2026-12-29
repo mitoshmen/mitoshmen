@@ -24,7 +24,7 @@ export function ease(q, down, touch = false) {
   if (down > 1) Object.assign(out, { see: Math.min(q.see, 2), bots: Math.min(q.bots, 16), people: Math.min(q.people, 26), flakes: Math.min(q.flakes, 9000) });
   return out;
 }
-const START = { quality: 'auto', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', weather: 'auto', drift: 'off', blur: 'on', size: 100, radio: 60, station: '', voice: 'ru' };
+const START = { quality: 'auto', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', weather: 'auto', drift: 'off', blur: 'on', size: 100, vAll: 100, vCar: 100, vCity: 100, vVoice: 100, radio: 60, station: '', voice: 'ru' };
 
 export function loadSettings() {
   try {
@@ -36,6 +36,7 @@ export function loadSettings() {
     if (saved.snow === 'off' && saved.weather === undefined) out.weather = 'clear'; // снегопад был выключен в старых настройках
     if (!['auto', 'clear', 'snow', 'sleet', 'blizzard'].includes(out.weather)) out.weather = 'auto'; // дождь, туман и гроза пока убраны
     if (!['ru', 'kk', 'off'].includes(out.voice)) out.voice = 'ru';
+    for (const k of ['vAll', 'vCar', 'vCity', 'vVoice', 'radio']) out[k] = Math.max(0, Math.min(100, out[k]));
     out.size = Math.max(80, Math.min(140, out.size));
     return out;
   } catch {

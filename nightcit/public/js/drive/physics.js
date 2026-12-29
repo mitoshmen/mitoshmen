@@ -25,10 +25,24 @@ export function createCar(kind, x = 0, z = 0, heading = 0) {
   return { kind, x, z, y: 0, heading, speed: 0, gear: 1, rpm: CARS[kind].idle, steer: 0, stopped: 0, course: heading, slip: 0 };
 }
 
+// Рычаг коробки: 'R', 'N' или 'D'. Возвращает причину, если сейчас нельзя.
+// box — где рычаг; hold — назад поехали по педали тормоза, а не рычагом (тогда газ сам возвращает вперёд)
+export const lever = (car) => car.box ?? (car.gear < 0 ? 'R' : 'D');
+export function shift(car, to) {
+  if (to === lever(car) && !car.byBrake) return null;
+  if (to === 'R' && car.speed > 1.6) return 'Сначала остановитесь, потом R';
+  if (to === 'D' && car.speed < -1.6) return 'Сначала остановитесь, потом D';
+  car.box = to;
+  car.byBrake = false;
+  car.gear = to === 'R' ? -1 : to === 'N' ? 0 : Math.max(1, car.gear);
+  car.wait = to === 'N' ? 0 : 0.28; // муфты схватывают не сразу
+  return null;
+}
+
 // насколько круто машина держит поворот, м/с²: шины с шипами на чищеном асфальте
 const HOLD = 15, LOCK = 0.62;
 
-export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false, fine = false } = {}, dt, { offroad = false, ice = 0, weak = 1, cap = Infinity } = {}) {
+export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false, fine = false, quick = false } = {}, dt, { offroad = false, ice = 0, weak = 1, cap = Infinity } = {}) {
   // ice — насколько скользко, 0…1: длиннее тормозной путь, на старте буксуют колёса, в повороте сносит
   const spec = CARS[car.kind], top = spec.top / 3.6, pace = Math.abs(car.speed);
   // руль. Кнопка: короткое нажатие — чуть подправить, держишь — выворачивает до конца. Палец, геймпад и наклон (fine) — сколько отклонили, столько и повернёт
@@ -37,49 +51,60 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = fal
   const most = dt * (fine ? 12 : back ? 9 : 2.6 + 4.6 * car.lean - Math.min(1.6, pace * 0.045));
   car.steer += Math.max(-most, Math.min(most, steer - car.steer));
 
-  // педаль тормоза сначала останавливает, потом сразу везёт назад
+  // педаль тормоза сначала останавливает; если держать её дальше, рычаг сам переходит в R и та же педаль везёт назад
+  car.box ??= 'D';
+  car.wait = Math.max(0, (car.wait ?? 0) - dt);
   car.stopped = pace < 0.4 && brake && !gas ? car.stopped + dt : 0;
-  if (car.gear !== -1 && car.stopped > 0.1) car.gear = -1;
-  if (car.gear === -1 && gas && car.speed > -0.4) car.gear = 1;
-  const reversing = car.gear === -1, before = car.speed;
+  if (car.box === 'D' && car.stopped > (quick ? 0.1 : 0.4)) Object.assign(car, { box: 'R', byBrake: true, gear: -1, wait: quick ? 0 : 0.15 });
+  if (car.byBrake && gas && car.speed > -0.4) Object.assign(car, { box: 'D', byBrake: false, gear: 1, wait: 0 });
+  const reversing = car.box === 'R', neutral = car.box === 'N', before = car.speed;
+  // в R по рычагу газ везёт назад, а тормоз тормозит; в R по педали — наоборот
+  const go = reversing && car.byBrake ? brake : gas, halt = reversing && car.byBrake ? gas : brake, pull = neutral || car.wait ? 0 : go;
   let accel = 0;
   if (reversing) {
-    if (brake && car.speed > -11) accel -= 7 * brake;
-    if (gas) accel += 17 * gas;
+    const most = Math.min(11, top * 0.24); // задняя передача одна: до сорока километров в час
+    if (car.speed > -most) accel -= Math.min(6.5, spec.power * 0.62 + 1.2) * pull * weak * (1 - 0.6 * (pace / most) ** 2);
+    if (car.speed > 0.05) accel -= 6 * pull;
+    accel -= Math.sign(car.speed) * halt * 17 * (1 - 0.42 * ice);
+    car.spin = 0;
   } else {
     // снизу подхватывает бодрее, к потолку тяга уходит
-    accel += (pace > cap ? 0 : gas) * spec.power * weak * (1 + 0.35 * Math.max(0, 1 - pace / 14)) * Math.max(0, 1 - (Math.max(0, car.speed) / top) ** 2);
-    if (car.speed > 0) accel -= brake * 17 * (1 - 0.42 * ice);
+    accel += (pace > cap ? 0 : pull) * spec.power * weak * (1 + 0.35 * Math.max(0, 1 - pace / 14)) * Math.max(0, 1 - (Math.max(0, car.speed) / top) ** 2);
+    if (car.speed) accel -= Math.sign(car.speed) * brake * 17 * (1 - 0.42 * ice);
     // сцепления хватает не на всю мощность: лишнее уходит в пробуксовку
     const bite = 9.5 - 5 * ice + pace * 0.15;
-    car.spin = ice && gas > 0.7 && pace < 17 ? Math.max(0, Math.min(1, (accel - bite) / 5)) * (1 - pace / 17) : 0;
+    car.spin = ice && pull > 0.7 && pace < 17 ? Math.max(0, Math.min(1, (accel - bite) / 5)) * (1 - pace / 17) : 0;
     if (ice && !brake) accel = Math.min(accel, bite + (accel - bite) * 0.25);
   }
   if (hand && car.speed) accel -= Math.sign(car.speed) * (drift ? 4 : 6.5);
-  const drag = offroad ? (3.5 + pace * 0.55) / (spec.snow ?? 1) : 0.35 + pace * pace * 0.00045 + (gas || reversing && brake ? 0 : 1.3);
+  const drag = offroad ? (3.5 + pace * 0.55) / (spec.snow ?? 1) : 0.35 + pace * pace * 0.00045 + (pull ? 0 : neutral ? 0.15 : 1.3); // в N мотор не тормозит, машина катится дальше
   car.speed += accel * dt;
   if (car.speed) {
     const slowed = car.speed - Math.sign(car.speed) * drag * dt;
     car.speed = Math.sign(slowed) === Math.sign(car.speed) ? slowed : 0;
   }
   // тормоз останавливает, а не толкает в другую сторону
-  if (!reversing && brake && before > 0 && car.speed < 0) car.speed = 0;
-  if (reversing && gas && before < 0 && car.speed > 0) car.speed = 0;
+  if (halt && !pull && before * car.speed < 0) car.speed = 0;
+  if (reversing && halt && before < 0 && car.speed > 0) car.speed = 0;
 
   const wheelRpm = (Math.abs(car.speed) / (2 * Math.PI * WHEEL)) * 60;
   const rpmIn = (gear) => wheelRpm * (gear < 0 ? 4.5 : spec.ratios[gear - 1]) * spec.final;
+  // автомат смотрит на газ: под полом крутит до красной зоны, на спокойном ходу переключается раньше
+  car.foot = (car.foot ?? gas) + (gas - (car.foot ?? gas)) * Math.min(1, dt * (gas > (car.foot ?? 0) ? 5 : 1.1));
   if (car.gear > 0) {
-    while (car.gear < spec.ratios.length && rpmIn(car.gear) > spec.redline * 0.86) car.gear++;
-    while (car.gear > 1 && rpmIn(car.gear) < spec.redline * 0.36) car.gear--;
+    const up = spec.redline * (0.46 + 0.4 * car.foot), down = spec.redline * (0.2 + 0.16 * car.foot);
+    while (car.gear < spec.ratios.length && rpmIn(car.gear) > up) car.gear++;
+    while (car.gear > 1 && rpmIn(car.gear) < down) car.gear--;
   }
   const { electric } = spec.engine;
-  const target = Math.min(spec.redline, Math.max(electric ? 0 : spec.idle + gas * 1100 * (Math.abs(car.speed) < 3 ? 1 : 0), rpmIn(car.gear) + (car.spin ?? 0) * 2200));
+  const still = Math.abs(car.speed) < 3 ? 1 : 0, free = electric ? 0 : spec.idle + (spec.redline * 0.93 - spec.idle) * gas; // в N газ просто раскручивает мотор
+  const target = neutral ? free : Math.min(spec.redline, Math.max(electric ? 0 : spec.idle + go * 1100 * still, rpmIn(car.gear) + (car.spin ?? 0) * 2200));
   // сколько мощности сейчас берёт мотор, 0–1: у электромобиля это показывает прибор
-  car.load = (car.load ?? 0) + (Math.abs(accel) * (gas || reversing ? 1 : 0) / spec.power * Math.min(1, 0.12 + Math.abs(car.speed) / 20) - (car.load ?? 0)) * Math.min(1, dt * 6);
-  car.rpm += (target - car.rpm) * Math.min(1, dt * 12);
+  car.load = (car.load ?? 0) + ((neutral ? gas * 0.3 : (Math.abs(accel) * (pull ? 1 : 0) / spec.power) * Math.min(1, 0.12 + Math.abs(car.speed) / 20)) - (car.load ?? 0)) * Math.min(1, dt * 6);
+  car.rpm += (target - car.rpm) * Math.min(1, dt * (neutral ? (target > car.rpm ? 6 : 2.6) : 12));
 
   // дрифт включён: под газом в повороте или с ручником задние колёса срываются и скользят
-  const v = Math.abs(car.speed), loose = drift && v > 6 && !reversing && (hand || (gas > 0 && Math.abs(car.steer) > 0.35) || Math.abs(car.slip) > 0.2);
+  const v = Math.abs(car.speed), loose = drift && v > 6 && !reversing && (hand || (pull > 0 && Math.abs(car.steer) > 0.35) || Math.abs(car.slip) > 0.2);
   // колёса поворачиваются ровно настолько, насколько машина удержится на этой скорости
   const hold = HOLD * (hand && v > 4 ? 1.9 : loose ? 1.45 : 1) * (offroad ? 0.75 : 1) * (1 - 0.24 * ice);
   const angle = car.steer * Math.min(LOCK, Math.atan((hold * spec.wheelbase) / Math.max(1, v * v)));

@@ -19,7 +19,7 @@ for name, color, *more in (
     ('wall_t', (226, 220, 208), 0.8), ('panel_t', (180, 200, 206), 0.5), ('floor_t', (206, 202, 196), 0.25), ('accent_t', (196, 150, 74), 0.35, 0.5), ('glow_t', (255, 236, 206), 0.5),
     ('granite', (58, 60, 66), 0.35), ('steel', (178, 182, 190), 0.3, 0.8), ('steel_dark', (72, 76, 84), 0.45, 0.6), ('black', (18, 19, 22), 0.8), ('rubber', (30, 32, 36), 0.9), ('concrete', (112, 110, 108), 0.95), ('gravel', (62, 58, 56), 1.0),
     ('yellow', (236, 186, 40), 0.6), ('wood', (164, 108, 62), 0.5), ('white', (238, 240, 242), 0.4), ('teal', (20, 126, 132), 0.35), ('gold', (222, 176, 88), 0.3, 0.7), ('inside', (222, 226, 230), 0.6), ('car_floor', (88, 92, 100), 0.7), ('seat', (30, 96, 128), 0.8), ('seat_gold', (206, 150, 50), 0.8),
-    ('glass', (170, 200, 212), 0.05, 0, 0, 0.16), ('glass_dark', (20, 26, 34), 0.08), ('glow_lamp', (255, 250, 238), 0.5), ('glow_led', (255, 176, 60), 0.5), ('glow_red', (255, 50, 36), 0.5), ('glow_day', (214, 230, 255), 0.5),
+    ('glass', (170, 200, 212), 0.05, 0, 0, 0.16), ('glass_dark', (20, 26, 34), 0.08), ('glow_lamp', (255, 250, 238), 0.5), ('glow_led', (255, 176, 60), 0.5), ('glow_green', (70, 230, 110), 0.5), ('glow_red', (255, 50, 36), 0.5), ('glow_day', (214, 230, 255), 0.5),
     ('a_night', (22, 34, 74), 0.6), ('a_blue', (44, 96, 168), 0.6), ('a_sky', (120, 178, 216), 0.6), ('a_teal', (24, 136, 142), 0.6), ('a_foam', (200, 232, 232), 0.6), ('a_white', (240, 240, 236), 0.6), ('a_sand', (222, 186, 126), 0.7), ('a_dune', (196, 146, 84), 0.7), ('a_brown', (112, 68, 40), 0.7),
     ('a_sun', (246, 184, 60), 0.4, 0.3), ('a_red', (186, 34, 36), 0.5), ('a_wine', (110, 20, 34), 0.6), ('a_green', (58, 128, 66), 0.6), ('a_leaf', (112, 168, 72), 0.6), ('a_dark', (30, 56, 46), 0.6), ('a_stone', (128, 138, 160), 0.7), ('a_black', (24, 24, 30), 0.6), ('a_cream', (238, 224, 196), 0.7)):
     mat(name, color, *more)
@@ -150,31 +150,7 @@ def hall():
         for s in (-1, 1):
             bx('steel_dark', s * (HP - 1.0), s * (HP - 0.1), y - d * 0.0 - 0.03, y + 0.03, 0.0, 2.1, 0.02)
             bx('glow_red', s * (HP - 0.6), s * (HP - 0.5), y + d * 0.03, y + d * 0.05, 2.2, 2.3, 0.01)
-    # шахта эскалаторов: 30°, наверху дневной свет
-    run, tall = 15.0, 8.2
-    for s in (-1, 1):
-        bm = bmesh.new()
-        ring = [(HALF, 0), (HALF + run, tall), (HALF + run, tall + 4.3), (HALF, 4.3)]
-        bm.faces.new([bm.verts.new((s * 3.4, y, z)) for y, z in ring])
-        up(bm, 'wall_t', (-s, 0, 0))
-        for k in range(5):
-            t = 0.1 + k * 0.19
-            rbox('glow_t', (0.05, 0.5, 0.9), (s * 3.36, HALF + run * t, tall * t + 2.3), 0.02)
-    bm = bmesh.new()
-    bm.faces.new([bm.verts.new(p) for p in ((-3.4, HALF, 4.2), (3.4, HALF, 4.2), (3.4, HALF + run, tall + 4.2), (-3.4, HALF + run, tall + 4.2))])
-    up(bm, 'wall_t', (0, 0, -1))
-    bx('glow_day', -3.4, 3.4, HALF + run, HALF + run + 0.05, tall - 0.2, tall + 4.3)
-    for x in (-2.15, 0, 2.15):
-        for k in range(30):
-            y, z = HALF + 0.4 + k * 0.49, k * 0.268
-            bx('steel_dark', x - 0.62, x + 0.62, y, y + 0.49, z - 0.25, z + 0.02, 0.01)
-            bx('yellow', x - 0.62, x + 0.62, y - 0.004, y + 0.03, z + 0.0, z + 0.024, 0.004)
-    for x in (-3.0, -1.3, -0.85, 0.85, 1.3, 3.0):
-        for m, r, dz in (('steel', 0.05, 0.62), ('rubber', 0.055, 1.0)):
-            tube(m, [(x, HALF - 0.5, dz), (x, HALF + 0.3, dz + 0.02), (x, HALF + run, tall + dz)], r, 6, 2)
-        bm = bmesh.new()
-        bm.faces.new([bm.verts.new(p) for p in ((x, HALF - 0.5, 0), (x, HALF - 0.5, 0.95), (x, HALF + 0.3, 0.97), (x, HALF + run, tall + 0.95), (x, HALF + run, tall - 0.1), (x, HALF + 0.3, 0))])
-        obj_from(bm, 'steel_dark', False)
+    escalators()
     # лавки, указатели, часы
     for y in (-19, -7, 7, 19):
         bx('granite', -0.55, 0.55, y - 1.6, y + 1.6, 0, 0.44, 0.05)
@@ -188,6 +164,82 @@ def hall():
             tube('steel_dark', [(x, y, 3.95), (x, y, 6.9)], 0.03, 6, 1)
         bx('black', -2.3, 2.3, y - 0.12, y + 0.12, 3.05, 3.95, 0.04)
         bx('accent_t', -2.34, 2.34, y - 0.14, y + 0.14, 3.95, 4.02, 0.02)
+
+
+RUN, LANES = 17.0, (-2.15, 0.0, 2.15)
+
+
+def rise(d):
+    """Высота ленты: сначала ступени идут ровно, потом плавно поднимаются. То же число в public/js/metro/plan.js."""
+    return 0.0 if d <= 1 else 0.547 * (d - 1) ** 2 / 2.8 if d < 2.4 else 0.547 * (d - 1.7)
+
+
+def escalators():
+    """Шахта с тремя лентами. Сами ступени движутся, их ставит игра (metro_step)."""
+    way = [1.0, 1.35, 1.7, 2.05, 2.4, 6.0, 9.6, 13.2, RUN]
+    line_ = [-0.3, *way]
+    for s in (-1, 1):
+        for d0, d1 in zip(line_, line_[1:]):  # стены клетками, чтобы тень легла мягко
+            bm = bmesh.new()
+            bm.faces.new([bm.verts.new((s * 3.4, HALF + d, z)) for d, z in ((max(0, d0), rise(d0) - 1), (d1, rise(d1) - 1), (d1, rise(d1) + 4.3), (max(0, d0), rise(d0) + 4.3))])
+            up(bm, 'wall_t', (-s, 0, 0))
+        for k in range(6):
+            d = 2.6 + k * 2.6
+            rbox('glow_t', (0.05, 0.5, 0.9), (s * 3.37, HALF + d, rise(d) + 2.4), 0.02)
+    for d0, d1 in zip(line_, line_[1:]):
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new(p) for p in ((-3.4, HALF + max(0, d0), rise(d0) + 4.28), (3.4, HALF + max(0, d0), rise(d0) + 4.28), (3.4, HALF + d1, rise(d1) + 4.28), (-3.4, HALF + d1, rise(d1) + 4.28))])
+        up(bm, 'wall_t', (0, 0, -1))
+    bx('glow_day', -3.4, 3.4, HALF + RUN, HALF + RUN + 0.05, rise(RUN) - 0.4, rise(RUN) + 4.3)
+    # между лентами сплошные балюстрады: насквозь ничего не видно
+    nose = [(-0.62, 0.0), (-0.72, 0.3), (-0.7, 0.62), (-0.58, 0.82), (-0.36, 0.92)]
+    top = nose + [(d, rise(d) + 0.93) for d in way]
+    for x0, x1 in ((-3.4, -2.79), (-1.51, -0.64), (0.64, 1.51), (2.79, 3.4)):
+        for x, to in ((x0, -1), (x1, 1)):
+            if abs(x) > 3.3:
+                continue
+            for (d0, z0), (d1, z1) in zip(top, top[1:]):
+                bm = bmesh.new()
+                bm.faces.new([bm.verts.new((x, HALF + d, z)) for d, z in ((d0, rise(d0) - 0.4), (d1, rise(d1) - 0.4), (d1, z1), (d0, z0 + 0.001))])
+                up(bm, 'steel', (to, 0, 0))
+            tube('black', [(x + to * 0.012, HALF + d, rise(d) + 0.1) for d in [-0.5, *way]], 0.055, 4, 1)  # фартук у ступеней
+            tube('rubber', [(x - to * 0.09, HALF + d + (-0.05 if d < -0.5 else 0), z + 0.07) for d, z in top[1:]], 0.058, 8, 2)  # поручень огибает торец
+        bm = bmesh.new()
+        rows = [[bm.verts.new((x, HALF + d, z)) for x in (x0, x1)] for d, z in top]
+        for p, q in zip(rows, rows[1:]):
+            bm.faces.new((p[0], p[1], q[1], q[0]))
+        up(bm, 'steel_dark', (0, -0.3, 1))
+        tube('glow_t', [((x0 + x1) / 2, HALF + d, rise(d) + 0.95) for d in way], 0.022, 5, 1)
+    for i, x in enumerate(LANES):
+        bx('steel', x - 0.64, x + 0.64, HALF - 0.62, HALF + 0.86, -0.02, 0.022, 0.006)  # площадка и гребёнка
+        bx('yellow', x - 0.64, x + 0.64, HALF + 0.8, HALF + 0.88, 0.0, 0.028, 0.004)
+        # табло над входом: зелёная стрелка — вверх, красная полоса — лента идёт навстречу
+        bx('black', x - 0.34, x + 0.34, HALF + 0.05, HALF + 0.12, 3.0, 3.56, 0.03)
+        if i == 0:
+            bx('glow_red', x - 0.2, x + 0.2, HALF + 0.03, HALF + 0.05, 3.23, 3.33, 0.01)
+        else:
+            bx('glow_green', x - 0.035, x + 0.035, HALF + 0.03, HALF + 0.05, 3.1, 3.4, 0.01)
+            bm = bmesh.new()
+            bm.faces.new([bm.verts.new((x + p, HALF + 0.035, z)) for p, z in ((-0.16, 3.32), (0.16, 3.32), (0, 3.5))])
+            up(bm, 'glow_green', (0, -1, 0))
+
+
+def metro_step():
+    """Ступень: рифлёный настил, жёлтые края, подступёнок. Верх на нуле. Их больше сотни, поэтому без фасок."""
+    def plank(m, x0, x1, y0, y1, z0, z1=None):  # верх, а при z1 ещё и передняя грань до z1
+        bm = bmesh.new()
+        bm.faces.new([bm.verts.new(p) for p in ((x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0))])
+        up(bm, m, (0, 0, 1))
+        if z1 is not None:
+            bm = bmesh.new()
+            bm.faces.new([bm.verts.new(p) for p in ((x0, y0, z0), (x1, y0, z0), (x1, y0 + 0.02, z1), (x0, y0 + 0.02, z1))])
+            up(bm, m, (0, -1, 0))
+    plank('granite', -0.64, 0.64, -0.215, 0.215, 0, -0.3)
+    for k in range(9):
+        plank('steel', -0.555 + k * 0.13, -0.485 + k * 0.13, -0.19, 0.21, 0.006)
+    for x in (-0.61, 0.61):
+        plank('yellow', x - 0.022, x + 0.022, -0.21, 0.21, 0.007)
+    plank('yellow', -0.62, 0.62, -0.216, -0.185, 0.008, -0.03)
 
 
 def hall_rings():
@@ -630,7 +682,7 @@ def art_10():  # Райымбек батыр: щит, сабли, орнамен
 
 
 soft = dict(rays=24, reach=1.6, strength=0.55)
-want = [('hall', dict(reach=2.4)), ('hall_rings', dict(strength=0.2)), ('hall_columns', dict(rays=12, reach=0.8)), ('metro_car', dict(reach=0.9)), ('metro_nose', dict(strength=0.4)), ('metro_leaf', dict(strength=0.2)), ('tunnel', dict(reach=1.0)), *[(f'art_{i}', dict(rays=16, reach=0.1, strength=0.45)) for i in range(11)]]
+want = [('hall', dict(reach=2.4)), ('hall_rings', dict(strength=0.2)), ('hall_columns', dict(rays=12, reach=0.8)), ('metro_car', dict(reach=0.9)), ('metro_nose', dict(strength=0.4)), ('metro_step', dict(strength=0.3)), ('metro_leaf', dict(strength=0.2)), ('tunnel', dict(reach=1.0)), *[(f'art_{i}', dict(rays=16, reach=0.1, strength=0.45)) for i in range(11)]]
 only = set(sys.argv[3:])
 for name, more in want:
     if only and name not in only:

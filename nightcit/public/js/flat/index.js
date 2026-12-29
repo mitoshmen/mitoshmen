@@ -7,6 +7,7 @@ import { grain } from '../kit.js';
 import { reflections } from '../props.js';
 import { EMPTY, HOMES, ROOM, SLOTS, owns, priceOf } from './rules.js';
 import { DOOR, EYES, SCALE, busy, layout, nearThing, place } from './plan.js';
+import { master } from '../volume.js';
 
 const $ = (id) => document.getElementById(id);
 const SHINY = /^(steel|steel_black|gold|chrome|gloss_white|lacquer|marble|marble_black|glass|glass_smoke|leather|leather_dark|screen|apple|tea)$/;
@@ -360,7 +361,7 @@ void main() {
       gain.gain.setValueAtTime(0, at);
       gain.gain.linearRampToValueAtTime(loud, at + 0.006);
       gain.gain.exponentialRampToValueAtTime(0.0008, at + long);
-      gain.connect(ctx.destination);
+      gain.connect(master(ctx));
       for (const [n, a] of [[1, 1], [2, 0.42], [3, 0.2], [4, 0.09]]) {
         const o = ctx.createOscillator(), g = ctx.createGain();
         o.frequency.value = f * n * (1 + n * n * 0.00012);

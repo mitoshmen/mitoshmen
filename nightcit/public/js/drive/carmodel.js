@@ -11,7 +11,7 @@ import { bulbs, glow, plan, winkMaterial } from './lamps.js';
 import { glowTexture } from './streets.js';
 import { DROP, GLASS as SHADES, RAINBOW, SLOTS, STOCK } from './tuning.js';
 
-export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32; // огни одним числом: так они уходят по сети
+export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32, HIGH = 64; // огни одним числом: так они уходят по сети
 export const FIT = {
   kuzet: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_steel', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, lampX: 0.7, backY: 0.9, backX: 0.72, pipe: 0.6 },
   arlan: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_wing', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, lampX: 0.7, backY: 0.9, backX: 0.72, pipe: 0.6 },
@@ -722,13 +722,15 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       for (const l of lamps) {
         const [bit] = GLOW[l.source.name], turn = bit === LEFT || bit === RIGHT;
         let power = mask & bit ? 1 : 0;
+        if (bit === HEAD && mask & HIGH) power = 2.2; // дальний: моргнули
         if (bit === BRAKE && !power && mask & HEAD) power = 0.3;
         if (bit === HEAD && !power) power = 0.42; // ходовые огни: в Казахстане с ними ездят и днём
         if (l.power !== power) l.mesh.material = turn && power ? wink(l.source, kind, full) : lampMaterial(l.source, power);
         l.power = power;
       }
-      const lit = !!(mask & HEAD), show = (k, v) => shine[k] && (shine[k].visible = !!v);
-      show('head', lit && night > 0.15);
+      const far = !!(mask & HIGH), lit = far || !!(mask & HEAD), show = (k, v) => shine[k] && (shine[k].visible = !!v);
+      show('head', far || (lit && night > 0.15));
+      if (shine.head) shine.head.scale.setScalar(far ? 1.9 : 1);
       show('tail', lit && night > 0.15 && !(mask & BRAKE));
       show('stop', mask & BRAKE);
       show('back', mask & BACK);

@@ -219,7 +219,7 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
   }
 
   // others — машины живых игроков: {x, z}
-  function update(dt, x, z, radius, limit, others, sirens = []) {
+  function update(dt, x, z, radius, limit, others, sirens = [], winks = []) {
     const time = clock();
     if (scanned < 0 || time - scanned > 0.7 || time < scanned) scan(x, z, radius, limit);
     const list = [...near.values()];
@@ -265,6 +265,13 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
         return f < 4 && f > -48 && Math.abs(dx * Math.cos(bot.h) - dz * Math.sin(bot.h)) < 9 && Math.cos(p.heading - bot.h) > 0.4;
       });
       bot.aside = (bot.aside ?? 0) + ((urgent ? 0.5 : time < (bot.round ?? 0) - 2 ? -0.85 : 0) - (bot.aside ?? 0)) * Math.min(1, dt * 1.6);
+      // сзади моргнули дальним — уступить полосу; встречный иногда моргает в ответ
+      for (const p of bot.x === null || bot.bus ? [] : winks) {
+        const dx = p.x - bot.x, dz = p.z - bot.z, f = dx * Math.sin(bot.h) + dz * Math.cos(bot.h), side = Math.abs(dx * Math.cos(bot.h) - dz * Math.sin(bot.h)), same = Math.cos(p.heading - bot.h);
+        if (same > 0.7 && f < -4 && f > -55 && side < 2.4 && bot.yield !== p.at) Object.assign(bot, { yield: p.at, ask: time + 6 });
+        if (same < -0.7 && f > 4 && f < 70 && side < 12 && bot.yield !== p.at) Object.assign(bot, { yield: p.at, reply: chance(route.id, bot.n, p.at) < 0.5 ? time + 0.6 : 0 });
+      }
+      bot.high = !!bot.reply && time > bot.reply && time < bot.reply + 0.5 && (time - bot.reply) % 0.28 < 0.16;
       const pace = Math.max(2, paceOf(route, time) + tempo(route, bot.n, time)) * (urgent ? 0.55 : 1);
       // перестроение: по желанию или чтобы объехать медленного впереди. Сначала поворотник, потом плавно в соседнюю полосу
       if (!bot.bus && bot.x !== null) {
@@ -285,6 +292,10 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
           return f > 3 && f < 12 + bot.v * 1.6 && Math.abs(dz * fx - dx * fz) < 1.8 && Math.cos(o.h - bot.h) > 0.5;
         });
         bot.think -= dt;
+        if (time < (bot.ask ?? 0) && !bot.turn && !moving) { // попросили: сначала вправо, нет места — влево
+          const to = [own + 1, own - 1].find((v) => v >= 0 && v < bot.room && open(v));
+          if (to !== undefined) Object.assign(bot, { turn: to < own ? 1 : 2, turnTo: to, wink: REACT * 0.5, think: 9, ask: 0 });
+        }
         if (bot.turn) {
           bot.wink += dt;
           if (bot.wink > REACT) {

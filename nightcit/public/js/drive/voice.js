@@ -39,6 +39,7 @@ export function createVoice({ sound, radio, settings, streets }) {
     u.voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang)) ?? null;
     if (lang === 'kk' && !u.voice) return;
     u.lang = lang === 'kk' ? 'kk-KZ' : 'ru-RU';
+    u.volume = Math.min(1, (settings.vAll / 100) * (settings.vVoice / 100));
     speechSynthesis.speak(u);
   }
 
@@ -65,7 +66,7 @@ export function createVoice({ sound, radio, settings, streets }) {
         const src = ctx.createBufferSource(), gain = ctx.createGain();
         src.buffer = buffer;
         gain.gain.value = 1.15;
-        src.connect(gain).connect(ctx.destination);
+        src.connect(gain).connect(sound.speech);
         src.start(at);
         at += buffer.duration + 0.05;
         playing.push(src);
@@ -100,7 +101,7 @@ export function createVoice({ sound, radio, settings, streets }) {
       mid.gain.value = 9;
       top.frequency.value = 3400;
       rasp.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 3.2));
-      cut.connect(rasp).connect(mid).connect(top).connect(sound.output);
+      cut.connect(rasp).connect(mid).connect(top).connect(sound.mouth);
       horn = cut;
     }
     const src = ctx.createBufferSource(), gain = ctx.createGain();
@@ -123,7 +124,7 @@ export function createVoice({ sound, radio, settings, streets }) {
           shouted = performance.now() + (wait + buffer.duration) * 1000 + 500;
           src.buffer = buffer;
           gain.gain.value = 1.05;
-          src.connect(gain).connect(ctx.destination);
+          src.connect(gain).connect(sound.speech);
           src.start(ctx.currentTime + wait);
         }
       }

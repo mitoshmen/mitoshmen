@@ -4,6 +4,7 @@ import { eve, now } from './astana.js';
 import { boomLoop } from './drive/clicks.js';
 import { createNewYear } from './drive/newyear.js';
 import { createFireworks } from './fireworks.js';
+import { master } from './volume.js';
 
 export function createTownNight(scene, renderer, { indoors, light }) {
   const way = new THREE.Vector3(), records = [];
@@ -28,7 +29,7 @@ export function createTownNight(scene, renderer, { indoors, light }) {
     src.playbackRate.value = 1.25 - size * 0.3;
     low.frequency.value = (600 + 9000 / (1 + (far / 130) ** 2)) * (quiet ? 0.2 : 1);
     gain.gain.value = Math.min(0.6, 0.7 / (1 + (far / 190) ** 1.5)) * (quiet ? 0.35 : 1);
-    src.connect(low).connect(gain).connect(ctx.destination);
+    src.connect(low).connect(gain).connect(master(ctx));
     flying++;
     src.onended = () => flying--;
     src.start(ctx.currentTime + far / 343);

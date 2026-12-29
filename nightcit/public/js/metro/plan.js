@@ -74,7 +74,9 @@ export function blocked(x, z, { open = [false, false], columns = false, ride = n
     return seat && Math.abs(side - TRACK) > WIDE - SEAT - R + 0.12;
   }
   if (z > HALF - R - 0.1) return true;
-  if (z < -HALF + 0.2 + R) return Math.abs(a) > 3.4 - R || z < -HALF - 6; // к эскалатору
+  const up = -HALF - z; // сколько прошёл к эскалатору
+  if (up > -0.72 - R && side < 3.5) return up > GONE + 1 || !LANES.some((l) => Math.abs(a - l) < 0.64 - R); // между поручнями
+  if (z < -HALF + 0.2 + R) return true;
   if ([-19, -7, 7, 19].some((b) => side < 0.62 + R && Math.abs(z - b) < 1.7 + R)) return true;
   if (!columns) return false;
   for (let k = 0; k < 8; k++) if (Math.abs(side - 3.3) < 0.48 + R && Math.abs(z - 27.1 + k * 7.75) < 0.48 + R) return true;
@@ -83,8 +85,20 @@ export function blocked(x, z, { open = [false, false], columns = false, ride = n
 // места: в зале лавки, в вагоне диваны
 export const HALL_SEATS = [-19, -7, 7, 19].flatMap((z) => [-1, 0, 1].flatMap((k) => [-1, 1].map((s) => ({ x: HERE.x + s * 0.35, z: z + k * 1.1, ry: (s * Math.PI) / 2, y: 0.03 }))));
 export const carSeats = (dir) => CARS.flatMap((c) => [-4.9, 0, 4.9].flatMap((b) => [-1.2, -0.4, 0.4, 1.2].flatMap((k) => [-1, 1].map((s) => ({ x: HERE.x + sideOf(dir) * TRACK + s * (WIDE - 0.42), z: c + b + k, ry: (-s * Math.PI) / 2, y: 0.06 })))));
-export const onStairs = (x, z) => z < -HALF - 1.2 && zone(x) === 'hall';
-export const climb = (z) => Math.max(0, (-HALF - 0.4 - z) * 0.547); // высота ступени эскалатора
+// ---------- эскалатор: левая лента идёт вниз, две правые вверх ----------
+export const LANES = [-2.15, 0, 2.15], GONE = 9.5, TREAD = 0.42, BELT = 0.85, RUN = 17; // где середины лент; где выход; длина ступени; скорость; длина шахты
+export const rise = (d) => (d <= 1 ? 0 : d < 2.4 ? (0.547 * (d - 1) ** 2) / 2.8 : 0.547 * (d - 1.7)); // d — метров от зала
+export const climb = (z) => rise(-HALF - z);
+export const onStairs = (x, z) => z < -HALF - 0.9 && zone(x) === 'hall';
+export const laneOf = (x) => LANES.reduce((p, l) => (Math.abs(x - HERE.x - l) < Math.abs(x - HERE.x - p) ? l : p));
+export const laneWay = (lane) => (lane < 0 ? -1 : 1); // 1 — вверх, к выходу
+export const TREADS = 38, LOOP = TREADS * TREAD;
+// ступени одной ленты сейчас: где середина ступени k и на какой ступени стоит человек в d метрах от зала
+export const treadAt = (lane, k, time) => 0.9 + mod(k * TREAD + laneWay(lane) * time * BELT, LOOP);
+export function treadUnder(lane, d, time) {
+  const from = 0.9 + mod(laneWay(lane) * time * BELT, TREAD);
+  return rise(from + Math.round((d - from) / TREAD) * TREAD);
+}
 
 // ключ места: m3 — зал третьей станции, t0-25 — рейс 25 к Райымбеку
 export const isPlace = (at) => typeof at === 'string' && (/^t[01]-\d{1,9}$/.test(at) || (/^m\d{1,2}$/.test(at) && +at.slice(1) <= LAST));

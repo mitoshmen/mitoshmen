@@ -1,9 +1,11 @@
 // Звуки машины: мотор, выхлоп, турбина, шины, ветер, сигнал, реле поворотника, удар. Всё синтезируется, файлов нет.
 import { HORNS, PERIOD, RATE as FINE, boomLoop, hornLoop, relayLoop, sirenLoop } from './clicks.js';
 import { BANDS, RATE, engineLoop, mix } from './engine.js';
+import { master } from '../volume.js';
 
 export function createSound() {
-  let ctx = null, out, main, ears, soft, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, idle = 0, load = 0, flying = 0, shower = null, chirpAt = 0;
+  let ctx = null, out, own, town, speech, mouth, main, ears, soft, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, idle = 0, load = 0, flying = 0, shower = null, chirpAt = 0;
+  const levels = { car: 1, city: 1, voice: 1 }; // громкость: своя машина, город вокруг, голоса
   const records = new Map(); // готовые записи гудков
 
   function noise(seconds = 2) {
@@ -11,13 +13,13 @@ export function createSound() {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return buffer;
   }
-  const loop = (buffer, type, freq, q) => {
+  const loop = (buffer, type, freq, q, to = own) => {
     const src = Object.assign(ctx.createBufferSource(), { buffer, loop: true }), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
     filter.type = type;
     filter.frequency.value = freq;
     filter.Q.value = q;
     gain.gain.value = 0;
-    src.connect(filter).connect(gain).connect(out);
+    src.connect(filter).connect(gain).connect(to);
     src.start();
     return { filter, gain };
   };
@@ -26,6 +28,13 @@ export function createSound() {
     ctx = new (window.AudioContext ?? window.webkitAudioContext)();
     out = ctx.createDynamicsCompressor();
     main = ctx.createGain();
+    [own, town, mouth, speech] = [levels.car, levels.city, levels.voice, levels.voice].map((v) => {
+      const g = ctx.createGain();
+      g.gain.value = v;
+      return g;
+    });
+    for (const g of [own, town, mouth]) g.connect(out);
+    speech.connect(master(ctx));
     // последняя ступень: громкие места скругляются, а не хрипят
     soft = ctx.createWaveShaper();
     soft.curve = Float32Array.from({ length: 1025 }, (_, i) => {
@@ -35,7 +44,7 @@ export function createSound() {
     ears = ctx.createBiquadFilter(); // после сильного удара уши закладывает
     ears.type = 'lowpass';
     ears.frequency.value = 20000;
-    out.connect(main).connect(ears).connect(soft).connect(ctx.destination);
+    out.connect(main).connect(ears).connect(soft).connect(master(ctx));
     air = noise();
     const low = ctx.createBiquadFilter(), bass = ctx.createBiquadFilter(), gain = ctx.createGain();
     low.type = 'lowpass';
@@ -44,7 +53,7 @@ export function createSound() {
     bass.frequency.value = 170;
     bass.gain.value = 2.5;
     gain.gain.value = 0;
-    low.connect(bass).connect(gain).connect(out);
+    low.connect(bass).connect(gain).connect(own);
     engine = { low, gain, loops: [], echo: ctx.createGain() };
     engine.echo.gain.value = 0;
     if (spec) motor(spec);
@@ -61,7 +70,7 @@ export function createSound() {
     for (let i = 0, v = 0; i < d.length; i++) d[i] = (v += (Math.random() * 2 - 1 - v) * 0.35) * Math.exp(-i / (ctx.sampleRate * 0.11)) * Math.min(1, i / (ctx.sampleRate * 0.02));
     street.buffer = echo;
     wet.gain.value = 0.22;
-    street.connect(wet).connect(out);
+    street.connect(wet).connect(town);
     gain.connect(engine.echo).connect(street); // дома и тоннель отвечают мотору
     passing = [0, 1, 2].map(cruiser);
   }
@@ -101,17 +110,17 @@ export function createSound() {
     dull.type = 'lowpass';
     dull.frequency.value = 1200;
     gain.gain.value = 0;
-    if (pan) dull.connect(gain).connect(pan).connect(out);
-    else dull.connect(gain).connect(out);
+    if (pan) dull.connect(gain).connect(pan).connect(town);
+    else dull.connect(gain).connect(town);
     hum.level.gain.value = 0.55;
     hiss.level.gain.value = 0.12;
     return { pan, dull, gain, hum, id: null };
   }
   // хлопок в трубе после сброса газа
   function pop(force) {
-    click(170 + Math.random() * 160, 0.5 * force, 0.09, 0.8);
-    click(1100 + Math.random() * 900, 0.22 * force, 0.03, 1);
-    tone(70 + Math.random() * 25, 0.35 * force, 0.07, 'sine', 0.6);
+    click(170 + Math.random() * 160, 0.5 * force, 0.09, 0.8, own);
+    click(1100 + Math.random() * 900, 0.22 * force, 0.03, 1, own);
+    tone(70 + Math.random() * 25, 0.35 * force, 0.07, 'sine', 0.6, own);
   }
 
   const record = (key, make, rate = FINE) => {
@@ -147,7 +156,7 @@ export function createSound() {
     gain.gain.setValueAtTime(0, at);
     gain.gain.setTargetAtTime(level, at, 0.007);
     src.connect(air).connect(gain);
-    gain.connect(out);
+    gain.connect(town);
     gain.connect(street);
     src.start(at, Math.random() * 0.9);
     honk[key] = { src, gain, air };
@@ -177,8 +186,8 @@ export function createSound() {
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(level, at, 0.2);
     src.connect(dull).connect(gain);
-    if (pan) gain.connect(pan).connect(out);
-    else gain.connect(out);
+    if (pan) gain.connect(pan).connect(town);
+    else gain.connect(town);
     gain.connect(street);
     src.start(at, Math.random() * 3);
     sirens[key] = { src, dull, gain, pan };
@@ -217,13 +226,13 @@ export function createSound() {
     if (relay) return void (relay.level !== level && relay.gain.gain.setTargetAtTime((relay.level = level), at, 0.05));
     const src = Object.assign(ctx.createBufferSource(), { buffer: record('relay', relayLoop), loop: true }), gain = ctx.createGain();
     gain.gain.value = level;
-    src.connect(gain).connect(out);
+    src.connect(gain).connect(own);
     src.start(at, since % PERIOD);
     relay = { src, gain, level };
   }
 
   // короткий щелчок: шум через узкий фильтр
-  function click(freq, volume, length = 0.02, q = 6) {
+  function click(freq, volume, length = 0.02, q = 6, to = town) {
     if (!ctx || muted) return;
     const t = ctx.currentTime, src = Object.assign(ctx.createBufferSource(), { buffer: air }), f = ctx.createBiquadFilter(), g = ctx.createGain();
     f.type = 'bandpass';
@@ -231,11 +240,11 @@ export function createSound() {
     f.Q.value = q;
     g.gain.setValueAtTime(volume, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    src.connect(f).connect(g).connect(out);
+    src.connect(f).connect(g).connect(to);
     src.start(t, Math.random());
     src.stop(t + length + 0.02);
   }
-  function tone(freq, volume, length, type = 'sine', slide = 1) {
+  function tone(freq, volume, length, type = 'sine', slide = 1, to = town) {
     if (!ctx || muted) return;
     const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type;
@@ -243,7 +252,7 @@ export function createSound() {
     o.frequency.exponentialRampToValueAtTime(freq * slide, t + length);
     g.gain.setValueAtTime(volume, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    o.connect(g).connect(out);
+    o.connect(g).connect(to);
     o.start(t);
     o.stop(t + length + 0.02);
   }
@@ -263,13 +272,20 @@ export function createSound() {
       src.connect(low).connect(gain);
       if (pan) {
         pan.pan.value = side * 0.8;
-        gain.connect(pan).connect(out);
-      } else gain.connect(out);
+        gain.connect(pan).connect(town);
+      } else gain.connect(town);
       flying++;
       src.onended = () => flying--;
       src.start(at);
     },
-    get output() { return out; },
+    // откуда говорят: speech — навигатор, прямо в уши; mouth — рупор патруля, вместе с остальным городом
+    get speech() { return speech; },
+    get mouth() { return mouth; },
+    // громкость части звуков, 0…1
+    level(kind, v) {
+      levels[kind] = v;
+      if (ctx) for (const g of { car: [own], city: [town], voice: [speech, mouth] }[kind]) g.gain.setTargetAtTime(v, ctx.currentTime, 0.04);
+    },
     get muted() { return muted; },
     set muted(v) {
       muted = v;
@@ -299,7 +315,7 @@ export function createSound() {
       if (!ctx) return;
       const at = ctx.currentTime, on = muted || under ? 0 : 1;
       if (rain > 0.02 || shower) {
-        shower ??= [loop(noise(), 'highpass', 1800, 0.3), loop(noise(), 'lowpass', 420, 0.5), loop(noise(), 'bandpass', 3600, 0.5)];
+        shower ??= [loop(noise(), 'highpass', 1800, 0.3, town), loop(noise(), 'lowpass', 420, 0.5, town), loop(noise(), 'bandpass', 3600, 0.5, town)];
         shower[0].gain.gain.setTargetAtTime(on * rain * (inside ? 0.022 : 0.075), at, 0.4); // шелест
         shower[1].gain.gain.setTargetAtTime(on * rain * (inside ? 0.34 : 0.1), at, 0.4); // гул по крыше
         shower[2].gain.gain.setTargetAtTime(on * soak * (1 - cover) * Math.min(0.09, speed * 0.0045) * (inside ? 0.45 : 1), at, 0.2); // шины по воде
@@ -325,7 +341,7 @@ export function createSound() {
       gain.gain.linearRampToValueAtTime(0.9 * near + 0.25, at + 0.05);
       for (let k = 0.35; k < long - 0.4; k += 0.3 + Math.random() * 0.4) gain.gain.linearRampToValueAtTime((0.15 + Math.random() * 0.7) * (0.9 * near + 0.25) * (1 - k / long), at + k); // раскаты
       gain.gain.linearRampToValueAtTime(0, at + long);
-      src.connect(low).connect(gain).connect(out);
+      src.connect(low).connect(gain).connect(town);
       src.start(at, Math.random());
       src.stop(at + long + 0.1);
     },
@@ -341,7 +357,7 @@ export function createSound() {
     bell() { for (let i = 0; i < 4; i++) setTimeout(() => (tone(1480, 0.16, 0.3, 'triangle'), tone(2210, 0.07, 0.2, 'sine')), i * 130); },
     tram(v) {
       if (!ctx || (!hum && !v)) return;
-      hum ??= [loop(noise(), 'bandpass', 160, 1.2), loop(noise(), 'bandpass', 900, 5)];
+      hum ??= [loop(noise(), 'bandpass', 160, 1.2, town), loop(noise(), 'bandpass', 900, 5, town)];
       const at = ctx.currentTime, on = muted ? 0 : 1;
       hum[0].filter.frequency.setTargetAtTime(120 + v * 16, at, 0.2);
       hum[0].gain.gain.setTargetAtTime(on * Math.min(0.5, v * 0.04), at, 0.2);
@@ -360,7 +376,13 @@ export function createSound() {
       click(900, 0.25, 0.03, 2);
       setTimeout(() => (click(150, 0.9, 0.14, 0.8), click(1700, 0.2, 0.04, 1)), 330);
     },
-    lever() { click(1300, 0.3, 0.03, 3); },
+    lever() { click(1300, 0.3, 0.03, 3, own); },
+    // рычаг коробки: щелчок фиксатора и глухой толчок, когда схватило; no — на ходу не пускает
+    shift(no = false) {
+      click(900, 0.28, 0.03, 2, own);
+      if (no) return void setTimeout(() => tone(150, 0.12, 0.12, 'square', 0.9, own), 40);
+      setTimeout(() => (click(260, 0.4, 0.07, 1, own), tone(58, 0.24, 0.12, 'sine', 0.7, own)), 210);
+    },
     // оглушило: всё глухо, в ушах звенит, потом слух возвращается
     stun(k) {
       if (!ctx || muted) return;

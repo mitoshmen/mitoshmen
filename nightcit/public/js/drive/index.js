@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { astanaClock, daylight, eve, festive, now, toNewYear } from '../astana.js';
 import { prop } from '../props.js';
 import { label } from '../kit.js';
-import { CARS, createCar, post, rails as rails_, slide, step } from './physics.js';
+import { CARS, createCar, post, rails as rails_, slide, step, lever, shift as moveLever } from './physics.js';
 import { createFriends } from './friends.js';
 import { autoFull, canFull, goFull, hintOnce, isApp, isFull, release, switchFull } from '../screen.js';
 import { blindSpot, createMirrors } from './mirrors.js';
@@ -20,7 +20,7 @@ import { createTraffic } from './traffic.js';
 import { getBytes, getJson, watch } from '../patient.js';
 import { ON, PERIOD } from './clicks.js';
 import { beat } from './lamps.js';
-import { createWheels, RISE, makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, roofOf, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN } from './carmodel.js';
+import { createWheels, RISE, makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, roofOf, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN, HIGH } from './carmodel.js';
 import { createSignals, CYCLE } from './signals.js';
 import { createDrift } from './drift.js';
 import { createSound } from './sound.js';
@@ -49,6 +49,7 @@ import { createNavigator } from './navigator.js';
 import { createFireworks } from '../fireworks.js';
 import { createNewYear } from './newyear.js';
 import { createSergek, limitOf } from './sergek.js';
+import { setMaster } from '../volume.js';
 import { DEEDS, STARS, createPolice } from './police.js';
 import { createPatrols } from './patrol.js';
 import { FAR, PLACES, groupOf } from './places.js';
@@ -344,7 +345,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     streets.update(me.x, me.z, Math.round(quality().see), quality().rich, true);
   }
   function putCar(spot) {
-    Object.assign(me, { y: 0 }, spot, { speed: 0, gear: 1, steer: 0, course: spot.heading, slip: 0 });
+    Object.assign(me, { y: 0 }, spot, { speed: 0, gear: 1, box: 'D', byBrake: false, steer: 0, course: spot.heading, slip: 0 });
     fx.break();
     if (!spot.y) me.y = city.decks.at(me.x, me.z, 0, me.heading);
   }
@@ -423,7 +424,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     const fitted = FIT[me.kind];
     const spot = doors(me, fitted).find((p) => !city.blocked(p.x, p.z) && !(barrier(p.x, p.z, me.y)?.depth > 0) && !posts(p.x, p.z, me.y).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + 0.3));
     if (!spot) return note('Здесь дверь не открыть, отъедьте немного');
-    Object.assign(me, { speed: 0, gear: 1, rpm: CARS[me.kind].idle, slip: 0, spin: 0, steer: 0 });
+    Object.assign(me, { speed: 0, gear: 1, box: 'D', byBrake: false, rpm: CARS[me.kind].idle, slip: 0, spin: 0, steer: 0 });
     walk.leave(me, spot, me.y);
     signal = 0;
     hazard = city.roadAt(me.x, me.z, null, me.y).gap < 0 && !city.paved(me.x, me.z); // бросили на дороге — мигает аварийка
@@ -960,13 +961,6 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     showRadio();
   };
-  $('radio-volume').value = settings.radio;
-  radio.volume(settings.radio / 100);
-  $('radio-volume').oninput = (e) => {
-    settings.radio = Number(e.target.value);
-    radio.volume(settings.radio / 100);
-    saveSettings(settings);
-  };
 
   // ---------- карта ----------
   const toggle = (id, open) => {
@@ -1143,6 +1137,28 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     saveSettings(settings);
     fit();
   };
+  // громкости: вся игра, своя машина, город, голоса, радио
+  const mixer = () => {
+    setMaster(settings.vAll / 100);
+    sound.level('car', settings.vCar / 100);
+    sound.level('city', settings.vCity / 100);
+    sound.level('voice', settings.vVoice / 100);
+    radio.volume((settings.radio / 100) * (settings.vAll / 100));
+  };
+  const sliders = document.querySelectorAll('[data-level]');
+  const showMixer = () => { for (const el of sliders) {
+    el.value = settings[el.dataset.level];
+    el.nextElementSibling && (el.nextElementSibling.textContent = `${el.value}%`);
+  } };
+  for (const el of sliders) el.oninput = () => {
+    settings[el.dataset.level] = Number(el.value);
+    saveSettings(settings);
+    mixer();
+    showMixer();
+  };
+  mixer();
+  showMixer();
+  $('volume-ios').hidden = (() => { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5; })();
   $('d-setup').onclick = () => toggle('setup');
   $('setup-close').onclick = () => toggle('setup', false);
   $('d-radio').onclick = () => {
@@ -1223,6 +1239,50 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     honk(true);
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('d-horn').addEventListener(type, () => honk(false));
+
+  // моргнуть дальним: коротко нажал — две вспышки, держишь — горит. Кто едет впереди, уступает полосу
+  const asks = [];
+  let winkAt = -9, winkHeld = false;
+  const wink = (on) => {
+    const t = performance.now() / 1000;
+    if (on) {
+      if (winkHeld) return;
+      winkAt = t;
+      sound.lever();
+      asks.push({ x: me.x, z: me.z, heading: me.heading, at: Math.round(t * 10), till: performance.now() + 700 });
+      if (asks.length > 4) asks.shift();
+    }
+    winkHeld = on;
+    $('d-wink').classList.toggle('down', on);
+  };
+  const beaming = () => {
+    const d = performance.now() / 1000 - winkAt;
+    return winkHeld ? d < 0.16 || d > 0.3 : d < 0.16 || (d > 0.3 && d < 0.46);
+  };
+  $('d-wink').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    $('d-wink').setPointerCapture(e.pointerId);
+    wink(true);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('d-wink').addEventListener(type, () => wink(false));
+
+  // ---------- рычаг коробки ----------
+  const knobs = [...$('d-box').children];
+  let boxShown = '';
+  const gearTo = (to) => {
+    if (walk.on || police.mode === 'stopped') return;
+    const no = moveLever(me, to);
+    sound.shift(!!no);
+    if (no) note(no, 2200);
+  };
+  for (const b of knobs) b.onclick = () => gearTo(b.dataset.gear);
+  function showBox() {
+    const now = lever(me);
+    if (now === boxShown) return;
+    if (boxShown && me.byBrake) sound.shift();
+    boxShown = now;
+    for (const b of knobs) b.ariaChecked = String(b.dataset.gear === now);
+  }
 
   const fingers = new Map(); // палец → что он держит
   const hold = (id, button) => {
@@ -1375,10 +1435,13 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
 
   const KEYS = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand', KeyB: 'behind', ShiftLeft: 'run', ShiftRight: 'run' };
   const STROLL = ['d-cam', 'd-map', 'd-door', 'd-enter']; // что из клавиш работает пешком
+  const GEARS = { Digit1: 'R', Digit2: 'N', Digit3: 'D' };
   const TAPS = { KeyC: 'd-cam', KeyV: 'd-cam', KeyF: 'd-door', KeyT: 'd-drift', KeyR: 'd-radio', KeyM: 'd-map', KeyQ: 'd-left', KeyE: 'd-right', KeyX: 'd-hazard', KeyL: 'd-lights', Enter: 'd-enter' };
   addEventListener('keydown', (e) => {
     if (!active || /^(INPUT|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range') return;
     if (e.code === 'KeyH') return void (e.repeat || walk.on || honk(true));
+    if (e.code === 'KeyG') return void (e.repeat || walk.on || wink(true));
+    if (GEARS[e.code]) return void (e.repeat || gearTo(GEARS[e.code]));
     if (KEYS[e.code]) {
       held.add(KEYS[e.code]);
       e.preventDefault();
@@ -1386,11 +1449,12 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     else if (TAPS[e.code] && !e.repeat && (!walk.on || STROLL.includes(TAPS[e.code]))) $(TAPS[e.code]).click();
     else if (e.code === 'Escape') toggle('setup', ['setup', 'citymap', 'radio'].every((id) => $(id).hidden));
   });
-  addEventListener('keyup', (e) => (e.code === 'KeyH' ? honk(false) : held.delete(KEYS[e.code])));
+  addEventListener('keyup', (e) => (e.code === 'KeyH' ? honk(false) : e.code === 'KeyG' ? wink(false) : held.delete(KEYS[e.code])));
   addEventListener('blur', () => {
     for (const id of [...fingers.keys()]) hold(id, null);
     held.clear();
     honk(false);
+    wink(false);
     drop();
   });
 
@@ -1474,7 +1538,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       drivers.delete(id);
     }
 
-    const q = quality(), bots = racer.running ? racer.rivals : settings.bots === 'on' ? traffic.update(dt, eye.x, eye.z, Math.min(420, q.see * 170), q.bots, list, police.units) : [];
+    const q = quality(), bots = racer.running ? racer.rivals : settings.bots === 'on' ? traffic.update(dt, eye.x, eye.z, Math.min(420, q.see * 170), q.bots, list, police.units, asks.filter((w) => performance.now() < w.till)) : [];
     const alive = new Set();
     for (const bot of bots) {
       alive.add(bot.id);
@@ -1495,7 +1559,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       c.car.roll(moved, c.steer);
       const warn = bot.hazard > 0 ? LEFT | RIGHT : bot.signal;
       bot.hazard = Math.max(0, bot.hazard - dt);
-      c.car.lights(warn | (night > 0.3 ? HEAD : 0) | (bot.brake || bot.v < 0.5 ? BRAKE : 0), night, blink);
+      c.car.lights(warn | (bot.high ? HIGH : 0) | (night > 0.3 ? HEAD : 0) | (bot.brake || bot.v < 0.5 ? BRAKE : 0), night, blink);
     }
     for (const [id, c] of cars) if (!alive.has(id)) {
       scene.remove(c.car.root);
@@ -1672,6 +1736,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
         voice.shout(e.why === 'wanted' ? 'police-found' : `police-${e.why}`);
         nagAt = t + 7;
       } else if (e.type === 'join') voice.shout('police-help', 0.7);
+      else if (e.type === 'out') note('🚓 Патруль разбил машину и отстал', 3500);
       else if (e.type === 'block') note('🚧 Впереди перекрыли улицу. Объезжайте', 4000);
       else if (e.type === 'lost') {
         note('Патруль потерял вас. Не попадайтесь на глаза', 4000);
@@ -1990,9 +2055,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       }
     }
     if (!$('d-score').hidden && performance.now() > scored) $('d-score').hidden = true;
-    const lit = lampsOn ?? night > 0.3;
-    const braking = me.gear > 0 ? input.brake && me.speed > 0.3 : input.gas && me.speed < -0.3;
-    const mask = (hazard ? LEFT | RIGHT : signal) | (lit ? HEAD : 0) | (braking || input.hand ? BRAKE : 0) | (me.gear < 0 ? BACK : 0) | (honking ? HORN : 0);
+    const lit = lampsOn ?? night > 0.3, high = beaming();
+    const braking = me.byBrake ? input.gas && me.speed < -0.3 : input.brake && Math.abs(me.speed) > 0.05;
+    const mask = (hazard ? LEFT | RIGHT : signal) | (lit ? HEAD : 0) | (braking || input.hand ? BRAKE : 0) | (me.gear < 0 ? BACK : 0) | (honking ? HORN : 0) | (high ? HIGH : 0);
+    showBox();
 
     rig.root.position.set(me.x, me.y, me.z);
     rig.root.rotation.set(-climb, me.heading, 0, 'YXZ');
@@ -2003,7 +2069,8 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     rig.body.rotation.z += (-me.steer * Math.min(1, Math.abs(me.speed) / 14) * 0.062 - rig.body.rotation.z) * Math.min(1, dt * 7);
     rig.roll(me.speed * dt, me.steer);
     rig.lights(mask, night, blink);
-    headlights.intensity = lit ? (30 + night * 60) * rig.sight : 0;
+    headlights.intensity = high ? (90 + night * 130) * rig.sight : lit ? (30 + night * 60) * rig.sight : 0;
+    headlights.distance = high ? 130 : 80;
     if (wheelView) wheelView.rotation.z = me.steer * 2.2;
     fx.beam(me.x + Math.sin(me.heading) * fitted.nose, me.y, me.z + Math.cos(me.heading) * fitted.nose, me.heading, lit ? night : 0);
     town1(dt, t, q, others);
@@ -2115,7 +2182,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (cam === 1) {
       const fast = `${Math.round(Math.abs(me.speed) * 3.6)}`;
       if (fast !== $('d-fast').children[1].textContent) $('d-fast').children[1].textContent = fast;
-      $('d-fast').firstElementChild.textContent = me.gear < 0 ? 'R' : Math.abs(me.speed) < 0.1 ? 'P' : CARS[me.kind].engine.electric ? 'D' : me.gear;
+      $('d-fast').firstElementChild.textContent = lever(me) !== 'D' ? lever(me) : CARS[me.kind].engine.electric || Math.abs(me.speed) < 0.1 ? 'D' : `D${me.gear}`;
       $('d-fast').dataset.over = limit > 0 && fast > limit + 2;
       cabinLive?.(dt, shown.lit, dt > 0 ? (me.speed - before.speed) / dt : 0, dt > 0 ? me.speed * Math.atan2(Math.sin(me.heading - before.heading), Math.cos(me.heading - before.heading)) / dt : 0);
       if (CARS[me.kind].cabin && dash.radio.draw(radio.on ? radio.title : 'Радио выкл', shown.clock, shown.lit, radio.on ? (radio.title.length * 7 % 80) / 100 + 0.1 : 0)) radioTexture.needsUpdate = true;

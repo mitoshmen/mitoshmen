@@ -290,7 +290,7 @@ export class Room {
     delete p.at;
     delete p.g;
     const limit = (v) => Math.max(-9000, Math.min(9000, v));
-    p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 63 : 0 };
+    p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 127 : 0 };
     if (was) p.shift.moved([was.x, was.z], [p.drive.x, p.drive.z], now - p.moved);
     const gone = now - p.moved;
     p.moved = now;

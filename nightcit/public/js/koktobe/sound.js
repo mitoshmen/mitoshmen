@@ -1,4 +1,5 @@
 // Короткие звуки парка: без файлов, их собирает сам браузер
+import { master } from '../volume.js';
 export function createSound() {
   let ctx = null, noise = null;
   const ready = () => {
@@ -23,7 +24,7 @@ export function createSound() {
     o.frequency.exponentialRampToValueAtTime(to, t + long);
     g.gain.setValueAtTime(loud, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + long);
-    o.connect(g).connect(ctx.destination);
+    o.connect(g).connect(master(ctx));
     o.start(t);
     o.stop(t + long);
   }
@@ -35,7 +36,7 @@ export function createSound() {
     f.frequency.value = freq;
     g.gain.setValueAtTime(loud, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + long);
-    s.connect(f).connect(g).connect(ctx.destination);
+    s.connect(f).connect(g).connect(master(ctx));
     s.start(t);
     s.stop(t + long);
   }

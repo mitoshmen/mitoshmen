@@ -25,10 +25,12 @@ function cloud(scene, n, map) {
     uniforms, transparent: true, depthWrite: false,
     vertexShader: `attribute vec3 look; uniform float tall; uniform sampler2D glowMap; uniform vec4 glowBox; varying vec2 v; varying vec3 vLamp;
 void main() { vec4 at = modelViewMatrix * vec4(position, 1.0); v = look.yz;
-  vec3 lamp = texture2D(glowMap, (position.xz - glowBox.xy) * glowBox.z).rgb; vLamp = lamp * max(lamp.r, lamp.b) * glowBox.w * 2.2; // под фонарём клуб светится gl_Position = projectionMatrix * at;
+  v.x *= smoothstep(0.5, 2.4, -at.z); // у самой камеры клуб тает, а не закрывает экран
+  vec3 lamp = texture2D(glowMap, (position.xz - glowBox.xy) * glowBox.z).rgb; vLamp = lamp * max(lamp.r, lamp.b) * glowBox.w * 2.2; // под фонарём клуб светится
+  gl_Position = projectionMatrix * at;
   vec4 front = projectionMatrix * (at + vec4(0.0, 0.0, min(look.x * 0.5, 0.9), 0.0)); // клуб не режется о дорогу ровной чертой
   if (front.w > 0.1) gl_Position.z = front.z / front.w * gl_Position.w;
-  gl_PointSize = look.y > 0.0 ? min(look.x * projectionMatrix[1][1] * tall * 0.5 / max(0.4, -at.z), tall * 0.7) : 0.0; }`,
+  gl_PointSize = look.y > 0.0 ? min(look.x * projectionMatrix[1][1] * tall * 0.5 / max(0.4, -at.z), min(tall * 0.35, 320.0)) : 0.0; }`,
     fragmentShader: `uniform sampler2D map; uniform vec3 light; varying vec2 v; varying vec3 vLamp;
 void main() { float a = texture2D(map, gl_PointCoord).a * v.x; if (a < 0.004) discard; gl_FragColor = vec4((light + vLamp) * v.y, a);
   #include <tonemapping_fragment>

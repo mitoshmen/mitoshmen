@@ -1,5 +1,6 @@
 // Звуки гор без файлов: ветер в ушах, скрип кантов, старт, приземление
 import { createSound as createBits } from '../koktobe/sound.js';
+import { master } from '../volume.js';
 
 export function createSound() {
   const bits = createBits();
@@ -21,7 +22,7 @@ export function createSound() {
       f.frequency.value = freq;
       f.Q.value = q;
       g.gain.value = 0;
-      s.connect(f).connect(g).connect(ctx.destination);
+      s.connect(f).connect(g).connect(master(ctx));
       s.start();
       return { f, g };
     };

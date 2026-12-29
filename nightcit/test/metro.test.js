@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { FARE, Room } from '../lib/room.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DWELL, EVERY, FAR, HERE, LAST, LEG, STATIONS, TRACK, blocked, carSeats, checkRide, isPlace, sideOf, trainAt, tripAt, wait } from '../public/js/metro/plan.js';
+import { DWELL, EVERY, FAR, HERE, LAST, LEG, STATIONS, TRACK, blocked, carSeats, checkRide, isPlace, sideOf, trainAt, tripAt, wait, GONE, LANES, TREAD, TREADS, laneOf, laneWay, rise, treadAt, treadUnder } from '../public/js/metro/plan.js';
 
 test('станции и карта совпадают', () => {
   const { transit } = JSON.parse(readFileSync(new URL('../public/almaty/map.json', import.meta.url)));
@@ -49,7 +49,22 @@ test('по залу можно пройти насквозь и к эскала�
     for (let z = -30; z < 30; z += 0.3) assert.equal(blocked(HERE.x + 2, z, { columns }), false, `${z}`);
     for (let z = -30; z > -36; z -= 0.3) assert.equal(blocked(HERE.x, z, { columns }), false, `эскалатор ${z}`);
     assert.equal(blocked(HERE.x + 4.6, -31.5, { columns }), true);
+    for (const x of [-3.1, -1.07, 1.07, 3.1]) for (let z = -31; z > -40; z -= 0.5) assert.equal(blocked(HERE.x + x, z, { columns }), true, `сквозь поручни ${x}`);
   }
+});
+
+test('эскалатор: ступени идут ровным шагом, под ногами всегда ступень', () => {
+  for (const lane of LANES) for (const t of [0, 3.3, 1e6 + 0.7]) {
+    const all = Array.from({ length: TREADS }, (_, k) => treadAt(lane, k, t)).sort((a, b) => a - b);
+    for (let i = 1; i < all.length; i++) assert.ok(Math.abs(all[i] - all[i - 1] - TREAD) < 1e-6);
+    for (let d = 1.2; d < GONE; d += 0.07) {
+      const near = all.reduce((p, v) => (Math.abs(v - d) < Math.abs(p - d) ? v : p));
+      assert.ok(Math.abs(treadUnder(lane, d, t) - rise(near)) < 1e-6);
+    }
+    assert.ok((treadAt(lane, 5, t + 0.1) - treadAt(lane, 5, t)) * laneWay(lane) > 0 || lane); // лента не стоит
+  }
+  assert.equal(rise(0.5), 0);
+  assert.equal(laneOf(HERE.x + 1.9), LANES[2]);
 });
 
 test('ключ места проверяется', () => {

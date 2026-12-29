@@ -43,6 +43,27 @@ test('боты едут по асфальту, одинаково у всех и
   assert.ok(bot.v < 1, `скорость ${bot.v}`);
 });
 
+test('моргнули сзади — машина уступает полосу', () => {
+  let time = 1000;
+  const spot = city.place('Әл-Фараби даңғылы'), traffic = createTraffic(city, () => time);
+  let asked = 0, moved = 0;
+  for (const bot of traffic.update(0.016, spot.x, spot.z, 300, 20, []).filter((b) => !b.bus && b.room > 1).slice(0, 8)) {
+    const back = { x: bot.x - Math.sin(bot.h) * 15, z: bot.z - Math.cos(bot.h) * 15, heading: bot.h, at: Math.round(time * 10) + 1 };
+    traffic.update(1 / 30, bot.x, bot.z, 300, 20, [], [], [back]);
+    if (bot.yield !== back.at) continue;
+    asked++;
+    const lane = bot.lane;
+    let turned = false;
+    for (let i = 0; i < 180; i++) {
+      time += 1 / 30;
+      traffic.update(1 / 30, bot.x, bot.z, 300, 20, []);
+      turned ||= !!bot.turn || bot.lane !== lane;
+    }
+    if (turned) moved++;
+  }
+  assert.ok(asked >= 3 && moved / asked >= 0.5, `${moved} из ${asked}`);
+});
+
 test('маршрут непрерывен', () => {
   const { routes } = createTraffic(city, () => 0);
   const r = routes.find((x) => x.len > 3000);

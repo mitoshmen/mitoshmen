@@ -50,6 +50,7 @@ test('погоня по настоящему маршруту: патруль д
   assert.ok(path?.x?.length > 5, 'маршрут');
   const police = createPolice(city, () => 0.5), me = createCar('barys', path.x[0], path.z[0], Math.atan2(path.x[1] - path.x[0], path.z[1] - path.z[0]));
   let i = 0, d = 0, near = 0, all = 0, inside = 0, top = 0, caught = 0;
+  const was = new Map();
   police.update(0.1, 0, me);
   for (let t = 0.05; t < 90 && i < path.x.length - 1; t += 0.05) {
     const len = Math.hypot(path.x[i + 1] - path.x[i], path.z[i + 1] - path.z[i]) || 0.01;
@@ -63,7 +64,13 @@ test('погоня по настоящему маршруту: патруль д
     if (t < 12) continue;
     all++;
     if (police.units.some((u) => u.far < 45)) near++;
-    for (const u of police.units) if (city.blocked(u.x, u.z)) inside++;
+    for (const u of police.units) {
+      if (city.blocked(u.x, u.z)) inside++;
+      // едет как настоящая машина: не прыгает по карте и не разгоняется рывком
+      const w = was.get(u.id);
+      if (w) assert.ok(Math.hypot(u.x - w.x, u.z - w.z) < 3.6 && (u.speed - w.v) / 0.05 < 15.5, `рывок на ${t.toFixed(1)} с`);
+      was.set(u.id, { x: u.x, z: u.z, v: u.speed });
+    }
   }
   assert.ok(near / all > 0.8, `рядом ${near} из ${all}`);
   assert.equal(inside, 0);

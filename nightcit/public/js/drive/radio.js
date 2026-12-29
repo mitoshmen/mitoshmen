@@ -1,6 +1,11 @@
 // Радио в машине: только настоящие станции Казахстана. Список проверяет и отдаёт наш сервер (lib/stations.js), звук идёт прямо от станции.
 export function createRadio(failed = () => {}) {
   let on = false, station = null, stream = null, volume = 0.6, low = 1;
+  const loud = () => {
+    if (!stream) return;
+    stream.volume = volume * low;
+    stream.muted = volume < 0.01; // iPhone громкость страницам не отдаёт, но заглушить можно
+  };
 
   function silence() {
     if (stream) {
@@ -14,7 +19,8 @@ export function createRadio(failed = () => {}) {
   function play() {
     silence();
     if (!on || !station) return;
-    const mine = (stream = Object.assign(new Audio(station.url), { volume: volume * low })), fail = (e) => mine === stream && e?.name !== 'AbortError' && failed(station, e?.name === 'NotAllowedError');
+    const mine = (stream = new Audio(station.url)), fail = (e) => mine === stream && e?.name !== 'AbortError' && failed(station, e?.name === 'NotAllowedError');
+    loud();
     mine.onerror = fail;
     mine.play().catch(fail);
   }
@@ -35,12 +41,12 @@ export function createRadio(failed = () => {}) {
     },
     volume(v) {
       volume = v;
-      if (stream) stream.volume = v * low;
+      loud();
     },
     // тише, пока говорит навигатор
     duck(quiet) {
       low = quiet ? 0.25 : 1;
-      if (stream) stream.volume = volume * low;
+      loud();
     },
     stop: silence,
     resume: () => on && play(),

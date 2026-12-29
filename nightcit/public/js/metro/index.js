@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { reflections } from '../props.js';
-import { CARS, DOORS, EDGE, FAR, HALF, HALL_SEATS, HERE, LAST, STATIONS, TRACK, blocked, carSeats, climb, onStairs, sideOf, trainAt, tripAt, wait, zone } from './plan.js';
+import { BELT, CARS, DOORS, EDGE, FAR, GONE, HALF, HALL_SEATS, HERE, LANES, LAST, STATIONS, TRACK, TREADS, blocked, carSeats, climb, laneOf, laneWay, onStairs, rise, sideOf, trainAt, treadAt, treadUnder, tripAt, wait, zone } from './plan.js';
+import { master } from '../volume.js';
 
 const $ = (id) => document.getElementById(id);
 const SHINE = /^(floor_t|accent_t|granite|steel|steel_dark|gold|glass_dark|seat_gold)$/, SEEN = 72, NOSE = 9.8, INNER = TRACK - 1.5;
@@ -23,7 +24,7 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     glass: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
   };
   const nodes = {}, kits = {}, arts = [];
-  let loading = null, open = false, at = 0, trip = null, hallZ = 0, shift = 0, painted = -1, doors = [false, false], gates = [0, 0], shown = '', told = -1, cars, noses, leaves, tunnels, tables, sound = null, said = 0;
+  let loading = null, open = false, at = 0, trip = null, hallZ = 0, shift = 0, painted = -1, doors = [false, false], gates = [0, 0], steps, level = 0, warned = false, shown = '', told = -1, cars, noses, leaves, tunnels, tables, sound = null, said = 0;
 
   // ---------- модели: у каждой части до четырёх сеток, по виду материала ----------
   function pack(node, dim = 1) {
@@ -169,6 +170,7 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     noses = many(pack(nodes.metro_nose), 4);
     leaves = many(pack(nodes.metro_leaf), 96);
     tunnels = many(pack(nodes.tunnel, 0.5), 60);
+    steps = many(pack(nodes.metro_step), LANES.length * TREADS);
     signs();
     for (const s of [-1, 1]) { // за тоннелем темно
       const dark = new THREE.Mesh(new THREE.PlaneGeometry(60, 40), new THREE.MeshBasicMaterial({ color: 0x050608, side: THREE.DoubleSide, fog: false }));
@@ -194,7 +196,7 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       const src = Object.assign(ctx.createBufferSource(), { buffer: noise, loop: true }), low = Object.assign(ctx.createBiquadFilter(), { type: 'lowpass' }), gain = ctx.createGain();
       gain.gain.value = 0;
-      src.connect(low).connect(gain).connect(ctx.destination);
+      src.connect(low).connect(gain).connect(master(ctx));
       src.start();
       sound = { ctx, low, gain };
     } catch {}
@@ -213,7 +215,7 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
       g.gain.setValueAtTime(0.0001, t0);
       g.gain.linearRampToValueAtTime(0.1, t0 + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.7);
-      o.connect(g).connect(ctx.destination);
+      o.connect(g).connect(master(ctx));
       o.start(t0);
       o.stop(t0 + 0.75);
     });
@@ -236,7 +238,9 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     hear();
     sound?.ctx.resume?.();
     document.body.classList.add('at-metro');
-    Object.assign(self, { x: HERE.x, z: -HALF + 8, y: 0, ry: 0, sit: false, at: `m${i}` });
+    // спускаемся сами: лента довозит до зала
+    Object.assign(self, { x: HERE.x + LANES[0], z: -HALF - 6.4, y: (level = climb(-HALF - 6.4)), ry: 0, sit: false, at: `m${i}` });
+    warned = true;
     paint(i);
     note(`Метро «${STATIONS[i].name}». Поезд слева — до «${STATIONS[0].name}», справа — до «${STATIONS[LAST].name}»`, 6000);
     frame(0);
@@ -252,6 +256,36 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     $('metro-line').hidden = $('metro-step').hidden = $('metro-out').hidden = true;
     sound?.ctx.suspend?.();
     return at;
+  }
+
+  // ---------- эскалатор: ступени едут и везут ----------
+  function belts(dt, t) {
+    const d = -HALF - self.z, stairs = side(self.x) && d > 0.7;
+    for (const m of steps) m.visible = self.z < 6; // из середины зала ступеней не разглядеть
+    if (self.z < 6) {
+      let n = 0;
+      for (const lane of LANES) for (let k = 0; k < TREADS; k++) {
+        const at = treadAt(lane, k, t);
+        set(steps, n++, lane, -HALF - at, 0, rise(at) + 0.002);
+      }
+      count(steps, n);
+    }
+    if (!side(self.x) || d < -1.6) return void (warned = false);
+    const lane = laneOf(self.x), off = HERE.x + lane - self.x;
+    if (d > -0.7 || Math.cos(self.ry) < -0.5) self.x += off * Math.min(1, dt * (d > -0.7 ? 6 : 3)); // поручни направляют к середине ленты
+    if (!stairs) return;
+    self.z -= laneWay(lane) * BELT * dt;
+    if (lane < 0 && !warned && Math.cos(self.ry) < 0) {
+      warned = true;
+      note('Эта лента идёт вниз. К выходу — средняя и правая', 3500);
+    }
+  }
+  const side = (x) => Math.abs(x - HERE.x) < 3.4;
+  // высота под ногами: ступень, на которой стоит человек, без рывков при переходе на соседнюю
+  function footing(x, z) {
+    const want = onStairs(x, z) ? treadUnder(laneOf(x), -HALF - z, time()) : 0;
+    level += (want - level) * (Math.abs(want - level) > 1.2 ? 1 : 0.35);
+    return Math.abs(level) < 0.004 ? 0 : level;
   }
 
   // ---------- ход поездов ----------
@@ -305,6 +339,7 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
       v = ride.v;
     }
     paint(at);
+    if (!trip) belts(dt, t);
     hall.position.z = hallZ;
     hall.visible = Math.abs(hallZ) < SEEN + HALF + 16;
 
@@ -352,7 +387,7 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     if (!doors[self.x < HERE.x ? 0 : 1] && a > EDGE - 0.3 && a < INNER + 0.38) self.x = HERE.x + sign * (trip ? INNER + 0.42 : EDGE - 0.34);
     if (trip) hum(v, 0);
     else hum(loud, far);
-    if (!trip && self.z < -HALF - 5.2) return exit();
+    if (!trip && self.z < -HALF - GONE) return exit();
     words(t, ride);
   }
 
@@ -414,12 +449,12 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     get far() { return trip ? 3.4 : 6; },
     get seats() { return trip ? carSeats(trip.dir) : HALL_SEATS; },
     blocked: (x, z) => blocked(x, z, { open: doors, columns: STATIONS[at].hall === 'columns', ride: trip?.dir ?? null }),
-    floorAt: (x, z) => (onStairs(x, z) ? climb(z) : 0),
+    floorAt: footing,
     // где камере нельзя быть: за стенами зала и вагона
     solid(x, z, y) {
       const a = Math.abs(x - HERE.x);
       if (trip) return Math.abs(a - TRACK) > 1.36 || y > 2.7 || Math.abs(z) > CARS[2] + 9.4;
-      if (z < -HALF) return a > 3.2 || y > climb(z) + 3.9 || y < climb(z) + 0.3;
+      if (z < -HALF) return a > 3.2 || y > climb(z) + 3.9 || y < climb(z) + (LANES.some((l) => Math.abs(x - HERE.x - l) < 0.5) ? 0.3 : 1.15);
       const vault = 3.3 + 4.4 * Math.max(0, 1 - (a / 9.4) ** 2.3) ** 0.62;
       return a > 9 || y > vault - 0.35 || z > HALF - 0.4 || (z < -HALF + 0.4 && a > 3.2);
     },
