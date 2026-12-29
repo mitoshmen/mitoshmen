@@ -1,5 +1,6 @@
 // Время года и сырость для всех материалов города. Одни и те же значения читают земля, дороги, крыши, вещи и горы: меняем их в одном месте.
 import * as THREE from 'three';
+import { relief } from './relief.js';
 
 const rgb = (r, g, b) => new THREE.Color(r, g, b);
 const blank = new THREE.DataTexture(new Uint8Array([140, 128, 0, 255]), 1, 1);
@@ -52,7 +53,7 @@ const BODY = {
   roof: 'diffuseColor.rgb = mix(vDry * (0.86 + 0.2 * soft(vMapUv * 3.0) + 0.14 * soft(vMapUv * 60.0)), diffuseColor.rgb, uCover) * (1.0 - 0.25 * uSoak);',
   slush: `vec3 worn = vec3(0.205, 0.2, 0.19) * (0.75 + 0.5 * soft(vMapUv * 11.0)) * (0.85 + 0.3 * soft(vMapUv * 1.7));
 diffuseColor.rgb = mix(worn * (1.0 - 0.4 * uSoak), diffuseColor.rgb, uCover);`,
-  dry: 'diffuseColor.rgb *= mix(0.8, 1.0, uCover) * (1.0 - 0.32 * uSoak);',
+  dry: 'diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.33))) * vec3(1.02, 1.0, 0.96), diffuseColor.rgb, uCover * 0.6); diffuseColor.rgb *= mix(0.8, 1.0, uCover) * (1.0 - 0.32 * uSoak);',
 };
 const NOISE = `float roll(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -62,9 +63,9 @@ export function seasonal(material, kind) {
   material.customProgramCacheKey = () => `${key}|${kind}`;
   material.onBeforeCompile = (shader, renderer) => {
     was.call(material, shader, renderer);
-    Object.assign(shader.uniforms, air);
+    Object.assign(shader.uniforms, air, { uFine: relief.uFine });
     if (kind === 'roof') shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 dry; varying vec3 vDry;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDry = dry;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${AIR}\n${NOISE}${kind === 'roof' ? '\nvarying vec3 vDry;' : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${BODY[kind]}`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${AIR}\nuniform float uFine;\n${NOISE}${kind === 'roof' ? '\nvarying vec3 vDry;' : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${BODY[kind]}${{ roof: '\nsnowMass = uCover * uFine;', slush: '\nsnowMass = uCover * 0.5 * uFine;' }[kind] ?? ''}`);
   };
   return material;
 }

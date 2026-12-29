@@ -1,5 +1,5 @@
-"""Поверхности: снег на асфальте, бетонная стена с орнаментом, мозаика телебашни. Запуск: python tools/render_surfaces.py [packed wall mosaic]
-Результат: public/img/almaty/{packed,wall,mosaic}.jpg. packed: красный — высота снега, зелёный — его свет и тени, синий — ледяная крошка."""
+"""Поверхности: снег на асфальте, бетонная стена с орнаментом, мозаика телебашни, рельеф асфальта и снега. Запуск: python tools/render_surfaces.py [grain|crust|packed wall mosaic]
+Результат: public/img/almaty/{packed,wall,mosaic,grain,crust}.jpg. packed: красный — высота снега, зелёный — его свет и тени, синий — ледяная крошка."""
 import math
 import subprocess
 import sys
@@ -247,10 +247,78 @@ def mosaic():
     bpy.ops.render.render(write_still=True)
 
 
+def bumps(height, size, rough):
+    """карта нормалей: красный — наклон вбок, зелёный — наклон вдоль, синий — шероховатость. size — метров в картинке"""
+    n, step = height.shape[0], size / height.shape[0]
+    dx, dy = ((np.roll(height, -1, a) - np.roll(height, 1, a)) / (2 * step) for a in (1, 0))
+    long = np.sqrt(dx ** 2 + dy ** 2 + 1)
+    return np.dstack((0.5 - dx / long * 0.5, 0.5 - dy / long * 0.5, np.clip(rough, 0, 1), np.ones((n, n))))
+
+
+def grain():
+    """асфальт 3 × 3 м: щебень разного размера, стёртые верхушки, волны от колёс и трещины. Камни — настоящие, их высоту снимает камера сверху"""
+    n, size = 1024, 3.0
+    scene, eye = stage(size, size, n, 1)
+    rng = np.random.default_rng(41)
+    verts, faces = [], []
+    ball = bpy.data.meshes.new('stone')
+    b = bmesh.new()
+    bmesh.ops.create_icosphere(b, subdivisions=2, radius=1)
+    b.to_mesh(ball)
+    v0, f0 = np.array([v.co[:] for v in ball.vertices]), np.array([p.vertices[:] for p in ball.polygons])
+    count = 0
+    for x, y, r in zip(rng.uniform(0, size, 15000), rng.uniform(0, size, 15000), rng.choice([0.008, 0.012, 0.017, 0.023], 15000, p=[0.35, 0.35, 0.22, 0.08])):
+        turn = np.linalg.qr(rng.normal(size=(3, 3)))[0]
+        stone = (v0 * rng.uniform(0.7, 1.15, (len(v0), 1))) @ turn * r * np.array((1, 1, 0.62))
+        for ox in ((0, size) if x < 0.05 else (0, -size) if x > size - 0.05 else (0,)):
+            for oy in ((0, size) if y < 0.05 else (0, -size) if y > size - 0.05 else (0,)):
+                verts.append(stone + (x + ox, y + oy, rng.uniform(-0.006, 0.0)))
+                faces.append(f0 + count)
+                count += len(v0)
+    me = bpy.data.meshes.new('stones')
+    me.from_pydata(np.vstack(verts).tolist(), [], np.vstack(faces).tolist())
+    me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
+    scene.collection.objects.link(bpy.data.objects.new('stones', me))
+    eye.location = (size / 2, size / 2, 1)
+    height = np.zeros((n, n))
+    bpy.context.view_layer.update()
+    deps = bpy.context.evaluated_depsgraph_get()
+    grid = (np.arange(n) + 0.5) / n * size
+    from mathutils.bvhtree import BVHTree
+    tree = BVHTree.FromObject(bpy.data.objects['stones'], deps)
+    down = (0, 0, -1)
+    for j, y in enumerate(grid):
+        for i, x in enumerate(grid):
+            hit = tree.ray_cast((x, y, 0.5), down)[0]
+            height[j, i] = max(-0.004, hit[2]) if hit else -0.004
+    top = np.quantile(height, 0.86)
+    height = np.minimum(height, top + (height - top) * 0.15)  # верхушки стёрты колёсами
+    crack = np.abs(noise(n, 1.35, 42))
+    split = np.clip(1 - crack / 0.022, 0, 1) * (noise(n, 1.9, 43) > 0.75)
+    height = height * 0.42 + noise(n, 1.9, 44) * 0.0009 + noise(n, 0.4, 45) * 0.0003 - split * 0.005
+    save(bumps(height, size, 0.62 - (height - height.mean()) / height.std() * 0.13 + noise(n, 1.5, 46) * 0.07), OUT / 'grain.png')
+
+
+def crust():
+    """наст 4 × 4 м: ветер вытянул гребешки, сверху ледяная крошка. Синий — где крупинки блестят"""
+    n, size = 512, 4.0
+    stage(size, size, 64, 1)
+    f = np.fft.fftfreq(n) * n
+    fx, fy = np.meshgrid(f, f)
+    wave = np.hypot(fx * 0.8 + fy * 0.6, (fy * 0.8 - fx * 0.6) * 2.6)  # гребешки поперёк ветра
+    wave[0, 0] = 1
+    ripple = np.real(np.fft.ifft2(np.fft.fft2(np.random.default_rng(51).normal(size=(n, n))) * np.exp(-((wave - 13) / 7) ** 2)))
+    ripple /= ripple.std()
+    fine = noise(n, 0.7, 52)
+    height = noise(n, 1.9, 53) * 0.022 + (np.maximum(ripple, -0.4) ** 1) * 0.0042 + fine * 0.0022
+    spark = np.random.default_rng(54).random((n, n))
+    save(bumps(height, size, np.where(spark > 0.985, 0.6 + 0.4 * np.random.default_rng(55).random((n, n)), 0.12 + 0.05 * fine)), OUT / 'crust.png')
+
+
 if __name__ == '__main__':
-    for name in sys.argv[1:] or ('packed', 'wall', 'mosaic'):
+    for name in sys.argv[1:] or ('packed', 'wall', 'mosaic', 'grain', 'crust'):
         globals()[name]()
         png = OUT / f'{name}.png'
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', png, '-q:v', '4', png.with_suffix('.jpg')], check=True)
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', png, '-q:v', '8' if name in ('grain', 'crust') else '4', *(['-pix_fmt', 'yuvj444p'] if name in ('grain', 'crust') else []), png.with_suffix('.jpg')], check=True)
         png.unlink()
         print('готово', name, png.with_suffix('.jpg').stat().st_size)

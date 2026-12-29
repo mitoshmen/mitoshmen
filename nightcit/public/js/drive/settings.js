@@ -8,14 +8,15 @@ export function guess(touch, { deviceMemory: memory, hardwareConcurrency: cores 
   if (memory === undefined) return cores <= 2 ? 'low' : 'mid';
   return memory <= 2 || cores <= 4 ? 'tiny' : memory <= 3 ? 'low' : 'mid';
 }
-// see — на сколько плиток по 200 м видно, rich — доля мелочей на улице, dials — чёткость приборов в салоне
+// see — на сколько плиток по 200 м видно, rich — доля мелочей на улице, dials — чёткость приборов в салоне,
+// lens — объектив: сколько проб на тени в углах, лучи солнца, размытие и отражения (lens.js); нет — кадр сразу идёт на экран
 export const QUALITY = {
   tiny: { people: 4, ratio: 0.75, see: 1, bots: 5, rich: 0.15, flakes: 1100, shadow: 0, puffs: 0.35, dials: 0.5, mirror: { every: 3, size: 0.5, see: 90 }, lite: true },
   low: { people: 12, ratio: 1, see: 1.5, bots: 7, rich: 0.4, flakes: 2600, shadow: 0, puffs: 0.6, dials: 0.5, mirror: { every: 3, size: 0.6, see: 120 } },
-  mid: { people: 26, ratio: 1.5, see: 2, bots: 14, rich: 0.7, flakes: 9000, shadow: 0, puffs: 1, dials: 1, mirror: { every: 2, size: 1, see: 160 } },
-  high: { people: 50, ratio: 2, see: 3, bots: 24, rich: 1, flakes: 16000, shadow: 2048, puffs: 1, dials: 1, mirror: { every: 1, size: 1.5, see: 420 } },
+  mid: { people: 26, ratio: 1.5, see: 2, bots: 14, rich: 0.7, flakes: 9000, shadow: 0, puffs: 1, dials: 1, mirror: { every: 2, size: 1, see: 160 }, lens: { ao: 5, rays: 10, taps: 5, hops: 12 } },
+  high: { people: 50, ratio: 2, see: 3, bots: 24, rich: 1, flakes: 16000, shadow: 2048, puffs: 1, dials: 1, mirror: { every: 1, size: 1.5, see: 420 }, lens: { ao: 10, rays: 18, taps: 9, hops: 26 } },
 };
-const START = { quality: 'auto', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', season: 'auto', weather: 'auto', drift: 'off', size: 100, radio: 60, voice: 'ru' };
+const START = { quality: 'auto', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', season: 'auto', weather: 'auto', drift: 'off', blur: 'on', size: 100, radio: 60, voice: 'ru' };
 
 export function loadSettings() {
   try {
@@ -45,6 +46,8 @@ export function recall(now = Date.now()) {
     return LEVELS.includes(level) && now - at < 7 * 864e5 ? level : null;
   } catch { return null; }
 }
-export function remember(level) {
-  try { level ? localStorage.setItem(FOUND, JSON.stringify({ level, at: Date.now() })) : localStorage.removeItem(FOUND); } catch { /* закрытый режим */ }
+// plain — объектив (lens.js) для этого телефона оказался тяжёлым
+export const thrifty = () => { try { return !!JSON.parse(localStorage.getItem(FOUND))?.plain; } catch { return false; } };
+export function remember(level, plain = false) {
+  try { level ? localStorage.setItem(FOUND, JSON.stringify({ level, at: Date.now(), plain })) : localStorage.removeItem(FOUND); } catch { /* закрытый режим */ }
 }

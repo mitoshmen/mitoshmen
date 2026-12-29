@@ -5,38 +5,66 @@ import { prop } from '../props.js';
 import { GRADE } from '../grade.js';
 import { light } from './streets.js';
 import { AIR, air } from './season.js';
+import { shades } from './trees.js';
 
 const DAY = { top: 0x3f7cc4, low: 0xd3dbe2 }, DUSK = { top: 0x3b4a86, low: 0xf0a878 }, NIGHT = { top: 0x0b1020, low: 0x393a48 }; // зимой ночное небо над городом рыжее: облака подсвечены снизу
 const c = (hex) => new THREE.Color(hex);
 
 // купол неба: облака, солнце, звёзды. Им же накрыты горы (js/tau)
 export function createDome() {
-  const uniforms = { top: { value: c(DAY.top) }, low: { value: c(DAY.low) }, sun: { value: new THREE.Vector3(0.5, 0.45, 0.4).normalize() }, day: { value: 1 }, time: { value: 0 }, veil: { value: 0.3 }, flash: { value: 0 }, bow: { value: 0 } };
+  const uniforms = { top: { value: c(DAY.top) }, low: { value: c(DAY.low) }, sun: { value: new THREE.Vector3(0.5, 0.45, 0.4).normalize() }, day: { value: 1 }, time: { value: 0 }, veil: { value: 0.3 }, flash: { value: 0 }, bow: { value: 0 }, fine: { value: 1 } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(5200, 32, 18), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms,
     vertexShader: 'varying vec3 dir; void main() { dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 dir; uniform vec3 top, low, sun; uniform float day, time, veil, flash, bow;
+    fragmentShader: `varying vec3 dir; uniform vec3 top, low, sun; uniform float day, time, veil, flash, bow, fine;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + 11.0; a *= 0.5; } return v; }
 void main() {
-  vec3 d = normalize(dir); float h = max(d.y, 0.0);
+  vec3 d = normalize(dir); float h = max(d.y, 0.0), s = max(dot(d, sun), 0.0), dusk = max(0.0, 1.0 - abs(day - 0.5) * 2.0);
+  // воздух: у горизонта белёсый, в зените глубокий; к солнцу теплее, напротив него холоднее
   vec3 col = mix(low, top, pow(h, 0.55));
-  float s = max(dot(d, sun), 0.0);
-  col += vec3(1.0, 0.85, 0.6) * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.18) * day;
-  float puffs = fbm(d.xz / (h + 0.16) * 1.1 + time * (0.004 + 0.006 * veil)), over = smoothstep(0.45, 1.0, veil);
-  float clouds = max(smoothstep(0.6 - 0.5 * veil, 0.95 - 0.45 * veil, puffs), over) * smoothstep(0.0, 0.18, h);
-  vec3 fleece = mix(mix(low * mix(0.62, 1.25, day), vec3(1.0), 0.35 * day), low * mix(0.55, 0.62 + 0.7 * puffs, day), over);
-  col = mix(col, fleece, clouds * mix(mix(0.8, 0.65, day), 0.96, over));
+  col = mix(col, top * 0.72, smoothstep(0.35, 1.0, h) * 0.55 * day);
+  float aim = clamp(dot(d.xz, normalize(sun.xz + 1e-4)) / max(1e-3, length(d.xz)) * 0.5 + 0.5, 0.0, 1.0), clear = 1.0 - smoothstep(0.55, 1.0, veil);
+  col += (vec3(1.0, 0.42, 0.12) * pow(aim, 5.0) * exp(-h * 7.0) * 0.75 + vec3(0.55, 0.2, 0.32) * (1.0 - aim) * exp(-abs(h - 0.12) * 14.0) * 0.16) * dusk * clear; // заря и розовый пояс напротив
+  col += vec3(1.0, 0.86, 0.66) * (pow(s, 6.0) * 0.1 + pow(s, 48.0) * 0.26 + pow(s, 420.0) * 0.9 + pow(s, 3000.0) * 2.5) * day * clear;
+  col += vec3(1.0, 0.9, 0.72) * smoothstep(0.9997, 0.99985, s) * 9.0 * day * clear;
+  vec2 lie = d.xz / (h + 0.16);
+  float drift = time * (0.004 + 0.006 * veil), puffs = fbm(lie * 1.1 + drift), over = smoothstep(0.45, 1.0, veil), rim0 = smoothstep(0.0, 0.18, h);
+  float clouds = max(smoothstep(0.6 - 0.5 * veil, 0.95 - 0.45 * veil, puffs), over) * rim0, lit = 0.6, wisps = 0.0;
+  if (fine > 0.5) {
+    // сторона облака к солнцу светлая, другая в тени; выше — тонкие перистые
+    lit = clamp(0.5 + (puffs - fbm(lie * 1.1 + drift + normalize(sun.xz + 1e-4) * 0.16)) * 3.2, 0.0, 1.0);
+    vec2 veins = vec2(dot(lie, vec2(0.8, 0.6)) * 0.55, dot(lie, vec2(-0.6, 0.8)) * 2.6) + drift * 0.5;
+    veins.y += noise(veins * 1.7) * 0.8;
+    wisps = smoothstep(0.42, 0.85, fbm(veins)) * 0.5 * rim0 * (1.0 - over) * (1.0 - clouds);
+  }
+  vec3 bright = mix(low * 1.05, vec3(1.0), 0.72) * mix(0.16, 1.12, day), shade0 = mix(low, top, 0.35) * mix(0.42, 0.82, day);
+  bright = mix(bright, vec3(1.0, 0.62, 0.38) * 1.05, dusk * 0.7 * (0.35 + 0.65 * aim));
+  vec3 fleece = mix(mix(shade0, bright, lit), low * mix(0.55, 0.62 + 0.7 * puffs, day), over);
+  fleece += vec3(1.0, 0.85, 0.62) * pow(s, 10.0) * (1.0 - clouds * 0.75) * 0.7 * day * (1.0 - over); // против солнца край облака горит
+  col = mix(col, bright, wisps * mix(0.5, 1.0, day));
+  col = mix(col, fleece, clouds * mix(mix(0.8, 0.82, day), 0.96, over));
   col += vec3(0.75, 0.8, 1.0) * flash * (0.25 + 1.3 * puffs * clouds);
   float ring = acos(clamp(dot(d, normalize(vec3(-sun.x, -sun.y, -sun.z))), -1.0, 1.0)) - 0.733; // радуга напротив солнца, 42°
   vec3 hue = clamp(vec3(1.0 - abs(ring - 0.022) * 62.0, 1.0 - abs(ring) * 62.0, 1.0 - abs(ring + 0.022) * 62.0), 0.0, 1.0);
   col += hue * bow * 0.3 * smoothstep(0.0, 0.08, h);
-  col += vec3(0.17, 0.115, 0.075) * (1.0 - day) * exp(-h * 6.0) * 0.45; // зарево у горизонта
-  vec2 cell = floor(d.xz / (d.y + 0.35) * 130.0);
-  col += step(0.9965, hash(cell)) * (1.0 - clouds) * (1.0 - day) * smoothstep(0.15, 0.5, h) * 0.35;
-  gl_FragColor = vec4(col, 1.0);
+  float dark = 1.0 - day;
+  if (dark > 0.01) {
+    col += vec3(0.17, 0.115, 0.075) * dark * exp(-h * 6.0) * 0.45; // зарево у горизонта
+    vec2 net = d.xz / (d.y + 0.35) * 130.0, cell = floor(net);
+    float who = hash(cell), spark = smoothstep(0.5, 0.05, length(fract(net) - 0.5)) * step(0.9955, who) * (0.35 + 0.65 * hash(cell + 7.0)) * (0.8 + 0.2 * sin(time * 40.0 * (0.5 + who) + who * 900.0));
+    float open = (1.0 - clouds) * dark * dark;
+    col += mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.86, 0.7), step(0.7, hash(cell + 3.0))) * spark * open * smoothstep(0.08, 0.4, h) * 1.1;
+    // луна: светлый диск с морями и мягкое сияние
+    float moon = smoothstep(0.99984, 0.99989, s);
+    vec3 sea = d * 210.0;
+    col = mix(col, vec3(0.92, 0.9, 0.82) * (0.72 + 0.5 * noise(sea.xy + sea.z)), moon * dark * (1.0 - 0.85 * clouds));
+    col += vec3(0.5, 0.56, 0.72) * (pow(s, 900.0) * 0.32 + pow(s, 40.0) * 0.07) * dark * (1.0 - 0.6 * over);
+  }
+  // небо отражается во всём городе: одна испорченная точка сделала бы его чёрным
+  gl_FragColor = vec4(min(max(col, vec3(0.0)), vec3(12.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   ${GRADE}
@@ -106,7 +134,8 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
   Object.assign(sun.shadow.camera, { left: -SPAN, right: SPAN, top: SPAN, bottom: -SPAN, near: 10, far: 420 });
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.06;
-  let texel = 0.1;
+  sun.shadow.radius = 2.4; // край тени мягкий
+  let texel = 0.1, treed = true;
   scene.fog = new THREE.Fog(0xffffff, 100, 400);
 
   // отражения на кузове и стёклах: то же небо и тёмный асфальт снизу
@@ -149,10 +178,14 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
   let reflected = '', env = null;
   const grey = c(0), snowy = c(0), green = c(0);
 
-  const top = c(0), low = c(0);
+  const top = c(0), low = c(0), view = { sun: uniforms.sun.value, beams: 0, tone: c(0), dark: c(0), light: c(0), wet: 0, rain: 0, day: 1 };
   return {
+    view,
     // 0 — без теней, иначе сторона карты теней в точках
-    shadows(size) {
+    shadows(size, fine, trees) {
+      treed = trees;
+      uniforms.fine.value = fine ? 1 : 0;
+      shades.from.value = size ? SPAN : 0;
       sun.castShadow = size > 0;
       if (!size || sun.shadow.mapSize.x === size) return;
       sun.shadow.mapSize.set(size, size);
@@ -177,11 +210,23 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
       uniforms.low.value.copy(low);
       uniforms.day.value = day;
       const a = ((hour - 6) / 12) * Math.PI;
-      uniforms.sun.value.set(Math.cos(a), 0.18 + Math.max(0, Math.sin(a)) * 0.55, 0.55).normalize();
+      uniforms.sun.value.set(Math.cos(a), 0.18 + (Math.sin(a) > 0 ? Math.sin(a) : -Math.sin(a) * (1 - day)) * 0.55, 0.55).normalize();
       sun.position.copy(uniforms.sun.value).multiplyScalar(100);
       light.sun.value.copy(uniforms.sun.value);
       sun.color.copy(c(0x8ea6e8)).lerp(c(0xffe3bd), day).lerp(c(0xffa05c), dusk * 0.7);
       sun.intensity = (0.35 + day * 3.1) * (1 - dull * 0.88) * (1 - fog * 0.5);
+      // куда и насколько ложатся тени деревьев и что делает объектив (lens.js)
+      const { x, y, z } = uniforms.sun.value, open = (1 - dull) * (1 - Math.min(1, fog * 1.3)), stretch = Math.min(2.4, Math.hypot(x, z) / Math.max(0.05, y));
+      shades.way.value.set(-x, -z).normalize().multiplyScalar(stretch);
+      shades.power.value = !treed ? 0 : open * (0.6 * day + 0.2 * (1 - day)) * (1 - 0.7 * snow);
+      view.beams = day * (1 - dull * 0.95) * (0.62 + 0.3 * dusk + 0.5 * Math.min(1, fog)) * (1 - rain);
+      view.tone.setRGB(1, 0.86, 0.62).lerp(c(0xff9a50), dusk * 0.6);
+      view.wet = Math.min(1, soak * 1.6) * (1 - cover);
+      view.rain = rain;
+      view.day = day;
+      const night = 1 - day, blend = (a, b, c, d) => a.map((v, i) => (v * day * (1 - dusk) + b[i] * dusk + c[i] * night * (1 - dusk)) * (1 - dull * 0.5) + d[i] * dull * day);
+      view.dark.fromArray(blend([-0.014, 0, 0.03], [-0.01, -0.006, 0.055], [-0.012, 0.004, 0.045], [-0.01, 0.004, 0.02]));
+      view.light.fromArray(blend([0.028, 0.014, -0.018], [0.07, 0.022, -0.045], [0.045, 0.018, -0.03], [-0.006, 0, 0.008]));
       hemi.color.copy(top).lerp(c(0xf6e6d8).lerp(c(0xffffff), day), 0.45 + day * 0.35);
       hemi.groundColor.copy(low).multiplyScalar(0.62);
       hemi.intensity = (1.4 - day * 0.28) * (1 + dull * day * 0.35);

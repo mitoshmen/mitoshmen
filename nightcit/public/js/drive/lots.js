@@ -13,7 +13,7 @@ const GREEN = { tree_spruce: 'spruce', tree_birch: 'birch', tree_elm: 'elm', bus
 function place(group, items) {
   const solid = items.filter(([name]) => !GREEN[name]), green = items.filter(([name]) => GREEN[name]);
   if (solid.length) group.add(Object.assign(new THREE.Mesh(bake(solid), stockMaterial), { castShadow: true }));
-  if (green.length) group.add(plant(green.map(([name, x, z, , k = 1]) => [GREEN[name], x, z, k])));
+  if (green.length) group.add(plant(green.map(([name, x, z, , k = 1]) => [GREEN[name], x, z, k]), false, true));
 }
 const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7d1a22, 0x1d3f7a, 0xc9c2b2];
 

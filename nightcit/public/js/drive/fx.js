@@ -1,6 +1,7 @@
 // Снег в воздухе, снежные брызги из-под колёс, дым из трубы и следы шин
 import * as THREE from 'three';
 import { GRADE } from '../grade.js';
+import { glow } from '../glow.js';
 import { createFlakes } from './shine.js';
 import { createFlight, createRain } from './rain.js';
 
@@ -19,16 +20,17 @@ function softDot() {
 function cloud(scene, n, map) {
   const make = (size) => new THREE.BufferAttribute(new Float32Array(n * size), size).setUsage(THREE.DynamicDrawUsage);
   const geo = new THREE.BufferGeometry().setAttribute('position', make(3)).setAttribute('look', make(3)); // look: размер, прозрачность, серость
-  const uniforms = { map: { value: map }, tall: { value: 600 }, light: { value: new THREE.Color(1, 1, 1) } };
+  const uniforms = { glowMap: glow.glowMap, glowBox: glow.glowBox, map: { value: map }, tall: { value: 600 }, light: { value: new THREE.Color(1, 1, 1) } };
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
-    vertexShader: `attribute vec3 look; uniform float tall; varying vec2 v;
-void main() { vec4 at = modelViewMatrix * vec4(position, 1.0); v = look.yz; gl_Position = projectionMatrix * at;
+    vertexShader: `attribute vec3 look; uniform float tall; uniform sampler2D glowMap; uniform vec4 glowBox; varying vec2 v; varying vec3 vLamp;
+void main() { vec4 at = modelViewMatrix * vec4(position, 1.0); v = look.yz;
+  vec3 lamp = texture2D(glowMap, (position.xz - glowBox.xy) * glowBox.z).rgb; vLamp = lamp * max(lamp.r, lamp.b) * glowBox.w * 2.2; // под фонарём клуб светится gl_Position = projectionMatrix * at;
   vec4 front = projectionMatrix * (at + vec4(0.0, 0.0, min(look.x * 0.5, 0.9), 0.0)); // клуб не режется о дорогу ровной чертой
   if (front.w > 0.1) gl_Position.z = front.z / front.w * gl_Position.w;
   gl_PointSize = look.y > 0.0 ? min(look.x * projectionMatrix[1][1] * tall * 0.5 / max(0.4, -at.z), tall * 0.7) : 0.0; }`,
-    fragmentShader: `uniform sampler2D map; uniform vec3 light; varying vec2 v;
-void main() { float a = texture2D(map, gl_PointCoord).a * v.x; if (a < 0.004) discard; gl_FragColor = vec4(light * v.y, a);
+    fragmentShader: `uniform sampler2D map; uniform vec3 light; varying vec2 v; varying vec3 vLamp;
+void main() { float a = texture2D(map, gl_PointCoord).a * v.x; if (a < 0.004) discard; gl_FragColor = vec4((light + vLamp) * v.y, a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   ${GRADE}
@@ -150,6 +152,13 @@ export function createFx(scene) {
     // облачко снега с веток или пыль от упавшего
     heap(x, y, z, white) {
       for (let i = 0; i < 3; i++) snow.add(x + rnd(0.4), y - snow.base, z + rnd(0.4), rnd(0.9), rnd(0.4), rnd(0.9), { life: 0.9 + Math.random() * 0.9, size: 0.5 + Math.random() * 0.5, grow: 0.9, alpha: white ? 0.5 : 0.2, shade: white ? 1 : 0.42, fall: white ? 2.6 : 0.3, drag: 1.6 });
+    },
+    // шлейф за соседней машиной: зимой снежная пыль, в дождь водяная
+    wake(x, y, z, heading, speed, sky, dt) {
+      const white = sky.cover > 0.5, wet = !white && sky.soak > 0.25;
+      if (!white && !wet) return;
+      const own = STUFF[white ? 'snow' : 'water'], fast = Math.min(1, speed / 18), sin = Math.sin(heading), cos = Math.cos(heading);
+      for (let i = some(dt * 22 * fast); i > 0; i--) snow.add(x + rnd(0.8), y + 0.15 - snow.base, z + rnd(0.8), sin * speed * 0.35 + rnd(0.8), 0.7 + Math.random() * 0.9 * fast, cos * speed * 0.35 + rnd(0.8), { life: 0.8 + Math.random() * 0.7, size: 0.4 + Math.random() * 0.4, grow: 1.7, alpha: own.alpha * 0.55, shade: own.shade, fall: 0.9, drag: 1.5 });
     },
     // чёрный дым из-под разбитого капота
     burn(x, y, z) {

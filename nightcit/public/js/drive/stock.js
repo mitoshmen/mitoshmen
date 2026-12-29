@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { festive, now } from '../astana.js';
+import { relief } from './relief.js';
 import { air } from './season.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -12,10 +13,10 @@ const shapes = new Map();
 
 export const patch = (material) => {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, pulse, { uCover: air.uCover });
+    Object.assign(shader.uniforms, pulse, { uCover: air.uCover, uFine: relief.uFine });
     // extra: x — чем светится: 1 и 0.42 ночью, 3 и 4 всегда (тоннели), −1 стекло с отражением неба, −2 оно же с тёплым светом внутри, −3 и −4 прозрачное и заиндевевшее; y — перекрашивается у каждой копии, z — чем качает прохожий (нога +, рука −), w — высота сустава
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 extra; varying float vShine; varying vec3 vPlace, vSide; uniform float time, uCover;')
+      .replace('#include <common>', '#include <common>\nattribute vec4 extra; varying float vShine, vSnowy; varying vec3 vPlace, vSide; uniform float time, uCover, uFine;')
       .replace('#include <color_vertex>', `vColor = vec4(1.0);
 #ifdef USE_COLOR
   vColor.rgb *= color;
@@ -24,6 +25,7 @@ export const patch = (material) => {
   vColor.rgb *= mix(vec3(1.0), instanceColor, extra.y);
 #endif
 vShine = extra.x > -5.5 ? extra.x : 0.0;
+vSnowy = uFine * (extra.x < -7.5 ? uCover : extra.x < -5.5 && extra.x > -6.5 ? 1.0 : 0.0);
 if (extra.x < -7.5) vColor.rgb = mix(vec3(0.17, 0.165, 0.16), vColor.rgb, uCover);`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 vec4 placed = vec4(transformed, 1.0);
@@ -46,8 +48,9 @@ if (extra.z != 0.0) {
 }
 #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vShine; varying vec3 vPlace, vSide; uniform float night, time; uniform vec3 skyTone;')
+      .replace('#include <common>', '#include <common>\nvarying float vShine, vSnowy; varying vec3 vPlace, vSide; uniform float night, time; uniform vec3 skyTone;')
       .replace('#include <color_fragment>', `#include <color_fragment>
+snowMass = vSnowy;
 if (vShine < -2.5) diffuseColor.a = vShine < -3.5 ? 0.6 : 0.3;
 if (vShine > 2.5) diffuseColor.rgb *= 0.2;`)
       .replace('#include <emissivemap_fragment>', `if (vShine > 4.5) totalEmissiveRadiance += vColor.rgb * (0.35 + 1.5 * smoothstep(-0.2, 0.5, sin(time * 2.6 + vShine * 1.26)));

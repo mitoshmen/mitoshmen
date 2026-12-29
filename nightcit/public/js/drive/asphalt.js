@@ -2,6 +2,7 @@
 // Высота снега — картинка из Blender (tools/render_surfaces.py): красный — высота, зелёный — свет и тени, синий — ледяная крошка.
 import * as THREE from 'three';
 import { pulse } from './stock.js';
+import { TILT, relief } from './relief.js';
 import { AIR, air } from './season.js';
 
 const NOISE = `
@@ -35,17 +36,24 @@ export function asphaltMaterial(map, packed) {
   const m = new THREE.MeshPhongMaterial({ map, color: new THREE.Color(1.5, 1.46, 1.4), specular: 0x4a5060, shininess: 42 });
   m.customProgramCacheKey = () => 'road';
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { packed: { value: packed }, time: pulse.time, skyTone: pulse.skyTone, night: pulse.night }, air);
+    Object.assign(shader.uniforms, { packed: { value: packed }, time: pulse.time, skyTone: pulse.skyTone, night: pulse.night }, air, relief);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lane; varying vec4 vLane; varying vec2 vSpot; varying vec3 vEyeway;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLane = lane; vSpot = (modelMatrix * vec4(position, 1.0)).xz; vEyeway = cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
 uniform vec3 skyTone; uniform float night; varying vec3 vEyeway; float pool;
 ${HEAD}
+${TILT}
 // круги от капель: в каждой клетке своя
 float rings(vec2 p, float t) { vec2 i = floor(p), f = fract(p) - 0.5; float k = roll(i), a = fract(t + k), d = length(f - (vec2(k, roll(i + 7.0)) - 0.5) * 0.5); return smoothstep(0.05, 0.0, abs(d - a * 0.42)) * (1.0 - a); }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
 float broad = texture2D(map, vMapUv * 0.117 + 0.31).g / max(0.02, textureLod(map, vMapUv, 9.0).g);
 diffuseColor.rgb *= mix(1.0, broad, 0.3);
+vec3 stone = vec3(0.5, 0.5, 0.36), frost = vec3(0.5, 0.5, 0.0);
+if (uFine > 0.5) {
+  stone = texture2D(grain, vMapUv * 2.68).rgb;
+  if (uCover > 0.01) frost = texture2D(crust, vMapUv * 2.0).rgb;
+  diffuseColor.rgb *= 1.12 - 0.42 * abs(stone.b - 0.55);
+}
 ${SNOW}wet = (1.0 - white) * mix(uSoak * (0.62 + 0.3 * rut), 0.35 + 0.65 * rut, uCover);
 // лужи: в низинах, в колеях и у бордюра; после дождя сохнут от краёв
 pool = uSoak * (1.0 - uCover) * smoothstep(0.86 - 0.24 * uSoak, 0.98 - 0.24 * uSoak, soft(place * 0.16) * 0.62 + soft(place * 0.8) * 0.2 + rut * 0.12 + bank * 0.16 + tall * 0.12);
@@ -53,7 +61,14 @@ diffuseColor.rgb *= (1.0 - 0.34 * wet) * (1.0 - 0.35 * pool); // мокрое т
 vec3 snowy = vec3(0.60, 0.615, 0.65) * (0.42 + 0.86 * heap.g) * (0.9 + 0.2 * wide.g);
 snowy = mix(snowy, vec3(0.40, 0.385, 0.37) * (0.6 + 0.7 * heap.g), clamp(rut * 0.75 + (1.0 - white) * 0.5 + (0.55 - much) * 0.5, 0.0, 0.8)); // у колеи снег серый от соли и песка
 diffuseColor.rgb = mix(diffuseColor.rgb, snowy, white);`)
-      .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nspecularStrength = mix(0.4 + 1.9 * wet, 0.12 + 0.5 * step(0.8, heap.b), white) + pool * 1.4;')
+      .replace('#include <specularmap_fragment>', '#include <specularmap_fragment>\nspecularStrength = mix((0.4 + 1.9 * wet) * mix(1.5 - 1.4 * stone.b, 1.0, 0.5 * wet), 0.12 + 0.5 * step(0.8, heap.b), white) + pool * 1.4;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (uFine > 0.5) {
+normal = tilt(tilt(normal, stone.rg, 0.5 * (1.0 - white) * (1.0 - 0.55 * wet) * (1.0 - pool)), frost.rg, 1.1 * white);
+snowMass = white * 0.8;
+snowGlint = white * smoothstep(0.55, 0.9, frost.b) * pow(fract(frost.b * 37.0 + dot(normalize(vEyeway), vec3(5.0, 9.0, 7.0))), 14.0);
+}`)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1.0 - (1.0 - uCover) * clamp(pool * 0.95 + wet * 0.42, 0.0, 0.97) * step(0.01, uSoak);') // объектив по прозрачности узнаёт, где мокро (lens.js)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 if (uSoak > 0.01 && uCover < 0.99) { // небо в мокром асфальте и в лужах
   float away = length(vEyeway), flat1 = max(0.0, vEyeway.y / away), glance = pow(1.0 - flat1, 5.0), ripple = 0.0;

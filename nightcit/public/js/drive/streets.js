@@ -20,6 +20,7 @@ import { LINE, STOP, createLines } from './lines.js';
 import { dice } from './style.js';
 import { loadTrees, plant } from './trees.js';
 import { AIR, LAWN, air, seasonal } from './season.js';
+import { TILT, loadRelief, relief } from './relief.js';
 import { furnish, wireMaterial, wires } from './yards.js';
 
 export { light };
@@ -172,7 +173,7 @@ function groundMaterial(map) {
   const m = new THREE.MeshLambertMaterial({ map, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4, ...DUG });
   m.customProgramCacheKey = () => 'ground';
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, air);
+    Object.assign(shader.uniforms, air, relief);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vSpot;
@@ -180,6 +181,7 @@ float roll(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.545
 float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(roll(i), roll(i + vec2(1.0, 0.0)), f.x), mix(roll(i + vec2(0.0, 1.0)), roll(i + vec2(1.0, 1.0)), f.x), f.y); }
 ${AIR}
+${TILT}
 ${LAWN}`)
       .replace('#include <map_fragment>', `
 vec2 spot = mod(vSpot.xz, 4096.0);
@@ -189,7 +191,14 @@ vec3 dry = mix(vec3(0.17, 0.14, 0.095), vec3(0.3, 0.27, 0.16), soft(spot * 2.7))
 vec3 snowy = texture2D(map, vMapUv).rgb * mix(1.0, broad, 0.8) * vec3(0.8, 0.8, 0.83);
 float path = smoothstep(0.035, 0.0, abs(soft(spot * 0.031 + 7.0) - 0.5)) * 0.55, melt = 1.45 - 1.05 * uCover;
 if (uCover < 0.999) dry = mix(lawn(spot, vMapUv * 3.0), dry, uCover);
-diffuseColor.rgb *= mix(mix(dry, snowy, smoothstep(melt, melt + 0.15, heap)), mix(vec3(0.27, 0.235, 0.19) * (0.7 + 0.5 * fine) * (1.0 - 0.35 * uSoak), vec3(0.42, 0.41, 0.42), uCover), path);`);
+vec3 frost = vec3(0.5, 0.5, 0.0);
+if (uFine > 0.5) {
+frost = texture2D(crust, vMapUv * 2.0).rgb;
+snowMass = smoothstep(melt, melt + 0.15, heap) * (1.0 - path);
+snowGlint = snowMass * smoothstep(0.55, 0.9, frost.b) * pow(fract(frost.b * 37.0 + dot(normalize(cameraPosition - vSpot), vec3(5.0, 9.0, 7.0))), 14.0);
+}
+diffuseColor.rgb *= mix(mix(dry, snowy, smoothstep(melt, melt + 0.15, heap)), mix(vec3(0.27, 0.235, 0.19) * (0.7 + 0.5 * fine) * (1.0 - 0.35 * uSoak), vec3(0.42, 0.41, 0.42), uCover), path);`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif (uFine > 0.5) normal = tilt(normal, frost.rg, mix(0.7, 1.5, snowMass));');
   };
   return m;
 }
@@ -987,7 +996,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       group.add(mesh);
       lifts(group, null);
     }
-    if (woods.length) group.add((group.userData.woods = plant(woods)));
+    if (woods.length) group.add((group.userData.woods = plant(woods, false, true)));
     if (heads3.length) {
       const mesh = new THREE.InstancedMesh(lensGeo, lens, heads3.length * 3);
       heads3.forEach((h, i) => Object.values(LENS).forEach(([dy], k) => {
@@ -1232,7 +1241,8 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     marks,
     snow: snowMap,
     // рельеф с тенями на фасадах — только там, где телефон потянет
-    relief(on) { walls = on ? raised : smooth; for (const group of shown.values()) for (const o of group.children) if (o.material === smooth || o.material === raised) o.material = walls; },
+    // rich — тени и рельеф стен, рельеф дороги и снега
+    relief(on) { relief.uFine.value = on ? 1 : 0; if (on) loadRelief(); walls = on ? raised : smooth; for (const group of shown.values()) for (const o of group.children) if (o.material === smooth || o.material === raised) o.material = walls; },
     // все огни вокруг: [x, z, радиус, цвет, сила]
     *shines() { for (const group of shown.values()) yield* group.userData.shines; },
     get stamp() { return builds; },

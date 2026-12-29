@@ -1,5 +1,6 @@
 // Деревья: картинки из Blender (tools/render_trees.py), всегда повёрнутые к водителю. Два треугольника на дерево, поэтому их могут быть тысячи.
 import * as THREE from 'three';
+import { relief } from './relief.js';
 
 // столбец и ряд на листе, высота кадра в метрах (ширина — две трети)
 const KINDS = { elm: [0, 0, 11.5], ash: [1, 0, 10.5], poplar: [2, 0, 15.5], birch: [3, 0, 11], spruce: [0, 1, 12], silver: [1, 1, 8.8], pine: [2, 1, 10.5], hedge: [3, 1, 3.6] };
@@ -16,7 +17,7 @@ export async function dressTrees(season) {
   const map = await book(season).catch(() => null);
   if (!map || wanted !== season) return;
   dressed = season;
-  sheet.look.map = sheet.shade.map = sheet.far.map = sheet.down.map = map;
+  sheet.look.map = sheet.shade.map = sheet.far.map = sheet.down.map = shades.map.value = map;
 }
 
 // дымка тонет в низине, а вершину холма видно издалека
@@ -24,6 +25,7 @@ export const THIN = 'vFogDepth = -mvPosition.z * mix(0.9, 0.3, smoothstep(5.0, 9
 const patch = (material, depth, hill = false) => {
   material.customProgramCacheKey = () => `trees-${depth}-${hill}`;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uFine = relief.uFine;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 leaf;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vec2(leaf.z > 0.0 ? uv.x : 1.0 - uv.x, uv.y) * vec2(0.996, 0.994) + 0.002 + leaf.xy) / vec2(4.0, 2.0);')
@@ -43,7 +45,7 @@ vec2 step1 = dFdx(vMapUv * vec2(2048.0, 1536.0)), step2 = dFdy(vMapUv * vec2(204
 float far = max(0.0, 0.5 * log2(max(dot(step1, step1), dot(step2, step2))));
 vec4 sampledDiffuseColor = texture2D(map, vMapUv);
 sampledDiffuseColor.a *= 1.0 + far * 0.45;
-diffuseColor *= sampledDiffuseColor;`);
+diffuseColor *= sampledDiffuseColor;${depth ? '' : '\nsnowMass = 0.75 * uFine;'}`).replace('#include <common>', '#include <common>\nuniform float uFine;'); // крона просвечивает против солнца
   };
   return material;
 };
@@ -57,11 +59,37 @@ const lying = (material) => {
   return material;
 };
 
+// Тень дерева на земле: та же картинка, положенная от ствола прочь от солнца. Чем дальше от ствола, тем она мягче.
+// Там, где видеокарта считает тени сама (высокая графика), картинка начинается за их краем
+export const shades = { way: { value: new THREE.Vector2(0, 1) }, power: { value: 0 }, from: { value: 0 }, map: { value: null } };
+const cast = new THREE.ShaderMaterial({
+  uniforms: shades, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
+  vertexShader: `attribute vec4 leaf; uniform vec2 way; uniform float power; varying vec2 vAt, vOwn; varying float vFar;
+void main() {
+  if (power < 0.01) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec4 foot = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  float tall = length(instanceMatrix[1].xyz); vec2 side = normalize(vec2(-way.y, way.x));
+  vec3 spot = vec3(foot.x, foot.y + 0.15, foot.z);
+  spot.xz += way * position.y * tall + side * position.x * tall / 1.5;
+  vOwn = uv; vAt = (vec2(leaf.z > 0.0 ? uv.x : 1.0 - uv.x, uv.y) * vec2(0.96, 0.98) + vec2(0.02, 0.005) + leaf.xy) / vec2(4.0, 2.0);
+  vFar = distance(spot, cameraPosition);
+  gl_Position = projectionMatrix * viewMatrix * vec4(spot, 1.0);
+}`,
+  fragmentShader: `uniform sampler2D map; uniform float power, from; varying vec2 vAt, vOwn; varying float vFar;
+void main() {
+  float a = texture2D(map, vAt, 1.6 + 3.0 * vOwn.y).a, edge = smoothstep(0.0, 0.12, vOwn.x) * smoothstep(1.0, 0.88, vOwn.x) * smoothstep(1.0, 0.9, vOwn.y);
+  a *= power * edge * (0.95 - 0.35 * vOwn.y) * smoothstep(210.0, 120.0, vFar) * smoothstep(from - 8.0, from, vFar);
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(0.02, 0.035, 0.09, a);
+}`,
+});
+
 export async function loadTrees() {
   if (sheet) return;
   const season = wanted, map = await book(season);
   dressed = season;
   const card = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  shades.map.value = map;
   sheet = {
     card,
     look: patch(new THREE.MeshLambertMaterial({ map, alphaTest: 0.36, side: THREE.DoubleSide }), false),
@@ -72,7 +100,8 @@ export async function loadTrees() {
 }
 
 // list: [порода, x, z, размер]; x и z — от начала группы, пятое — высота склона
-export function plant(list, hill = false) {
+// ground — деревья стоят на ровной земле, и на ней видна их тень
+export function plant(list, hill = false, ground = false) {
   const mesh = new THREE.InstancedMesh(sheet.card.clone(), hill ? sheet.far : sheet.look, list.length), spot = new THREE.Matrix4(), leaf = new Float32Array(list.length * 4);
   list.forEach(([kind, x, z, k, y = 0], i) => {
     const [col, row, tall] = KINDS[kind], n = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453, own = n - Math.floor(n);
@@ -84,6 +113,15 @@ export function plant(list, hill = false) {
   mesh.computeBoundingSphere();
   mesh.boundingSphere.radius += 10;
   mesh.castShadow = true;
+  if (ground) { // места общие с деревьями: срубили дерево — пропала и тень
+    const dark = new THREE.InstancedMesh(mesh.geometry, cast, list.length);
+    dark.instanceMatrix = mesh.instanceMatrix;
+    dark.boundingSphere = new THREE.Sphere().copy(mesh.boundingSphere);
+    dark.boundingSphere.radius += 32;
+    dark.renderOrder = 1;
+    dark.layers.set(1); // в зеркалах не нужна
+    mesh.add(dark);
+  }
   return mesh;
 }
 

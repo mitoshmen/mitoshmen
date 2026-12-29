@@ -27,6 +27,7 @@ import { createSound } from './sound.js';
 import { createRadio, STATIONS } from './radio.js';
 import { createVoice } from './voice.js';
 import { CHANGE, REGIONS, parsePlate, platePrice, randomPlate } from './plates.js';
+import { createLens } from './lens.js';
 import { createSky } from './sky.js';
 import { createFx } from './fx.js';
 import { createWreck } from './wreck.js';
@@ -40,7 +41,7 @@ import { createClimate } from './climate.js';
 import { slippery } from '../weather.js';
 import { dressTrees } from './trees.js';
 import { createGlass } from './glass.js';
-import { loadSettings, saveSettings, guess, LEVELS, QUALITY, recall, remember } from './settings.js';
+import { loadSettings, saveSettings, guess, LEVELS, QUALITY, recall, thrifty, remember } from './settings.js';
 import { createMapView } from './mapview.js';
 import { busy } from './jams.js';
 import { createNavigator } from './navigator.js';
@@ -143,14 +144,15 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     $('drive').style.setProperty('--k', settings.size / 100);
     fx?.setFlakes(q.flakes, q.puffs);
     renderer.shadowMap.enabled = renderer.shadowMap.autoUpdate = q.shadow > 0;
-    sky?.shadows(q.shadow);
+    lens.level(plain && settings.quality === 'auto' ? null : q.lens);
+    sky?.shadows(q.shadow, !!q.lens, !q.lite);
     streets?.relief(q.rich >= 0.7);
     clockAt = -100;
   }
   addEventListener('resize', fit);
 
   // если кадры идут медленно, сами снижаем чёткость, а потом и подробность (pace.js)
-  let pace = null, sharp = 1, start0 = null;
+  let pace = null, sharp = 1, start0 = null, plain = !!recall() && thrifty();
   function tune(dt) {
     if (settings.quality !== 'auto' || document.hidden) return;
     if (!pace) {
@@ -159,10 +161,16 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     }
     const next = pace.feed(dt);
     if (!next) return;
+    if (lens.on) { // первым делом выключаем объектив: город остаётся прежним, а кадр легче
+      plain = true;
+      pace = null;
+      remember(level, plain);
+      return fit();
+    }
     const wish = LEVELS[LEVELS.indexOf(start0) - next.down];
     sharp = next.scale;
     if (wish !== level) {
-      remember(level = wish);
+      remember(level = wish, plain);
       streets.rebuild();
       if (rig.full && quality().lite) setCar();
     }
@@ -191,6 +199,26 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
 
   let hill = null, tower = null, tyres = null;
   const mirrors = createMirrors(renderer, scene);
+  const lens = createLens(renderer);
+  // кадр: своя машина для объектива неподвижна, соседние — со своей скоростью
+  function shoot(dt, t) {
+    const list = [], add = (kind, x, z, h, v) => {
+      const { half, nose, tail } = kind.half ? kind : box(kind), mid = (nose + tail) / 2, sin = Math.sin(h), cos = Math.cos(h);
+      list.push([x + sin * mid, z + cos * mid, sin, cos, half + 0.35, (nose - tail) / 2 + 0.3, v, Math.hypot(x - camera.position.x, z - camera.position.z)]);
+    };
+    if (lens.on) {
+      for (const { bot } of cars.values()) add(bot.bus ? BUSBOX : bot.kind, bot.x, bot.z, bot.h, bot.v);
+      for (const { car, v } of drivers.values()) add(car.kind, car.root.position.x, car.root.position.z, car.root.rotation.y, v ?? 0);
+      for (const u of police.units) add('kuzet', u.x, u.z, u.heading, u.speed);
+      list.sort((a, b) => a[7] - b[7]);
+      if (!walk.on) {
+        list.length = Math.min(list.length, 5);
+        add(me.kind, me.x, me.z, me.heading, me.speed);
+        list.unshift(list.pop());
+      }
+    }
+    lens.draw(scene, camera, { dt, time: t, air: under ? { ...sky.view, beams: 0, wet: 0 } : sky.view, cars: list, floor: walk.on ? walk.body.y : me.y, blur: settings.blur === 'on', speed: walk.on ? 0 : Math.abs(me.speed), mine: !walk.on });
+  }
   function scenery() {
     hill = createHill(scene, city, streets.snow, tower);
   }
@@ -774,6 +802,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     for (const id of ['drive', 'citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats', 'service']) $(id).hidden = true;
     document.body.classList.remove('driving', 'turned', 'tall', 'cabin', 'afoot', 'onrail');
     release(); // полный экран остаётся, а повернуть телефон в заведении можно
+    lens.drop();
     renderer.setPixelRatio(town.ratio);
     renderer.toneMapping = town.tone;
     renderer.toneMappingExposure = town.exposure;
@@ -1047,6 +1076,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     if (key === 'quality') {
       if (settings.quality === 'auto') {
         remember(null);
+        plain = false;
         level = guess(touch, navigator);
       }
       pace = null;
@@ -1363,6 +1393,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
       root.position.y += (city.decks.at(root.position.x, root.position.z, root.position.y, d.h) - root.position.y) * k;
       const turn = wrap(d.h - root.rotation.y);
       root.rotation.y += turn * k;
+      t.v = dt > 0 ? Math.min(90, Math.hypot(root.position.x - ox, root.position.z - oz) / dt) : 0;
       t.car.roll((root.position.x - ox) * Math.sin(d.h) + (root.position.z - oz) * Math.cos(d.h), -turn * 2);
       if (t.build !== d.u) t.car.dress((t.build = d.u));
       if (t.dents !== scars.get(p.id)) t.car.dent((t.dents = scars.get(p.id)) ?? []);
@@ -1772,7 +1803,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     guide.frame(t);
     homes.frame(camera.position, night);
     rig.care(service.care.dirt, service.care.harm);
-    renderer.render(scene, camera);
+    shoot(dt, t);
     if (!$('d-ticket').hidden && performance.now() > ticketTill) $('d-ticket').hidden = true;
     if (!$('d-score').hidden && performance.now() > scored) $('d-score').hidden = true;
   }
@@ -1997,6 +2028,10 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     fx.update(dt, camera.position, four, { speed: me.speed, heading: me.heading, steer: me.steer, slip: me.slip, gas: input.gas, spin: me.spin, offroad, under, snowy: (road.segment?.level ?? 4) > 1 && !under, gust, sky: climate.now, inside: cam === 1, renderer, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
     const pipes = CARS[me.kind].engine.electric ? [] : [-1, 1].map((s) => spot(s * (fitted.pipe ?? 0.55), fitted.tail - 0.05));
     for (const p of pipes) fx.exhaust(p.x, p.z, me.heading, me.speed, (input.gas ? 0.9 : Math.max(0.12, 0.45 - Math.abs(me.speed) / 40)) * Math.max(input.gas ? 0.14 : 0.04, climate.cold), dt);
+    if (!under) for (const { bot } of cars.values()) if (bot.v > 6 && Math.hypot(bot.x - me.x, bot.z - me.z) < 48) {
+      const b = FIT[bot.kind] ?? BUS;
+      fx.wake(bot.x + Math.sin(bot.h) * b.tail, bot.y ?? 0, bot.z + Math.cos(bot.h) * b.tail, bot.h, bot.v, climate.now, dt);
+    }
     let smoking = climate.cold < 0.15 ? 5 : 0; // в тепло пара из труб не видно
     for (const { bot } of cars.values()) if (!CARS[bot.kind]?.engine.electric && bot.v < 4 && smoking < 5 && Math.hypot(bot.x - me.x, bot.z - me.z) < 34) { // в пробке дымят и соседи
       smoking++;
@@ -2051,7 +2086,7 @@ export function createDrive({ renderer, send, note, onEnter, onNear, others, clo
     guide.frame(t);
     homes.frame(camera.position, night);
     rig.care(service.care.dirt, service.care.harm);
-    renderer.render(scene, camera);
+    shoot(dt, t);
     if (cam === 1 && cockpit) mirrors.update(camera, me, fitted, rig, q.mirror, blindSpot(me, [...drivers.values()].map(({ p }) => p.drive).concat([...cars.values()].map(({ bot }) => bot))));
     if (ticket) {
       showTicket(ticket);

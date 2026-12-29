@@ -12,12 +12,28 @@ const box = same(new THREE.Vector4(0, 0, 1 / SPAN, 0)), flash = same(new THREE.C
 Object.assign(map, { flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.NoColorSpace });
 export const glow = { glowMap: { value: map }, glowBox: { value: box }, glowFlash: { value: flash } };
 
-const FRAGMENT = `
+// Снег пропускает свет внутрь: край тени на нём мягкий и голубой, против солнца сугроб светится, под фонарём тоже. Сколько снега в точке, говорит сам материал: snowMass, а snowGlint — блёстки
+const SNOW = `
+if (snowMass > 0.01) {
+  vec3 toEye9 = normalize(vViewPosition);
+#if NUM_DIR_LIGHTS > 0
+  vec3 toSun9 = directionalLights[0].direction, sunTone9 = directionalLights[0].color * RECIPROCAL_PI;
+  float face9 = dot(normalize(normal), toSun9), seep9 = max(0.0, (face9 + 0.5) / 1.5) - max(0.0, face9), behind9 = pow(max(0.0, dot(toEye9, -normalize(toSun9 + normalize(normal) * 0.35))), 3.0);
+  reflectedLight.indirectDiffuse += material.diffuseColor * sunTone9 * snowMass * (seep9 * vec3(0.5, 0.72, 1.0) * 0.8 + behind9 * vec3(1.0, 0.9, 0.78) * 0.45);
+  totalEmissiveRadiance += sunTone9 * snowGlint * min(1.0, reflectedLight.directDiffuse.g * 2.5) * 3.0;
+#endif
+}
+`;
+const FRAGMENT = `${SNOW}
 if (glowBox.w > 0.0) {
   vec2 glowAt = (vGlow.xz - glowBox.xy) * glowBox.z;
   vec3 lampFall = texture2D(glowMap, glowAt).rgb, upward = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
   float facing = dot(normalize(normal), upward), drop = vGlow.y < 0.0 ? smoothstep(-2.0, -0.4, vGlow.y) : exp(-max(0.0, vGlow.y - 4.5) * 0.2);
   reflectedLight.indirectDiffuse += material.diffuseColor * lampFall * max(lampFall.r, lampFall.b) * (glowBox.w * 3.0 * drop * (0.6 + 0.4 * facing));
+  if (snowMass > 0.01) { // свет фонаря расходится внутри снега, на нём вспыхивают крупинки
+    reflectedLight.indirectDiffuse += material.diffuseColor * lampFall * sqrt(max(lampFall.r, lampFall.b)) * (glowBox.w * 0.7 * drop * snowMass);
+    totalEmissiveRadiance += lampFall * snowGlint * glowBox.w * 1.6 * drop;
+  }
   reflectedLight.indirectDiffuse += material.diffuseColor * glowFlash * (0.65 + 0.35 * facing);
 #if defined(PHONG) || defined(STANDARD)
   // лампы отражаются в мокром асфальте и в лаке кузова: луч доходит до высоты фонарей и смотрит, есть ли там лампа
@@ -62,7 +78,7 @@ vec4 glowSpot = vec4(transformed, 1.0);
 glowSpot = instanceMatrix * glowSpot;
 #endif
 vGlow = (modelMatrix * glowSpot).xyz;`);
-  lib.fragmentShader = lib.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vGlow; uniform sampler2D glowMap; uniform vec4 glowBox; uniform vec3 glowFlash;')
+  lib.fragmentShader = lib.fragmentShader.replace('#include <common>', '#include <common>\nfloat snowMass = 0.0, snowGlint = 0.0; varying vec3 vGlow; uniform sampler2D glowMap; uniform vec4 glowBox; uniform vec3 glowFlash;')
     .replace('#include <aomap_fragment>', FRAGMENT);
 }
 

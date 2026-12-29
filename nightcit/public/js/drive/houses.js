@@ -66,6 +66,17 @@ float along = dot(vSpot.xz, vec2(-vOut.z, vOut.x));
 diffuseColor.rgb *= 0.86 + 0.2 * soft(vec2(along * 0.35, vSpot.y * 0.06) + vWall.w * 40.0);
 diffuseColor.rgb *= mix(vec3(0.62, 0.6, 0.58), vec3(1.0), smoothstep(-0.2, 1.6, vSpot.y + soft(vec2(along * 1.3, 1.0)) * 0.7));
 float glass = tex.a;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+${relief ? `{ // грани рам, плит и балконов: наклон считаем по той же карте высот
+  float away = distance(cameraPosition, vSpot);
+  if (away < 120.0) {
+    float lod = max(0.0, log2(away / 14.0)), e = 0.0022 * exp2(lod), h0 = textureLod(relief, vec3(vWall.xy, layer), lod).r;
+    vec2 slope = vec2(h0 - textureLod(relief, vec3(vWall.xy + vec2(e, 0.0), layer), lod).r, h0 - textureLod(relief, vec3(vWall.xy + vec2(0.0, e), layer), lod).r);
+    vec3 n = normalize(vOut);
+    slope = clamp(slope * 0.055 / e, -0.9, 0.9) * (1.0 - glass) * smoothstep(120.0, 60.0, away);
+    normal = normalize(normal + (viewMatrix * vec4(vec3(n.z, 0.0, -n.x) * slope.x + vec3(0.0, slope.y, 0.0), 0.0)).xyz);
+  }
+}` : ''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 ${relief ? `
 {
