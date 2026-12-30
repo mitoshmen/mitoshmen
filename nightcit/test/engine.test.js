@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BANDS, RATE, engineLoop, mix } from '../public/js/drive/engine.js';
 import { CARS, HEIRS, createCar, isCar, step } from '../public/js/drive/physics.js';
 import { FLEET } from '../public/js/drive/traffic.js';
-import { LEVELS, QUALITY, chip, guess } from '../public/js/drive/settings.js';
+import { LEVELS, QUALITY, ratioOf, chip, guess } from '../public/js/drive/settings.js';
 
 test('запись мотора: не пустая, без щелчка на стыке, основной тон — частота вспышек', () => {
   for (const { engine } of Object.values(CARS)) for (const rpm of BANDS) {
@@ -42,6 +42,10 @@ test('слабый телефон начинает с самой простой 
   for (const gpu of ['ANGLE (ARM, Mali-G57 MC2, OpenGL ES 3.2)', 'ANGLE (Qualcomm, Adreno (TM) 619, OpenGL ES 3.2)']) assert.equal(guess(true, { deviceMemory: 8, hardwareConcurrency: 8 }, gpu), 'low', gpu);
   for (const gpu of ['Apple GPU', 'ANGLE (Qualcomm, Adreno (TM) 740, OpenGL ES 3.2)', 'ANGLE (Qualcomm, Adreno (TM) 660, OpenGL ES 3.2)', 'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)', 'ANGLE (ARM, Mali-G710, OpenGL ES 3.2)', 'ANGLE (ARM, Mali-G610 MC6, OpenGL ES 3.2)']) assert.equal(chip(gpu), null, gpu);
   for (const l of LEVELS) assert.ok(QUALITY[l]);
+  // 4K: 3840 точек по длинной стороне на компьютере, на телефоне — не больше его экрана
+  assert.equal(Math.round(1920 * ratioOf(QUALITY.ultra, 1920, 1080, false, 1)), 3840);
+  assert.equal(ratioOf(QUALITY.ultra, 852, 393, true, 3), 3);
+  assert.equal(ratioOf(QUALITY.high, 1920, 1080, false, 1), 1);
 });
 
 test('электромобиль: одна передача, на месте мотор стоит, прибор показывает мощность только под газом', () => {

@@ -7,7 +7,7 @@ import { createVoice } from './voice.js';
 import { createPhone } from './phone/index.js';
 import { createDaily } from './daily.js';
 import { createFeed } from './feed.js';
-import { chipName, guess } from './drive/settings.js';
+import { QUALITY, chipName, guess, loadSettings, ratioOf } from './drive/settings.js';
 import { createDrive } from './drive/index.js';
 import { autoFull } from './screen.js';
 import { createDrunk } from './drunk.js';
@@ -40,7 +40,8 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
 // слабый телефон узнаём по чипу и памяти сразу, не дожидаясь первых рывков
 const frail = matchMedia('(pointer: coarse)').matches ? { tiny: 1, low: 1.25 }[guess(true, navigator, chipName(renderer.getContext()))] : 0;
-renderer.setPixelRatio(Math.min(devicePixelRatio, frail || 2));
+const crisp = !frail && loadSettings().quality === 'ultra'; // «4K» из настроек езды действует и в заведениях
+renderer.setPixelRatio(crisp ? ratioOf(QUALITY.ultra, innerWidth, innerHeight, matchMedia('(pointer: coarse)').matches) : Math.min(devicePixelRatio, frail || 2));
 renderer.debug.checkShaderErrors = false; // проверка заставляет процессор ждать видеокарту при каждом новом материале
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1600);

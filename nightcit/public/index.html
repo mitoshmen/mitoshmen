@@ -184,6 +184,7 @@
 <div id="d-newyear" role="status" hidden></div>
 <section id="drive" aria-label="Езда по Алматы" hidden>
   <div id="d-head">
+    <output id="d-fps" hidden></output>
     <canvas id="minimap" width="220" height="220" role="button" aria-label="Открыть карту"></canvas>
     <div id="d-where">
       <div id="d-plate" role="button" aria-label="Улица. Кто онлайн"><b id="d-street">Алматы</b><small id="d-online">онлайн</small></div>
@@ -259,7 +260,10 @@
   <h3>Полиция</h3>
   <div class="row" data-set="police" role="radiogroup" aria-label="Полиция"><button type="button" role="radio" data-value="on">Следит и догоняет</button><button type="button" role="radio" data-value="off">Нет</button></div>
   <h3>Графика</h3>
-  <div class="row" data-set="quality" role="radiogroup" aria-label="Графика"><button type="button" role="radio" data-value="auto">Авто</button><button type="button" role="radio" data-value="tiny">Для слабых телефонов</button><button type="button" role="radio" data-value="low">Быстрее</button><button type="button" role="radio" data-value="mid">Средняя</button><button type="button" role="radio" data-value="high">Красивее</button></div>
+  <div class="row" data-set="quality" role="radiogroup" aria-label="Графика"><button type="button" role="radio" data-value="auto">Авто</button><button type="button" role="radio" data-value="tiny">Для слабых телефонов</button><button type="button" role="radio" data-value="low">Быстрее</button><button type="button" role="radio" data-value="mid">Средняя</button><button type="button" role="radio" data-value="high">Красивее</button><button type="button" role="radio" data-value="ultra">4K, 60 кадров</button></div>
+  <p>4K — для мощного компьютера и нового телефона. Если кадров станет меньше 60, игра сама чуть убавит чёткость</p>
+  <h3>Счётчик кадров</h3>
+  <div class="row" data-set="fps" role="radiogroup" aria-label="Счётчик кадров"><button type="button" role="radio" data-value="on">Показывать</button><button type="button" role="radio" data-value="off">Нет</button></div>
   <h3>Размытие на скорости</h3>
   <p>Работает на средней графике и на «Красивее»</p>
   <div class="row" data-set="blur" role="radiogroup" aria-label="Размытие на скорости"><button type="button" role="radio" data-value="on">Да</button><button type="button" role="radio" data-value="off">Нет</button></div>

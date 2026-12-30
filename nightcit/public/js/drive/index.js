@@ -43,7 +43,7 @@ import { createClimate } from './climate.js';
 import { slippery } from '../weather.js';
 import { dressTrees, slimTrees } from './trees.js';
 import { createGlass } from './glass.js';
-import { loadSettings, saveSettings, chipName, guess, lower, LEVELS, QUALITY, ease, recall, thrifty, remember } from './settings.js';
+import { ratioOf, loadSettings, saveSettings, chipName, guess, lower, LEVELS, QUALITY, ease, recall, thrifty, remember } from './settings.js';
 import { createMapView } from './mapview.js';
 import { busy } from './jams.js';
 import { createNavigator } from './navigator.js';
@@ -152,7 +152,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   function fit() {
     if (!active) return;
     const [w, h] = size(), q = quality();
-    renderer.setPixelRatio(Math.min(devicePixelRatio, q.ratio) * sharp);
+    renderer.setPixelRatio(ratioOf(q, w, h, touch) * sharp);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     $('drive').style.setProperty('--k', settings.size / 100);
@@ -167,7 +167,18 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
 
   // если кадры идут медленно, сами снижаем чёткость, а потом и подробность (pace.js)
   let pace = null, sharp = 1, start0 = null, plain = !!recall() && thrifty();
+  let framed = performance.now(), counted = 0;
   function tune(dt) {
+    if (settings.fps === 'on') {
+      counted++;
+      const past = (performance.now() - framed) / 1000;
+      if (past > 0.5) {
+        const dot = renderer.getPixelRatio();
+        $('d-fps').textContent = `${Math.round(counted / past)} FPS · ${Math.round(innerWidth * dot)}×${Math.round(innerHeight * dot)}`;
+        [framed, counted] = [performance.now(), 0];
+      }
+    }
+    if ($('d-fps').hidden !== (settings.fps !== 'on')) $('d-fps').hidden = settings.fps !== 'on';
     if (document.hidden) return;
     if (settings.quality !== 'auto') { // выбрали сами: ступень не меняем, а чёткость подстраиваем под телефон
       pace ??= createPace(2);
@@ -851,7 +862,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     document.body.classList.remove('driving', 'turned', 'tall', 'cabin', 'afoot', 'onrail');
     release(); // полный экран остаётся, а повернуть телефон в заведении можно
     (lens.drop(), lacquer.on(false));
-    renderer.setPixelRatio(town.ratio);
+    renderer.setPixelRatio(settings.quality === 'ultra' ? ratioOf(QUALITY.ultra, innerWidth, innerHeight, touch) : town.ratio);
     renderer.toneMapping = town.tone;
     renderer.toneMappingExposure = town.exposure;
     [renderer.shadowMap.enabled, renderer.shadowMap.autoUpdate] = town.shadow;

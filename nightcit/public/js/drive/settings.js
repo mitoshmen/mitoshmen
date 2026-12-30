@@ -26,6 +26,14 @@ export const QUALITY = {
   mid: { people: 26, ratio: 1.5, see: 2, bots: 14, rich: 0.7, flakes: 9000, shadow: 0, puffs: 1, dials: 1, mirror: { every: 2, size: 1, see: 160 }, lens: { ao: 5, rays: 10, taps: 5, hops: 12 } },
   high: { people: 50, ratio: 2, see: 3, bots: 24, rich: 1, flakes: 16000, shadow: 2048, puffs: 1, dials: 1, mirror: { every: 1, size: 1.5, see: 420 }, lens: { ao: 10, rays: 18, taps: 9, hops: 26 } },
 };
+QUALITY.ultra = { ...QUALITY.high, uhd: true, shadow: 4096 };
+// сколько точек рисовать на точку страницы. 4K — 3840 точек по длинной стороне, даже если экран меньше: картинка чище;
+// на телефоне — родное разрешение экрана: больше глаз не увидит, а память кончится
+export function ratioOf(q, w, h, touch = false, dpr = globalThis.devicePixelRatio || 1) {
+  if (!q.uhd) return Math.min(dpr, q.ratio);
+  const full = 3840 / Math.max(w, h, 1);
+  return touch ? Math.min(Math.max(dpr, 2), 3, full) : full;
+}
 // выбранная вручную графика остаётся, но если телефон не успевает, сначала чуть падает чёткость, а потом — то, чего не видно на ходу
 export function ease(q, down, touch = false) {
   const out = { ...q };
@@ -34,7 +42,7 @@ export function ease(q, down, touch = false) {
   if (down > 1) Object.assign(out, { see: Math.min(q.see, 2), bots: Math.min(q.bots, 16), people: Math.min(q.people, 26), flakes: Math.min(q.flakes, 9000) });
   return out;
 }
-const START = { quality: 'auto', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', weather: 'auto', drift: 'off', blur: 'on', size: 100, vAll: 100, vCar: 100, vCity: 100, vVoice: 100, radio: 60, station: '', voice: 'ru' };
+const START = { quality: 'auto', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', fps: 'off', weather: 'auto', drift: 'off', blur: 'on', size: 100, vAll: 100, vCar: 100, vCity: 100, vVoice: 100, radio: 60, station: '', voice: 'ru' };
 
 export function loadSettings() {
   try {
