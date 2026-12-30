@@ -8,7 +8,8 @@ import { createVoice } from './voice.js';
 import { createPhone } from './phone/index.js';
 import { createDaily } from './daily.js';
 import { createFeed } from './feed.js';
-import { QUALITY, chipName, guess, loadSettings, ratioOf } from './drive/settings.js';
+import { chipName, guess, loadSettings } from './drive/settings.js';
+import { createGait } from './drive/pace.js';
 import { createDrive } from './drive/index.js';
 import { autoFull } from './screen.js';
 import { createDrunk } from './drunk.js';
@@ -42,8 +43,9 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
 // слабый телефон узнаём по чипу и памяти сразу, не дожидаясь первых рывков
 const frail = matchMedia('(pointer: coarse)').matches ? { tiny: 1, low: 1.25 }[guess(true, navigator, chipName(renderer.getContext()))] : 0;
-const crisp = !frail && loadSettings().quality === 'ultra'; // «4K» из настроек езды действует и в заведениях
-renderer.setPixelRatio(crisp ? ratioOf(QUALITY.ultra, innerWidth, innerHeight, matchMedia('(pointer: coarse)').matches) : Math.min(devicePixelRatio, frail || 2));
+const coarse = matchMedia('(pointer: coarse)').matches, gait = createGait(coarse);
+gait.half = loadSettings().rate === '30';
+renderer.setPixelRatio(Math.min(devicePixelRatio, frail || (coarse ? 1.75 : 2)));
 renderer.debug.checkShaderErrors = false; // проверка заставляет процессор ждать видеокарту при каждом новом материале
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 1600);
@@ -520,7 +522,7 @@ for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => {
 let serverAhead = 0; // на сколько часы сервера впереди наших: по ним едут машины-боты
 const daily = createDaily(note);
 const drive = createDrive({
-  renderer, idle: world.rest, send, note, id: () => me?.id,
+  renderer, gait, idle: world.rest, send, note, id: () => me?.id,
   onNear: (venue) => (venue.id === GATE.id ? tau : venue.id === HILL.id ? hill : venue.id === COLLEGE.id ? college : venue.id === 'eventbar' ? eventbar : venue.door ? flat : venue.metro !== undefined ? metro : null)?.load().catch(() => {}),
   onEnter: async (venue) => {
     clockShown = 0;
@@ -838,7 +840,8 @@ function tuneQuality(at) {
 }
 const speed = { x: 0, z: 0 }; // скольжение на льду
 let sent = 0;
-function frame() {
+function frame(at) {
+  if (gait.skip(at)) return;
   const t = now(), dt = Math.min(t - prev / 1000, 0.1);
   if (drive.active) {
     drive.frame(dt, t);

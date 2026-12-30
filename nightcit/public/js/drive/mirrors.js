@@ -2,16 +2,16 @@
 // поэтому на телефоне это почти ничего не стоит.
 import * as THREE from 'three';
 
-const W = 512, H = 296;
+const W = 640, H = 370;
 // место в общей картинке (доли), угол обзора и куда повёрнуто зеркало
 const CELLS = {
-  left: { at: [0, 136 / H, 0.5, 160 / H], fov: 21, aspect: 212 / 134, out: 0.16, side: 1 },
-  right: { at: [0.5, 136 / H, 0.5, 160 / H], fov: 25, aspect: 212 / 134, out: 0.2, side: -1 },
-  mid: { at: [0, 0, 1, 136 / H], fov: 15, aspect: 258 / 69, out: 0, side: 0 },
+  left: { at: [0, 170 / H, 0.5, 200 / H], fov: 21, aspect: 212 / 134, out: 0.16, side: 1 },
+  right: { at: [0.5, 170 / H, 0.5, 200 / H], fov: 25, aspect: 212 / 134, out: 0.2, side: -1 },
+  mid: { at: [0, 0, 1, 170 / H], fov: 15, aspect: 258 / 69, out: 0, side: 0 },
 };
 // где висят: от глаз водителя (x влево, y вверх, z вперёд). Стоя экран узкий, поэтому салонное ближе к середине
 export const PLACES = {
-  wide: { left: [0.72, -0.17, 0.8, 0.34], right: [-1.47, -0.235, 0.87, -0.7], mid: [-0.33, 0.122, 0.5, -0.46] },
+  wide: { left: [0.68, -0.09, 0.86, 0.34], right: [-1.47, -0.235, 0.87, -0.7], mid: [-0.225, 0.078, 0.5, -0.36] },
   tall: { left: [0.72, -0.17, 0.8, 0.34], right: [-1.47, -0.235, 0.87, -0.7], mid: [-0.03, 0.15, 0.6, -0.04] },
 };
 
@@ -24,10 +24,10 @@ void main() {
   float edge = box(p, size * 0.5, cabin > 0.5 ? 0.028 : 0.042);
   if (edge > 0.0) discard;
   vec3 c = texture2D(map, cell.xy + vec2(1.0 - vUv.x, 1.0 - vUv.y) * cell.zw).rgb;
-  if (cabin > 0.5) { // салонное: улица видна через заднее стекло, вокруг тёмный салон и подголовники
-    float open = 1.0 - smoothstep(-0.0015, 0.0015, box(p * vec2(1.0 + p.y * 1.6, 1.0) + vec2(0.0, -0.001), vec2(0.108, 0.026), 0.012));
-    float rest = min(box(p + vec2(0.05, -0.031), vec2(0.019, 0.018), 0.009), box(p + vec2(-0.05, -0.031), vec2(0.019, 0.018), 0.009));
-    c = mix(vec3(0.035, 0.036, 0.04), c * 0.86, open * smoothstep(-0.001, 0.0015, rest));
+  if (cabin > 0.5) { // салонное: дорога через заднее стекло, по краям тонкая рамка кузова
+    float open = 1.0 - smoothstep(-0.003, 0.003, box(p * vec2(1.0 + (p.y + 0.03) * 0.5, 1.0) - vec2(0.0, 0.002), vec2(0.123, 0.0305), 0.014));
+    c = mix(vec3(0.03, 0.031, 0.035), c * 0.93, open);
+    c *= mix(1.0, 0.8, smoothstep(-0.006, 0.0, edge));
   }
   else {
     c *= 0.94 * mix(1.0, 0.72, smoothstep(-0.007, 0.0, edge));
@@ -110,7 +110,7 @@ export function createMirrors(renderer, scene) {
         if (!nodes[name]) continue;
         nodes[name].node.position.set(x, y, z);
         nodes[name].node.rotation.y = yaw;
-        if (name === 'right') nodes[name].node.scale.setScalar(1.15); // дальнее зеркало чуть крупнее, иначе в нём ничего не разглядеть
+        if (name === 'right') nodes[name].node.scale.setScalar(1.25); // дальнее зеркало крупнее, иначе в нём ничего не разглядеть
       }
     },
     // every — через сколько кадров обновлять, size — чёткость (1 — полная), see — на сколько метров назад видно

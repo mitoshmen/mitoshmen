@@ -107,7 +107,7 @@ export function createTau({ renderer, send, note, keys, stick, view, me, others,
   }
   function setLevel() {
     const q = LEVELS.indexOf(level);
-    renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[level].ratio));
+    renderer.setPixelRatio(Math.min(devicePixelRatio, QUALITY[level].ratio, 1.75));
     renderer.setSize(innerWidth, innerHeight, false);
     land.level(q);
     things.level(q);

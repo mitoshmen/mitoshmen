@@ -21,19 +21,13 @@ export const lower = (a, b) => (b && LEVELS.indexOf(b) < LEVELS.indexOf(a) ? b :
 // see — на сколько плиток по 200 м видно, rich — доля мелочей на улице, dials — чёткость приборов в салоне,
 // lens — объектив: сколько проб на тени в углах, лучи солнца, размытие и отражения (lens.js); нет — кадр сразу идёт на экран
 export const QUALITY = {
-  tiny: { people: 4, ratio: 0.75, see: 1, bots: 5, rich: 0.15, flakes: 1100, shadow: 0, puffs: 0.35, dials: 0.5, mirror: { every: 3, size: 0.5, see: 90 }, lite: true },
-  low: { people: 12, ratio: 1, see: 1.5, bots: 7, rich: 0.4, flakes: 2600, shadow: 0, puffs: 0.6, dials: 0.5, mirror: { every: 3, size: 0.6, see: 120 } },
-  mid: { people: 26, ratio: 1.5, see: 2, bots: 14, rich: 0.7, flakes: 9000, shadow: 0, puffs: 1, dials: 1, mirror: { every: 2, size: 1, see: 160 }, lens: { ao: 5, rays: 10, taps: 5, hops: 12 } },
+  tiny: { people: 5, ratio: 1, see: 1, bots: 6, rich: 0.2, flakes: 1100, shadow: 0, puffs: 0.35, dials: 0.5, mirror: { every: 3, size: 0.6, see: 90 }, lite: true },
+  low: { people: 12, ratio: 1.25, see: 1.5, bots: 7, rich: 0.4, flakes: 2600, shadow: 0, puffs: 0.6, dials: 0.5, mirror: { every: 3, size: 0.6, see: 120 } },
+  mid: { people: 26, ratio: 1.75, see: 2, bots: 14, rich: 0.7, flakes: 9000, shadow: 0, puffs: 1, dials: 1, mirror: { every: 2, size: 1, see: 160 }, lens: { ao: 5, rays: 10, taps: 5, hops: 12 } },
   high: { people: 50, ratio: 2, see: 3, bots: 24, rich: 1, flakes: 16000, shadow: 2048, puffs: 1, dials: 1, mirror: { every: 1, size: 1.5, see: 420 }, lens: { ao: 10, rays: 18, taps: 9, hops: 26 } },
 };
-QUALITY.ultra = { ...QUALITY.high, uhd: true, shadow: 4096 };
-// сколько точек рисовать на точку страницы. 4K — 3840 точек по длинной стороне, даже если экран меньше: картинка чище;
-// на телефоне — родное разрешение экрана: больше глаз не увидит, а память кончится
-export function ratioOf(q, w, h, touch = false, dpr = globalThis.devicePixelRatio || 1) {
-  if (!q.uhd) return Math.min(dpr, q.ratio);
-  const full = 3840 / Math.max(w, h, 1);
-  return touch ? Math.min(Math.max(dpr, 2), 3, full) : full;
-}
+// сколько точек рисовать на точку страницы: на телефоне точки мелкие, и больше 1,75 глаз не отличит, а видеочип греется
+export const ratioOf = (q, touch = false, dpr = globalThis.devicePixelRatio || 1) => Math.min(dpr, q.ratio, touch ? 1.75 : Infinity);
 // выбранная вручную графика остаётся, но если телефон не успевает, сначала чуть падает чёткость, а потом — то, чего не видно на ходу
 export function ease(q, down, touch = false) {
   const out = { ...q };
@@ -42,7 +36,7 @@ export function ease(q, down, touch = false) {
   if (down > 1) Object.assign(out, { see: Math.min(q.see, 2), bots: Math.min(q.bots, 16), people: Math.min(q.people, 26), flakes: Math.min(q.flakes, 9000) });
   return out;
 }
-const START = { quality: 'auto', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', fps: 'off', weather: 'auto', drift: 'off', blur: 'on', size: 100, vAll: 100, vCar: 100, vCity: 100, vVoice: 100, radio: 60, station: '', voice: 'ru' };
+const START = { quality: 'auto', rate: '60', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', fps: 'off', weather: 'auto', drift: 'off', blur: 'on', size: 100, vAll: 100, vCar: 100, vCity: 100, vVoice: 100, radio: 60, station: '', voice: 'ru' };
 
 export function loadSettings() {
   try {
@@ -52,6 +46,8 @@ export function loadSettings() {
     // новый плавный руль под палец ставим один раз и тем, кто ездил со стрелками или колесом
     if ((saved.v ?? 0) < 3) out.steer = 'stick';
     if (saved.snow === 'off' && saved.weather === undefined) out.weather = 'clear'; // снегопад был выключен в старых настройках
+    if (out.quality !== 'auto' && !LEVELS.includes(out.quality)) out.quality = 'auto'; // «4K» больше нет
+    if (!['60', '30'].includes(out.rate)) out.rate = '60';
     if (!['auto', 'clear', 'snow', 'sleet', 'blizzard'].includes(out.weather)) out.weather = 'auto'; // дождь, туман и гроза пока убраны
     if (!['ru', 'kk', 'off'].includes(out.voice)) out.voice = 'ru';
     for (const k of ['vAll', 'vCar', 'vCity', 'vVoice', 'radio']) out[k] = Math.max(0, Math.min(100, out[k]));

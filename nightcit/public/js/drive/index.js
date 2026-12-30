@@ -75,7 +75,7 @@ import { TOWN, TOWNS, moveTo, town as SITE } from './towns.js';
 const $ = (id) => document.getElementById(id);
 const STREETS = SITE.streets;
 const LOW = 0.015; // панель чуть ниже глаз, чем в модели: над ней виден капот
-const LEAN = 0.22; // голова у подголовника: руль и щиток видны целиком, а не из-под носа
+const LEAN = 0.14; // голова у подголовника: руль и щиток видны целиком, а не из-под носа
 const VIEWS = ['сзади', 'из салона', 'с капота', 'сверху'];
 const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
   let n = i * 7919 + 13; // номера ботов у всех игроков одинаковые
@@ -83,7 +83,7 @@ const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
 });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function createDrive({ renderer, idle = () => {}, send, note, onEnter, onNear, others: all, clock, who, id }) {
+export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnter, onNear, others: all, clock, who, id }) {
   // кто едет по другому городу, здесь не виден; в помещениях встречаются все
   const others = () => all().filter((p) => !p.drive || (p.town ?? 'almaty') === TOWN);
   const canvas = renderer.domElement;
@@ -92,7 +92,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   camera.layers.enable(1);
   const settings = loadSettings();
   const touch = matchMedia('(pointer: coarse)').matches;
-  let stuck = 0, told = 0;
+  let stuck = 0, told = 0, sideLook = 0, signalAt = -1e9;
   const firstLevel = () => guess(touch, navigator, chipName(renderer.getContext()));
   let level = lower(recall() ?? 'high', firstLevel());
 
@@ -159,7 +159,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   function fit() {
     if (!active) return;
     const [w, h] = size(), q = quality();
-    renderer.setPixelRatio(ratioOf(q, w, h, touch) * sharp);
+    renderer.setPixelRatio(ratioOf(q, touch) * sharp);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     $('drive').style.setProperty('--k', settings.size / 100);
@@ -187,9 +187,14 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     }
     if ($('d-fps').hidden !== (settings.fps !== 'on')) $('d-fps').hidden = settings.fps !== 'on';
     if (document.hidden) return;
+    if (touch && pace?.tired && !gait.half) { // проще уже некуда: ровные 30 кадров приятнее рваных
+      gait.half = true;
+      pace = null;
+      return;
+    }
     if (settings.quality !== 'auto') { // выбрали сами: ступень не меняем, а чёткость подстраиваем под телефон
       pace ??= createPace(2);
-      const next = pace.feed(dt);
+      const next = pace.feed(dt, gait.goal);
       if (!next) return;
       const far = quality().see;
       [sharp, thrift] = [next.scale, next.down];
@@ -200,7 +205,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       start0 = level;
       pace = createPace(LEVELS.indexOf(level));
     }
-    const next = pace.feed(dt);
+    const next = pace.feed(dt, gait.goal);
     if (!next) return;
     if (lens.on) { // первым делом выключаем объектив: город остаётся прежним, а кадр легче
       plain = true;
@@ -878,7 +883,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     document.body.classList.remove('driving', 'turned', 'tall', 'cabin', 'afoot', 'onrail');
     release(); // полный экран остаётся, а повернуть телефон в заведении можно
     (lens.drop(), lacquer.on(false));
-    renderer.setPixelRatio(settings.quality === 'ultra' ? ratioOf(QUALITY.ultra, innerWidth, innerHeight, touch) : town.ratio);
+    renderer.setPixelRatio(town.ratio);
     renderer.toneMapping = town.tone;
     renderer.toneMappingExposure = town.exposure;
     [renderer.shadowMap.enabled, renderer.shadowMap.autoUpdate] = town.shadow;
@@ -1187,6 +1192,10 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       streets.rebuild();
       setCar();
     }
+    if (key === 'rate') {
+      gait.half = settings.rate === '30';
+      pace = null;
+    }
     if (key === 'screen' && settings.screen === 'land') {
       // где телефон разрешает, поворачиваем сам экран, иначе — картинку
       goFull(true);
@@ -1238,6 +1247,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     sound.lever();
     hazard = false;
     signal = signal === bit ? 0 : bit;
+    signalAt = performance.now();
     since = -1; // новый рычаг — мигание с начала
     sound.blinker(false);
     turned = 0;
@@ -1881,7 +1891,8 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     hill.update(seconds(), p.x, p.z);
     rails?.update(seconds(), p.x, p.z, { tiny: 2, low: 4 }[settings.quality === 'auto' ? level : settings.quality] ?? 8);
     tower?.light(night, hour(), t);
-    streets.update(p.x, p.z, Math.round(q.see), q.rich);
+    const eye = camera.matrixWorld.elements; // в салоне нужно и то, что сзади: оно в зеркалах
+    streets.update(p.x, p.z, Math.round(q.see), q.rich, false, cam === 1 && !walk.on ? null : Math.atan2(-eye[8], -eye[10]));
     wreck.update(dt, p);
     pulse.time.value = sheen.time.value = t;
     const was = flashing;
@@ -2197,12 +2208,14 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
         pitch -= pitch * Math.min(1, dt * 4);
       }
       const wide = camera.aspect > 1;
-      // лёжа взгляд чуть правее: водитель сидит слева, так видны оба зеркала
-      const turn = me.heading + (behind ? Math.PI : orbit - (cam === 1 && wide ? 0.085 : 0)), shake = Math.sin(t * 37) * Math.min(1, Math.abs(me.speed) / 30) * (offroad ? 0.012 : 0.0015);
+      // включили правый поворотник — водитель на секунду смотрит в правое зеркало
+      const peek = cam === 1 && signal === RIGHT && performance.now() - signalAt < 1500 ? (wide ? 0.42 : 0.3) : 0;
+      sideLook += (peek - sideLook) * Math.min(1, dt * 6);
+      const turn = me.heading + (behind ? Math.PI : orbit - (cam === 1 ? sideLook : 0)), shake = Math.sin(t * 37) * Math.min(1, Math.abs(me.speed) / 30) * (offroad ? 0.012 : 0.0015);
       camera.position.set(me.x + ex * cos + ez * sin, me.y + ey + shake, me.z - ex * sin + ez * cos);
-      camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, me.y + ey + Math.sin(climb) * 30 - 30 * Math.tan((cam === 1 ? 0.14 : 0.06) + pitch), camera.position.z + Math.cos(turn) * 30));
+      camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, me.y + ey + Math.sin(climb) * 30 - 30 * Math.tan((cam === 1 ? 0.12 : 0.06) + pitch), camera.position.z + Math.cos(turn) * 30));
       if (cam === 1) {
-        camera.fov = wide ? Math.min(60, 2 * Math.atan(1.11 / camera.aspect) * 180 / Math.PI) : 82; // вширь не больше 96°: иначе руль и стойки тянет по краям
+        camera.fov = wide ? Math.max(47, Math.min(60, 2 * Math.atan(0.88 / camera.aspect) * 180 / Math.PI)) : 80; // вширь около 83°, как видит водитель: руль и приборы крупные, края не тянет
         mirrors.arrange(!wide);
       }
     }
@@ -2271,7 +2284,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       if (CABINS[CARS[me.kind].cabin].radio && dash.radio.draw(radio.on ? radio.title : 'Радио выкл', shown.clock, shown.lit, radio.on ? (radio.title.length * 7 % 80) / 100 + 0.1 : 0)) radioTexture.needsUpdate = true;
       if (t - dialAt > 0.03 || dialAt > t) { // стрелкам хватает тридцати кадров
       dialAt = t;
-      dash.panel(me, CARS[me.kind], shown);
+      dash.panel(me, CARS[me.kind], shown, me.kind);
       if (dialsWide !== dash.inside.width) {
         dialsWide = dash.inside.width;
         dialsTexture.dispose(); // размер холста сменился — видеокарте нужна новая картинка

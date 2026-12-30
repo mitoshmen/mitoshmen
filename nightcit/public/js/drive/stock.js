@@ -129,7 +129,7 @@ export function fuse(node, seasonal = false) {
 // упрощённая копия для дали — только для того, чего на улицах сотни; у остановок и киосков пропал бы рисунок
 export const PARKED = ['parked_a', 'parked_b', 'parked_c', 'parked_d', 'parked_e', 'parked_f']; // tools/build_parked.mjs: те же кузова, что в потоке
 // какая доля граней остаётся вдали и насколько может сдвинуться край
-const MANY = { fence: [0.28, 0.04], guard_rail: [0.14, 0.06], bench: [0.28, 0.04], snow_drift: [0.28, 0.04], bikes: [0.28, 0.04], fence_sheet: [0.2, 0.08], fence_brick: [0.2, 0.08], fence_bars: [0.45, 0.06], ny_string: [0.2, 0.06], ny_flake: [0.3, 0.06], bridge_side: [0.3, 0.05], tunnel_ring: [0.3, 0.04], stop_warm: [0.35, 0.04], road_lamp: [0.5, 0.05], porch: [0.5, 0.05], site_crane: [0.4, 0.05], site_mixer: [0.35, 0.05], site_top: [0.3, 0.06], site_wall: [0.4, 0.04], ...Object.fromEntries(PARKED.map((name) => [name, [0.5, 0.08]])) };
+const MANY = { fence: [0.28, 0.04], guard_rail: [0.14, 0.06], bench: [0.28, 0.04], snow_drift: [0.28, 0.04], bikes: [0.28, 0.04], fence_sheet: [0.2, 0.08], fence_brick: [0.2, 0.08], fence_bars: [0.45, 0.06], ny_string: [0.2, 0.06], ny_flake: [0.3, 0.06], bridge_side: [0.3, 0.05], tunnel_ring: [0.3, 0.04], stop_warm: [0.35, 0.04], road_lamp: [0.5, 0.05], porch: [0.5, 0.05], site_crane: [0.4, 0.05], site_mixer: [0.35, 0.05], site_top: [0.3, 0.06], site_wall: [0.4, 0.04] };
 const CLOSE = { guard_rail: [0.45, 0.015], ny_string: [0.5, 0.02], tunnel_ring: [0.6, 0.015], ny_tree: [0.45, 0.02], flowerbed: [0.6, 0.015], bench: [0.6, 0.015], ...Object.fromEntries(PARKED.map((name) => [name, [0.72, 0.012]])) }; // этого много и вблизи
 const cuts = new Map();
 // вместо вещи — коробка тех же размеров и среднего цвета
@@ -165,7 +165,29 @@ function cut(name, [part, slack], key) {
   cuts.set(key, out);
   return out;
 }
-export const plainOf = (name) => (MANY[name] ? cut(name, MANY[name], name) : null);
+// машина попроще: краску, стёкла, хром и колёса упрощаем порознь, чтобы цвета не смешались. Кузов в модели разрезан по рёбрам — разрешаем их сшивать
+function car(name, part, slack, panes) {
+  const key = `${name}:${part}`, geo = shapes.get(name);
+  if (cuts.has(key) || !geo) return cuts.get(key) ?? null;
+  const { position: pos, extra } = geo.attributes, index = geo.index.array, sorts = new Map(), list = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const k = extra.getX(index[t]);
+    if (!sorts.has(k)) sorts.set(k, []);
+    sorts.get(k).push(index[t], index[t + 1], index[t + 2]);
+  }
+  for (const [k, own] of sorts) {
+    if (Math.abs(k + 5.2) < 0.05 && !panes) list.push(...own); // вблизи от упрощённых стёкол остались бы осколки
+    else list.push(...MeshoptSimplifier.simplify(new Uint32Array(own), pos.array, 3, Math.floor((own.length * part) / 3) * 3, slack, ['Permissive', 'Prune'])[0]);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [attr, value] of Object.entries(geo.attributes)) out.setAttribute(attr, value);
+  out.setIndex(new THREE.BufferAttribute(new Uint16Array(list), 1));
+  cuts.set(key, out);
+  return out;
+}
+export const plainOf = (name) => (name.startsWith('parked') ? car(name, 0.42, 0.05) : MANY[name] ? cut(name, MANY[name], name) : null);
+// стоящая машина за сотню метров: силуэт, цвет и тёмные стёкла
+export const deepOf = (name) => (name.startsWith('parked') ? car(name, 0.14, 0.2, true) : null);
 export const nearOf = (name) => (CLOSE[name] && cut(name, CLOSE[name], `${name}:near`)) || shapes.get(name);
 
 // вблизи вещь подробная, а в карту теней идёт простая: обе в одном списке граней, меняется только отрезок

@@ -13,7 +13,8 @@ import { wild } from './plots.js';
 import { HALF, PATH, arrows, lanesOf, without } from './joints.js';
 import { createLots, createSquares } from './lots.js';
 import { roofed } from './sink.js';
-import { addShape, bake, fuse, dimmed, loadStock, pairOf, plainOf, pulse, shape, stockMaterial, stockMany } from './stock.js';
+import { sifter } from './sift.js';
+import { addShape, bake, fuse, dimmed, loadStock, pairOf, plainOf, deepOf, pulse, shape, stockMaterial, stockMany } from './stock.js';
 import { facadeMaterial, facadeTexture, footMaterial, light, raise } from './houses.js';
 import { HOMES, WIDE } from './places.js';
 import { asphaltMaterial, boreMaterial, paintMaterial } from './asphalt.js';
@@ -1030,7 +1031,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       mesh.castShadow = false;
       mesh.userData.merry = name.startsWith('ny_');
       if (plainOf(name)) {
-        Object.assign(mesh.userData, { near: pairOf(name), plain: plainOf(name) });
+        Object.assign(mesh.userData, { near: pairOf(name), plain: plainOf(name), deep: deepOf(name), many: list.length > 3 });
         dimmed(mesh);
       }
       if (name === 'aircon_far') group.userData.cool = list;
@@ -1205,22 +1206,32 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     });
   };
 
+  const sieve = sifter();
   const api = {
     built: null, forgot: null, // кусок появился и убран: слушает wreck.js
     groups: () => shown.values(),
     // за кадр — не больше одного шага стройки, чтобы езда не дёргалась; all — построить сразу всё
-    update(x, z, see, rich, all = false) {
+    // look — куда смотрит камера; null — нужно и то, что за спиной (зеркала)
+    update(x, z, see, rich, all = false, look = null) {
+      sieve.look(x, z, look);
       ground.position.set(Math.round(x / 8) * 8, 0, Math.round(z / 8) * 8);
       for (const lot of lots) lot.visible = Math.hypot(lot.position.x - x, lot.position.z - z) < see * TILE + 140; // дальше всё равно туман
       for (const group of shown.values()) {
         const away = Math.hypot(Math.max(0, Math.abs(group.position.x + TILE / 2 - x) - TILE / 2), Math.max(0, Math.abs(group.position.z + TILE / 2 - z) - TILE / 2));
         if (group.userData.barriers && away < 30) lifts(group, { x, z });
-        for (const o of group.children) {
+        for (let n = 0; n < group.children.length; n++) {
+          const o = group.children[n];
+          if (o.userData.part) continue; // списки sift.js: они всегда в конце
           if (o.userData.casts) o.castShadow = away < 64; // дальше карта теней не достаёт
           if (o.userData.reach) o.visible = away < o.userData.reach * (0.45 + rich * 0.55);
           if (o.userData.merry) o.visible = !!light.festive.value; // выбрали лето — гирлянд нет
-          if (o.userData.plain) o.geometry = away < (o.userData.close ?? 30) && rich > 0.3 ? o.userData.near : o.userData.plain;
           if (hidden.size && hidden.has(o)) o.visible = false;
+          if (!o.userData.plain) continue;
+          if (o.userData.many && o.visible && away < 110) sieve.show(group, o, rich > 0.3);
+          else {
+            if (o.userData.many) sieve.hide(o);
+            o.geometry = away < (o.userData.close ?? 30) && rich > 0.3 ? o.userData.near : (away >= 110 && o.userData.deep) || o.userData.plain;
+          }
         }
       }
       refresh(x, z, rich);

@@ -261,15 +261,14 @@ function settled(name, empty = false) {
   kit.userData.settled = true;
   return kit.clone();
 }
-export const LIFT = 0.075; // руль выше, чем в моделях: приборы видны сквозь него, как у настоящего водителя
 export async function makeCockpit(kind, { dials, media, radio, phone }, mirrors, tints) {
   const { cabin } = CARS[kind], { drop, tilt: lean, tree: hung, phone: hold, lift } = CABINS[cabin], classic = cabin === 'classic', name = { modern: 'cockpit' }[cabin] ?? `cockpit_${cabin}`, lights = [];
   await Promise.all([load(`cabins/${cabin}`), load('cabins/mirrors'), load('cabins/driver')]);
   const root = new THREE.Group(), wheel = new THREE.Group(), tilt = new THREE.Group();
   root.add(settled(name, true));
   wheel.add(settled(name.replace('cockpit', 'steering')));
-  tilt.position.set(0, (lift ?? LIFT) - drop, 0.52);
-  tilt.rotation.x = -lean;
+  tilt.position.set(0, lift - drop, 0.52);
+  tilt.rotation.x = lean; // верх обода дальше от водителя, чем низ
   root.add(tilt.add(wheel));
   const driver = createDriver({ kit: (n) => settled(n), root, tilt, steering: wheel, ...tints });
   // телефон в держателе справа от руля, экраном к водителю

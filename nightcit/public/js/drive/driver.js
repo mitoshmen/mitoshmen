@@ -33,7 +33,7 @@ export function createGrip(side) {
 }
 
 const BACK = new THREE.Vector3(0, 0, -1), WRIST = new THREE.Vector3(-0.03, 0.004, -0.0984); // запястье в осях кисти (tools/build_driver.py)
-const FORE = 0.265, UPPER = 0.36;
+const FORE = 0.265, UPPER = 0.36, SLIM = new THREE.Vector3(0.84, 0.84, 1); // рукав у самых глаз: в толщину настоящего он закрывал бы пол-экрана
 const a = new THREE.Vector3(), b = new THREE.Vector3(), way = new THREE.Vector3(), pole = new THREE.Vector3();
 
 // ткань вблизи не такая яркая, как палитра образа
@@ -82,6 +82,7 @@ export function createDriver({ kit, root, tilt, steering, skin, cloth }) {
     fore.add(part('driver_fore'));
     upper.add(part('driver_upper'));
     if (side > 0) for (const g of [hand, fore, upper]) g.children[0].scale.x *= -1; // левая — зеркало правой
+    for (const g of [fore, upper]) g.children[0].scale.multiply(SLIM);
     tilt.add(hand);
     root.add(fore, upper);
     return { side, hand, fore, upper, grip, shoulder: new THREE.Vector3(side * 0.2, -0.29, -0.2), wrist: WRIST.clone().setX(WRIST.x * -side) };
