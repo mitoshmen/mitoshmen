@@ -542,7 +542,7 @@ def build(gender):
         xs, ys = [p.x for p in pts], [p.y for p in pts]
         return max(abs(min(xs)), max(xs)), (max(ys) - min(ys)) / 2, (max(ys) + min(ys)) / 2
 
-    def skirt(name, hem_z, flare, mat, open_front=False, rows=14, seg=40, band=None):
+    def skirt(name, hem_z, flare, mat, open_front=False, rows=14, seg=40, band=None, pad=0.022, front='orn'):
         hx, hy, cy = ring_extent(hips_z)
         wx, wy, wcy = ring_extent(waist_z)
         vl, wl, fl, fm, fuv = [], [], [], [], []
@@ -551,8 +551,8 @@ def build(gender):
             t = r / rows
             z = waist_z + (hem_z - waist_z) * t
             k = min(1.0, t * 3.5)
-            rx = wx + 0.022 + (hx - wx) * k + flare * t
-            ry = wy + 0.022 + (hy - wy) * k + flare * t
+            rx = wx + pad + (hx - wx) * k + flare * t
+            ry = wy + pad + (hy - wy) * k + flare * t
             y0 = wcy + (cy - wcy) * k
             y_mid[r] = y0
             for s in range(seg):
@@ -571,8 +571,8 @@ def build(gender):
                 fl.append([a, a + seg, b + seg, b])
                 fm.append(mat)
                 hem = band and r >= rows - band
-                front = open_front and s in (1, seg - 2)
-                if hem or front:
+                edge = open_front and s in (1, seg - 2)
+                if hem or edge:
                     # лента чуть снаружи ткани
                     quad = [a, a + seg, b + seg, b]
                     start = len(vl)
@@ -581,7 +581,7 @@ def build(gender):
                         vl.append(vl[q] + out * 0.003)
                         wl.append(wl[q])
                     fl.append([start, start + 1, start + 2, start + 3])
-                    fm.append('orn')
+                    fm.append('orn' if hem else front)
                     if hem:
                         top = (rows - band)
                         v0, v1 = (r - top) / band, (r + 1 - top) / band
@@ -635,8 +635,15 @@ def build(gender):
     cloth('hat_band', cap, 'orn', 0.017, keep=lambda c: min(c.z - cap_base, cap_base + 0.013 - c.z),
           uvf=lambda c: (around(c) * 1.5, (c.z - cap_base) / 0.013))
 
-    animate(rig_ob, gender)
     OUT.mkdir(parents=True, exist_ok=True)
+    if __import__('os').environ.get('WEAR'):  # только гардероб: свой файл без тела и движений
+        for ob in [o for o in bpy.data.objects if o.type == 'MESH']:
+            bpy.data.objects.remove(ob)
+        import wardrobe
+        wardrobe.sew({**locals(), 'AROUND': AROUND}, material)
+        bpy.ops.export_scene.gltf(filepath=str(OUT / f'wear_{gender}.glb'), export_format='GLB', export_animations=False, export_apply=False, export_yup=True)
+        return
+    animate(rig_ob, gender)
     bpy.ops.export_scene.gltf(filepath=str(OUT / f'{gender}.glb'), export_format='GLB',
                               export_animation_mode='ACTIONS', export_apply=False, export_yup=True,
                               export_image_format='JPEG', export_image_quality=90)

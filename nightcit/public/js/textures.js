@@ -84,7 +84,8 @@ export const ornament = texture(256, 128, (g, w, h) => drawHorns(g, w, h));
 export function dress(material) {
   const name = material.name;
   if (name === 'orn') material.map = ornament;
-  else if (name === 'cloth' || name === 'cloth2' || name === 'vest' || name === 'shirt') material.map = weave;
+  else if (name === 'cloth' || name === 'cloth2' || name === 'vest' || name === 'shirt' || name === 'suit' || name === 'velvet' || name === 'sport' || name === 'felt') material.map = weave;
+  else if (name === 'fur') material.map = material.bumpMap = strands;
   else if (name === 'hair') {
     material.map = strands;
     material.roughness = 0.45;

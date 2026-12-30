@@ -237,14 +237,15 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     fx?.dress(season);
     if (warmMan === climate.warm) return;
     warmMan = climate.warm;
-    if (man) { // пуховик снят или надет
-      const old = man;
-      man = null;
-      if (old.root.parent) {
-        old.root.parent.remove(old.root);
-        if (self()) scene.add(man.root);
-      }
-    }
+    redress(); // пуховик снят или надет
+  }
+  function redress() {
+    if (!man) return;
+    const old = man;
+    man = null;
+    if (!old.root.parent) return;
+    old.root.parent.remove(old.root);
+    if (self()) scene.add(man.root);
   }
   climate.turned = seasonTurned;
 
@@ -2426,6 +2427,11 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     weather: (m) => m && climate.heard(m),
     wrecked: ({ t, ...m }) => (wreck ? wreck.put(m, m.ago ?? 0) : broken.push(m)),
     dented: (id, list) => scars.set(id, list),
+    dressed(id) { // без номера — сам игрок
+      if (id === undefined) return redress();
+      const t = drivers.get(id);
+      if (t?.man) scene.remove(t.man.root), (t.man = null), (t.job = undefined);
+    },
     get wreck() { return wreck; },
     get climate() { return climate; },
     homes: (list) => {

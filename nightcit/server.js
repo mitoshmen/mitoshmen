@@ -100,7 +100,7 @@ const coins = (id, why) => { // why — строка для выписки в т
   if (!sockets.has(id)) return;
   const p = room.players.get(id);
   if (p.account) door.touch(p.account);
-  send(sockets.get(id), { t: 'coins', why, coins: p.coins, sim: p.sim, save: p.save, plate: p.plate, owned: p.owned, cars: p.cars, debt: p.debt, biz: p.biz, fed: p.fed, cards: p.cards, plans: p.plans, phone: p.phone, wallet: p.account ? null : wallet.save(p) });
+  send(sockets.get(id), { t: 'coins', why, coins: p.coins, sim: p.sim, save: p.save, plate: p.plate, owned: p.owned, cars: p.cars, debt: p.debt, biz: p.biz, fed: p.fed, cards: p.cards, plans: p.plans, phone: p.phone, wear: p.wear, wallet: p.account ? null : wallet.save(p) });
 };
 
 const LIKE = 50; // тенге автору за сердечко
@@ -339,6 +339,11 @@ wss.on('connection', (ws, req) => {
       const done = room.tune(me.id, m);
       if (!done.error) coins(me.id, 'Тюнинг');
       send(ws, { t: 'tune', slot: m.slot, item: m.item, ...done });
+    } else if (m.t === 'wear' && every('wear', 250)) {
+      const done = room.dress(me.id, m);
+      if (m.do === 'buy' && !done.error) coins(me.id, 'Одежда');
+      send(ws, { t: 'wear', do: m.do, i: m.i, ...done });
+      if (!done.error) broadcast({ t: 'look', id: me.id, look: done.look }, me.id);
     } else if (m.t === 'trade' && every('trade', 250)) {
       const done = room.trade(me.id, m);
       if (!done.error) coins(me.id, { buy: 'Автосалон', sell: 'Продажа машины', repay: 'Кредит', biz: 'Покупка бизнеса', cash: 'Доход бизнеса' }[m.do]);

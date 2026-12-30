@@ -27,6 +27,7 @@ const PATHS = {
   sim: 'M11 5h18l9 9v29H11ZM18 24h13v12H18ZM24 24v12',
   gear: 'M8 13h20M36 13h4M32 8v10M8 24h4M20 24h20M16 19v10M8 35h18M34 35h6M30 30v10',
   friends: 'M17 23a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM3 41c0-9 6-13 14-13s14 4 14 13M32 8a7.500 7.500 0 0 1 0 14M37 29c5 2 8 6 8 12',
+  coat: 'M18 6 8 12 4 26l7 3 2-6v19h22V23l2 6 7-3-4-14-10-6c-1 5-11 5-12 0Z',
   cart: 'M5 8h6l5 24h20l5-17H13M19 40a2 2 0 1 0 .1 0M33 40a2 2 0 1 0 .1 0',
   sky: 'M14 37a9 9 0 0 1-.6-18A12 12 0 0 1 36 21.500a8 8 0 0 1-1 15.500Z',
   play: 'M15 8v32l26-16Z', pause: 'M16 8v32M32 8v32', next: 'M10 9v30l22-15ZM38 9v30', prev: 'M38 9v30L16 24ZM10 9v30',
@@ -52,7 +53,7 @@ const HOME = [
   ['kaspi', 'Каспий', 'bank', '#e4322b', '#b1130f'], ['fridom', 'Freedom', 'leaf', '#35b95a', '#0c7a3a'], ['chat', 'Хат', 'chat', '#21b8a6', '#0b7f78'], ['calls', 'Звонки', 'call', '#5ed16b', '#23973a'],
   ['suret', 'Сурет', 'photo', '#ff8a3d', '#d3328f'], ['music', 'Әндер', 'note', '#8b6bff', '#3b2bb8'], ['radio', 'Радио', 'radio', '#ffb53d', '#e0700f'], ['homes', 'Үйлер', 'home', '#4aa8ff', '#1762c9'],
   ['map', 'Карта', 'map', '#6ed3a0', '#268a62'], ['work', 'Дела', 'work', '#c79a62', '#7e5428'], ['sim', 'SIM', 'sim', '#8f9bb0', '#4b566b'], ['sky', 'Погода', 'sky', '#79c3f5', '#3a78bd'],
-  ['sulpak', 'Сулпак', 'cart', '#ff7a45', '#d8241f'], ['friends', 'Игроки', 'friends', '#f27aa0', '#b23263'], ['gear', 'Настройки', 'gear', '#9aa0a8', '#50555d'],
+  ['kiim', 'Киім', 'coat', '#8a4bd6', '#c2334d'], ['sulpak', 'Сулпак', 'cart', '#ff7a45', '#d8241f'], ['friends', 'Игроки', 'friends', '#f27aa0', '#b23263'], ['gear', 'Настройки', 'gear', '#9aa0a8', '#50555d'],
 ];
 // эти листы уже есть в игре: телефон открывает их у себя на экране или нажимает их кнопку
 const SHEETS = { radio: 'radio', homes: 'flats' }, BUTTONS = { map: 'd-map', work: 'd-work', sky: 'd-sky', friends: 'd-friends', gear: 'd-setup' };
@@ -60,7 +61,7 @@ const SHEETS = { radio: 'radio', homes: 'flats' }, BUTTONS = { map: 'd-map', wor
 export function createPhone({ send, note, me, clock, drive, voice, sound }) {
   const $ = (id) => document.getElementById(id);
   const state = {
-    me, coins: 0, sim: null, save: null, cards: {}, plans: [], phone: [-1, 0], book: [], posts: null,
+    me, coins: 0, sim: null, save: null, cards: {}, plans: [], phone: [-1, 0], wear: 0, book: [], posts: null,
     chats: read('chats', {}), history: read('history', []), bans: read('bans', []), unread: 0,
     put(key) { write(key, state[key]); },
   };
@@ -264,11 +265,15 @@ export function createPhone({ send, note, me, clock, drive, voice, sound }) {
       }
       known = m.coins;
       const fresh = !state.sim && m.sim;
-      Object.assign(state, { coins: m.coins, sim: m.sim ?? null, save: m.save ?? null, debt: m.debt ?? 0, cards: m.cards ?? {}, plans: m.plans ?? [], phone: m.phone ?? [-1, 0] });
+      Object.assign(state, { coins: m.coins, sim: m.sim ?? null, save: m.save ?? null, debt: m.debt ?? 0, cards: m.cards ?? {}, plans: m.plans ?? [], phone: m.phone ?? [-1, 0], wear: m.wear ?? 0 });
       root.dataset.phone = PHONES[state.phone[0]]?.id ?? '';
       if (fresh) for (const number of state.bans) send({ t: 'phone', do: 'ban', number });
       if (!root.hidden) bar();
-      refresh('kaspi', 'fridom', 'sim', 'sulpak');
+      refresh('kaspi', 'fridom', 'sim', 'sulpak', 'kiim');
+    },
+    dressed(m) {
+      if (m.do === 'buy') tones.tap();
+      refresh('kiim');
     },
     answer(m) {
       if (answers[m.do]) answers[m.do](m);

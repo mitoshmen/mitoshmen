@@ -1,4 +1,5 @@
 // Два банка и магазин техники на экране телефона. Правила и цены — ../bank.js, решает всегда сервер.
+import { ITEMS, has } from '../wardrobe.js';
 import { BANKS, CASH, DESIGN, PHONES, WAYS, backOf, owes, partOf, tipOf, today } from '../bank.js';
 import { DAY, RATE, SEND_MAX, TOP, grown, showNumber } from './rules.js';
 
@@ -108,22 +109,43 @@ export function createBanks({ state, send, tell, note, el, icon, money, tones, o
     return [el('h3', { textContent: 'Сколько нужно' }), el('div', { className: 'bk-cash' }, CASH.map((n) => el('button', { type: 'button', on: () => act('loan', { sum: n }) }, el('b', { textContent: money(n) }), el('small', { textContent: `вернуть ${money(backOf(n))}` })))), el('p', { className: 'ph-hint', textContent: 'Деньги приходят сразу. Возвращается сам: четверть с каждого заработка.' })];
   }
 
+  const ways = (draw) => el('div', { className: 'ph-tabs', role: 'radiogroup', ariaLabel: 'Как платить' }, [['card', 'Картой'], ['red', 'Red ×3'], ['plan', 'Рассрочка ×12']].map(([id, title]) => el('button', { type: 'button', role: 'radio', ariaChecked: String(how === id), ariaSelected: String(how === id), textContent: title, on: () => {
+    how = id;
+    draw();
+  } })));
+  const priceTag = (price) => (how === 'card' ? money(price) : `${money(Math.ceil(price / WAYS[how].parts))} × ${WAYS[how].parts}`);
+
+  // ---------- «Киім»: одежда ----------
+  const FREE = ['Городская', 'Костюм', 'Ұлттық'], DYES = [0x3aa6ff, 0xc2334d, 0x1f8a63, 0x6a48b8, 0xe9e5dc, 0x23242c];
+  function kiim() {
+    const look = state.me()?.look;
+    if (!look) return;
+    const put = (more) => send({ t: 'wear', do: 'look', look: { ...look, ...more } });
+    const seen = document.querySelector('.kiim')?.scrollTop ?? 0;
+    kit.show(el('div', { className: 'ph-app one kiim' }, head('Киім'), ways(kiim),
+      el('div', { className: 'bk-dyes', role: 'radiogroup', ariaLabel: 'Цвет' }, DYES.map((c, i) => el('button', { type: 'button', role: 'radio', ariaChecked: String(look.color === c), ariaLabel: `Цвет ${i + 1}`, style: { background: `#${c.toString(16).padStart(6, '0')}` }, on: () => put({ color: c }) }))),
+      el('div', { className: 'ph-tabs' }, FREE.map((t, i) => el('button', { type: 'button', ariaSelected: String(look.outfit === i), textContent: t, on: () => put({ outfit: i }) })), el('button', { type: 'button', ariaSelected: String(look.hat === 1), textContent: 'Тақия', on: () => put({ hat: look.hat === 1 ? 0 : 1 }) })),
+      el('div', { className: 'bk-shop' }, ITEMS.map((it, i) => {
+        const own = has(state.wear, i), on = look[it.slot] === it.v;
+        return el('article', { className: on ? 'now' : '' }, el('img', { src: `img/wear/${look.g ? 'f' : 'm'}-${it.id}.webp`, alt: '', width: 300, height: 360, loading: 'lazy' }), el('b', { textContent: it.titles[look.g] }), el('small', { textContent: (look.g && it.aboutF) || it.about }),
+          button(on ? 'Снять' : own ? 'Надеть' : priceTag(it.price), () => (own ? put({ [it.slot]: on ? 0 : it.v }) : send({ t: 'wear', do: 'buy', i, how })), own ? '' : 'main'));
+      }))));
+    document.querySelector('.kiim').scrollTop = seen; // остаёмся там, где листали
+  }
+
   // ---------- «Сулпак»: телефоны ----------
   function sulpak() {
-    const [now, mask] = state.phone, ways = [['card', 'Картой'], ['red', 'Red ×3'], ['plan', 'Рассрочка ×12']];
+    const [now, mask] = state.phone;
     kit.show(el('div', { className: 'ph-app one sulpak' }, head('Сулпак'), el('p', { className: 'ph-hint', textContent: 'На хорошем телефоне заказы видно раньше: такси и доставка платят больше.' }),
-      el('div', { className: 'ph-tabs', role: 'radiogroup', ariaLabel: 'Как платить' }, ways.map(([id, title]) => el('button', { type: 'button', role: 'radio', ariaChecked: String(how === id), ariaSelected: String(how === id), textContent: title, on: () => {
-        how = id;
-        sulpak();
-      } }))), el('div', { className: 'bk-shop' }, PHONES.map((p, i) => {
-        const own = (mask >> i) & 1, part = how === 'card' ? 0 : Math.ceil(p.price / WAYS[how].parts);
+      ways(sulpak), el('div', { className: 'bk-shop' }, PHONES.map((p, i) => {
+        const own = (mask >> i) & 1;
         return el('article', { className: now === i ? 'now' : '' }, el('img', { src: pic(p.id), alt: '', width: 480, height: 500, loading: 'lazy' }), el('b', { textContent: p.title }), el('small', { textContent: p.about }), el('span', { textContent: `+${Math.round(p.tip * 100)}% к заказам` }),
-          button(now === i ? 'В руках' : own ? 'Взять в руки' : part ? `${money(part)} × ${WAYS[how].parts}` : money(p.price), () => now !== i && act('phone', { i, how }), own ? '' : 'main'));
+          button(now === i ? 'В руках' : own ? 'Взять в руки' : priceTag(p.price), () => now !== i && act('phone', { i, how }), own ? '' : 'main'));
       }))));
   }
 
   return {
-    screens: { kaspi, fridom, sulpak },
+    screens: { kaspi, fridom, sulpak, kiim },
     leave() { paying = null; wait = false; making = null; },
     get making() { return making; },
     booked: () => tab.kaspi === 'send' && !paying && !making && kaspi(),

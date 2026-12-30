@@ -38,7 +38,8 @@ import { astanaClock, daylight, now as astanaNow } from './astana.js';
 import { account, keepUp, onLeave, stopped } from './account.js';
 import { openReader, closeReader, reading } from './reader.js';
 import { TOWN, TOWNS, arrived, moveTo } from './drive/towns.js';
-import { makeAvatar, animate, loadModels, OPTIONS } from './avatar.js';
+import { makeAvatar, animate, loadModels, addOwned, OPTIONS } from './avatar.js';
+import { cleanLook } from './wardrobe.js';
 
 const $ = (id) => document.getElementById(id);
 const keys = new Set();
@@ -76,8 +77,13 @@ addEventListener('resize', resize);
 resize();
 
 // --- вход и выбор персонажа ---
-const look = { g: 0, outfit: 0, hair: 0, hairColor: 0, skin: 1, color: 0x3aa6ff, hat: false };
-try { Object.assign(look, JSON.parse(localStorage.getItem('nightcit-look'))); } catch {}
+const look = { g: 0, outfit: 0, hair: 0, hairColor: 0, skin: 1, color: 0x3aa6ff, hat: 0, glass: 0, watch: 0 };
+try {
+  const mine = Number(localStorage.getItem('nightcit-wear')) || 0;
+  addOwned(mine);
+  Object.assign(look, cleanLook(JSON.parse(localStorage.getItem('nightcit-look')) ?? look, mine));
+} catch { /* память закрыта: обычный образ */ }
+const keepLook = () => { try { localStorage.setItem('nightcit-look', JSON.stringify(look)); } catch { /* память закрыта */ } };
 
 const PREVIEW = new THREE.Vector3(0, 0, 16);
 const lamp = new THREE.PointLight(0xfff0dd, 14, 9);
@@ -123,7 +129,7 @@ function buildOptions() {
         look[key] = value;
         row.querySelectorAll('button').forEach((x) => (x.ariaChecked = String(x === b)));
         if (key === 'g') nameHair();
-        localStorage.setItem('nightcit-look', JSON.stringify(look));
+        keepLook();
         showPreview();
       };
       row.append(b);
@@ -337,9 +343,34 @@ const handlers = {
     Object.assign(me, { coins: m.coins, plate: m.plate, cars: m.cars, debt: m.debt, biz: m.biz, fed: m.fed });
     $('coins').textContent = `${tg(m.coins)}`;
     if (m.wallet) try { localStorage.setItem('nightcit-wallet', m.wallet); } catch {}
+    try { localStorage.setItem('nightcit-wear', m.wear ?? 0); } catch { /* память закрыта */ }
     drive.owned(m.owned);
     drive.money(m.coins, m.plate);
     phone.coins(m);
+  },
+  // переоделись: сами или кто-то рядом
+  wear(m) {
+    if (m.error) return note(m.error, 4000);
+    me.look = m.look;
+    Object.assign(look, m.look);
+    keepLook();
+    const old = avatar.root, on = old.parent;
+    avatar = makeAvatar(me.name, me.look);
+    avatar.root.position.copy(old.position);
+    avatar.root.rotation.copy(old.rotation);
+    if (on) on.remove(old), on.add(avatar.root);
+    drive.dressed();
+    phone.dressed(m);
+  },
+  look(m) {
+    const o = others.get(m.id);
+    if (!o) return;
+    o.p.look = m.look;
+    scene.remove(o.a.root);
+    addOther(o.p);
+    others.get(m.id).a.root.visible = seen(o.p);
+    drive.dressed(m.id);
+    tau.dressed(m.id);
   },
   weather(m) { drive.weather(m.now); },
   wreck(m) { drive.wrecked(m); },

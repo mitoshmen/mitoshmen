@@ -1,3 +1,4 @@
+import { buyWear, cleanLook, cleanWear } from '../public/js/wardrobe.js';
 import { FED, LIMIT, START, buyBiz, buyCar, classOf, CLASSES, cleanBiz, cleanDay, collect, earn, greet, ownsCar, repay, sellCar, tg } from '../public/js/money.js';
 import { CARS, isCar, offOf } from '../public/js/drive/physics.js';
 import { CAN, KINDS, price, tankOf } from '../public/js/drive/care.js';
@@ -34,20 +35,6 @@ const AGAIN = 10 * 60000; // нарушил снова за десять мин�
 const HEIST = { sum: [9_000, 15_000], fine: 12_000, every: 20 * 60e3, bank: 3 * 60e3, crack: 2_500, chase: 25_000, locks: 3 }; // добыча с замка, штраф, перерывы грабителя и банка, мс
 const POLICE = { heist: 0, wrong: 4_000, dark: 500, drift: 2_000, red: 1_500, crash: 2_000, ram: 5_000, wanted: 2_000, flee: 4_000 };
 
-// Сколько вариантов у каждой настройки; порядок совпадает с public/js/avatar.js
-export const LOOK = { g: 2, outfit: 3, hair: 3, hairColor: 5, skin: 4 };
-
-export function cleanLook(look) {
-  const out = {};
-  for (const [key, n] of Object.entries(LOOK)) {
-    const v = look?.[key];
-    out[key] = Number.isInteger(v) && v >= 0 && v < n ? v : 0;
-  }
-  out.color = Number.isInteger(look?.color) ? look.color & 0xffffff : 0x3aa6ff;
-  out.hat = look?.hat === true;
-  return out;
-}
-
 const clean = (s, max) => String(s ?? '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // где может стоять гость: в городских помещениях, на Көк-Төбе или в квартире
@@ -77,7 +64,7 @@ export class Room {
       id: this.#nextId++,
       name: clean(name, 16) || 'Қонақ',
       town: isTown(town) ? town : 'almaty', // по какому городу едет; помещения у всех общие
-      look: cleanLook(look),
+      look: cleanLook(look, saved && !twin ? saved.wear : 0),
       x: (Math.random() - 0.5) * 4, z: 8, ry: Math.PI,
       sit: false, coins: saved && !twin ? saved.coins : START_COINS, plate: null,
     };
@@ -92,7 +79,7 @@ export class Room {
     Object.defineProperty(p, 'owned', { value: cleanOwned(saved && !twin ? saved.owned : null), writable: true });
     // имущество: купленные машины, остаток кредита, бизнес [маска, когда забирали], бонус [день, серия], до какого времени сыт
     const mine = saved && !twin ? saved : null;
-    for (const [key, value] of Object.entries({ cars: [...(mine?.cars ?? [])], debt: mine?.debt ?? 0, biz: cleanBiz(mine?.biz), day: cleanDay(mine?.day), fed: 0, cards: cleanCards(mine?.cards), plans: cleanPlans(mine?.plans), phone: cleanPhone(mine?.phone) })) Object.defineProperty(p, key, { value, writable: true });
+    for (const [key, value] of Object.entries({ cars: [...(mine?.cars ?? [])], debt: mine?.debt ?? 0, biz: cleanBiz(mine?.biz), day: cleanDay(mine?.day), fed: 0, cards: cleanCards(mine?.cards), plans: cleanPlans(mine?.plans), phone: cleanPhone(mine?.phone), wear: cleanWear(mine?.wear) })) Object.defineProperty(p, key, { value, writable: true });
     Object.defineProperty(p, 'best', { value: cleanBest(saved && !twin ? saved.best : null) }); // рекорды в гонках
     Object.defineProperty(p, 'race', { value: null, writable: true });
     // квартира: jk −1 — нет; lit — горит ли свет, open — пускают ли гостей. p.at — в чьей квартире сейчас (видно всем)
@@ -167,6 +154,15 @@ export class Room {
     if (m.do === 'loan') return lend(p, m.sum);
     if (m.do === 'clear') return clear(p, m.i);
     return m.do === 'phone' ? takePhone(p, m.i, m.how) : { error: 'Непонятный запрос' };
+  }
+
+  // гардероб: купить вещь или переодеться в своё. Возвращает { look } или { error }
+  dress(id, m = {}) {
+    const p = this.players.get(id);
+    if (!p) return { error: 'Сначала войдите в город' };
+    if (m.do === 'buy') return buyWear(p, m.i, m.how);
+    p.look = cleanLook(m.look, p.wear);
+    return { look: p.look };
   }
 
   // звонок: оба с симкой, никто не занят и не в чёрном списке. Возвращает собеседника или { error }

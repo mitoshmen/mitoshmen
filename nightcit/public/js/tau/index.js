@@ -566,5 +566,9 @@ export function createTau({ renderer, send, note, keys, stick, view, me, others,
     tune(dt);
   }
 
-  return { load, enter, leave, frame, key, hello, answer, get active() { return active; }, debug: { r, scene, camera, stand, begin, put, get race() { return race; }, get line() { return line; }, get land() { return land; }, get relief() { return relief; }, get things() { return things; }, get spots() { return spots; }, set level(v) { level = v; asked = false; setLevel(); }, get level() { return level; } } };
+  const dressed = (id) => { // переоделся: соберём заново в следующем кадре
+    const o = crowd.get(id);
+    if (o) scene.remove(o.root), crowd.delete(id);
+  };
+  return { load, enter, leave, frame, key, hello, answer, dressed, get active() { return active; }, debug: { r, scene, camera, stand, begin, put, get race() { return race; }, get line() { return line; }, get land() { return land; }, get relief() { return relief; }, get things() { return things; }, get spots() { return spots; }, set level(v) { level = v; asked = false; setLevel(); }, get level() { return level; } } };
 }

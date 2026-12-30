@@ -1,6 +1,6 @@
 // Лента «моментов». Вместо картинок хранится, кто, где и как стоял: телефон зрителя сам
 // разыгрывает сценку в 3D. Поэтому загрузить постороннее фото в игру нельзя.
-import { cleanLook, within } from './room.js';
+import { within } from './room.js';
 
 const POSES = ['idle', 'dance', 'sit'];
 const clean = (s, max) => String(s ?? '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -18,7 +18,7 @@ export class Moments {
     const { x, z, ry, y = 0, hour = 20 } = data;
     if (![x, z, ry, y, hour].every(Number.isFinite)) return null;
     const item = {
-      id: this.#nextId++, by: author.id, name: author.name, look: cleanLook(author.look),
+      id: this.#nextId++, by: author.id, name: author.name, look: { ...author.look },
       ...within(x, y, z), ry,
       pose: POSES.includes(data.pose) ? data.pose : 'idle', hour: clamp(Math.floor(hour), 0, 23),
       caption: clean(data.caption, 80), liked: new Set(), reported: new Set(),
