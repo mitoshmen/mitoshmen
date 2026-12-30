@@ -32,14 +32,15 @@ void main() {
   col += vec3(1.0, 0.86, 0.66) * (pow(s, 6.0) * 0.1 + pow(s, 48.0) * 0.26 + pow(s, 420.0) * 0.9 + pow(s, 3000.0) * 2.5) * day * clear;
   col += vec3(1.0, 0.9, 0.72) * smoothstep(0.9997, 0.99985, s) * 9.0 * day * clear;
   vec2 lie = d.xz / (h + 0.16);
-  float drift = time * (0.004 + 0.006 * veil), puffs = fbm(lie * 1.1 + drift), over = smoothstep(0.45, 1.0, veil), rim0 = smoothstep(0.0, 0.18, h);
-  float clouds = max(smoothstep(0.6 - 0.5 * veil, 0.95 - 0.45 * veil, puffs), over) * rim0, lit = 0.6, wisps = 0.0;
+  float drift = time * (0.004 + 0.006 * veil), puffs = fbm(lie * 1.1 + drift) + (fine > 0.5 ? (fbm(lie * 4.3 + drift * 1.6) - 0.47) * 0.42 : 0.0), over = smoothstep(0.45, 1.0, veil), rim0 = smoothstep(0.0, 0.18, h);
+  float clouds = max(smoothstep(0.56 - 0.42 * veil, 0.78 - 0.34 * veil, puffs), over) * rim0, lit = 0.6, wisps = 0.0;
   if (fine > 0.5) {
     // сторона облака к солнцу светлая, другая в тени; выше — тонкие перистые
-    lit = clamp(0.5 + (puffs - fbm(lie * 1.1 + drift + normalize(sun.xz + 1e-4) * 0.16)) * 3.2, 0.0, 1.0);
+    vec2 off = normalize(sun.xz + 1e-4) * 0.14;
+    lit = clamp(0.52 + (puffs - fbm((lie + off) * 1.1 + drift) - (fbm((lie + off * 0.5) * 4.3 + drift * 1.6) - 0.47) * 0.42) * 3.4 - 0.35 * smoothstep(0.55, 0.95, puffs), 0.0, 1.0);
     vec2 veins = vec2(dot(lie, vec2(0.8, 0.6)) * 0.55, dot(lie, vec2(-0.6, 0.8)) * 2.6) + drift * 0.5;
     veins.y += noise(veins * 1.7) * 0.8;
-    wisps = smoothstep(0.42, 0.85, fbm(veins)) * 0.5 * rim0 * (1.0 - over) * (1.0 - clouds);
+    wisps = smoothstep(0.42, 0.85, fbm(veins)) * 0.22 * rim0 * (1.0 - over) * (1.0 - clouds);
   }
   vec3 bright = mix(low * 1.05, vec3(1.0), 0.72) * mix(0.16, 1.12, day), shade0 = mix(low, top, 0.35) * mix(0.42, 0.82, day);
   bright = mix(bright, vec3(1.0, 0.62, 0.38) * 1.05, dusk * 0.7 * (0.35 + 0.65 * aim));
@@ -122,7 +123,7 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
   vec3 wood = mix(uWoodA, uWoodB, smoothstep(40.0, 230.0 + uLine * 0.5, high));
   diffuseColor.rgb *= mix(wood, vec3(0.84, 0.9, 1.0), snow);
 }`)
-      .replace('#include <opaque_fragment>', 'outgoingLight = mix(haze, outgoingLight, (0.12 + 0.88 * smoothstep(-10.0, 170.0, vSlope.y)) * (1.0 - veiled));\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(haze, outgoingLight, (0.3 + 0.7 * smoothstep(-20.0, 120.0, vSlope.y)) * (1.0 - veiled));\n#include <opaque_fragment>');
   };
   const ridge = new THREE.Mesh(slopes, cover), rock = [{ material: cover, own: cover.color.clone() }];
   ridge.renderOrder = 8;
@@ -231,10 +232,10 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
       hemi.color.copy(top).lerp(c(0xf6e6d8).lerp(c(0xffffff), day), 0.45 + day * 0.35);
       hemi.groundColor.copy(low).multiplyScalar(0.62);
       hemi.intensity = (1.4 - day * 0.28) * (1 + dull * day * 0.35);
-      scene.fog.color.copy(low);
-      haze.value.copy(low);
+      scene.fog.color.copy(low).lerp(top, 0.1 + 0.16 * dusk);
+      haze.value.copy(scene.fog.color);
       scene.fog.far = (see * 200 + 40) * (1 - 0.78 * Math.min(1, fog * 1.05));
-      scene.fog.near = scene.fog.far * 0.29 * (1 - 0.92 * Math.min(1, fog * 1.2));
+      scene.fog.near = scene.fog.far * 0.42 * (1 - 0.92 * Math.min(1, fog * 1.2));
       const key = [day * 25, dull * 5, cover * 4, fog * 3].map(Math.round).join();
       if (key !== reflected) {
         reflected = key;

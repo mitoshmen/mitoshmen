@@ -342,7 +342,7 @@ wss.on('connection', (ws, req) => {
         if (m.do === 'door' && !me.home.open) seeOff(me.id);
         if (!done.error && (m.do === 'buy' || m.do === 'item')) coins(me.id, m.do === 'buy' ? 'Недвижимость' : 'Мебель');
         if (!done.error) homes();
-        send(ws, { t: 'flat', do: m.do, jk: m.jk, slot: m.slot, item: m.item, own: me.flat.own, ...done });
+        send(ws, { t: 'flat', do: m.do, jk: m.jk, n: me.flat.n, slot: m.slot, item: m.item, own: me.flat.own, ...done });
       }
     } else if (m.t === 'race') {
       if (m.do === 'done') races.done(me, m.ms);

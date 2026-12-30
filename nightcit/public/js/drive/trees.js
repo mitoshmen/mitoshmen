@@ -29,7 +29,7 @@ export async function dressTrees(season) {
 }
 
 // дымка тонет в низине, а вершину холма видно издалека
-export const THIN = 'vFogDepth = -mvPosition.z * mix(0.9, 0.3, smoothstep(5.0, 95.0, thinAt));';
+export const THIN = 'vFogDepth = -mvPosition.z * mix(0.5, 0.22, smoothstep(5.0, 95.0, thinAt));';
 const patch = (material, depth, hill = false) => {
   material.customProgramCacheKey = () => `trees-${depth}-${hill}`;
   material.onBeforeCompile = (shader) => {

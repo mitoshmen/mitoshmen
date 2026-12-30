@@ -705,9 +705,9 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
         scene, send, note, sound, own: id, coins: () => who()?.coins ?? 0, enter: exit, go: (x, z) => teleport(x, z, null, 4),
         ready: () => active && !leaving && !jobs.busy && !police.units.length && !racer.on,
         close: () => toggle('flats', false),
-        open: (jk) => {
+        open: (jk, n) => {
           toggle('flats', true);
-          homes.sheet(jk);
+          homes.sheet(jk, n);
         },
         route: (place) => {
           toggle('citymap', true);

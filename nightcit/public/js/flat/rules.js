@@ -14,12 +14,15 @@ export const SLOTS = [
   { id: 'walls', title: 'Стены', items: [['Белые'], ['Тёплые', 100, 0xd9c3a5], ['Зелёные', 150, 0x35513f], ['Графит', 150, 0x4a4e57], ['Кирпич', 300, 0xa8604a]] },
   { id: 'floor', title: 'Пол', items: [['Ламинат', 0, 0xb99a74], ['Дуб ёлочкой', 200, 0x9a6b3f], ['Бетон', 150, 0x8f9194], ['Мрамор', 450, 0xe9e6e0]] },
 ];
-// жилые комплексы: цена за квартиру. Названия — drive/places.js, окна и двери — almaty/flats.json
+// жилые комплексы и частные дома (со своим названием). Названия комплексов — drive/places.js, окна и двери — almaty/flats.json.
+// Новые дописывать только в конец: номер в списке хранится у игроков
 export const HOMES = [
   ['zhastar', 400], ['vostochny', 500], ['eurasia', 600], ['arai', 700], ['apple_town', 900], ['terra', 1000],
   ['mega_towers', 1200], ['kausar', 1300], ['metropole', 1800], ['samal_deluxe', 2200], ['alfarabi27', 3000], ['exclusive_res', 5000],
-].map(([id, price]) => ({ id, price }));
-export const SPOTS = 20; // окон в каждом доме
+  ['dom_nikolaev', 1500, 'Дом у Николаева'], ['dom_prokofiev', 2000, 'Дом у Прокофьева'], ['dom_nurpeisov', 2600, 'Дом у Нурпеисова'],
+  ['dom_sandyktas', 3600, 'Дом у Сандыктаса'], ['dom_azerbaev', 5500, 'Дом у Азербаева'], ['dom_olympic', 7000, 'Дом у Олимпийской'],
+].map(([id, price, house]) => ({ id, price, house }));
+export const SPOTS = 20; // квартир в каждом комплексе, домов на каждой улице
 export const EMPTY = SLOTS.map(() => 0);
 export const SHOW = [2, 2, 2, 2, 1, 1, 2, 2, 2, 1, 1, 1]; // показная квартира
 // где стоит комната в городской сцене; всё левее WEST — квартира
@@ -47,7 +50,7 @@ export function buyFlat(flat, coins, jk, n = 0) {
 }
 // поставить вещь; незнакомую сначала покупают
 export function furnish(flat, coins, slot, item) {
-  if (!(flat?.jk >= 0)) return { error: 'Сначала купите квартиру' };
+  if (!(flat?.jk >= 0)) return { error: 'Сначала купите жильё' };
   if (item !== 0 && !good(slot, item)) return { error: 'Такой вещи нет' };
   if (!Number.isInteger(slot) || !SLOTS[slot]) return { error: 'Такой вещи нет' };
   const mine = owns(flat.own, slot, item), price = mine ? 0 : priceOf(slot, item);

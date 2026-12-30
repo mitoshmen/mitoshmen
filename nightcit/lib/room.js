@@ -3,7 +3,7 @@ import { KINDS, price } from '../public/js/drive/care.js';
 import { STATIONS, venueNear } from '../public/js/drive/venues.js';
 import { createJudge } from '../public/js/drive/drift.js';
 import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
-import { ROOM, SPOTS, WEST, buyFlat, cleanFlat, furnish } from '../public/js/flat/rules.js';
+import { HOMES, ROOM, SPOTS, WEST, buyFlat, cleanFlat, furnish } from '../public/js/flat/rules.js';
 import { cleanSave, cleanSim, deposit, simPrice, transfer } from '../public/js/phone/rules.js';
 import { COLLEGE, FROM as CAMPUS, TILL } from '../public/js/college/plan.js';
 import { HERE, WEST as UNDER, isPlace } from '../public/js/metro/plan.js';
@@ -254,7 +254,7 @@ export class Room {
     if (m.do === 'buy') {
       const busy = new Set([...this.players.values()].filter((q) => q !== p && q.flat.jk === m.jk).map((q) => q.flat.n));
       const free = Array.from({ length: SPOTS }, (_, n) => n).filter((n) => !busy.has(n));
-      const done = buyFlat(p.flat, p.coins, m.jk, free[Math.floor(Math.random() * free.length)] ?? 0);
+      const done = buyFlat(p.flat, p.coins, m.jk, HOMES[m.jk]?.house && free.includes(m.n) ? m.n : free[Math.floor(Math.random() * free.length)] ?? 0); // частный дом выбирают сами
       if (done.error) return done;
       p.coins = Math.min(1_000_000, p.coins - done.price); // переезд в дом попроще возвращает разницу
       p.flat = done.flat;
@@ -267,7 +267,7 @@ export class Room {
       p.flat = done.flat;
       return { price: done.price };
     }
-    if (p.flat.jk < 0) return { error: 'Сначала купите квартиру' };
+    if (p.flat.jk < 0) return { error: 'Сначала купите жильё' };
     if (m.do === 'lamp') p.home.lit = m.on === true;
     if (m.do === 'door') p.home.open = m.on === true;
     return { price: 0 };

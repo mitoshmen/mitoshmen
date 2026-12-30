@@ -23,3 +23,23 @@ export function garden(house, free) {
   }
   return out;
 }
+
+// какой стороной частный дом смотрит на улицу: номер стены или −1. gap(x, z) — сколько до края дороги
+export const frontOf = (ring, gap) => ring.reduce((best, [ax, az], i) => {
+  const [bx, bz] = ring[(i + 1) % ring.length], len = Math.hypot(bx - ax, bz - az);
+  if (len < 5) return best;
+  const tx = (bx - ax) / len, tz = (bz - az) / len, far = gap(ax + (tx * len) / 2 + tz * 4, az + (tz * len) / 2 - tx * 4);
+  return far < best[1] ? [i, far] : best;
+}, [-1, 1e9])[0];
+// дверь частного дома: [x, z, нормаль x, z] или null; считается один раз на дом
+export function doorOf(house, gap) {
+  if (house.gate !== undefined) return house.gate;
+  const n = house.pts.length / 2, ring = Array.from({ length: n }, (_, i) => [house.pts[i * 2], house.pts[i * 2 + 1]]);
+  if (house.area < 0) ring.reverse();
+  const i = frontOf(ring, gap);
+  if (i < 0) return (house.gate = null);
+  const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % n], len = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / len, tz = (bz - az) / len, d = doorOn(len, len < 2.2 ? len / 40 : Math.max(1, Math.round(len / 3)) / 4);
+  return (house.gate = [bx - tx * d, bz - tz * d, tz, -tx]);
+}
+// где на этой стене дверь: метры от её дальнего угла b; bays — ширина стены в листах фасада
+export const doorOn = (len, bays) => (bays * 4 < 2 ? len - 0.75 : (len / (bays * 4)) * Math.max(1, Math.round((bays * 4) / 2)));

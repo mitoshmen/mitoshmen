@@ -5,6 +5,7 @@ import { EMPTY, HOMES, ROOM, SHOW, SLOTS, SPOTS, buyFlat, cleanFlat, furnish, mo
 import { DOOR, busy, layout, nearThing, place, thing } from '../public/js/flat/plan.js';
 import { Room } from '../lib/room.js';
 import { Wallet } from '../lib/wallet.js';
+import { createCity } from '../public/js/drive/city.js';
 
 test('квартиру покупают, при переезде старая засчитывается целиком', () => {
   assert.match(buyFlat(null, 100, 0).error, /400/);
@@ -18,7 +19,7 @@ test('квартиру покупают, при переезде старая з
 
 test('вещь покупают один раз, потом переставляют бесплатно', () => {
   const home = buyFlat(null, 500, 0).flat;
-  assert.match(furnish(cleanFlat(null), 9999, 0, 1).error, /квартир/);
+  assert.match(furnish(cleanFlat(null), 9999, 0, 1).error, /жильё/);
   const { price, flat } = furnish(home, 5000, 0, 2);
   assert.ok(price > 0 && owns(flat.own, 0, 2) && flat.set[0] === 2);
   const empty = furnish(flat, 0, 0, 0).flat;
@@ -97,4 +98,23 @@ test('картинки, виды из окон и места окон на ме�
     assert.ok(existsSync(new URL(`../public/img/places/${id}.webp`, import.meta.url)), id);
   }
   SLOTS.slice(0, 10).forEach((s) => s.items.forEach((_, i) => i && assert.ok(existsSync(new URL(`../public/img/flat/${s.id}-${i}.webp`, import.meta.url)), `${s.id} ${i}`)));
+});
+
+test('частный дом: выбирают свой, занятый не продадут, у каждого дверь, дорога и табличка', () => {
+  const jk = HOMES.findIndex((h) => h.house), r = new Room(), [a, b] = ['Аян', 'Дана'].map((name) => r.join(name));
+  a.coins = b.coins = 20000;
+  r.flat(a.id, { do: 'buy', jk, n: 7 });
+  assert.equal(a.flat.n, 7);
+  r.flat(b.id, { do: 'buy', jk, n: 7 });
+  assert.notEqual(b.flat.n, 7);
+  const all = JSON.parse(readFileSync(new URL('../public/almaty/flats.json', import.meta.url))), city = createCity(JSON.parse(readFileSync(new URL('../public/almaty/map.json', import.meta.url))));
+  for (const { id, house } of HOMES) if (house) {
+    const f = all[id];
+    for (const key of ['doors', 'roads', 'signs', 'spots']) assert.equal(f[key].length, SPOTS, `${id} ${key}`);
+    f.doors.forEach(([x, z], n) => {
+      assert.ok(!city.blocked(x, z), `${id} ${n}: дверь в стене`);
+      assert.ok(city.roadAt(...f.roads[n]).gap < 0, `${id} ${n}: место на дороге`);
+      assert.ok(city.roadAt(...f.signs[n]).gap > 0, `${id} ${n}: табличка на проезжей части`);
+    });
+  }
 });

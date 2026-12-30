@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { L, dice, styleOf } from './style.js';
 import { TILE } from './city.js';
 import { PARKED } from './stock.js';
-import { garden } from './plots.js';
+import { garden, doorOn, frontOf } from './plots.js';
 import { air } from './season.js';
 
 export const light = { night: { value: 0 }, sky: { value: new THREE.Color(0x9fc4ee) }, sun: { value: new THREE.Vector3(0.4, 0.6, 0.6) }, day: { value: 1 }, awake: { value: 0.6 }, festive: { value: 0 }, clock: { value: 0 } }; // общие для всех материалов
@@ -12,7 +12,7 @@ const PANELS = [0x8a7264, 0x70828e, 0xc2bcae, 0x87927f, 0xd4d0c8, 0x74563f]; // 
 const RENEWED = 0x8c6656;
 const METAL = [[0.36, 0.13, 0.1], [0.13, 0.27, 0.2], [0.2, 0.25, 0.33], [0.4, 0.22, 0.13]]; // крашеное железо крыш
 const TIN = [[0.3, 0.085, 0.055], [0.09, 0.17, 0.105], [0.19, 0.11, 0.07], [0.1, 0.15, 0.22], [0.3, 0.31, 0.32]], TAR = [[0.15, 0.145, 0.14], [0.2, 0.19, 0.18], [0.24, 0.23, 0.215], [0.17, 0.155, 0.14]]; // летом: железо скатов и битум плоских крыш
-const LAYERS = 20, TOP = 3.4; // высота нижнего этажа
+const LAYERS = 24, TOP = 3.4; // высота нижнего этажа
 
 const image = (src) => new Promise((ok, fail) => {
   const img = new Image();
@@ -21,7 +21,7 @@ const image = (src) => new Promise((ok, fail) => {
   img.src = src;
 });
 
-// лист 4×5 фасадов превращается в слои одной текстуры; прозрачность хранит, где стекло, отдельные слои — насколько что выступает
+// лист 4×6 фасадов превращается в слои одной текстуры; прозрачность хранит, где стекло, отдельные слои — насколько что выступает
 export async function facadeTexture(small) {
   const [color, mask, deep] = await Promise.all(['facades', 'facades_mask', 'facades_deep'].map((n) => image(`img/almaty/${n}${small ? '_s' : ''}.jpg`)));
   const size = color.width / 4, canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
@@ -74,7 +74,7 @@ diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffu
 diffuseColor.rgb *= 1.0 - glass * 0.45; // за стеклом темнее, чем на улице
 ${relief ? `
 if (afar < 110.0) { // износ виден вблизи
-  float fine = smoothstep(110.0, 45.0, afar), fresh = layer > 12.5 || layer == 3.0 || layer == 9.0 ? 0.35 : 1.0, tallest = shopfront || (layer > 7.5 && layer < 9.5) ? 3.4 : 12.0;
+  float fine = smoothstep(110.0, 45.0, afar), fresh = layer > 12.5 || layer == 3.0 || layer == 6.0 || layer == 9.0 ? 0.35 : 1.0, tallest = shopfront || (layer > 7.5 && layer < 9.5) ? 3.4 : 12.0;
   vec2 at = vec2(along, vSpot.y);
   // вода стекает с подоконников и оставляет тёмные полосы
   float over = 0.0;
@@ -131,9 +131,10 @@ bool street = (layer > 6.5 && layer < 9.5) || (layer > 10.5 && layer < 11.5);
 float own = roll(room + 0.5), awake = street ? 1.0 : smoothstep(-0.004, 0.004, awakeNow - own), kindOf = roll(room + 3.7);
 vec3 lamp = kindOf < 0.62 ? mix(vec3(1.0, 0.56, 0.2), vec3(1.0, 0.72, 0.4), roll(room + 6.1)) : kindOf < 0.93 ? vec3(1.0, 0.86, 0.66) : vec3(0.72, 0.85, 1.0);
 float tv = street ? 0.0 : step(0.93, roll(room + 11.3));
+if (street) lamp = mix(vec3(0.5, 0.49, 0.46), lamp, 0.2 + 0.8 * night); // днём витрины не горят, а просто светлее стены
 lamp = mix(lamp, vec3(0.3, 0.5, 1.0) * (0.55 + 0.45 * soft(vec2(clock * 3.1 + own * 50.0, own * 9.0))), tv);
 vec2 cell = fract(vWall.xy * 4.0);
-float bright = (0.45 + 0.6 * roll(room + 1.3)) * (0.62 + 0.38 * night), near = 1.0 - smoothstep(45.0, 85.0, distance(cameraPosition, vSpot));
+float bright = (0.45 + 0.6 * roll(room + 1.3)) * (0.34 + 0.66 * night), near = 1.0 - smoothstep(45.0, 85.0, distance(cameraPosition, vSpot));
 vec3 inside = vec3(0.72 + 0.4 * tex.r);
 if (near > 0.0 && awake > 0.0 && !street) {
   // за стеклом настоящая комната: луч доходит до стены, пола или потолка
@@ -214,9 +215,9 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
   const ox = t.i * TILE, oz = t.j * TILE;
   const W = { pos: [], nor: [], wall: [], col: [] }, R = { pos: [], nor: [], uv: [], col: [], dry: [] }, F = { pos: [], col: [] };
   // с улицы стена b→a идёт слева направо: так вывески читаются
-  const quad = (ax, az, bx, bz, y0, y1, u, v0, v1, layer, seed, tint) => {
+  const quad = (ax, az, bx, bz, y0, y1, u, v0, v1, layer, seed, tint, u0 = 0) => {
     const len = Math.hypot(bx - ax, bz - az), nx = (bz - az) / len, nz = -(bx - ax) / len;
-    for (const [x, z, y, uu, vv] of [[bx, bz, y0, 0, v0], [ax, az, y0, u, v0], [ax, az, y1, u, v1], [bx, bz, y0, 0, v0], [ax, az, y1, u, v1], [bx, bz, y1, 0, v1]]) {
+    for (const [x, z, y, uu, vv] of [[bx, bz, y0, u0, v0], [ax, az, y0, u, v0], [ax, az, y1, u, v1], [bx, bz, y0, u0, v0], [ax, az, y1, u, v1], [bx, bz, y1, u0, v1]]) {
       W.pos.push(x - ox, y, z - oz);
       W.nor.push(nx, 0, nz);
       W.wall.push(uu, vv, layer, seed);
@@ -239,9 +240,9 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
     const { pts, area, h } = house, size = Math.abs(area), n = pts.length / 2;
     const ring = Array.from({ length: n }, (_, i) => [pts[i * 2], pts[i * 2 + 1]]);
     if (area < 0) ring.reverse();
-    const r = dice(house.x, house.z), style = styleOf(house), small = style === L.cottage, shed = house.kind === 5 && h < 8;
+    const r = dice(house.x, house.z), style = styleOf(house), small = style === L.cottage || style === L.brickhome, shed = house.kind === 5 && h < 8;
     const storey = style === L.stalin ? 4 : 3, block = dice(Math.floor(house.x / 280), Math.floor(house.z / 280), 8), soft = 0.9 + dice(house.x, house.z, 4) * 0.12;
-    const tint = (style === L.renewed || style === L.stalin || small ? [[1, 1, 1], [1, 0.93, 0.86], [0.9, 0.98, 0.93], [0.93, 0.97, 1.05], [1.02, 0.96, 0.8]][Math.floor((small ? r : block) * 5)] : [1, 0.985, 0.96]).map((v) => v * soft);
+    const tint = (style === L.cottage ? [[1, 0.97, 0.9], [1.02, 0.9, 0.7], [0.86, 0.96, 0.9], [0.84, 0.93, 1.02], [0.98, 0.8, 0.68], [1.04, 1.04, 1.02], [0.86, 0.82, 0.76]][Math.floor(r * 7)] : style === L.renewed || style === L.stalin || small ? [[1, 1, 1], [1, 0.93, 0.86], [0.9, 0.98, 0.93], [0.93, 0.97, 1.05], [1.02, 0.96, 0.8]][Math.floor((small ? r : block) * 5)] : style === L.ribs ? [1.2, 1.16, 1.08] : [1, 0.985, 0.96]).map((v) => v * soft);
     const own = dice(house.x, house.z, 17);
     under = TAR[Math.floor(own * TAR.length)];
     if (h > 42) beacon(house.x, h + 3.2, house.z);
@@ -252,7 +253,10 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
     const loggia = style === L.brick ? 1 : 2; // в каком по счёту пролёте балкон
     const floors = Math.max(1, Math.round((h - base) / storey)), top = Math.max(h, base + 2.6);
     const sides = ring.map(([ax, az], i) => Math.hypot(ring[(i + 1) % n][0] - ax, ring[(i + 1) % n][1] - az)), longest = Math.max(...sides);
-    const pitched = n === 4 && h < 17 && !shed && (small || style === L.stalin || (style === L.brick && block < 0.6));
+    const pitched = n === 4 && h < 17 && !shed && (small || style === L.stalin || (style === L.brick && block < 0.6) || (style === L.olive && block < 0.75));
+    const gable = small && pitched && own < 0.5, ways = sides.map((len, i) => [(ring[(i + 1) % n][0] - ring[i][0]) / (len || 1), (ring[(i + 1) % n][1] - ring[i][1]) / (len || 1)]);
+    // крыльцо частного дома смотрит на улицу
+    const front = small ? frontOf(ring, (x, z) => city.roadAt(x, z).gap) : -1;
     if (small && size > 45 && rich > 0.3) for (const [x, z] of garden(house, free)) tree(x, z, 0.62, 'ash');
     ring.forEach(([ax, az], i) => {
       const [bx, bz] = ring[(i + 1) % n], len = sides[i];
@@ -268,11 +272,21 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
       if (shed) return quad(ax, az, bx, bz, 0, top, len / 60, 0.2, 0.2 + top / 60, L.entrance, r, tint);
       // короткая стена — глухая, длинная — целое число окон
       const bays = len < 2.2 ? len / 40 : Math.max(1, Math.round(len / 3)) / 4;
-      const end = (style === L.panel || style === L.ribs) && len > 8.5 && len < 17 && len < longest * 0.6 && h > 11;
+      // панно — только на настоящем торце: оба соседних угла прямые и наружу
+      const [px, pz] = ways[(i + n - 1) % n], [qx, qz] = ways[(i + 1) % n], gableEnd = px * nx + pz * nz > 0.93 && qx * nx + qz * nz < -0.93;
+      const end = style === L.panel && gableEnd && block > 0.45 && len > 8.5 && len < 17 && len < longest * 0.6 && h > 11;
       if (base) quad(ax, az, bx, bz, 0, base, end ? 0.24 : bays, 0, 1, end ? L.entrance : ground, r, tint);
       if (end) quad(ax, az, bx, bz, base, top, 1, 0, (floors * 3) / 12, L.end, r, tint);
       else quad(ax, az, bx, bz, base, top, bays, 0, (floors * storey) / 12, style, r, tint);
-      if (small) return;
+      if (small) {
+        quad(ax + nx * 0.05 - tx * 0.05, az + nz * 0.05 - tz * 0.05, bx + nx * 0.05 + tx * 0.05, bz + nz * 0.05 + tz * 0.05, 0, 0.45, 0.32, 0.01, 0.17, L.entrance, r, tint.map((v) => 0.5 + v * 0.35)); // каменный цоколь
+        if (i !== front) return;
+        // дверь стоит в простенке между окнами, над ней козырёк
+        const d = doorOn(len, bays), at = (o, out) => [bx - tx * o + nx * out, bz - tz * o + nz * out];
+        quad(...at(d + 0.62, 0.05), ...at(d - 0.62, 0.05), 0, 2.25, 0.4292, 0.008, 0.665, L.entrance, r, tint, 0.3292);
+        if (rich > 0.15) put('porch', ...at(d, 0), Math.atan2(nx, nz), 0.72);
+        return;
+      }
       // карниз: крыша выступает над стеной, поверху лежит снег
       const out = pitched ? 0.5 : 0.24, e = out;
       const c = [ax - tx * e + nx * out, az - tz * e + nz * out, bx + tx * e + nx * out, bz + tz * e + nz * out];
@@ -335,10 +349,10 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
     if (pitched) {
       // скатная крыша с коньком вдоль длинной стороны; снизу железо, выше снег
       const s = sides[0] >= sides[1] ? 0 : 1, p = [0, 1, 2, 3].map((k) => ring[(k + s) % 4]), thin = Math.min(sides[0], sides[1]), long = Math.max(sides[0], sides[1]);
-      const rise = Math.min(small ? 2.6 : 3.2, thin * 0.32), over = small ? 0.55 : 0.6, inset = Math.min(0.5, (thin * 0.5) / long);
+      const rise = Math.min(small ? 2.6 : 3.2, thin * 0.32), over = small ? 0.55 : 0.6, inset = gable ? 0 : Math.min(0.5, (thin * 0.5) / long);
       const grow = p.map(([x, z]) => { const dx = x - house.x, dz = z - house.z, d = Math.hypot(dx, dz) || 1; return [x + (dx / d) * over * 1.3, z + (dz / d) * over * 1.3]; });
       const midA = [(p[0][0] + p[3][0]) / 2, (p[0][1] + p[3][1]) / 2], midB = [(p[1][0] + p[2][0]) / 2, (p[1][1] + p[2][1]) / 2];
-      const ridgeA = [midA[0] + (midB[0] - midA[0]) * inset, midA[1] + (midB[1] - midA[1]) * inset], ridgeB = [midB[0] + (midA[0] - midB[0]) * inset, midB[1] + (midA[1] - midB[1]) * inset];
+      const past = gable ? -over / long : inset, ridgeA = [midA[0] + (midB[0] - midA[0]) * past, midA[1] + (midB[1] - midA[1]) * past], ridgeB = [midB[0] + (midA[0] - midB[0]) * past, midB[1] + (midA[1] - midB[1]) * past];
       const bare = r > 0.45 ? METAL[Math.floor(r * 77) % METAL.length] : [0.92, 0.94, 0.98], low = top - 0.12, peak = top + rise;
       under = r > 0.45 ? bare : TIN[Math.floor(own * 91) % TIN.length];
       const slope = (list) => {
@@ -352,10 +366,28 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
       const e = grow.map(([x, z]) => [x, low, z]), A = [ridgeA[0], peak, ridgeA[1]], B = [ridgeB[0], peak, ridgeB[1]];
       slope([e[1], e[0], A]);
       slope([e[1], A, B]);
-      slope([e[2], e[1], B]);
       slope([e[3], e[2], B]);
       slope([e[3], B, A]);
-      slope([e[0], e[3], A]);
+      if (!gable) {
+        slope([e[2], e[1], B]);
+        slope([e[0], e[3], A]);
+      } else for (const [a, b, m] of [[p[3], p[0], midA], [p[1], p[2], midB]]) { // фронтон с чердачным окошком
+        const wide = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (b[1] - a[1]) / wide, nz = -(b[0] - a[0]) / wide, v0 = 0.02, up = peak - low - 0.12;
+        for (const [x, z, y, u, v] of [[...b, low, 0, 0], [...a, low, wide / 12, 0], [...m, low + up, wide / 24, up / 12]]) {
+          W.pos.push(x - ox, y, z - oz);
+          W.nor.push(nx, 0, nz);
+          W.wall.push(u * 0.01, v0 + v * 0.01, style, r);
+          W.col.push(...tint);
+        }
+        const tx = (b[0] - a[0]) / wide, tz = (b[1] - a[1]) / wide, o = 0.04;
+        if (up > 1.5) quad(m[0] - tx * 0.42 + nx * o, m[1] - tz * 0.42 + nz * o, m[0] + tx * 0.42 + nx * o, m[1] + tz * 0.42 + nz * o, low + 0.35, low + 1.25, 0.179, 0.0708, 0.1917, L.cottage, r, tint, 0.0708);
+      }
+      if (small && rich > 0.15) { // печная труба у конька
+        const t0 = 0.3 + own * 0.4, cx = midA[0] + (midB[0] - midA[0]) * t0 + (p[0][0] - midA[0]) * 0.25, cz = midA[1] + (midB[1] - midA[1]) * t0 + (p[0][1] - midA[1]) * 0.25;
+        const c = [[-0.28, -0.28], [0.28, -0.28], [0.28, 0.28], [-0.28, 0.28]].map(([x, z]) => [cx + x, cz + z]);
+        c.forEach((a, i) => quad(...a, ...c[(i + 1) % 4], peak - rise * 0.35, peak + 0.55, 0.045, 0.8, 0.94, L.brickhome, r, tint, 0));
+        for (const i of [0, 2, 1, 0, 3, 2]) roof(c[i][0], peak + 0.55, c[i][1]);
+      }
       // подшивка свеса
       for (let k = 0; k < 4; k++) quad(...grow[k], ...grow[(k + 1) % 4], low - 0.16, low, 0.02, 0.002, 0.01, L.entrance, r, tint.map((v) => v * 0.7));
     } else {

@@ -1,4 +1,5 @@
 // Дворы: стоянки, детские и спортивные площадки, заборы — по местам с открытой карты
+import { doorOf } from './plots.js';
 import * as THREE from 'three';
 import { TILE } from './city.js';
 import { dice } from './style.js';
@@ -95,6 +96,8 @@ export function furnish(t, { city, rich, put, free, inTile, area, beacon }) {
       if (!home || home.h > 9 || Math.abs(home.area) > 330 || city.roadAt(x, z).gap < 1.4 || city.blocked(x, z) || city.claimed(x, z) || city.paved(x, z, 1.5)) continue;
       const n = dice(home.x, home.z, 6);
       if (dice(x, z, 8) < 0.06) continue; // калитка нараспашку
+      const door = doorOf(home, (px, pz) => city.roadAt(px, pz).gap); // напротив крыльца проход открыт
+      if (door && Math.abs((x - door[0]) * door[3] - (z - door[1]) * door[2]) < 2.4 && (x - door[0]) * door[2] + (z - door[1]) * door[3] > 0) continue;
       put(n < 0.75 ? 'fence_sheet' : 'fence_brick', x, z, Math.atan2(-s.uz, s.ux) + (side > 0 ? 0 : Math.PI), 1, SHEET[Math.floor(n * 53) % SHEET.length]);
     }
   }

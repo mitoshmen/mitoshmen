@@ -12,12 +12,12 @@ test('у каждого дома есть фасад, и он подходит �
   const seen = new Map();
   for (const h of houses) {
     const s = styleOf(h);
-    assert.ok(s >= 0 && s <= 19, String(s));
+    assert.ok(Object.values(L).includes(s), String(s));
     seen.set(s, (seen.get(s) ?? 0) + 1);
-    if (h.kind === 2) assert.equal(s, L.cottage);
+    if (h.kind === 2) assert.ok([L.cottage, L.brickhome].includes(s));
     if (h.h >= 40) assert.ok(![L.cottage, L.stalin, L.brick].includes(s));
   }
-  for (const s of [L.panel, L.brick, L.stalin, L.glass, L.stone, L.office, L.cottage, L.screen, L.loft, L.renewed, L.ribs]) assert.ok(seen.get(s) > 30, `${s}: ${seen.get(s)}`);
+  for (const s of [L.panel, L.brick, L.stalin, L.glass, L.stone, L.office, L.cottage, L.screen, L.loft, L.renewed, L.ribs, L.ribbon, L.olive, L.tower, L.brickhome]) assert.ok(seen.get(s) > 30, `${s}: ${seen.get(s)}`);
 });
 
 test('соседние пятиэтажки чаще одной серии, а сталинки стоят в центре', () => {

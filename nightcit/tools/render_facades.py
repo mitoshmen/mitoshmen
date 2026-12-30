@@ -1,5 +1,5 @@
 """Фасады домов Алматы: моделируем кусок стены 12 на 12 метров и рендерим в Cycles.
-Запуск: python tools/render_facades.py [номера слоёв]. Результат — public/img/almaty/facades.jpg (сетка 4 на 5),
+Запуск: python tools/render_facades.py [номера слоёв]. Результат — public/img/almaty/facades.jpg (сетка 4 на 6),
 facades_deep.jpg (насколько выступает) и facades_mask.jpg (где окна, чтобы они светились ночью), каждая ещё и вдвое меньше для телефонов (_s), а ещё asphalt и snow. Нужен ffmpeg."""
 import math
 import os
@@ -374,15 +374,20 @@ def lobby():
 
 
 def cottage():
-    p = mat((224, 208, 184), 0.95, 0.12, 1.5)
-    wall(p, [(b * 3 + 0.95, f * 3 + 0.9, 1.1, 1.35) for f in range(4) for b in range(4)])
+    """Частный дом: светлая штукатурка (цвет даёт игра), белые наличники, ставни-планки."""
+    p, w, shade = mat((240, 234, 222), 0.92, 0.035, 1.0), mat((250, 249, 245), 0.75, 0.02, 3), mat((122, 84, 60), 0.75, 0.1, 6)
+    wall(p, [(b * 3 + 0.85, f * 3 + 0.85, 1.3, 1.45) for f in range(4) for b in range(4)])
     for f in range(4):
         for b in range(4):
-            x, z = b * 3 + 0.95, f * 3 + 0.9
-            window(x, z, 1.1, 1.35)
-            for a, c, d, e in ((x - 0.13, x, z - 0.1, z + 1.48), (x + 1.1, x + 1.23, z - 0.1, z + 1.48), (x - 0.2, x + 1.3, z + 1.35, z + 1.5)):
-                box(mat((58, 116, 160), 0.7), a, c, d, e, -0.04, 0.03, 0.01)
-        box(mat((196, 178, 152), 0.9), 0, 12, f * 3 - 0.03, f * 3 + 0.05, -0.03, 0.02)
+            x, z = b * 3 + 0.85, f * 3 + 0.85
+            window(x, z, 1.3, 1.45, vent=f % 2 == 0)
+            for a, c, d, e in ((x - 0.1, x, z - 0.06, z + 1.55), (x + 1.3, x + 1.4, z - 0.06, z + 1.55), (x - 0.16, x + 1.46, z + 1.45, z + 1.6)):
+                box(w, a, c, d, e, -0.05, 0.03, 0.01)
+            if b % 2:
+                for a in (x - 0.52, x + 1.42):
+                    box(shade, a, a + 0.4, z - 0.02, z + 1.5, -0.05, 0.02, 0.01)
+                    for k in range(9):
+                        box(mat((96, 64, 46), 0.8), a + 0.05, a + 0.35, z + 0.08 + k * 0.155, z + 0.1 + k * 0.155, -0.056, -0.04)
 
 
 def render(scene, path, w=SIZE, h=SIZE, samples=28):
@@ -501,7 +506,7 @@ def renewed():
 
 # высотка восьмидесятых: белые рёбра во всю высоту, между ними лоджии
 def ribs():
-    p, white, ochre = mat((214, 208, 196), 0.95, 0.12, 1.4), mat((240, 238, 230), 0.85, 0.08, 1.2), mat((206, 160, 96), 0.9, 0.12, 2)
+    p, white, ochre = mat((186, 188, 188), 0.95, 0.12, 1.4), mat((222, 222, 218), 0.85, 0.08, 1.2), mat((132, 142, 152), 0.9, 0.12, 2)
     wall(p, [(b * 3 + 0.5, f * 3 + 0.8, 2.0, 1.6) if b % 2 == 0 else (b * 3 + 0.25, f * 3 + 0.12, 2.5, 2.6) for f in range(4) for b in range(4)])
     for f in range(4):
         for b in range(4):
@@ -600,11 +605,94 @@ def school():
         box(mat((250, 248, 242), 0.8), x, min(12, x + 0.3) if x else 0.15, 0, 12, -0.22, 0.02, 0.02)
 
 
+# длинный дом семидесятых: белые пояса во весь фасад, между ними ленты окон с простенками вразбежку
+def ribbon():
+    white, wood, shade = mat((236, 230, 216), 0.88, 0.07, 1.3), mat((150, 112, 82), 0.8, 0.1, 4), mat((198, 190, 176), 0.9, 0.08, 2)
+    for f in range(4):
+        z = f * 3
+        wall(shade, [(0.0, z + 1.12, 12.0, 1.5)], 0, 12, z, z + 3)
+        gap = 1.5 if f % 2 else 0.0
+        for b in range(4):
+            x = b * 3 + gap
+            for a, w in ((x, 1.62), (x + 1.7, 0.86)):
+                w = min(w, 12 - a)
+                if w > 0.3:
+                    window(a, z + 1.12, w, 1.5, frame=(236, 236, 230), panes=2 if w > 1 else 1, deep=0.2, sill=False, vent=w > 1)
+            for a in (x + 2.6, x + 2.6 - 12):  # простенок
+                if -0.45 < a < 12:
+                    box(wood if (b + f) % 3 else white, max(0, a), min(12, a + 0.42), z + 1.1, z + 2.64, -0.04, 0.12)
+        if gap:
+            window(0.0, z + 1.12, 1.08, 1.5, frame=(236, 236, 230), panes=1, deep=0.2, sill=False)
+        box(white, 0, 12, z, z + 1.08, -0.26, 0.05, 0.02)
+        box(white, 0, 12, z + 2.66, z + 3, -0.16, 0.05, 0.015)
+        for k in range(5):  # стыки панелей пояса
+            box(mat((150, 144, 134), 0.95), max(0, k * 3 - 0.015), min(12, k * 3 + 0.015), z, z + 1.08, -0.268, -0.2)
+
+
+# дом пятидесятых попроще: оливковая штукатурка, белые наличники, пояски
+def olive():
+    p, w = mat((150, 156, 138), 0.95, 0.14, 1.2), mat((228, 226, 212), 0.85, 0.06, 4)
+    wall(p, [(b * 3 + (0.8 if b != 2 else 0.95), f * 3 + (0.8 if b != 2 else 0.12), 1.4 if b != 2 else 1.1, 1.6 if b != 2 else 2.3) for f in range(4) for b in range(4)])
+    for f in range(4):
+        z = f * 3
+        for b in range(4):
+            if b == 2:  # дверь на узкий балкон с кованой решёткой
+                window(b * 3 + 0.95, z + 0.12, 1.1, 2.3, panes=2, deep=0.2, sill=False)
+                if f % 2:
+                    box(w, b * 3 + 0.55, b * 3 + 2.45, z - 0.02, z + 0.12, -0.8, 0.1, 0.02)
+                    box(mat((52, 56, 60), 0.4), b * 3 + 0.6, b * 3 + 2.4, z + 1.02, z + 1.07, -0.78, -0.73)
+                    for i in range(14):
+                        box(mat((52, 56, 60), 0.4), b * 3 + 0.62 + i * 0.135, b * 3 + 0.645 + i * 0.135, z + 0.12, z + 1.02, -0.77, -0.745)
+                continue
+            x = b * 3 + 0.8
+            window(x, z + 0.8, 1.4, 1.6, vent=True)
+            for a, c, d, e in ((x - 0.13, x, z + 0.75, z + 2.5), (x + 1.4, x + 1.53, z + 0.75, z + 2.5), (x - 0.18, x + 1.58, z + 2.4, z + 2.54)):
+                box(w, a, c, d, e, -0.05, 0.04, 0.01)
+        box(w, 0, 12, z - 0.04 if f else 0, z + 0.07, -0.09, 0.02, 0.01)
+        if f % 2 == 0:
+            conditioner(4.4, z + 0.14)
+
+
+# башня в двенадцать этажей: светлые рёбра, между ними коричневые простенки
+def tower():
+    brown, light = mat((132, 104, 84), 0.9, 0.12, 2), mat((216, 200, 174), 0.85, 0.08, 1.4)
+    wall(brown, [(b * 3 + 0.42, f * 3 + 0.75, 2.16, 1.75) for f in range(4) for b in range(4)])
+    for f in range(4):
+        z = f * 3
+        for b in range(4):
+            x = b * 3
+            window(x + 0.42, z + 0.75, 1.0, 1.75, frame=(232, 228, 218), panes=1, deep=0.22, sill=False)
+            window(x + 1.58, z + 0.75, 1.0, 1.75, frame=(232, 228, 218), panes=1, deep=0.22, sill=False)
+            box(brown, x + 1.42, x + 1.58, z + 0.7, z + 2.55, -0.02, 0.2)
+            box(light, x + 0.3, x + 2.7, z + 0.1, z + 0.62, -0.1, 0.02, 0.015)
+        box(mat((92, 70, 56), 0.9), 0, 12, z + 2.7, z + 2.8, -0.03, 0.02)
+    for b in range(5):
+        box(light, max(0, b * 3 - 0.2), min(12, b * 3 + 0.2), 0, 12, -0.45, 0.05, 0.02)
+    for b in range(4):
+        box(light, b * 3 + 1.44, b * 3 + 1.56, 0, 12, -0.2, 0.05, 0.01)
+
+
+# частный дом из красного кирпича: белые рамы, пояски, перемычки
+def cottage_brick():
+    red, w = mat((176, 96, 70), 0.92, brick=True), mat((240, 238, 230), 0.8, 0.04, 3)
+    wall(red, [(b * 3 + 0.75, f * 3 + 0.8, 1.5, 1.55) for f in range(4) for b in range(4)])
+    for f in range(4):
+        z = f * 3
+        for b in range(4):
+            x = b * 3 + 0.75
+            window(x, z + 0.8, 1.5, 1.55, panes=2)
+            box(w, x - 0.16, x + 1.66, z + 2.35, z + 2.56, -0.07, 0.04, 0.015)
+            box(w, x + 0.62, x + 0.88, z + 2.32, z + 2.64, -0.1, 0.04, 0.015)
+        box(w, 0, 12, z - 0.04 if f else 0, z + 0.1, -0.07, 0.02, 0.01)
+        box(mat((132, 70, 52), 0.92, brick=True), 0, 12, z + 2.86, z + 2.96, -0.05, 0.02)
+
+
 LAYERS = [(panel_house, 12), (brick_house, 12), (stalin_house, 12), (glass_tower, 12), (new_house, 12), (office, 12), (cottage, 12),
           (shops, 3.4), (entrances, 3.4), (lobby, 3.4), (sunscreen, 12), (shops_more, 3.4),
           (end_wall, 12), (loft, 12), (renewed, 12), (ribs, 12),
-          (estate_dark, 12), (estate_brick, 12), (estate_white, 12), (school, 12)]
-COLS, ROWS = 4, 5
+          (estate_dark, 12), (estate_brick, 12), (estate_white, 12), (school, 12),
+          (ribbon, 12), (olive, 12), (tower, 12), (cottage_brick, 12)]
+COLS, ROWS = 4, 6
 
 
 def facade(i):

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { canvasTexture, label } from '../kit.js';
 import { getJson } from '../patient.js';
-import { HOMES, ROOM, SHOW, moveCost } from '../flat/rules.js';
+import { HOMES, ROOM, SHOW, SPOTS, moveCost } from '../flat/rules.js';
 import { DOOR, place } from '../flat/plan.js';
 import { PLACES } from './places.js';
 
@@ -23,7 +23,10 @@ export function createHomes({ scene, send, note, own, coins, ready, go, route, e
   }).catch(() => {});
   const mine = () => list.find((h) => h.id === own()) ?? null;
   const spot = (h) => flats?.[HOMES[h.jk]?.id]?.spots[h.n] ?? null;
-  const title = (jk) => `ЖК «${PLACES[HOMES[jk].id]}»`;
+  const title = (jk) => HOMES[jk].house ?? `ЖК «${PLACES[HOMES[jk].id]}»`;
+  const where = (h) => (HOMES[h.jk].house ? `${title(h.jk)}, № ${h.n + 1}` : `${title(h.jk)}, ${floorOf(h)} этаж`);
+  const roadOf = (jk, n = 0) => flats[HOMES[jk].id].roads?.[n] ?? flats[HOMES[jk].id].road;
+  const holder = (jk, n) => list.find((h) => h.jk === jk && h.n === n) ?? null;
 
   // ---------- горящее окно: комната видна с улицы ----------
   const rooms = new Map();
@@ -89,7 +92,7 @@ export function createHomes({ scene, send, note, own, coins, ready, go, route, e
         o?.root.removeFromParent();
         const root = new THREE.Group(), pane = new THREE.Mesh(new THREE.PlaneGeometry(w, high), new THREE.MeshBasicMaterial({ map: glimpse(h.set), polygonOffset: true, polygonOffsetFactor: -2 }));
         const glow = new THREE.Mesh(new THREE.PlaneGeometry(w * 2.6, high * 4.4), new THREE.MeshBasicMaterial({ map: soft(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-        const tag = label(h.id === own() ? 'Ваше окно' : h.name, 1.5);
+        const tag = label(h.id === own() ? (HOMES[h.jk].house ? 'Ваш дом' : 'Ваше окно') : h.name, 1.5);
         glow.position.z = 0.25;
         tag.position.set(0, high + 0.9, 0.7);
         root.position.set(x + nx * 0.03, y, z + nz * 0.03);
@@ -106,6 +109,56 @@ export function createHomes({ scene, send, note, own, coins, ready, go, route, e
     }
     paint();
   }
+  // ---------- таблички «Сатылады» у свободных домов ----------
+  const boards = new Map(), wood = new THREE.MeshLambertMaterial({ color: 0x8a6a48 });
+  let face = null;
+  function board(jk) {
+    const f = flats[HOMES[jk].id];
+    face ??= [new THREE.MeshLambertMaterial({ map: canvasTexture(256, 160, (c) => {
+      c.fillStyle = '#f7f3ea';
+      c.fillRect(0, 0, 256, 160);
+      c.fillStyle = '#0d8a6a';
+      c.fillRect(0, 0, 256, 92);
+      c.textAlign = 'center';
+      c.fillStyle = '#fff';
+      c.font = '800 46px system-ui, sans-serif';
+      c.fillText('САТЫЛАДЫ', 128, 62, 236);
+      c.fillStyle = '#26302e';
+      c.font = '700 34px system-ui, sans-serif';
+      c.fillText('Дом продаётся', 128, 136, 232);
+    }) }), new THREE.PlaneGeometry(1.1, 0.7), new THREE.BoxGeometry(1.16, 0.76, 0.04), new THREE.BoxGeometry(0.07, 1.3, 0.07)];
+    const [map, front, back, post] = face, o = new THREE.Group(), put = new THREE.Object3D();
+    const free = f.doors.map((_, n) => n).filter((n) => !holder(jk, n));
+    for (const [geometry, material, y, z] of [[front, map, 1.35, 0.03], [back, wood, 1.35, 0], [post, wood, 0.65, -0.03]]) {
+      const m = new THREE.InstancedMesh(geometry, material, Math.max(1, free.length));
+      m.count = free.length;
+      free.forEach((n, i) => {
+        const [, , , nx, nz] = f.spots[n], [x, z0] = f.signs[n];
+        put.position.set(x, 0, z0);
+        put.rotation.y = Math.atan2(nx, nz);
+        put.updateMatrix();
+        m.setMatrixAt(i, put.matrix.multiply(new THREE.Matrix4().makeTranslation(0, y, z)));
+      });
+      m.computeBoundingSphere();
+      o.add(m);
+    }
+    o.name = free.join();
+    return o;
+  }
+  function signs(p) {
+    HOMES.forEach(({ id, house }, jk) => {
+      if (!house || !flats) return;
+      const near = Math.hypot(p.x - flats[id].door[0], p.z - flats[id].door[1]) < 420, now = boards.get(jk);
+      const want = near ? flats[id].doors.map((_, n) => n).filter((n) => !holder(jk, n)).join() : null;
+      if ((now?.name ?? null) === want) return;
+      now?.children.forEach((m) => m.dispose());
+      now?.removeFromParent();
+      boards.delete(jk);
+      if (want !== null) boards.set(jk, board(jk)), scene.add(boards.get(jk));
+    });
+  }
+  let look = 0;
+
   function paint() {
     for (const o of windows.values()) {
       o.pane.visible = o.lit;
@@ -123,48 +176,68 @@ export function createHomes({ scene, send, note, own, coins, ready, go, route, e
   };
   function findDoor(p, walking) {
     if (!flats) return null;
+    let n = -1;
     const jk = HOMES.findIndex(({ id }) => {
       const f = flats[id];
+      if (f.doors) { // частный дом: у каждого своя дверь
+        if (Math.hypot(p.x - f.door[0], p.z - f.door[1]) > 700) return false;
+        const far = (i) => Math.min(Math.hypot(p.x - f.doors[i][0], p.z - f.doors[i][1]) - (walking ? 6 : 9), walking ? 99 : Math.hypot(p.x - f.roads[i][0], p.z - f.roads[i][1]) - 7);
+        const best = f.doors.reduce((a, _, i) => (far(i) < far(a) ? i : a), 0);
+        if (far(best) < 0) n = best;
+        return n >= 0;
+      }
       return Math.hypot(p.x - f.door[0], p.z - f.door[1]) < (walking ? 9 : 24) || (!walking && Math.hypot(p.x - f.road[0], p.z - f.road[1]) < 26);
     });
     if (jk < 0) return null;
     const me = mine(), open = list.filter((h) => h.jk === jk && h.open && h.id !== own());
-    if (me?.jk === jk) return { title: 'Домой', about: `${title(jk)}, ${floorOf(me)} этаж`, home: me };
+    if (n >= 0) {
+      const host = holder(jk, n), about = `${title(jk)}, № ${n + 1}`;
+      if (host) return host.id === own() ? { title: 'Домой', about, home: host } : { title: host.open ? `В гости: ${host.name}` : `Дом: ${host.name}`, about: host.open ? about : 'дверь закрыта', ...(host.open ? { home: host } : { jk }) };
+      return { title: `Дом № ${n + 1} продаётся`, about: `${HOMES[jk].price} ₸`, jk, n };
+    }
+    if (me?.jk === jk) return { title: 'Домой', about: where(me), home: me };
     if (open.length === 1) return { title: `В гости: ${open[0].name}`, about: title(jk), home: open[0] };
     return { title: title(jk), about: open.length ? `${open.length} открытые двери` : `квартира ${HOMES[jk].price} ₸`, jk };
   }
   const floorOf = (h) => spot(h)?.[7] ?? 5;
   const inside = (h) => ({
     id: 'flat', room: [ROOM.x - half[0], ROOM.z - half[1], ROOM.x + half[0], ROOM.z + half[1] + 0.6], at: [stand.x, stand.z], yaw: 0,
-    title: h.of === 0 ? title(h.jk) : h.mine ? 'Вы дома' : `В гостях: ${h.name}`, about: h.of === 0 ? 'показная квартира, обстановка для примера' : `${title(h.jk)}, ${floorOf(h)} этаж`, flat: h,
+    title: h.of === 0 ? title(h.jk) : h.mine ? 'Вы дома' : `В гостях: ${h.name}`, about: h.of === 0 ? `${HOMES[h.jk].house ? 'показной дом' : 'показная квартира'}, обстановка для примера` : where(h), flat: h,
   });
   const guest = (h) => inside({ ...h, of: h.id, mine: h.id === own(), own: own_, set: [...h.set] });
   const sample = (jk) => inside({ of: 0, jk, n: 0, set: [...SHOW], lit: true, mine: false, name: '' });
   // use — нажали «Войти»; far — сразу, без дороги: машина встаёт у дома
   function use(door) {
     if (door.home) enter(guest(door.home));
-    else open(door.jk);
+    else open(door.jk, door.n);
   }
   function jump(venue) {
     if (!ready()) return note('Сначала закончите дела на дороге: погоню, заказ или гонку', 4000);
     close();
-    go(...flats[HOMES[venue.flat.jk].id].road);
+    go(...roadOf(venue.flat.jk, venue.flat.n));
     enter(venue);
   }
 
   // ---------- лист «Квартира» ----------
-  function sheet(first = -1) {
+  let tab = 0; // 0 — квартиры, 1 — дома
+  function sheet(first = -1, n = -1) {
+    if (first >= 0) tab = HOMES[first].house ? 1 : 0;
+    
     const me = mine(), guests = list.filter((h) => h.open && h.id !== own());
     $('flats-money').textContent = `${coins()} ₸`;
     $('flats-mine').hidden = !me;
     if (me) {
       $('flats-mine').replaceChildren(make('img', { src: `img/places/${HOMES[me.jk].id}.webp`, alt: '', width: 320, height: 200 }),
-        make('div', {}, make('b', { textContent: 'Ваша квартира' }), make('span', { textContent: `${title(me.jk)}, ${floorOf(me)} этаж` }), make('small', { textContent: `Вещей: ${me.set.slice(0, 10).filter(Boolean).length} из 10. Свет ${me.lit ? 'горит' : 'погашен'}, дверь ${me.open ? 'открыта' : 'закрыта'}` })),
-        make('div', { className: 'row' }, make('button', { type: 'button', className: 'main', textContent: 'Сразу домой', onclick: () => jump(guest(me)) }), make('button', { type: 'button', textContent: 'Поехать', onclick: () => way(me.jk) })));
+        make('div', {}, make('b', { textContent: HOMES[me.jk].house ? 'Ваш дом' : 'Ваша квартира' }), make('span', { textContent: where(me) }), make('small', { textContent: `Вещей: ${me.set.slice(0, 10).filter(Boolean).length} из 10. Свет ${me.lit ? 'горит' : 'погашен'}, дверь ${me.open ? 'открыта' : 'закрыта'}` })),
+        make('div', { className: 'row' }, make('button', { type: 'button', className: 'main', textContent: 'Сразу домой', onclick: () => jump(guest(me)) }), make('button', { type: 'button', textContent: 'Поехать', onclick: () => way(me.jk, me.n) })));
     }
     $('flats-guests').hidden = !guests.length;
     $('flats-guests').replaceChildren(make('h3', { textContent: 'Двери открыты' }), ...guests.map((h) => make('div', { className: 'row' }, make('span', { textContent: `${h.name}, ${title(h.jk)}` }), make('button', { type: 'button', textContent: 'Зайти', onclick: () => jump(guest(h)) }))));
-    const order = HOMES.map((_, i) => i).sort((a, b) => (b === first) - (a === first) || a - b);
+    $('flats-tabs').replaceChildren(...['Квартиры', 'Дома'].map((name, i) => make('button', { type: 'button', textContent: name, ariaPressed: String(tab === i), onclick: () => {
+      tab = i;
+      sheet();
+    } })));
+    const order = HOMES.map((_, i) => i).filter((i) => !!HOMES[i].house === (tab === 1)).sort((a, b) => (b === first) - (a === first) || a - b);
     $('flats-list').replaceChildren(...order.map((jk) => {
       const cost = moveCost(me, jk), home = me?.jk === jk, buy = make('button', { type: 'button', className: 'main', textContent: home ? 'Вы здесь живёте' : cost < 0 ? `Переехать, вернём ${-cost} ₸` : `${me ? 'Переехать' : 'Купить'} за ${cost} ₸`, disabled: home });
       buy.onclick = () => {
@@ -174,22 +247,22 @@ export function createHomes({ scene, send, note, own, coins, ready, go, route, e
           for (const b of $('flats-list').querySelectorAll('[data-sure]')) delete b.dataset.sure;
           buy.dataset.sure = '1';
           buy.textContent = 'Точно? Нажмите ещё раз';
-          return setTimeout(() => buy.isConnected && buy.dataset.sure && sheet(first), 3500);
+          return setTimeout(() => buy.isConnected && buy.dataset.sure && sheet(first, n), 3500);
         }
         wait = true;
         delete buy.dataset.sure;
         buy.textContent = 'Оформляем…';
-        send({ t: 'flat', do: 'buy', jk });
+        send({ t: 'flat', do: 'buy', jk, n: jk === first && n >= 0 ? n : undefined });
         setTimeout(() => (wait = false), 4000);
       };
-      return make('article', {}, make('img', { src: `img/places/${HOMES[jk].id}.webp`, alt: '', loading: 'lazy', width: 320, height: 200 }), make('b', { textContent: title(jk) }),
-        make('small', { textContent: `Квартира ${HOMES[jk].price} ₸` }), buy,
+      return make('article', {}, make('img', { src: `img/places/${HOMES[jk].id}.webp`, alt: '', loading: 'lazy', width: 320, height: 200 }), make('b', { textContent: jk === first && n >= 0 ? `${title(jk)}, № ${n + 1}` : title(jk) }),
+        make('small', { textContent: HOMES[jk].house ? `Дом ${HOMES[jk].price} ₸, свободно ${SPOTS - list.filter((h) => h.jk === jk).length}` : `Квартира ${HOMES[jk].price} ₸` }), buy,
         make('div', { className: 'row' }, make('button', { type: 'button', textContent: 'Посмотреть', onclick: () => jump(sample(jk)) }), make('button', { type: 'button', textContent: 'Дорога', onclick: () => way(jk) })));
     }));
   }
-  function way(jk) {
+  function way(jk, n = 0) {
     close();
-    const [x, z] = flats[HOMES[jk].id].road;
+    const [x, z] = roadOf(jk, n);
     route({ x, z, title: title(jk), id: HOMES[jk].id });
   }
   // ---------- приглашение: своя карточка, чтобы не мешать гонкам ----------
@@ -221,7 +294,7 @@ export function createHomes({ scene, send, note, own, coins, ready, go, route, e
         if (!h) return;
         invite = m.of;
         $('guest-title').textContent = `${m.name} зовёт в гости`;
-        $('guest-text').textContent = `${title(h.jk)}, ${floorOf(h)} этаж`;
+        $('guest-text').textContent = where(h);
         $('d-guest').hidden = false;
         sound.order();
         clearTimeout(trip);
@@ -231,11 +304,12 @@ export function createHomes({ scene, send, note, own, coins, ready, go, route, e
       wait = false;
       if (m.error) note(m.error, 4000);
       else {
-        note(`${title(m.jk)}: квартира ваша! Заходите и обставляйте`, 5000);
+        note(HOMES[m.jk].house ? `${title(m.jk)}, № ${m.n + 1}: дом ваш! Заходите и обставляйте` : `${title(m.jk)}: квартира ваша! Заходите и обставляйте`, 5000);
       }
       if (!$('flats').hidden) sheet();
     },
     frame(p, dark) {
+      if (look-- <= 0) look = 20, signs(p);
       if (Math.abs(dark - night) > 0.02) {
         night = dark;
         paint();
