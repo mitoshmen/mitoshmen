@@ -247,7 +247,7 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
     under = TAR[Math.floor(own * TAR.length)];
     if (h > 42) beacon(house.x, h + 3.2, house.z);
     const base = small || shed ? 0 : TOP, gap = city.roadAt(house.x, house.z).gap;
-    const shop = !small && gap < 30 && (house.kind === 3 || r > 0.3);
+    const shop = !small && !house.civic && gap < 30 && (house.kind === 3 || r > 0.3);
     const ground = style === L.glass || style === L.office ? L.lobby : shop ? (r * 53 % 1 > 0.5 ? L.shops : L.shops2) : L.entrance;
     const lived = [L.panel, L.renewed, L.brick].includes(style), paint = style === L.renewed ? RENEWED : PANELS[Math.floor(block * 97) % PANELS.length], detail = rich > 0.3 && !small && !shed;
     const loggia = style === L.brick ? 1 : 2; // в каком по счёту пролёте балкон
@@ -284,7 +284,7 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
         // дверь стоит в простенке между окнами, над ней козырёк
         const d = doorOn(len, bays), at = (o, out) => [bx - tx * o + nx * out, bz - tz * o + nz * out];
         quad(...at(d + 0.62, 0.05), ...at(d - 0.62, 0.05), 0, 2.25, 0.4292, 0.008, 0.665, L.entrance, r, tint, 0.3292);
-        if (rich > 0.15) put('porch', ...at(d, 0), Math.atan2(nx, nz), 0.72);
+        if (rich > 0.15 && !city.claimed(...at(d, 0))) put('porch', ...at(d, 0), Math.atan2(nx, nz), 0.72);
         return;
       }
       // карниз: крыша выступает над стеной, поверху лежит снег
@@ -342,7 +342,7 @@ export function* raise(t, { city, rich, put, tree, free, yard, shine, beacon }) 
       }
       const [mx, mz] = spotAt(whole / 2, 5.4);
       if (ground === L.entrance && !end && whole > 3 && city.roadAt(mx, mz).gap > 0.5) for (let k = 1; k < whole; k += 4) {
-        put('porch', ...spotAt(k + 0.52, 0), face);
+        if (!city.claimed(...spotAt(k + 0.52, 0))) put('porch', ...spotAt(k + 0.52, 0), face);
         shine(...spotAt(k + 0.52, 2.4), 7, 3, 0.8);
       }
     });

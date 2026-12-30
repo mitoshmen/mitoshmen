@@ -261,7 +261,18 @@ export function createCity(data, venues = [...VENUES, ...STATIONS], small = null
   const pavedAt = (x, z, more) => venues.some((v) => Math.abs(v.x - x) < 90 && Math.abs(v.z - z) < 90 && paved(v, x, z, more));
   // весь участок заведения и полотно трамвая: здесь не растут чужие деревья
   if (transit) transit.metro = data.transit.metro;
-  const claimed = (x, z) => transit?.claimed(x, z, 0.6) || data.transit?.metro.some(([, , , a, b]) => Math.hypot(a - x, b - z) < 7.5) || venues.some((v) => {
+  // перед больницей, ЦОН или аптекой проход свободен: ни кустов, ни машин
+  const doors = new Map();
+  for (const [x, z, face, kind] of data.services ?? []) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+    const k = `${Math.floor(x / 40) + i},${Math.floor(z / 40) + j}`;
+    if (!doors.has(k)) doors.set(k, []);
+    doors.get(k).push([x, z, Math.sin(face), Math.cos(face), kind.startsWith('svc_') ? 5.6 : 2.6, kind.startsWith('svc_') ? 11 : 6]);
+  }
+  const entrance = (x, z) => !!doors.get(`${Math.floor(x / 40)},${Math.floor(z / 40)}`)?.some(([a, b, s, c, half, deep]) => {
+    const out = (x - a) * s + (z - b) * c;
+    return out > -1.5 && out < deep && Math.abs((x - a) * c - (z - b) * s) < half;
+  });
+  const claimed = (x, z) => entrance(x, z) || transit?.claimed(x, z, 0.6) || data.transit?.metro.some(([, , , a, b]) => Math.hypot(a - x, b - z) < 7.5) || venues.some((v) => {
     const [a, b] = localOf(v, x, z);
     return Math.abs(a) < v.w / 2 + 4 && b > -v.d / 2 - 3 && b < v.edge + (v.station ? 1 : -5); // у заправки вывеску видно с дороги
   });
@@ -278,6 +289,12 @@ export function createCity(data, venues = [...VENUES, ...STATIONS], small = null
     const [i, j] = k.split(',').map(Number);
     for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) tile((i + a + 0.5) * TILE, (j + b + 0.5) * TILE);
   }
+  // в больнице, полиции или детском саду на первом этаже нет магазинов
+  for (const [x, z, face, kind] of data.services ?? []) if (/^svc_(?!market|bazar|dealer)/.test(kind)) {
+    const home = houseAt(x - Math.sin(face) * 1.2, z - Math.cos(face) * 1.2);
+    if (home) home.civic = true;
+  }
+
   const city = { swim, hoards, tile, tileAt: (x, z) => tiles.get(key(cell(x), cell(z))), data, names, roads, segments, venues, transit, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water };
   city.joints = createJoints(city);
   city.decks = createDecks(city);

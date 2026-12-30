@@ -149,10 +149,12 @@ function cut(name, [part, slack], key) {
   let out = null;
   if (/^fence_(sheet|brick)$/.test(name) && part < 0.3) out = slab(geo); // издали профнастил и кирпич — ровная стенка
   else if (geo?.index && geo.index.count > 140 * 3) {
-    const { position: pos, color, normal } = geo.attributes, index = new Uint32Array(geo.index.array), car = name.startsWith('parked'), look = new Float32Array(pos.count * 6);
+    const { position: pos, color, normal, extra } = geo.attributes, index = new Uint32Array(geo.index.array), car = name.startsWith('parked'), look = new Float32Array(pos.count * 6);
     for (let v = 0; v < pos.count; v++) look.set([color.getX(v), color.getY(v), color.getZ(v), normal.getX(v), normal.getY(v), normal.getZ(v)], v * 6);
     // цвет и наклон граней берегём: стёкла, фары и колёса машин остаются на месте
-    const aim = Math.floor((index.length * part) / 3) * 3, [list] = MeshoptSimplifier.simplifyWithAttributes(index, pos.array, 3, look, 6, car ? [3, 3, 3, 1, 1, 1] : [0.5, 0.5, 0.5, 0.2, 0.2, 0.2], null, aim, slack);
+    // стёкла припаркованных машин не упрощаем: от них остались бы осколки
+    const pane = (i) => car && Math.abs(extra.getX(index[i]) + 5.2) < 0.05, rest = car ? index.filter((_, i) => !pane(i - (i % 3))) : index, panes = car ? index.filter((_, i) => pane(i - (i % 3))) : [];
+    const aim = Math.floor((rest.length * part) / 3) * 3, [thin] = MeshoptSimplifier.simplifyWithAttributes(rest, pos.array, 3, look, 6, car ? [3, 3, 3, 1, 1, 1] : [0.5, 0.5, 0.5, 0.2, 0.2, 0.2], null, aim, slack), list = car ? Uint32Array.of(...thin, ...panes) : thin;
     if (list.length && list.length < index.length * 0.8) {
       out = new THREE.BufferGeometry();
       for (const [key2, value] of Object.entries(geo.attributes)) out.setAttribute(key2, value);
@@ -205,7 +207,7 @@ function lined(geo) {
 export async function loadStock() {
   if (shapes.size) return;
   await MeshoptSimplifier.ready;
-  for (const { scene } of await Promise.all(['street', 'yard', 'parked', 'roadside', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
+  for (const { scene } of await Promise.all(['street', 'yard', 'parked', 'roadside', 'services', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
     for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
   shapes.set('fence_sheet', lined(shapes.get('fence_sheet')));
 }

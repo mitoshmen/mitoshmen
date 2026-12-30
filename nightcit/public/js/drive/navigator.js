@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createNav, cue, lanes, meters, stretches } from './nav.js';
 import { goKey, match, startKey, streetTitle } from './say.js';
 import { color as heat, jam, score, slower } from './jams.js';
+import { SERVICES, nearest } from './services.js';
 import { TOWN, TOWNS } from './towns.js';
 
 const $ = (id) => document.getElementById(id);
@@ -282,6 +283,7 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
     $('map-jams').dataset.level = score(hour()) > 6 ? 'high' : score(hour()) > 3 ? 'mid' : 'low';
     for (const b of $('map-places').children) b.lastElementChild.textContent = meters(Math.hypot(b.place.x - me.x, b.place.z - me.z));
     showTrips();
+    showNear();
     draw();
   }
   function choose(place, ready = null) {
@@ -372,6 +374,10 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
   function find(text) {
     const me = position(), hits = [];
     for (const p of places) if (match(text, p.title)) hits.push({ rank: match(text, p.title) + 5, away: Math.hypot(p.x - me.x, p.z - me.z), place: p, kind: p.venue ? 'Заведение' : 'Место' });
+    for (const p of nearest(city.data.services, me)) {
+      const rank = Math.max(match(text, p.title), ...SERVICES[p.kind][1].split(' ').map((w) => match(text, w) - 0.5));
+      if (rank >= 2) hits.push({ rank: rank + 2, away: p.away, place: nearby(p), kind: 'Ближе всего' });
+    }
     for (const o of streetList()) {
       const rank = Math.max(match(text, o.name), match(text, o.title));
       if (rank) hits.push({ rank: rank + Math.min(0.9, o.len / 12000), street: o });
@@ -408,6 +414,11 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
     search();
     $('map-q').focus();
   };
+  // больница, ЦОН, аптека: сразу путь до ближайших
+  const nearby = ({ title, x, z }) => ({ title, x, z, about: city.roadAt(x, z).name || 'Рядом с дорогой' });
+  function showNear() {
+    $('map-near').replaceChildren(...nearest(city.data.services, position()).map((p) => make('button', { type: 'button', onclick: () => choose(nearby(p)) }, p.title, make('small', { textContent: meters(p.away) }))));
+  }
   // последние поездки
   function trips() {
     try { return JSON.parse(localStorage.getItem(TRIPS)).filter((t) => t && typeof t.title === 'string' && Number.isFinite(t.x) && Number.isFinite(t.z)).slice(0, 5); } catch { return []; }

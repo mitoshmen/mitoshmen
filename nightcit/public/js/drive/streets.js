@@ -13,7 +13,7 @@ import { wild } from './plots.js';
 import { HALF, PATH, arrows, lanesOf, without } from './joints.js';
 import { createLots, createSquares } from './lots.js';
 import { roofed } from './sink.js';
-import { addShape, fuse, dimmed, loadStock, pairOf, plainOf, pulse, shape, stockMaterial, stockMany } from './stock.js';
+import { addShape, bake, fuse, dimmed, loadStock, pairOf, plainOf, pulse, shape, stockMaterial, stockMany } from './stock.js';
 import { facadeMaterial, facadeTexture, footMaterial, light, raise } from './houses.js';
 import { HOMES, WIDE } from './places.js';
 import { asphaltMaterial, boreMaterial, paintMaterial } from './asphalt.js';
@@ -309,6 +309,8 @@ export async function createStreets(scene, city, signals, plain = false, ready =
   };
   const boards = new Map(); // вывески школ и камни с названиями жилых комплексов
   for (const b of city.data.plates ?? []) put(boards, b[0], b[1], b);
+  const doors = new Map(); // больницы, аптеки, кафе: крыльцо или дверь с вывеской
+  for (const d of city.data.services ?? []) put(doors, d[0], d[1], d);
   for (const j of signals.junctions) put(crossings, j.x, j.z, j);
 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400, 24, 24).rotateX(-Math.PI / 2), groundMaterial(snowMap));
@@ -429,15 +431,19 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       return what;
     };
     const rails = (x, z, more = 0.3) => city.transit?.claimed(x, z, more);
+    const woods = [], stands = []; // деревья и места припаркованных машин: друг сквозь друга не растут
     const put = (name, x, z, r = 0, k = 1, color = null, y = 0, pitch = 0) => { // k — размер, один или по трём осям
       if (y < 3 && rails(x, z)) return; // на рельсах и перронах ничего не стоит
       if (!y && (POSTS[name] || /^(sign_|parked|bin|bench|snow_drift|bus_stop|stop_)/.test(name)) && city.decks.pit(x, z)) return;
+      const car = name.startsWith('parked'), beside = (a, b) => Math.abs((x - a) * Math.cos(r) - (z - b) * Math.sin(r)) < 1.3 && Math.abs((x - a) * Math.sin(r) + (z - b) * Math.cos(r)) < 2.7;
+      if (car && woods.some(([kind, a, b]) => kind !== 'hedge' && beside(a + ox, b + oz))) return; // место занято деревом
+      if (car) stands.push(beside);
       (items[name] ??= []).push([x, z, r, k, color, y, pitch]);
       if (name === 'park_lamp') {
         lights.push([x, z, 9, 6, 0.85]);
         heads.push([x - ox, y + (shape(name)?.boundingBox?.max.y ?? 3.4) - 0.35, z - oz, 6]);
       }
-      const item = items[name].at(-1), i = items[name].length - 1, parked = name.startsWith('parked');
+      const item = items[name].at(-1), i = items[name].length - 1, parked = car;
       if (parked || HOLD[name]) {
         const what = fragile(name, item, { i, hold: HOLD[parked ? 'parked' : name], heavy: parked || name === 'dumpster', solids: [] });
         for (const d of parked ? [-1.3, 1.3] : [0]) what.solids.push([x + Math.sin(r) * d, z + Math.cos(r) * d, parked ? 0.86 : POSTS[name], y, what]);
@@ -449,14 +455,14 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     const free = (x, z, gap = 1.5) => city.roadAt(x, z).gap > gap && !city.decks.pit(x, z) && !city.blocked(x, z) && !city.claimed(x, z) && !city.paved(x, z, 1.5);
     const lots = city.venues.some((v) => Math.abs(v.x - ox - TILE / 2) < 190 && Math.abs(v.z - oz - TILE / 2) < 190);
     const inTile = (x, z) => x >= ox && x < ox + TILE && z >= oz && z < oz + TILE;
-    const woods = [], taken = new Set(), halts = [...city.around(ox + 1, oz + 1)].flatMap(([, q]) => q.stops);
+    const taken = new Set(), halts = [...city.around(ox + 1, oz + 1)].flatMap(([, q]) => q.stops);
     // порода одна на всю улицу или квартал: карагачи, тополя, берёзы; в парках ели и сосны
     const tree = (x, z, scale = 1, kind = null) => {
       const n = dice(x, z, 7), row = dice(Math.floor(x / 120), Math.floor(z / 120), 12);
       kind ??= n < 0.14 ? 'spruce' : n < 0.2 ? 'silver' : row < 0.42 ? (n < 0.65 ? 'elm' : 'ash') : row < 0.62 ? 'poplar' : row < 0.78 ? 'birch' : n < 0.6 ? 'ash' : 'elm';
       const spot = `${Math.round(x / 2.4)},${Math.round(z / 2.4)}`;
       if (kind !== 'hedge') {
-        if (taken.has(spot) || city.decks.pit(x, z) || halts.some((q) => Math.hypot(q.x - x, q.z - z) < 6.5)) return; // на остановке деревьев нет
+        if (taken.has(spot) || city.decks.pit(x, z) || stands.some((beside) => beside(x, z)) || halts.some((q) => Math.hypot(q.x - x, q.z - z) < 6.5)) return; // на остановке деревьев нет
         taken.add(spot);
       }
       const size = scale * (0.8 + dice(x, z, 1) * 0.4);
@@ -1008,6 +1014,13 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       return mesh;
     };
     const meshes = {};
+    const entries = (doors.get(`${t.i},${t.j}`) ?? []).filter(([, , , kind], i) => rich > 0.3 || kind.startsWith('svc_') || i % 2 === 0);
+    if (entries.length) { // все входы квартала рисуются одним куском
+      const mesh = many(bake(entries.map(([x, z, face, kind]) => [kind, x - ox, z - oz, face])), stockMaterial, [[ox, oz, 0, 1]]);
+      Object.assign(mesh.userData, { reach: 330, casts: false });
+      mesh.castShadow = false;
+      yield;
+    }
     for (const [name, list] of Object.entries(items)) {
       if (++made % 5 === 0) yield;
       const mesh = many(shape(name), stockMaterial, list);

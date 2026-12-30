@@ -9,7 +9,7 @@ await Promise.all([MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const [, , from = 'public/models/cars', to = 'public/models/parked.glb'] = process.argv;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 // модель, сдвиг колёс вбок, перед, зад и размер колеса — как FIT в public/js/drive/carmodel.js
-const CARS = { parked_a: ['korolla', 0.76, 1.354, -1.354, 0.935], parked_b: ['kruzak', 0.773, 1.408, -1.408, 1.107], parked_c: ['kobalt', 0.728, 1.358, -1.358, 0.913], parked_d: ['sorokovka', 0.774, 1.377, -1.377, 1.047], parked_e: ['zhiga', 0.696, 1.214, -1.214, 0.81], parked_f: ['rafik', 0.78, 1.344, -1.344, 1.059] };
+const CARS = { parked_a: ['korolla', 0.76, 1.354, -1.354, 0.935], parked_b: ['kruzak', 0.773, 1.408, -1.408, 1.107], parked_c: ['kobalt', 0.728, 1.358, -1.358, 0.913], parked_d: ['sorokovka', 0.774, 1.377, -1.377, 1.047], parked_e: ['zhiga', 0.696, 1.214, -1.214, 0.81], parked_f: ['rafik', 0.78, 1.344, -1.344, 1.059, 3900] }; // у «Рафика» кузов из множества мелких кусков: общего предела ему мало
 const kits = new Map();
 for (const file of ['patrol', ...Object.values(CARS).map(([car]) => `flow/${car}`)]) for (const n of (await io.read(`${from}/${file}.glb`)).getRoot().getDefaultScene().listChildren()) kits.set(n.getName(), n);
 const kit = (name) => kits.get(name);
@@ -39,7 +39,7 @@ function flat(node, sort) {
   });
   return out;
 }
-function thin(part, most, error) {
+function thin(part, most, error) { // стёкла не упрощаем: от них остаются осколки
   const n = part.pos.length / 3, look = new Float32Array(n * 6), pos = new Float32Array(part.pos), kinds = [...new Set(part.kind)];
   for (let i = 0; i < n; i++) look.set([...part.col.slice(i * 3, i * 3 + 3), ...part.nor.slice(i * 3, i * 3 + 3)], i * 6);
   // каждый вид материала упрощаем сам по себе, края кусков остаются на месте
@@ -47,6 +47,10 @@ function thin(part, most, error) {
   for (const kind of kinds) {
     const own = [];
     for (let t = 0; t < whole; t += 3) if (part.kind[part.index[t]] === kind) own.push(part.index[t], part.index[t + 1], part.index[t + 2]);
+    if (kind === 'gloss_pane') {
+      out.index.push(...own);
+      continue;
+    }
     const share = Math.max(12, Math.floor((own.length / whole) * most * (kind === 'tint_gloss' ? 1.35 : 0.9))) * 3;
     const [list] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(own), pos, 3, look, 6, [0.6, 0.6, 0.6, 0.5, 0.5, 0.5], null, Math.min(own.length, share), error, ['Prune', 'Permissive']);
     out.index.push(...list);
@@ -54,13 +58,33 @@ function thin(part, most, error) {
   return out;
 }
 
+// игра не рисует изнанку, а часть стёкол и деталей в моделях смотрит внутрь: добавляем им вторую сторону
+function lined(part, all) {
+  const n = part.pos.length / 3, back = new Map(), out = { pos: [...part.pos], nor: [...part.nor], col: [...part.col], kind: [...part.kind], index: [...part.index] };
+  const twin = (i) => {
+    if (!back.has(i)) {
+      back.set(i, n + back.size);
+      out.pos.push(...part.pos.slice(i * 3, i * 3 + 3));
+      out.nor.push(...part.nor.slice(i * 3, i * 3 + 3).map((v) => -v));
+      out.col.push(...part.col.slice(i * 3, i * 3 + 3));
+      out.kind.push(part.kind[i]);
+    }
+    return back.get(i);
+  };
+  for (let t = 0; t < part.index.length; t += 3) {
+    const [a, b, c] = part.index.slice(t, t + 3), inward = part.nor[a * 3] * part.pos[a * 3] + part.nor[a * 3 + 1] * (part.pos[a * 3 + 1] - 0.8) + part.nor[a * 3 + 2] * part.pos[a * 3 + 2] * 0.4 < 0;
+    if (inward && (all || part.kind[a] === 'gloss_pane')) out.index.push(twin(c), twin(b), twin(a));
+  }
+  return out;
+}
+
 const doc = new Document(), scene = doc.createScene(), buffer = doc.createBuffer(), mats = new Map();
 doc.createExtension(KHRMeshQuantization).setRequired(true);
-const material = (name) => mats.get(name) ?? mats.set(name, doc.createMaterial(name).setRoughnessFactor(name === 'matte' ? 0.7 : 0.1)).get(name);
+const material = (name) => mats.get(name) ?? mats.set(name, doc.createMaterial(name).setRoughnessFactor({ matte: 0.7, gloss_trim: 0.12, gloss_pane: 0.05 }[name] ?? 0.1)).get(name);
 const sort = (name, rough) => (/^(lens|plate_)/.test(name) ? null : name === 'paint' ? 'tint_gloss' : name === 'car_glass' ? 'gloss_pane' : rough < 0.3 ? 'gloss_trim' : 'matte');
 const wheel = thin(flat(kit('wheel_lo'), () => 'matte'), WHEEL, 0.25);
-for (const [name, [car, x, front, rear, size]] of Object.entries(CARS)) {
-  const body = thin(flat(kit(`car_${car}_lo`), sort), BODY, 0.05), mesh = doc.createMesh(name), groups = new Map();
+for (const [name, [car, x, front, rear, size, most = BODY]] of Object.entries(CARS)) {
+  const body = lined(thin(flat(kit(`car_${car}_lo`), sort), most, 0.05), most > BODY), mesh = doc.createMesh(name), groups = new Map();
   const add = (part, i, put) => {
     const kind = part.kind[i];
     if (!groups.has(kind)) groups.set(kind, { pos: [], nor: [], col: [], index: [], seen: new Map() });
