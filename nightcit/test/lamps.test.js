@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { CABINS } from '../public/js/drive/cabins.js';
+import { LOOKING } from '../public/js/drive/dials.js';
 import { createCity } from '../public/js/drive/city.js';
 import { HORNS, ON, PERIOD, RATE, hornLoop, relayLoop } from '../public/js/drive/clicks.js';
 import { createLines } from '../public/js/drive/lines.js';
@@ -45,9 +47,19 @@ test('у каждой машины есть лампы поворота слев
       return out;
     } };
   };
-  const flow = materials('flow');
-  for (const kind of Object.keys(CARS)) for (const set of [materials(kind).of(`car_${kind}`), flow.of(`car_${kind}_lo`)])
+  for (const kind of Object.keys(CARS)) for (const set of [materials(kind).of(`car_${kind}`), materials(`flow/${kind}`).of(`car_${kind}_lo`)])
     for (const lamp of ['indicator_l', 'indicator_r', 'headlight', 'taillight']) assert.ok(set.has(lamp), `${kind}: ${lamp}`);
+});
+
+test('у каждого салона есть руль, приборы и всё, что обещано в списке', () => {
+  for (const { cabin } of Object.values(CARS)) assert.ok(CABINS[cabin], cabin);
+  for (const [cabin, { dials, radio }] of Object.entries(CABINS)) {
+    const b = readFileSync(new URL(`../public/models/cars/cabins/${cabin}.glb`, import.meta.url)), g = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12))), names = g.nodes.map((n) => n.name), looks = g.materials.map((m) => m.name.replace(/\.\d+$/, ''));
+    const tail = { modern: '' }[cabin] ?? `_${cabin}`;
+    assert.ok(names.includes(`cockpit${tail}`) && names.includes(`steering${tail}`), cabin);
+    assert.ok(looks.includes('screen_dash') && looks.includes('screen_radio') === !!radio, cabin);
+    assert.ok(['modern', 'amber', ...LOOKING].includes(dials), dials);
+  }
 });
 
 const city = createCity(JSON.parse(readFileSync(new URL('../public/almaty/map.json', import.meta.url)))), lines = createLines(city);

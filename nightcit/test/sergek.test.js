@@ -37,9 +37,9 @@ test('протокол патруля: сумма за каждое наруше
 
 test('погоню видят и другие: три машины рядом, мусор отбрасывается', () => {
   const room = new Room(), p = room.join('А');
-  room.drive(p.id, { x: 0, z: 0, h: 0, car: 'arlan', cops: [[10, 0, 1], [9999, 0, 0], ['x', 1, 2], [5, 5, 0], [1, 1, 1]] });
+  room.drive(p.id, { x: 0, z: 0, h: 0, car: 'semidesyat', cops: [[10, 0, 1], [9999, 0, 0], ['x', 1, 2], [5, 5, 0], [1, 1, 1]] });
   assert.deepEqual(p.drive.cops, [[10, 0, 1]]);
-  room.drive(p.id, { x: 0, z: 0, h: 0, car: 'arlan' });
+  room.drive(p.id, { x: 0, z: 0, h: 0, car: 'semidesyat' });
   assert.equal(p.drive.cops, undefined);
 });
 

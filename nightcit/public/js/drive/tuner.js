@@ -1,4 +1,5 @@
 // Экран тюнинга: машина стоит на улице, камера ходит вокруг, деталь сначала примеряют, потом покупают
+import { HEIRS } from './physics.js';
 import { COLORS, RAINBOW, SLOTS, STOCK, cleanOwned, fitted, owns, priceOf } from './tuning.js';
 
 const $ = (id) => document.getElementById(id);
@@ -12,6 +13,12 @@ export function createTuner({ send, note, rig, fit, choice, money, ready, sound,
   const builds = (() => {
     try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; }
   })();
+  for (const [old, next] of Object.entries(HEIRS)) { // старых машин больше нет: их сборка и цвет переходят к наследнице
+    if (builds[old]) builds[next] ??= builds[old];
+    if (builds.last === old) builds.last = next;
+    delete builds[old];
+    delete builds.hues?.[old];
+  }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(builds)); } catch { /* закрытый режим */ } };
   // пока сервер не сказал, что куплено, верим браузеру; чужое сервер друзьям всё равно не покажет
   const build = (kind = choice.kind) => fitted(builds[kind], known ? owned : null);

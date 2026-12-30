@@ -61,7 +61,7 @@ test('боты ждут красный и едут на зелёный', () => {
 
 test('с дрифтом машину заносит, без него она едет ровно', () => {
   const slide = (drift) => {
-    const car = createCar('barys');
+    const car = createCar('semerka');
     for (let i = 0; i < 60 * 4; i++) step(car, { gas: 1, drift }, 1 / 60);
     let most = 0;
     for (let i = 0; i < 60 * 2; i++) {

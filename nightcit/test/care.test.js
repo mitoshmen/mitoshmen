@@ -33,9 +33,9 @@ test('цена зависит от того, сколько сделать', () 
 test('сервер берёт деньги только на станции', () => {
   const r = new Room(), p = r.join('Водитель'), at = spotOf(STATIONS[0], 0, 20);
   assert.ok(r.service(p.id, { do: 'fuel', n: 1 }).error);
-  r.drive(p.id, { x: 0, z: 0, h: 0, car: 'arlan' });
+  r.drive(p.id, { x: 0, z: 0, h: 0, car: 'semidesyat' });
   assert.match(r.service(p.id, { do: 'fuel', n: 1 }).error, /заправк/);
-  r.drive(p.id, { ...at, h: 0, car: 'arlan' });
+  r.drive(p.id, { ...at, h: 0, car: 'semidesyat' });
   assert.equal(r.service(p.id, { do: 'fuel', n: 0.5 }).price, 30);
   assert.equal(p.coins, 70);
   assert.equal(r.service(p.id, { do: 'fix', n: 1 }).price, 0);

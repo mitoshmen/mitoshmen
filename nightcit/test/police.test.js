@@ -10,7 +10,7 @@ const city = createCity(JSON.parse(readFileSync(new URL('../public/almaty/map.js
 const wide = city.segments.filter((s) => s.level < 2 && !s.road.link && Math.abs(city.decks.along(s.road, (s.ax + s.bx) / 2, (s.az + s.bz) / 2)) < 0.1).sort((a, b) => b.len - a.len)[0];
 const at = (d, side = 3) => ({ x: wide.ax + wide.ux * d - wide.uz * side, z: wide.az + wide.uz * d + wide.ux * side, h: Math.atan2(wide.ux, wide.uz) });
 const player = (d, speed) => {
-  const p = at(d), me = Object.assign(createCar('barys', p.x, p.z, p.h), { speed });
+  const p = at(d), me = Object.assign(createCar('semerka', p.x, p.z, p.h), { speed });
   return me;
 };
 const patrol = (d) => ({ id: 'bot', ...at(d, 6), y: 0, v: 10 });
@@ -48,7 +48,7 @@ test('остановился сразу — протокол без «непод
 test('погоня по настоящему маршруту: патруль держится следом, не въезжает в дома, машин и звёзд прибавляется', () => {
   const nav = createNav(city), from = city.place('Абай даңғылы', 0, 0), path = nav.route({ x: from.x, z: from.z, heading: from.heading }, { x: from.x + 1500, z: from.z - 1200 });
   assert.ok(path?.x?.length > 5, 'маршрут');
-  const police = createPolice(city, () => 0.5), me = createCar('barys', path.x[0], path.z[0], Math.atan2(path.x[1] - path.x[0], path.z[1] - path.z[0]));
+  const police = createPolice(city, () => 0.5), me = createCar('semerka', path.x[0], path.z[0], Math.atan2(path.x[1] - path.x[0], path.z[1] - path.z[0]));
   let i = 0, d = 0, near = 0, all = 0, inside = 0, top = 0, caught = 0;
   const was = new Map();
   police.update(0.1, 0, me);

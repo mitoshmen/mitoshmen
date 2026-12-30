@@ -1,16 +1,18 @@
 // Припаркованные машины: те же кузова из Blender, что ездят в потоке, только проще и с колёсами на месте.
-// node tools/build_parked.mjs [public/models/cars/flow.glb] [public/models/parked.glb]; пакеты как у pack_models.mjs плюс three
+// node tools/build_parked.mjs [public/models/cars] [public/models/parked.glb]; пакеты как у pack_models.mjs плюс three
 import { Document, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { quantize } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 
 await Promise.all([MeshoptDecoder.ready, MeshoptSimplifier.ready]);
-const [, , from = 'public/models/cars/flow.glb', to = 'public/models/parked.glb'] = process.argv;
+const [, , from = 'public/models/cars', to = 'public/models/parked.glb'] = process.argv;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
-const flow = (await io.read(from)).getRoot().getDefaultScene().listChildren(), kit = (name) => flow.find((n) => n.getName() === name);
 // модель, сдвиг колёс вбок, перед, зад и размер колеса — как FIT в public/js/drive/carmodel.js
-const CARS = { parked_a: ['arlan', 0.8, 1.48, -1.345, 1], parked_b: ['tulpar', 0.84, 1.46, -1.42, 1.12], parked_c: ['samal', 0.75, 1.25, -1.22, 0.935], parked_d: ['barys', 0.8, 1.5, -1.45, 1], parked_e: ['sunqar', 0.725, 1.38, -1.32, 0.935], parked_f: ['jorga', 0.8, 1.345, -1.345, 1.05] };
+const CARS = { parked_a: ['semidesyat', 0.8, 1.48, -1.345, 1], parked_b: ['kruzak', 0.773, 1.408, -1.408, 1.107], parked_c: ['kobalt', 0.728, 1.358, -1.358, 0.913], parked_d: ['sorokovka', 0.774, 1.377, -1.377, 1.047], parked_e: ['zhiga', 0.696, 1.214, -1.214, 0.81], parked_f: ['rafik', 0.78, 1.344, -1.344, 1.059] };
+const kits = new Map();
+for (const file of ['patrol', ...Object.values(CARS).map(([car]) => `flow/${car}`)]) for (const n of (await io.read(`${from}/${file}.glb`)).getRoot().getDefaultScene().listChildren()) kits.set(n.getName(), n);
+const kit = (name) => kits.get(name);
 const BODY = 2100, WHEEL = 130;
 
 // узел → список вершин и треугольников в осях игры; name решает, чем станет кусок
@@ -46,7 +48,7 @@ function thin(part, most, error) {
     const own = [];
     for (let t = 0; t < whole; t += 3) if (part.kind[part.index[t]] === kind) own.push(part.index[t], part.index[t + 1], part.index[t + 2]);
     const share = Math.max(12, Math.floor((own.length / whole) * most * (kind === 'tint_gloss' ? 1.35 : 0.9))) * 3;
-    const [list] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(own), pos, 3, look, 6, [0.6, 0.6, 0.6, 0.5, 0.5, 0.5], null, Math.min(own.length, share), error, ['Prune']);
+    const [list] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(own), pos, 3, look, 6, [0.6, 0.6, 0.6, 0.5, 0.5, 0.5], null, Math.min(own.length, share), error, ['Prune', 'Permissive']);
     out.index.push(...list);
   }
   return out;

@@ -1,5 +1,5 @@
 """Машины NightCit из открытых моделей. Запуск: python tools/build_open.py папка_с_glb имя… [--out папка] [--shot папка] (нужен bpy).
-Исходники — четыре модели с лицензией CC BY 4.0, распакованные из meshopt (авторы и ссылки — в README.md).
+Исходники — модели с лицензией CC BY 4.0, распакованные из meshopt и Draco (авторы и ссылки — в README.md), разметка — в open_cars.py.
 Форма остаётся авторской. Убираем знаки марок, надписи, чужие картинки и то, чего не видно снаружи;
 краску, стёкла и огни переводим на материалы игры, сетку облегчаем, чтобы тянул телефон."""
 import math
@@ -14,6 +14,7 @@ from mathutils.bvhtree import BVHTree
 
 import build_cars as cars
 from kit3d import MATS, PARTS, mat
+from open_cars import CARS as WILD
 
 mat('leather_tan', (176, 122, 74), 0.5)
 R90, R180 = Matrix.Rotation(math.pi / 2, 4, 'Z'), Matrix.Rotation(math.pi, 4, 'Z')
@@ -22,24 +23,6 @@ SIDE = lambda c: 'indicator_l' if c.x > 0 else 'indicator_r'
 
 # ---------- правила: какая грань каким материалом игры становится (None — грань не нужна) ----------
 # o — имя детали, m — материал автора, c — середина грани (нос смотрит в −y, левый борт в +x), t — цвет картинки в этом месте
-def hatch(o, m, c, t):
-    if m in ('Lettering', 'Plate letters', 'Plate frame', 'Number plate', 'Parking sensors', 'Mud flaps', 'Wheel nuts'):
-        return None
-    if m == 'Wipers and aerial' and c.z > 1.45:
-        return None
-    if m in ('Chrome', 'Silver trim') and c.y > 1.1 and c.z < 0.85:  # накладки на углах бампера: у заводской машины их нет
-        return 'paint'
-    if m == 'Tail lamp clear':
-        return SIDE(c) if abs(c.x) > 0.5 else 'reverse_light'
-    if m in ('Turn signal', 'Side repeater'):
-        return SIDE(c)
-    return {'Paint': 'paint', 'Black satin': 'plastic', 'Black gloss': 'gloss', 'Trim grey': 'plastic', 'Silver trim': 'chrome', 'Gaps': 'under', 'Grille': 'gloss', 'Lamp housing': 'gloss',
-            'Chrome': 'chrome', 'Tail lamp red': 'taillight', 'Reflector red': 'red_glass', 'Glass': 'car_glass', 'Dark glass': 'car_glass', 'Dashboard': 'cabin', 'Screen': 'gloss', 'Seats': 'leather',
-            'Satin trim': 'satin', 'Door panels': 'leather_tan', 'Belts': 'cabin', 'Underside': 'under', 'Mirror housing': 'gloss', 'Mirror glass': 'mirror', 'Door handles': 'satin',
-            'Wipers and aerial': 'plastic', 'Spoiler sides': 'gloss', 'Third brake light': 'taillight', 'Lamp cover': 'lens', 'Lamp black': 'gloss', 'Lamp chrome': 'chrome', 'Projector lens': 'headlight',
-            'Headlight bulb': 'headlight', 'Lamp reflector': 'satin', 'Running light': 'headlight', 'Lamp honeycomb': 'satin', 'Tyre': 'tyre', 'Wheel silver': 'rim', 'Wheel cap': 'gloss'}[m]
-
-
 def sedan(o, m, c, t):
     r, g, b = t
     if o.startswith('wheel'):
@@ -67,61 +50,10 @@ def sedan(o, m, c, t):
     return 'leather' if m == 'Salon.6' else 'cabin'
 
 
-def pickup(o, m, c, t):
-    r, g, b = t
-    v = (r + g + b) / 3
-    if m.startswith('CARPAINT'):
-        return 'paint'  # тёмное на картинке — надпись «4X4» и пятна по кромкам
-    if m.startswith('TYRE_METAL'):
-        return 'rim' if v > 0.42 else 'rim_dark'
-    if m.startswith('TYRE_MAT'):
-        return 'tyre'
-    if m.startswith('GLASS'):
-        return 'car_glass' if c.z > 1.42 else 'lens'
-    if m == 'FRONT_HEADLIGHTS_Mat':
-        return SIDE(c) if r > 0.6 and b < 0.35 else 'headlight' if v > 0.7 else 'satin'
-    if m == 'BACK_HEADLIGHTS_Mat':
-        return 'taillight' if c.z > 1.27 or c.y < 1 else SIDE(c) if c.z > 1.18 else 'reverse_light'
-    if m == 'BACKHEADLIGHT_GLASS_Mat':
-        return 'lens'
-    if m.startswith('SIDE_MIRROR_GLASS'):
-        return 'mirror'
-    if m.startswith('SIDE_MIRROR'):
-        return 'gloss'
-    if m == 'Carbon_Fiber_Body_Mat':
-        return 'plastic' if c.z < 2.14 else None  # антенна
-    if m == 'STEEL_Mat':
-        return 'chrome'
-    if m == 'stand_Metal_mat':
-        return 'satin'
-    if m in ('SEAT_Mat',):
-        return 'leather_tan' if v > 0.3 else 'leather'
-    if m == 'wiper':
-        return 'plastic'
-    if m in ('engine_Metal_Mat', 'bottom_Metal_Part_Mat', 'HOOK_MAT'):
-        return 'under'
-    return 'cabin' if v < 0.3 else 'satin'
-
-
-def cross(o, m, c, t):
-    if m.startswith(('Beam', 'Badge', 'Mat_SolarPower')) or o.startswith(('RearBadge', 'RearWordmark')):
-        return None
-    if m.startswith('Mat_Indicator'):
-        return SIDE(c)
-    if m.startswith('Wheel_'):
-        return {'Wheel_BrakeDisc': 'disc', 'Wheel_F5_Accent': 'rim'}.get(m, 'rim_dark')
-    return {'Paint_Body': 'paint', 'Trim_Dark': 'plastic' if c.z < 0.75 else 'gloss', 'Bumper_Dark': 'plastic', 'Mat_Reverse_L': 'reverse_light', 'Mat_Reverse_R': 'reverse_light', 'Interior_Trim': 'cabin',
-            'Glass_Smoked': 'car_glass', 'Mirror_Glass': 'mirror', 'Mat_Brake_Centre': 'taillight', 'Mat_Tail_L': 'taillight', 'Mat_Tail_R': 'taillight', 'Lamp_Housing': 'gloss', 'Mat_Head_L': 'headlight',
-            'Mat_Head_R': 'headlight', 'Tyre_Rubber': 'tyre', 'Mat_SolarCells': 'gloss', 'Roof_Glass': 'gloss', 'Interior_Seats': 'leather', 'Mat_WheelWell': 'under', 'Aperture_Seal': 'under'}[m]
-
-
 # turn — поворот модели носом в −y; wheel — какое колесо берём; skip — детали, которые не нужны целиком;
 # plates — высота номера спереди и сзади; drop — коробки, внутри которых удаляем мелкие детали (знаки марок)
 CARS = {
-    'qarlygash': dict(file='altroz', rule=hatch, turn=R90, wheel='Wheel front left', wheels='Wheel ', plates=(0.55, 0.6), share=dict(gloss=10000, paint=22000, under=9000), proud='Gaps'),
     'qulan': dict(file='ford-focus-sedan', rule=sedan, turn=R180, wheel='wheel.002_', wheels='wheel', skip=('Object.006_black',), drop={'pered': [((-0.13, -3, 0.6), (0.13, -1.7, 0.86))], 'Object.001_black': [((-0.13, 1.9, 0.98), (0.13, 3, 1.13))], 'Object.001_Salon': [((-0.13, 1.9, 0.98), (0.13, 3, 1.13)), ((0.3, 1.9, 0.93), (0.75, 3, 1.13)), ((-0.75, 1.9, 0.93), (-0.3, 3, 1.13))]}, cap=0.05, split={'zad_far': (0.81, 0.875)}, plates=(0.49, 0.86)),
-    'nar': dict(file='american-pickup-truck', rule=pickup, turn=Matrix(), wheel=('Object_23', 'Object_24'), wheels=('Object_23', 'Object_24', 'Object_25', 'Object_26', 'Object_27', 'Object_28', 'Object_29', 'Object_30'), skip=('Icosphere',), split={'BACK_HEAD': (1.18, 1.27)}, plates=(0.62, 0.72)),
-    'tolqyn': dict(file='ocean', rule=cross, turn=R180, wheel='WheelMesh_F5_FL', like='WheelMesh_F3_FL', wheels='WheelMesh', plates=(0.55, 0.72)),
 }
 # сколько треугольников оставляем каждому материалу
 SHARE = dict(paint=25000, gloss=7500, plastic=8500, chrome=5000, satin=3000, under=3000, car_glass=2600, lens=1500, headlight=2200, taillight=1500, indicator_l=500, indicator_r=500, reverse_light=300,
@@ -284,7 +216,7 @@ def triangles(o):
     return v.reshape(-1, 3), t.reshape(-1, 3)
 
 
-def unseen(parts, rays=26):
+def unseen(parts, rays=26, keep=()):
     """Убираем грани, до которых снаружи не долетает ни один взгляд: они только грузят телефон."""
     vs, fs, n = [], [], 0
     for o in parts:
@@ -304,15 +236,101 @@ def unseen(parts, rays=26):
         bm = bmesh.new()
         bm.from_mesh(o.data)
         bm.normal_update()
-        open_ = set()
+        open_, back = set(), []
         for f in bm.faces:
             p = f.calc_center_median() + f.normal * 0.002
             if any(d.dot(f.normal) > 0.05 and tree.ray_cast(p, d)[0] is None for d in dirs):
                 open_.update(f.verts)
-        gone = [f for f in bm.faces if not any(v in open_ for v in f.verts)]
+            elif any(d.dot(f.normal) < -0.05 and tree.ray_cast(f.calc_center_median() - f.normal * 0.002, d)[0] is None for d in dirs):
+                open_.update(f.verts)
+                back.append(f)  # автор нарисовал грань наизнанку
+        bmesh.ops.reverse_faces(bm, faces=back)
+        gone = [f for f in bm.faces if not any(v in open_ for v in f.verts)] if o.name.split('.')[0] not in keep else []
         bmesh.ops.delete(bm, geom=gone, context='FACES')
         bm.to_mesh(o.data)
         bm.free()
+
+
+def one_skin(o, gap=0.035):
+    """У автора две обшивки в паре миллиметров друг от друга: внутреннюю убираем, иначе она проступает пятнами."""
+    v, t = triangles(o)
+    tree = BVHTree.FromPolygons(v.tolist(), t.tolist())
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bm.normal_update()
+    gone = []
+    for f in bm.faces:
+        a, b, c = (q.co for q in f.verts)
+        out = Vector((f.calc_center_median().x * 1.2, f.calc_center_median().y * 0.5, f.calc_center_median().z - 0.6))
+        n = f.normal if f.normal.dot(out) > 0 else -f.normal
+        mid = (a + b + c) / 3
+        if sum(tree.ray_cast(p + n * 0.0006, n, gap)[0] is not None for p in (mid, mid.lerp(a, 0.7), mid.lerp(b, 0.7), mid.lerp(c, 0.7))) >= 3:
+            gone.append(f)
+    bmesh.ops.delete(bm, geom=gone, context='FACES')
+    # левый борт у автора мятый: повторяем правый
+    bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=(0, 0, 0), plane_no=(1, 0, 0), clear_outer=True, dist=0.0005)
+    twin = bmesh.ops.duplicate(bm, geom=[*bm.verts, *bm.edges, *bm.faces])['geom']
+    bmesh.ops.scale(bm, vec=(-1, 1, 1), verts=[q for q in twin if isinstance(q, bmesh.types.BMVert)])
+    bmesh.ops.reverse_faces(bm, faces=[q for q in twin if isinstance(q, bmesh.types.BMFace)])
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.to_mesh(o.data)
+    bm.free()
+
+
+SHARES = {'paint': 9999, 'plastic': 1100, 'under': 450, 'gloss': 750, 'chrome': 650, 'satin': 200, 'car_glass': 320, 'headlight': 200, 'taillight': 200, 'red_glass': 150, 'reverse_light': 110, 'indicator_l': 130, 'indicator_r': 130}
+
+
+def thrift(low, faces, weld=0.0012):
+    """Упрощение для потока по кускам: иначе мелкая решётка съедает треугольники у кузова и стёкол."""
+    names, pieces, count = [m.name.split('.')[0] for m in low.data.materials], [], {}
+    lo, hi = cars.bounds([low])
+    bm = bmesh.new()  # стекло поверх фар в потоке глухое: без него видно саму фару
+    bm.from_mesh(low.data)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if names[f.material_index] == 'car_glass' and (c := f.calc_center_median()).z < hi.z * 0.62 and abs(c.y) > 1.3], context='FACES')
+    bm.to_mesh(low.data)
+    bm.free()
+    low.data.calc_loop_triangles()
+    for t in low.data.loop_triangles:
+        count[t.material_index] = count.get(t.material_index, 0) + 1
+    want = {i: min(n, SHARES.get(names[i], n if names[i].startswith('plate') else 150)) for i, n in count.items() if names[i] != 'paint'}
+    want.update({i: min(n, max(2600, faces - sum(want.values()))) for i, n in count.items() if names[i] == 'paint'})
+    for i, n in count.items():
+        o = low.copy()
+        o.data = low.data.copy()
+        bpy.context.collection.objects.link(o)
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index != i], context='FACES')
+        if want[i] < n:  # россыпь треугольников сначала сшиваем: по несшитому упрощение рвёт кузов в клочья
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=weld if names[i] == 'paint' else 0.0012)
+            bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=0.0004)
+        bm.to_mesh(o.data)
+        bm.free()
+        o.data.calc_loop_triangles()
+        n = len(o.data.loop_triangles)
+        if want[i] < n:
+            m = o.modifiers.new('d', 'DECIMATE')
+            m.ratio = want[i] / n
+            bpy.context.view_layer.objects.active = o
+            bpy.ops.object.modifier_apply(modifier='d')
+            if names[i] in ('under', 'plastic', 'gloss'):  # днище после упрощения выпускает шипы наружу и к земле
+                bm = bmesh.new()
+                bm.from_mesh(o.data)
+                out = [f for f in bm.faces if any(not (lo.x < v.co.x < hi.x and lo.y < v.co.y < hi.y and v.co.z > lo.z) for v in f.verts) or names[i] == 'under' and (min(v.co.z for v in f.verts) < 0.17 or max(e.calc_length() for e in f.edges) > 1.6)]
+                bmesh.ops.delete(bm, geom=out, context='FACES')
+                bm.to_mesh(o.data)
+                bm.free()
+        if names[i].startswith('plate'):  # рамка номера после упрощения чуть вспухает: номер — перед ней
+            o.data.transform(Matrix.Translation((0, -0.006 if names[i] == 'plate_f' else 0.006, 0)))
+        pieces.append(o)
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in pieces:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = pieces[0]
+    bpy.ops.object.join()
+    bpy.data.objects.remove(low)
+    return pieces[0]
 
 
 def smooth(o, heaps, near=0.88):
@@ -342,7 +360,8 @@ def smooth(o, heaps, near=0.88):
             y, z = ((d11 * d20 - d01 * d21) / den, (d00 * d21 - d01 * d20) / den) if abs(den) > 1e-16 else (1 / 3, 1 / 3)
             y, z = max(0, min(1, y)), max(0, min(1, z))
             m = Vector(n[0]) * max(0, 1 - y - z) + Vector(n[1]) * y + Vector(n[2]) * z
-            out[li] = m.normalized() if m.length > 1e-6 and m.normalized().dot(f.normal) > 0.45 else f.normal.copy()
+            m = m.normalized() if m.length > 1e-6 else f.normal
+            out[li] = m if m.dot(f.normal) > 0.45 else -m if m.dot(f.normal) < -0.45 else f.normal.copy()
     # почти одинаковые нормали в одной вершине — одна общая: вершин в файле вдвое меньше
     around = {}
     for li, l in enumerate(me.loops):
@@ -359,20 +378,31 @@ def smooth(o, heaps, near=0.88):
     me.normals_split_custom_set(out)
 
 
-def assemble(heaps, share, cull=False):
+def assemble(heaps, share, cull=False, weld=0.0004, keep=()):
     parts = []
     for name, heap in heaps.items():
         heap.close()
-        o = solid(heap.p, name)
+        o = solid(heap.p, name, weld if name == 'paint' else 0.0004)
+        if name in keep:
+            one_skin(o)
         thin(o, max(4000, share.get(name, 400) * 4))
         parts.append(o)
     if cull:
-        unseen(parts)
+        unseen(parts, keep=keep)
     for o in parts[:]:
         name = o.name.split('.')[0]
         thin(o, share.get(name, 400))
         if len(o.data.polygons):
-            smooth(o, heaps)
+            if name in keep:  # у грубой модели авторские нормали рвут блики: считаем свои по форме
+                bpy.ops.object.select_all(action='DESELECT')
+                o.select_set(True)
+                bpy.context.view_layer.objects.active = o
+                bpy.ops.object.shade_smooth_by_angle(angle=math.radians(38))
+                m = o.modifiers.new('n', 'WEIGHTED_NORMAL')
+                m.keep_sharp = True
+                bpy.ops.object.modifier_apply(modifier='n')
+            else:
+                smooth(o, heaps)
             o.data.validate(clean_customdata=False)
         else:
             parts.remove(o)
@@ -380,7 +410,176 @@ def assemble(heaps, share, cull=False):
     return parts
 
 
+def pixels(material):
+    picture = next((x.image for x in material.node_tree.nodes if x.type == 'TEX_IMAGE' and x.image and any(l.to_node.type != 'NORMAL_MAP' for l in x.outputs[0].links)), None) if material and material.node_tree else None
+    if not picture:
+        return None
+    w, h = picture.size
+    return np.array(picture.pixels[:], 'f').reshape(h, w, -1)[:, :, :3]
+
+
+def loose(spec, folder):
+    """Вся модель россыпью: (деталь, материал, вершины, нормали, цвет граней, развёртка) в метрах, нос в −y, колёса на земле."""
+    path, got = Path(folder) / spec['file'], []
+    if path.suffix == '.npz':
+        z = np.load(path)
+        p = z['v'][z['f']]
+        n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        n = np.repeat((n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-12))[:, None], 3, 1)
+        for i, title in enumerate(z['mn']):
+            mine = z['m'] == i
+            if mine.any():
+                got.append(['', str(title), p[mine], round_normals(p[mine], n[mine]), z['tc'][mine], None])
+    else:
+        was = set(bpy.context.scene.objects)
+        bpy.ops.import_scene.gltf(filepath=str(path))
+        bpy.context.view_layer.update()
+        came = [o for o in bpy.context.scene.objects if o not in was]
+        for o in came:
+            me = o.data
+            if o.type != 'MESH' or not len(me.polygons) or abs(o.matrix_world.determinant()) < 1e-12 or o.name.startswith(spec.get('skip', ('\0',))):
+                continue
+            me.calc_loop_triangles()
+            grab = lambda src, key, size, kind='f': (lambda a: (src.foreach_get(key, a), a)[1])(np.empty(len(src) * size, 'f' if kind == 'f' else 'i')).reshape(-1, size)
+            co, tri, loops = grab(me.vertices, 'co', 3), grab(me.loop_triangles, 'vertices', 3, 'i'), grab(me.loop_triangles, 'loops', 3, 'i')
+            slot, nor, m = grab(me.loop_triangles, 'material_index', 1, 'i')[:, 0], grab(me.corner_normals, 'vector', 3), np.array(o.matrix_world)
+            nor = nor @ np.linalg.inv(m[:3, :3])
+            nor /= np.linalg.norm(nor, axis=1, keepdims=True) + 1e-12
+            p, n = (co @ m[:3, :3].T + m[:3, 3])[tri], nor[loops]
+            if np.linalg.det(m[:3, :3]) < 0:
+                p, n = p[:, ::-1], n[:, ::-1]
+            paint = np.concatenate([grab(me.attributes[k].data, 'color' if 'COLOR' in me.attributes[k].data_type else 'value', 4) for k in ('_TINT', '_PBR')], 1)[tri[:, 0]] if '_TINT' in me.attributes else None
+            corners = grab(me.uv_layers[0].data, 'uv', 2)[loops] if me.uv_layers else None
+            uv = corners.mean(1) if me.uv_layers else None
+            for k, material in enumerate(me.materials or [None]):
+                mine = slot == k
+                if not mine.any():
+                    continue
+                color = paint[mine] if paint is not None else np.ones((mine.sum(), 3))
+                image = pixels(material) if uv is not None and paint is None else None
+                if image is not None:
+                    q = uv[mine]
+                    color = image[(np.mod(q[:, 1], 1) * (image.shape[0] - 1)).astype(int), (np.mod(q[:, 0], 1) * (image.shape[1] - 1)).astype(int)]
+                got.append([o.name, material.name if material else '', p[mine], n[mine], color, corners[mine] if uv is not None else None])
+        for o in came:
+            bpy.data.objects.remove(o)
+    r = np.array(spec['turn'])[:3, :3]
+    for g in got:
+        g[2], g[3] = g[2] @ r.T, g[3] @ r.T
+    every = np.concatenate([g[2].reshape(-1, 3) for g in got])
+    lo, hi = every.min(0), every.max(0)
+    k = spec['length'] / (hi[1] - lo[1])
+    for g in got:
+        g[2] = (g[2] - [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]) * k
+    return got
+
+
+def round_normals(p, n, near=0.72):
+    """У модели нет своих нормалей: сглаживаем всё, что гнётся плавно."""
+    _, back = np.unique(np.round(p.reshape(-1, 3) / 0.0005).astype(np.int64), axis=0, return_inverse=True)
+    flat = n.reshape(-1, 3)
+    order = np.argsort(back.ravel(), kind='stable')
+    out = flat.copy()
+    for group in np.split(order, np.nonzero(np.diff(back.ravel()[order]))[0] + 1):
+        a = flat[group]
+        s = (a @ a.T > near).astype('f') @ a
+        out[group] = s / (np.linalg.norm(s, axis=1, keepdims=True) + 1e-12)
+    return out.reshape(n.shape)
+
+
+def slab(p, n, axis, at):
+    """Разрез по плоскости, как slice_, но по любой оси."""
+    turn = [(axis + 1) % 3, (axis + 2) % 3, axis]
+    a, b, _ = slice_(p[:, :, turn], n[:, :, turn], np.zeros((len(p), 3, 2)), at)
+    back = np.argsort(turn)
+    return a[:, :, back], b[:, :, back]
+
+
+def outside(p, n, long):
+    """Чёрный пластик снаружи (решётка, пороги) — не салон: внутри салона грани облегчаются сильнее."""
+    c = p.mean(1)
+    out = (abs(c[:, 1]) > long * 0.36) | (abs(c[:, 0]) > 0.78) | (c[:, 2] < 0.34)
+    return [(m, p[k], n[k]) for m, k in (('plastic', out), ('cabin', ~out)) if k.any()]
+
+
+def carve(m, p, n, box, new):
+    """Вырезаем из материала коробку (|x|, y, z) с ровными краями: так в фаре появляются поворотник, стоп и задний ход."""
+    done = []
+    for s in (1, -1) if box[0][0] >= 0 else (1,):
+        a, b = np.array(box[0]), np.array(box[1])
+        if s < 0:
+            a[0], b[0] = -b[0], -a[0]
+        near = (p.max(1) > a).all(1) & (p.min(1) < b).all(1)
+        rest, q, k = (p[~near], n[~near]), p[near], n[near]
+        if near.any():
+            for axis in range(3):
+                for at in (a[axis], b[axis]):
+                    if abs(at) < 2.6:
+                        q, k = slab(q, k, axis, at)
+            c = q.mean(1)
+            mine = ((c > a) & (c < b)).all(1)
+            name = (SIDE(Vector((s, 0, 0))) if new == 'turn' else new)
+            if name and mine.any():
+                done.append((name, q[mine], k[mine]))
+            p, n = np.concatenate([rest[0], q[~mine]]), np.concatenate([rest[1], k[~mine]])
+    return done + ([(m, p, n)] if len(p) else [])
+
+
+def sort_out(spec, folder):
+    """Раскладываем россыпь по материалам игры: кузов, переднее левое колесо и места ступиц."""
+    names = sorted(spec['names'], key=len, reverse=True)
+    pile = []
+    for o, title, p, n, color, _ in loose(spec, folder):
+        title = title.removeprefix(spec.get('prefix', ''))
+        key = next((k for k in names if title.startswith(k)), None)
+        if key is None:
+            print('   НЕТ ПРАВИЛА', repr(title), len(p))
+            continue
+        rule = spec['names'][key]
+        if rule is None:
+            continue
+        got = np.array([rule] * len(p) if isinstance(rule, str) else [rule(o, Vector(c), t) or '' for c, t in zip(p.mean(1).tolist(), color.tolist())])
+        for one in set(got.tolist()) - {''}:
+            pile.append((one, p[got == one], n[got == one]))
+    long = spec['length']
+    pile = [piece for m, p, n in pile for piece in (outside(p, n, long) if m == 'cabin' else [(m, p, n)])]
+    for want, box, new in spec.get('zones', ()):
+        pile = [piece for m, p, n in pile for piece in (carve(m, p, n, box, new) if (m in want.split() or want == '*' and m not in ('paint', 'lens', 'red_glass', 'car_glass')) else [(m, p, n)])]
+    # стекло над фарами и фонарями — прозрачное, а не тонированное, как окна
+    roof = max(p[:, :, 2].max() for m, p, _ in pile if m == 'car_glass')
+    pile = [piece for m, p, n in pile for piece in (lambda low: [('lens', p[low], n[low]), (m, p[~low], n[~low])] if low.any() else [(m, p, n)])((p[:, :, 2].mean(1) < roof * 0.62) & (abs(p[:, :, 1].mean(1)) > 1.3) if m == 'car_glass' else np.zeros(len(p), bool))]
+    rubber = np.concatenate([p for m, p, _ in pile if m == 'tyre'])
+    hubs = []
+    for sx in (1, -1):
+        for sy in (-1, 1):
+            q = rubber[(rubber[:, :, 0].mean(1) * sx > 0) & (rubber[:, :, 1].mean(1) * sy > 0)].reshape(-1, 3)
+            lo, hi = q.min(0), q.max(0)
+            hubs.append(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, max(hi[2] - lo[2], hi[1] - lo[1]) / 2, (hi[0] - lo[0]) / 2))
+    whole, wheel = {}, {}
+    for m, p, n in pile:
+        free = np.ones(len(p), bool)
+        for i, (x, y, z, r, w) in enumerate(hubs):
+            mine = (np.hypot(p[:, :, 1] - y, p[:, :, 2] - z) < r + 0.003).all(1) & (abs(p[:, :, 0] - x) < w + 0.03).all(1)
+            free &= ~mine
+            to = {'tyre': 'tyre', 'rim_dark': 'rim_dark', 'disc': 'disc', 'gloss': 'rim_dark', 'plastic': 'rim_dark', 'chrome': 'rim', 'rim': 'rim', 'satin': 'rim'}.get(m)
+            if i == 0 and to and mine.any():
+                wheel.setdefault(to, Heap())
+                wheel[to].p.append(p[mine])
+                wheel[to].n.append(n[mine])
+        if spec.get('badges') and m in ('paint', 'chrome', 'gloss', 'plastic', 'satin', 'cabin', 'under', 'leather') and free.any():
+            free[free] &= ~tiny(p[free], [((-b[0], a[1], a[2]), (b[0], b[1], b[2])) if a[0] == 0 else s for a, b in spec['badges'] for s in ([(a, b)] if a[0] == 0 else [(a, b), ((-b[0], *a[1:]), (-a[0], *b[1:]))])])
+        if free.any() and m != 'tyre':
+            whole.setdefault(m, Heap())
+            whole[m].p.append(p[free])
+            whole[m].n.append(n[free])
+    return whole, wheel, hubs
+
+
 def build(name, folder):
+    if name in WILD:
+        spec = WILD[name]
+        whole, wheel, four = sort_out(spec, folder)
+        return finish_car(name, spec, whole, wheel, [(x, y, r * 2) for x, y, _, r, _ in four])
     spec = CARS[name]
     was = set(bpy.context.scene.objects)
     bpy.ops.import_scene.gltf(filepath=str(Path(folder) / f"{spec['file']}.glb"))
@@ -401,13 +600,11 @@ def build(name, folder):
             take(o, at, spec['rule'], whole, split=spec.get('split', {}), drop=next((v for k, v in spec.get('drop', {}).items() if o.name.startswith(k)), ()), proud=spec.get('proud'))
     for o in came:
         bpy.data.objects.remove(o)
-    hubs = [h for h in hubs if h[2] > 0.5]
-    front, rear = [h for h in hubs if h[1] < 0], [h for h in hubs if h[1] > 0]
-    mean = lambda a: sum(a) / len(a)
-    size = max(h[2] for h in hubs) / 2
-    shift = (mean([h[1] for h in front]) + mean([h[1] for h in rear])) / 2
-    x = mean([abs(h[0]) for h in hubs])
-    # колесо: середина в нуле, диск наружу (+x), радиус 0.352 — под общий размер игры
+    return finish_car(name, spec, whole, wheel, [h for h in hubs if h[2] > 0.5])
+
+
+def make_wheel(name, spec, wheel):
+    """Колесо: середина в нуле, диск наружу (+x), радиус 0.352 — под общий размер игры."""
     if 'cap' in spec:  # знак марки на колпачке ступицы: снимаем и ставим гладкий колпачок
         every = np.concatenate([a for h in wheel.values() for a in h.p]).reshape(-1, 3)
         mid = (every.min(0) + every.max(0)) / 2
@@ -416,38 +613,85 @@ def build(name, folder):
             h.p, h.n = np.concatenate(h.p), np.concatenate(h.n)
             good = ~tiny(h.p, box)
             h.p, h.n = [h.p[good]], [h.n[good]]
+    rubber = wheel.pop('tyre') if spec.get('lathe') else None  # рваный протектор из тысяч кусков: шину точим заново по размерам авторской
+    if rubber:
+        q, w = np.concatenate(rubber.p).reshape(-1, 3), np.concatenate([a for h in wheel.values() for a in h.p]).reshape(-1, 3)
+        disc = np.concatenate(wheel['rim'].p).reshape(-1, 3)
+        mid = (disc.min(0) + disc.max(0)) / 2
+        far = lambda a: np.hypot(a[:, 1] - mid[1], a[:, 2] - mid[2])
+        big, (left, right) = np.percentile(far(q), 98), np.percentile(q[:, 0], (2, 98))  # одиночные куски мимо шины не в счёт
+        mid[0] = (left + right) / 2
+        small, wide = np.percentile(far(disc), 99.5) / big * 0.352, (right - left) / 2 / big * 0.352
+        print('LATHE', name, 'диск', round(small, 3), 'ширина', round(wide * 2, 3), flush=True)
+        for h in wheel.values():
+            h.p = [(a - mid) for a in h.p]
     parts = assemble(wheel, WHEEL)
     lo, hi = cars.bounds(parts)
     side = 1 if (lo.x + hi.x) > 0 else -1
     centre = (lo + hi) / 2
     fit = Matrix.Scale(0.352 * 2 / (hi.z - lo.z), 4) @ Matrix.Translation(-centre)
+    if rubber:
+        fit = Matrix.Scale(0.352 / big, 4)
+        side = 1  # берём левое переднее колесо
     if side < 0:
         fit = R180 @ fit
     for o in parts:
         o.data.transform(fit)
     PARTS.clear()
     PARTS.extend(parts)
+    if rubber:
+        a, w = small - 0.004, wide
+        cars.spin('tyre', [(a - 0.008, -w * 0.8), (a + 0.008, -w * 0.94), (a + 0.036, -w), (0.322, -w * 0.975), (0.341, -w * 0.87), (0.3495, -w * 0.71), (0.352, -w * 0.42), (0.352, w * 0.42), (0.3495, w * 0.71), (0.341, w * 0.87), (0.322, w * 0.975), (a + 0.036, w), (a + 0.008, w * 0.94), (a - 0.008, w * 0.8)], 52)
     if 'cap' in spec:
-        near = [v.co.x for o in parts for v in o.data.vertices if o.name.startswith('rim') and math.hypot(v.co.y, v.co.z) < 0.08]
+        k = spec.get('button', 0.037) / 0.037
+        near = [v.co.x for o in parts for v in o.data.vertices if o.name.startswith('rim') and math.hypot(v.co.y, v.co.z) < 0.08 * max(1, k / 1.9)]
         face = max(near)
-        cars.spin('gloss', [(0, face + 0.002), (0.03, face + 0.0015), (0.036, face - 0.004), (0.037, face - 0.03)], 20)
+        cars.spin('rim' if k > 1 else 'gloss', [(0, face + 0.002), (0.037 * k - 0.007, face + 0.0015), (0.037 * k - 0.001, face - 0.004), (0.037 * k, face - 0.03)], 20 if k == 1 else 32)
     cars.finish(f'wheel_{name}')
+
+
+def dome(material, y, z, wide, tall, s, seg=20):
+    """Выпуклая овальная накладка на нос (s = −1) или корму."""
+    bm = bmesh.new()
+    rings = [[bm.verts.new((math.cos(a) * wide * r, y + s * h, z + math.sin(a) * tall * r)) for a in (i / seg * 2 * math.pi for i in range(seg))] for r, h in ((1, -0.03), (1, 0.001), (0.94, 0.006), (0.6, 0.0095))]
+    top = bm.verts.new((0, y + s * 0.011, z))
+    for a, b in zip(rings, rings[1:] + [None]):
+        for i in range(seg):
+            j = (i + 1) % seg
+            bm.faces.new((a[i], a[j], b[j], b[i])[::-s] if b else (a[i], a[j], top)[::-s])
+    return cars.obj_from(bm, material)
+
+
+def finish_car(name, spec, whole, wheel, hubs):
+    front, rear = [h for h in hubs if h[1] < 0], [h for h in hubs if h[1] > 0]
+    mean = lambda a: sum(a) / len(a)
+    size = max(h[2] for h in hubs) / 2
+    shift = (mean([h[1] for h in front]) + mean([h[1] for h in rear])) / 2
+    x = mean([abs(h[0]) for h in hubs])
+    # колесо: середина в нуле, диск наружу (+x), радиус 0.352 — под общий размер игры
+    if 'alloy' in spec:
+        cars.wheel(f'wheel_{name}', *spec['alloy'])
+    else:
+        make_wheel(name, spec, wheel)
     # кузов: середина между осями в нуле
     for heap in whole.values():
         for a in heap.p:
             a[:, :, 1] -= shift
-    parts = assemble(whole, {**SHARE, **spec.get('share', {})}, True)
+    parts = assemble(whole, {**SHARE, **spec.get('share', {})}, True, spec.get('stitch', 0.0004), ('paint',) if spec.get('whole') else ())
     PARTS.extend(parts)
     v = [triangles(o) for o in parts if o.name.split('.')[0] not in INSIDE]
     n = np.cumsum([0] + [len(a) for a, _ in v])
     tree = BVHTree.FromPolygons(np.concatenate([a for a, _ in v]).tolist(), np.concatenate([t + k for (_, t), k in zip(v, n)]).tolist())
     for back, z in zip((False, True), spec['plates']):
         s = 1 if back else -1
-        ys = [h[0].y for q in (-0.24, 0, 0.24) for d in (-0.05, 0, 0.05) if (h := tree.ray_cast(Vector((q, s * 4, z + d)), Vector((0, -s, 0))))[0]]
-        cars.plate_box(max(ys, key=lambda y: y * s), z, back)
+        ys = [h[0].y for q in (-0.24, -0.12, 0, 0.12, 0.24) for d in (-0.05, 0, 0.05) if (h := tree.ray_cast(Vector((q, s * 4, z + d)), Vector((0, -s, 0))))[0]]
+        cars.plate_box(max(ys, key=lambda y: y * s, default=s * 2), z, back)
+    for s, z, wide, tall, material in spec.get('blank', ()):  # на месте знака марки — гладкая накладка
+        ys = [h[0].y for q in (-wide * 0.7, 0, wide * 0.7) for d in (-tall * 0.6, 0, tall * 0.6) if (h := tree.ray_cast(Vector((q, s * 4, z + d)), Vector((0, -s, 0))))[0]]
+        PARTS.append(dome(material, max(ys, key=lambda y: y * s), z, wide, tall, s))
     lo, hi = cars.bounds(PARTS)
     print(f"FIT {name}: x {x:.3f} front {-(mean([h[1] for h in front]) - shift):.3f} rear {-(mean([h[1] for h in rear]) - shift):.3f} wheel {size / 0.352:.3f} nose {-lo.y:.2f} tail {-hi.y:.2f} height {hi.z:.2f} wide {hi.x:.2f}", flush=True)
-    for m in ('headlight', 'taillight', 'indicator_l', 'reverse_light'):
+    for m in ('headlight', 'taillight', 'indicator_l', 'indicator_r', 'reverse_light', 'mirror'):
         mine = [o for o in PARTS if o.name.split('.')[0] == m]
         if mine:
             a, b = cars.bounds(mine)
@@ -457,7 +701,8 @@ def build(name, folder):
     PARTS[:] = [o for o in keep if o.name.split('.')[0] not in (*INSIDE[:3], 'lens')]
     low = cars.join_copy()
     PARTS[:] = keep
-    cars.lighter(low, f'car_{name}', 6800, False)
+    low = thrift(low, spec.get('flow', 6800), spec.get('weld', 0.0012))
+    cars.lighter(low, f'car_{name}', 1e9, False)
     smooth(low, whole, 0.6)
     cars.shade(low, 24)
     cars.finish(f'car_{name}')
@@ -506,7 +751,7 @@ if __name__ == '__main__':
     arg = sys.argv[1:]
     value = lambda key: arg[arg.index(key) + 1] if key in arg else None
     out = Path(value('--out') or cars.OUT)
-    for name in [a for a in arg if a in CARS]:
+    for name in [a for a in arg if a in CARS or a in WILD]:
         fit = build(name, arg[0])
         cars.save(out / f'{name}.glb', [f'car_{name}', f'wheel_{name}'])
         cars.save(out / f'flow-{name}.glb', [f'car_{name}_lo'])

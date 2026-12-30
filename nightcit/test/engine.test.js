@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BANDS, RATE, engineLoop, mix } from '../public/js/drive/engine.js';
-import { CARS, createCar, step } from '../public/js/drive/physics.js';
+import { CARS, HEIRS, createCar, isCar, step } from '../public/js/drive/physics.js';
 import { FLEET } from '../public/js/drive/traffic.js';
 import { LEVELS, QUALITY, chip, guess } from '../public/js/drive/settings.js';
 
@@ -27,7 +27,9 @@ test('соседние записи сменяются без провала г�
 });
 
 test('в потоке только существующие машины, у каждой указан мотор', () => {
-  for (const kind of FLEET) assert.ok(CARS[kind]);
+  for (const kind of FLEET) assert.ok(isCar(kind), kind);
+  for (const kind of Object.keys(CARS)) assert.ok(FLEET.includes(kind), `${kind} не ездит по городу`);
+  for (const [old, next] of Object.entries(HEIRS)) assert.ok(!CARS[old] && isCar(next), old);
   for (const c of Object.values(CARS)) assert.ok([4, 6, 8].includes(c.engine.cyl));
 });
 
@@ -43,12 +45,14 @@ test('слабый телефон начинает с самой простой 
 });
 
 test('электромобиль: одна передача, на месте мотор стоит, прибор показывает мощность только под газом', () => {
-  const car = createCar('naizagai');
+  // электромобилей в гараже пока нет, но ход у них свой: проверяем на пробном
+  Object.defineProperty(CARS, 'proba', { configurable: true, value: { power: 12.8, top: 230, idle: 0, redline: 16500, ratios: [1], final: 9, wheelbase: 2.875, engine: { cyl: 8, turbo: 0, loud: 0.5, electric: true, kw: 300 } } });
+  const car = createCar('proba');
   for (let i = 0; i < 60; i++) step(car, {}, 1 / 60);
   assert.equal(car.rpm, 0);
   for (let i = 0; i < 150; i++) step(car, { gas: 1 }, 1 / 60);
   assert.equal(car.gear, 1);
-  assert.ok(car.load > 0.5 && car.load <= 1.4 && car.rpm < CARS.naizagai.redline, `${car.load} ${car.rpm}`);
+  assert.ok(car.load > 0.5 && car.load <= 1.4 && car.rpm < CARS.proba.redline, `${car.load} ${car.rpm}`);
   for (let i = 0; i < 90; i++) step(car, {}, 1 / 60);
   assert.ok(car.load < 0.01);
 });

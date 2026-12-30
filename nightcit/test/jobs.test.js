@@ -34,7 +34,7 @@ test('пассажир ставит звёзды: мягко — пять, с а
 });
 
 test('сервер платит только за честную поездку', () => {
-  const r = new Room(), p = r.join({ name: 'Т' }), go = (x, z, now, f) => r.drive(p.id, { x, z, h: 0, car: 'arlan', f }, now), order = { cmd: 'take', kind: 'taxi', from: [0, 0], to: [900, 0] };
+  const r = new Room(), p = r.join({ name: 'Т' }), go = (x, z, now, f) => r.drive(p.id, { x, z, h: 0, car: 'semidesyat', f }, now), order = { cmd: 'take', kind: 'taxi', from: [0, 0], to: [900, 0] };
   assert.equal(r.job(p.id, order, 0), null, 'не в машине');
   go(500, 500, 0);
   const start = p.coins;
@@ -62,13 +62,13 @@ test('еду забирают и отдают пешком', () => {
   const s = createShift();
   assert.ok(s.take({ kind: 'food', from: [0, 0], to: [600, 0] }, 0));
   const r = new Room(), p = r.join({ name: 'К' });
-  r.drive(p.id, { x: 0, z: 0, h: 0, car: 'arlan' }, 0);
+  r.drive(p.id, { x: 0, z: 0, h: 0, car: 'semidesyat' }, 0);
   r.job(p.id, { cmd: 'take', kind: 'food', from: [0, 0], to: [600, 0] }, 0);
   assert.equal(r.job(p.id, { cmd: 'pick' }, 10), null, 'из машины не забрать');
-  r.drive(p.id, { x: 0, z: 0, h: 0, car: 'arlan', f: [4, 9, 0] }, 20);
+  r.drive(p.id, { x: 0, z: 0, h: 0, car: 'semidesyat', f: [4, 9, 0] }, 20);
   assert.ok(r.job(p.id, { cmd: 'pick' }, 30));
-  for (let i = 1; i <= 60; i++) r.drive(p.id, { x: i * 10, z: 0, h: 0, car: 'arlan' }, 30 + i * 800);
-  r.drive(p.id, { x: 600, z: 0, h: 0, car: 'arlan', f: [603, 6, 0] }, 50000);
+  for (let i = 1; i <= 60; i++) r.drive(p.id, { x: i * 10, z: 0, h: 0, car: 'semidesyat' }, 30 + i * 800);
+  r.drive(p.id, { x: 600, z: 0, h: 0, car: 'semidesyat', f: [603, 6, 0] }, 50000);
   const got = r.job(p.id, { cmd: 'done' }, 50000);
   assert.ok(got.sum === fare('food', 600) && got.tips > 0);
 });

@@ -14,12 +14,12 @@ export function beat(mine, rest, night) {
   phase(rest, flow.value);
   dark.value = Math.min(1, night * 1.6);
 }
-const BULBS = { nar: 1, qulan: 1, qarlygash: 1, sunqar: 1, samal: 1, tulpar: 1, qaisar: 1, tarlan: 1 }; // у старых и простых машин — лампы накаливания, у остальных огонёк бежит наружу
+const LEDS = { sempyat: 1, vosmidesyat: 1, malibu: 1, altai: 1, tulpar: 1, kuzet: 1 }; // у новых огонёк бежит наружу, у остальных — обычная лампа
 const clock = (mine) => (mine ? own : flow);
 
 // стекло поворотника: светится по ходу мигания
 export function winkMaterial(source, kind, mine) {
-  const m = source.clone(), bulb = !!BULBS[kind];
+  const m = source.clone(), bulb = !LEDS[kind];
   m.emissive.setHex(0xff8008);
   m.emissiveIntensity = 3.2;
   m.onBeforeCompile = (shader) => {
@@ -177,4 +177,4 @@ export function plan(name, model) {
   plans.set(name, made);
   return made;
 }
-export const bulbs = (kind) => !!BULBS[kind];
+export const bulbs = (kind) => !LEDS[kind];

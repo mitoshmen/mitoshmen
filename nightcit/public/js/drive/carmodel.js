@@ -5,7 +5,9 @@ import { CRACK } from './glass.js';
 import { press } from './dents.js';
 import { pane } from './lacquer.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CABINS } from './cabins.js';
 import { CARS } from './physics.js';
 import { bulbs, glow, plan, winkMaterial } from './lamps.js';
 import { glowTexture } from './streets.js';
@@ -13,25 +15,36 @@ import { DROP, GLASS as SHADES, RAINBOW, SLOTS, STOCK } from './tuning.js';
 
 export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32, HIGH = 64; // огни одним числом: так они уходят по сети
 export const FIT = {
-  kuzet: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_steel', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, lampX: 0.7, backY: 0.9, backX: 0.72, pipe: 0.6 },
-  arlan: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_wing', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, lampX: 0.7, backY: 0.9, backX: 0.72, pipe: 0.6 },
-  sultan: { cowl: 0.98, x: 0.83, front: 1.7, rear: -1.47, wheel: 1.05, tyre: 'wheel_blade', eye: [0.38, 1.17, -0.3], nose: 2.6, tail: -2.6, lampY: 0.7, lampX: 0.72, backY: 0.9, backX: 0.75, pipe: 0.62 },
-  altai: { cowl: 1.38, x: 0.89, front: 1.72, rear: -1.35, wheel: 1.225, tyre: 'wheel_mono', eye: [0.41, 1.62, 0], nose: 2.69, tail: -2.69, lampY: 1.04, lampX: 0.82, backY: 1.05, backX: 0.9, pipe: 0.66 },
-  dauyl: { cowl: 0.58, x: 0.845, front: 1.41, rear: -1.37, wheel: 1.02, tyre: 'wheel_six', eye: [0.38, 1.07, -0.34], nose: 2.345, tail: -2.345, lampY: 0.64, lampX: 0.72, backY: 0.8, backX: 0.75, pipe: 0.5 },
-  barys: { cowl: 0.98, x: 0.8, front: 1.5, rear: -1.45, wheel: 1, tyre: 'wheel_sport', eye: [0.38, 1.13, 0.12], nose: 2.42, tail: -2.42, lampY: 0.63, lampX: 0.66, backY: 0.84, backX: 0.72 },
-  tulpar: { cowl: 0.98, x: 0.84, front: 1.46, rear: -1.42, wheel: 1.12, tyre: 'wheel_suv', eye: [0.4, 1.55, 0.1], nose: 2.42, tail: -2.42, lampY: 0.92, lampX: 0.79, backY: 1.03, backX: 0.84 },
-  qaisar: { cowl: 0.88, x: 0.8, front: 1.47, rear: -1.42, wheel: 1.2, tyre: 'wheel_block', eye: [0.39, 1.6, 0.02], nose: 2.4, tail: -2.46, lampY: 0.99, lampX: 0.69, backY: 0.88, backX: 0.73, pipe: 0.92 },
-  jorga: { cowl: 0.96, x: 0.8, front: 1.345, rear: -1.345, wheel: 1.05, tyre: 'wheel_fork', eye: [0.38, 1.36, 0.08], nose: 2.3, tail: -2.35, lampY: 0.87, lampX: 0.75, backY: 1.0, backX: 0.72, pipe: 0.6 },
-  naizagai: { cowl: 1.01, x: 0.79, front: 1.4375, rear: -1.4375, wheel: 1.0, tyre: 'wheel_aero', eye: [0.37, 1.12, 0.05], nose: 2.32, tail: -2.44, lampY: 0.64, lampX: 0.72, backY: 0.88, backX: 0.74 },
-  tarlan: { cowl: 0.81, x: 0.685, front: 1.36, rear: -1.064, wheel: 0.853, tyre: 'wheel_steel', eye: [0.33, 1.13, 0.08], nose: 2.14, tail: -2.14, lampY: 0.665, lampX: 0.49, backY: 0.73, backX: 0.52, pipe: 0.42 },
-  sunqar: { cowl: 0.78, x: 0.725, front: 1.38, rear: -1.32, wheel: 0.935, tyre: 'wheel_classic', eye: [0.35, 1.08, 0.08], nose: 2.3, tail: -2.3, lampY: 0.645, lampX: 0.66, backY: 0.77, backX: 0.66 },
-  samal: { cowl: 0.98, x: 0.75, front: 1.25, rear: -1.22, wheel: 0.935, tyre: 'wheel_sport', eye: [0.35, 1.18, 0.1], nose: 2.0, tail: -1.98, lampY: 0.69, lampX: 0.66, backY: 0.93, backX: 0.62 },
-  // из открытых моделей (tools/build_open.py печатает эти числа)
-  tolqyn: { cowl: 1.12, x: 0.826, front: 1.374, rear: -1.374, wheel: 1.12, tyre: 'wheel_tolqyn', eye: [0.36, 1.3, 0.12], nose: 2.38, tail: -2.4, lampY: 0.88, lampX: 0.55, backY: 1.05, backX: 0.6 },
-  nar: { cowl: 1.3, x: 0.875, front: 1.732, rear: -1.732, wheel: 1.25, tyre: 'wheel_nar', eye: [0.44, 1.72, 0.12], nose: 2.76, tail: -2.56, lampY: 1.18, lampX: 0.84, backY: 1.25, backX: 0.94, pipe: 0.7 },
-  qulan: { cowl: 1.08, x: 0.786, front: 1.391, rear: -1.391, wheel: 0.897, tyre: 'wheel_qulan', eye: [0.38, 1.2, 0.16], nose: 2.26, tail: -2.48, lampY: 0.74, lampX: 0.66, backY: 0.95, backX: 0.68, pipe: 0.5 },
-  qarlygash: { cowl: 0.98, x: 0.761, front: 1.251, rear: -1.251, wheel: 0.888, tyre: 'wheel_qarlygash', eye: [0.36, 1.2, 0.06], nose: 2.08, tail: -1.96, lampY: 0.75, lampX: 0.66, backY: 1.0, backX: 0.62, pipe: 0.45 },
-  qyran: { cowl: 1.72, x: 0.975, front: 1.486, rear: -1.314, wheel: 1.09, tyre: 'wheel_qyran', eye: [0.38, 0.98, 0.05], nose: 2.42, tail: -1.94, lampY: 0.655, lampX: 0.66, backY: 0.96, backX: 0.5 },
+  kuzet: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_steel', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, pipe: 0.6 },
+  // свои кузова: tools/build_sedans.py, build_cars.py
+  poltinnik: { cowl: 0.98, x: 0.79, front: 1.43, rear: -1.345, wheel: 1, tyre: 'wheel_poltinnik', eye: [0.37, 1.18, 0.08], nose: 2.42, tail: -2.41, lampY: 0.7, pipe: 0.62 },
+  pyatpyat: { cowl: 0.98, x: 0.79, front: 1.43, rear: -1.345, wheel: 1, tyre: 'wheel_pyatpyat', eye: [0.37, 1.18, 0.08], nose: 2.42, tail: -2.41, lampY: 0.7, pipe: 0.6 },
+  semidesyat: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_semidesyat', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, pipe: 0.6 },
+  sempyat: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_sempyat', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, pipe: 0.6 },
+  vosmidesyat: { cowl: 1.0, x: 0.805, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_vosmidesyat', eye: [0.37, 1.15, 0.08], nose: 2.47, tail: -2.45, lampY: 0.7, pipe: 0.66 },
+  tulpar: { cowl: 0.98, x: 0.84, front: 1.46, rear: -1.42, wheel: 1.12, tyre: 'wheel_suv', eye: [0.4, 1.55, 0.1], nose: 2.42, tail: -2.42, lampY: 0.92 },
+  qaisar: { cowl: 0.88, x: 0.8, front: 1.47, rear: -1.42, wheel: 1.2, tyre: 'wheel_block', eye: [0.39, 1.6, 0.02], nose: 2.4, tail: -2.46, lampY: 0.99, pipe: 0.92 },
+  altai: { cowl: 1.38, x: 0.89, front: 1.72, rear: -1.35, wheel: 1.225, tyre: 'wheel_mono', eye: [0.41, 1.62, 0], nose: 2.69, tail: -2.69, lampY: 1.04, pipe: 0.66 },
+  // из открытых моделей: tools/build_open.py печатает эти числа
+  qulan: { cowl: 1.08, x: 0.786, front: 1.391, rear: -1.391, wheel: 0.897, tyre: 'wheel_qulan', eye: [0.38, 1.2, 0.16], nose: 2.26, tail: -2.48, lampY: 0.74, pipe: 0.5 },
+  dvadtsatka: { cowl: 1.04, x: 0.715, front: 1.34, rear: -1.34, wheel: 0.956, tyre: 'wheel_dvadtsatka', eye: [0.34, 1.11, 0.1], nose: 2.28, tail: -2.49, lampY: 0.67, pipe: 0.5 },
+  sorokovka: { cowl: 1.18, x: 0.774, front: 1.377, rear: -1.377, wheel: 1.047, tyre: 'wheel_sorokovka', eye: [0.37, 1.19, 0.2], nose: 2.36, tail: -2.46, lampY: 0.74, pipe: 0.55 },
+  korolla: { cowl: 1.34, x: 0.76, front: 1.354, rear: -1.354, wheel: 0.935, tyre: 'wheel_korolla', eye: [0.38, 1.27, 0.07], nose: 2.34, tail: -2.29, lampY: 0.74, pipe: 0.5 },
+  rafik: { cowl: 1.21, x: 0.78, front: 1.344, rear: -1.344, wheel: 1.059, tyre: 'wheel_rafik', eye: [0.41, 1.44, -0.09], nose: 2.28, tail: -2.32, lampY: 0.85, pipe: 0.55 },
+  kruzak: { cowl: 1.09, x: 0.773, front: 1.408, rear: -1.408, wheel: 1.107, tyre: 'wheel_kruzak', eye: [0.44, 1.54, 0.05], nose: 2.36, tail: -2.59, lampY: 0.95, pipe: 0.6 },
+  kobalt: { cowl: 1.26, x: 0.728, front: 1.358, rear: -1.358, wheel: 0.913, tyre: 'wheel_kobalt', eye: [0.29, 1.17, 0.15], nose: 2.22, tail: -2.27, lampY: 0.66, pipe: 0.5 },
+  onix: { cowl: 1.19, x: 0.761, front: 1.291, rear: -1.291, wheel: 0.895, tyre: 'wheel_onix', eye: [0.37, 1.29, 0.02], nose: 2.15, tail: -2.31, lampY: 0.72, pipe: 0.5 },
+  malibu: { cowl: 1.16, x: 0.804, front: 1.427, rear: -1.427, wheel: 0.94, tyre: 'wheel_malibu', eye: [0.39, 1.15, 0.2], nose: 2.45, tail: -2.49, lampY: 0.65, pipe: 0.6 },
+  nexia: { cowl: 0.88, x: 0.716, front: 1.25, rear: -1.25, wheel: 0.863, tyre: 'wheel_nexia', eye: [0.35, 1.13, 0], nose: 2.2, tail: -2.34, lampY: 0.63, pipe: 0.45 },
+  matiz: { cowl: 1.08, x: 0.639, front: 1.173, rear: -1.173, wheel: 0.776, tyre: 'wheel_matiz', eye: [0.35, 1.21, -0.1], nose: 1.84, tail: -1.67, lampY: 0.7, pipe: 0.4 },
+  akcent: { cowl: 0.86, x: 0.72, front: 1.208, rear: -1.208, wheel: 0.851, tyre: 'wheel_akcent', eye: [0.34, 1.1, -0.02], nose: 2.04, tail: -2.21, lampY: 0.65, pipe: 0.45 },
+  zhiga: { cowl: 0.77, x: 0.696, front: 1.214, rear: -1.214, wheel: 0.81, tyre: 'wheel_zhiga', eye: [0.32, 1.2, 0.05], nose: 1.87, tail: -2.3, lampY: 0.66, pipe: 0.42 },
+  semerka: { cowl: 1.04, x: 0.834, front: 1.612, rear: -1.612, wheel: 0.97, tyre: 'wheel_semerka', eye: [0.39, 1.28, 0.04], nose: 2.46, tail: -2.76, lampY: 0.68, pipe: 0.62 },
+  ikspyat: { cowl: 0.98, x: 0.756, front: 1.416, rear: -1.416, wheel: 1.057, tyre: 'wheel_ikspyat', eye: [0.39, 1.38, 0.06], nose: 2.29, tail: -2.38, lampY: 0.83, pipe: 0.55 },
+  eshka: { cowl: 0.87, x: 0.803, front: 1.435, rear: -1.435, wheel: 0.937, tyre: 'wheel_eshka', eye: [0.38, 1.25, 0.03], nose: 2.3, tail: -2.58, lampY: 0.66, pipe: 0.6 },
+  tseshka: { cowl: 0.95, x: 0.739, front: 1.363, rear: -1.363, wheel: 0.911, tyre: 'wheel_tseshka', eye: [0.36, 1.17, 0.02], nose: 2.13, tail: -2.41, lampY: 0.65, pipe: 0.5 },
+  oktasha: { cowl: 1.06, x: 0.703, front: 1.281, rear: -1.281, wheel: 0.865, tyre: 'wheel_oktasha', eye: [0.35, 1.13, 0.12], nose: 2.25, tail: -2.34, lampY: 0.65, pipe: 0.45 },
+  chetverka: { cowl: 1.04, x: 0.741, front: 1.312, rear: -1.312, wheel: 0.922, tyre: 'wheel_chetverka', eye: [0.36, 1.1, 0.1], nose: 2.21, tail: -2.28, lampY: 0.64, pipe: 0.45 },
 };
 
 const GLOW = { headlight: [HEAD, 0xf4f8ff, 2.4], taillight: [BRAKE, 0xff0a04, 1.9], indicator_l: [LEFT, 0xff8a14, 3], indicator_r: [RIGHT, 0xff8a14, 3], reverse_light: [BACK, 0xffffff, 2] };
@@ -177,12 +190,13 @@ const GLASS = pane(new THREE.MeshStandardMaterial({ name: 'car_glass', color: 0x
 // каждый файл скачивается один раз и только тогда, когда понадобился
 function load(file, melted = false) {
   if (!asked.has(file)) {
-    const job = new GLTFLoader().loadAsync(`models/cars/${file}.glb`).then(({ scene }) => {
+    const job = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/cars/${file}.glb`).then(({ scene }) => {
       scene.updateMatrixWorld(true);
       for (const node of [...scene.children]) if (!kits.has(node.name)) kits.set(node.name, melted && node.name.startsWith('car_') ? melt(node) : node);
       scene.traverse((o) => {
         const m = o.isMesh && o.material;
         if (!m) return;
+        m.name = m.name.replace(/\.\d+$/, '');
         m.envMapIntensity = { car_glass: 1.5, chrome: 1.3, gloss: 1.2, lens: 1.6, lining: 0.4, seat: 0.5, leather: 0.6, dash_soft: 0.5, dash_low: 0.4, piano: 0.8 }[m.name] ?? 1;
         if (m.transparent) Object.assign(m, { depthWrite: false, forceSinglePass: true }); // без второго прохода по изнанке
       });
@@ -192,28 +206,54 @@ function load(file, melted = false) {
   }
   return asked.get(file);
 }
-export const loadCars = () => Promise.all([load('flow', true), load('patrol', true)]); // простые модели для потока, все сразу
-export const loadCar = (kind) => load(kind); // подробная модель своей машины
+// Простые модели для потока лежат по одной на машину. Сначала скачиваются самые частые, остальные — когда машина уже едет.
+const OFTEN = ['semidesyat', 'sorokovka', 'kobalt', 'korolla', 'kruzak', 'zhiga', 'nexia', 'eshka'], light = (kind) => `${CARS[kind].model}_lo`;
+export const loadFlow = (kind) => load(`flow/${kind}`, true);
+export const loadCars = () => Promise.all([load('patrol', true), ...OFTEN.map(loadFlow)]);
+export async function loadRest(pause) {
+  for (const kind of Object.keys(CARS)) if (!kits.has(light(kind))) {
+    await pause();
+    await loadFlow(kind).catch(() => {}); // нет сети: вместо неё поедет похожая
+  }
+}
+// какой машиной показать чужую: если её модели ещё нет — одной из частых
+export function standIn(kind) {
+  if (!CARS[kind]) return OFTEN[0];
+  return kits.has(light(kind)) ? kind : OFTEN[[...kind].reduce((a, c) => a + c.charCodeAt(0), 0) % OFTEN.length];
+}
+export const loadCar = (kind, simple = false) => Promise.all([loadFlow(kind), simple ? null : load(kind)]); // своя машина: подробная — для вида, простая — чтобы мерить крепления
 export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind].tyre);
 
 // салон: приборы и карта — живые холсты, цвет кожи — как у машины
-const HIDES = { tolqyn: 0x24303a, nar: 0x8a5a34, qulan: 0x1d1d20, qarlygash: 0x2a2826, qaisar: 0x2a2522, jorga: 0x232327, naizagai: 0xa8794c, tarlan: 0x7a4a2c, arlan: 0x8a5a34, sultan: 0xa8733f, dauyl: 0x7d1015, altai: 0x17171a, qyran: 0x1b1b1f, barys: 0x1c1c20, tulpar: 0x4a4038, sunqar: 0x3b3b40, samal: 0x2b3038 };
-// салоны: современный и классический баварский (tools/build_cockpit.py, build_cockpit_classic.py)
+const HIDES = { qulan: 0x2b2b30, qaisar: 0x2a2522, altai: 0x17171a, tulpar: 0x6b4a34, malibu: 0x232327, ikspyat: 0x8a6a48, dvadtsatka: 0x6a675f, nexia: 0x55585c, akcent: 0x4a4d52, sorokovka: 0x80786c, poltinnik: 0x1e1e22, pyatpyat: 0xa08a6a, semidesyat: 0x8a5a34, sempyat: 0x7d1015, vosmidesyat: 0x25252a, oktasha: 0x2c2f35, chetverka: 0x3a3a3f };
 const AMBER = { glow_amber: [0xff7426, 2.2], glow_red: [0xff2410, 2.4] };
+// у салонов из открытых моделей цвет лежит в вершинах: и своя подсветка берётся оттуда же
+const dayInside = { value: 1 }; // ночью салон темнее, чтобы светились приборы
+function selfLit(source) {
+  const k = `${source.name}:lit`;
+  if (!cache.has(k)) {
+    const m = Object.assign(source.clone(), { side: THREE.DoubleSide, forceSinglePass: true });
+    m.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = (diffuseColor.rgb * 0.6 + 0.009) * dayInside;').replace('void main() {', 'uniform float dayInside;\nvoid main() {'); shader.uniforms.dayInside = dayInside; };
+    m.customProgramCacheKey = () => 'cab';
+    cache.set(k, m);
+  }
+  return cache.get(k);
+}
 export async function makeCockpit(kind, dials, map, radio, mirrors) {
-  const classic = CARS[kind].cabin === 'classic', name = classic ? 'cockpit_classic' : 'cockpit', lights = [];
-  await load(name);
+  const { cabin } = CARS[kind], { drop, tilt: lean, tree: hung } = CABINS[cabin], classic = cabin === 'classic', name = { modern: 'cockpit' }[cabin] ?? `cockpit_${cabin}`, lights = [];
+  await Promise.all([load(`cabins/${cabin}`), load('cabins/mirrors')]);
   const root = new THREE.Group(), wheel = new THREE.Group(), tilt = new THREE.Group();
   root.add(kits.get(name).clone());
-  wheel.add(kits.get(classic ? 'steering_classic' : 'steering').clone());
-  tilt.position.set(0, -0.425, 0.52);
-  tilt.rotation.x = -0.36;
+  wheel.add(kits.get(name.replace('cockpit', 'steering')).clone());
+  tilt.position.set(0, -drop, 0.52);
+  tilt.rotation.x = -lean;
   root.add(tilt.add(wheel));
   root.traverse((o) => {
     if (!o.isMesh) return;
     const { name } = o.material;
     if (name === 'seat') o.material = Object.assign(o.material.clone(), { color: new THREE.Color(HIDES[kind] ?? 0x222226) });
-    if (o.material.emissive && o.material.color.g < 0.4 && !/^screen_/.test(name)) { // мягкая подсветка: ночью салон не должен пропадать
+    if (/^cab_/.test(name)) o.material = selfLit(o.material);
+    else if (o.material.emissive && o.material.color.g < 0.4 && !/^screen_/.test(name)) { // мягкая подсветка: ночью салон не должен пропадать
       o.material = o.material.clone();
       o.material.emissive.copy(o.material.color);
       o.material.emissiveIntensity = classic ? 0.16 : 0.8;
@@ -233,7 +273,7 @@ export async function makeCockpit(kind, dials, map, radio, mirrors) {
   });
   mirrors.hang(root, { left: kits.get('mirror_left').clone(), right: kits.get('mirror_right').clone(), mid: kits.get('mirror_mid').clone() });
   // ёлочка качается: x — вперёд-назад, z — вбок
-  const tree = classic ? new THREE.Group().add(kits.get('freshener').clone()) : null, sway = { x: 0, z: 0, vx: 0, vz: 0 };
+  const tree = hung ? new THREE.Group().add(kits.get('freshener').clone()) : null, sway = { x: 0, z: 0, vx: 0, vz: 0 };
   if (tree) {
     tree.position.set(0, -0.036, -0.004);
     mirrors.pin(tree);
@@ -243,6 +283,7 @@ export async function makeCockpit(kind, dials, map, radio, mirrors) {
     // lit — горит подсветка; ahead, aside — ускорение машины в м/с²
     live(dt, lit, ahead = 0, aside = 0) {
       for (const [m, power] of lights) m.emissiveIntensity = lit ? power : 0;
+      dayInside.value = lit ? 0.22 : 1;
       if (!tree) return;
       const k = Math.min(dt, 0.05);
       sway.vx += ((ahead / 9.8) * 60 - sway.x * 60 - sway.vx * 1.6) * k;
@@ -516,7 +557,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     o.castShadow = CASTS.test(name);
     (name === 'paint' ? skin : rest).push(o);
     if (name === 'paint') o.material = paintMaterial(color, rich, 0, mine);
-    else if (name === 'car_glass' && full && kind !== 'qyran') {
+    else if (name === 'car_glass' && full) {
       o.material = mine ? brittle() : GLASS; // за стеклом виден салон
       o.castShadow = false;
     }
@@ -561,7 +602,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
   }));
 
   // тюнинг: детали, плёнка, посадка. build — восемь чисел из tuning.js
-  const shop = dressing(kind, full), extra = new THREE.Group(), panes = rest.filter((o) => o.material.name === GLASS.name && o.material.transparent && full && kind !== 'qyran');
+  const shop = dressing(kind, full), extra = new THREE.Group(), panes = rest.filter((o) => o.material.name === GLASS.name && o.material.transparent && full);
   const iron = [...skin, ...rest.filter((o) => !panes.includes(o)), ...panes, ...lamps.map((l) => l.mesh), ...beacons.map(([o]) => o)].map((o) => ({ o, whole: o.geometry, lamp: !!GLOW[o.material.name] || lamps.some((l) => l.mesh === o) })); // что мнётся
   let seated = null, sight = 1;
   let worn = '', film = 0, custom = false, inside = false, low = 0, tube = null, floor = null, flash = null;

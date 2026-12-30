@@ -20,7 +20,7 @@ import { createTraffic } from './traffic.js';
 import { getBytes, getJson, watch } from '../patient.js';
 import { ON, PERIOD } from './clicks.js';
 import { beat } from './lamps.js';
-import { createWheels, RISE, makeCar, loadCars, loadCar, hasCar, makeCockpit, drawPlate, roofOf, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN, HIGH } from './carmodel.js';
+import { createWheels, RISE, makeCar, loadCars, loadCar, loadFlow, loadRest, standIn, hasCar, makeCockpit, drawPlate, roofOf, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN, HIGH } from './carmodel.js';
 import { createSignals, CYCLE } from './signals.js';
 import { createDrift } from './drift.js';
 import { createSound } from './sound.js';
@@ -36,6 +36,7 @@ import { createGlow } from '../glow.js';
 import { sheen } from './shine.js';
 import { light as town0 } from './houses.js';
 import { createDash } from './dash.js';
+import { CABINS } from './cabins.js';
 import { lacquer } from './lacquer.js';
 import { air } from './season.js';
 import { createClimate } from './climate.js';
@@ -100,7 +101,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   let hudAt = 0, eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
   let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, bentAt = -10, scraped = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
-  const choice = { kind: 'sultan', color: CARS.sultan.color };
+  const choice = { kind: 'semidesyat', color: CARS.semidesyat.color };
   const sound = createSound(), radio = createRadio((st, blocked) => silentStation(st, blocked)), drift = createDrift();
   const tuner = createTuner({
     send, note, sound, choice, rig: () => rig, fit: () => FIT[choice.kind], money: () => tenge,
@@ -298,7 +299,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     put(!simple && hasCar(kind));
     sound.motor(tuner.voiced(CARS[kind]));
     try {
-      const [, made] = await Promise.all([simple || rig.full ? null : loadCar(kind), makeCockpit(kind, dialsTexture, mapTexture, radioTexture, mirrors)]);
+      const [, made] = await Promise.all([rig.full ? null : loadCar(kind, simple), makeCockpit(kind, dialsTexture, mapTexture, radioTexture, mirrors)]);
       if (mine !== pressed) return;
       cockpit = made.root;
       wheelView = made.wheel;
@@ -582,7 +583,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   async function warm() {
     const late = new Promise((ok) => setTimeout(ok, 8000));
     // машина из потока и автобус со всеми огнями: их материалы понадобятся через секунду
-    const guests = [makeCar('sultan', 0xffffff, { pooled: true }), makeBus(0x1f9d4a, 1)], walker = self();
+    const guests = [makeCar(standIn('semidesyat'), 0xffffff, { pooled: true }), makeBus(0x1f9d4a, 1)], walker = self();
     try {
       tyres ??= createWheels(scene);
       for (const { root, lights: shine } of guests) {
@@ -616,6 +617,8 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     tuner.remember();
     autoFull(settings.screen === 'land');
     if (active) { // сменили машину, не выходя с улицы
+      loading = true;
+      try { await loadFlow(choice.kind); } catch { return note('Машина не загрузилась, проверьте интернет'); } finally { loading = false; }
       Object.assign(me, createCar(choice.kind, me.x, me.z, me.heading), { y: me.y });
       $('garage').hidden = true;
       return setCar();
@@ -727,7 +730,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
           gridding = false;
         },
       });
-      if (!quality().lite) await loadCar(choice.kind);
+      await loadCar(choice.kind, quality().lite);
     } catch (e) {
       console.error(e);
       text = 'Не загрузилось. Нажмите ещё раз';
@@ -766,6 +769,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     }
     fit();
     if (!keep) await warm();
+    if (!quality().lite) loadRest(() => new Promise((ok) => setTimeout(ok, 1500))); // остальные машины потока — понемногу, уже на ходу
     warming = loading = false;
     pace = null;
     go.textContent = text;
@@ -1079,7 +1083,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   const pick = (box, button) => { for (const x of box.children) x.ariaChecked = String(x === button); };
   $('garage-cars').replaceChildren(...Object.entries(CARS).map(([kind, car]) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', role: 'radio' });
-    b.append(Object.assign(document.createElement('img'), { src: `img/cars/${kind}.png`, alt: '', width: 320, height: 165 }), Object.assign(document.createElement('b'), { textContent: car.title }));
+    b.append(Object.assign(document.createElement('img'), { src: `img/cars/${kind}.png`, alt: '', width: 320, height: 165 }), Object.assign(document.createElement('b'), { textContent: car.title.replace('мидесят', 'ми\u00adдесят') }));
     b.onclick = () => {
       Object.assign(choice, { kind, color: tuner.hue(kind, car.color) });
       $('garage-about').textContent = `${car.title}: ${car.about}, до ${car.top} км/ч`;
@@ -1098,7 +1102,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     };
     return b;
   }));
-  $('garage-cars').children[Math.max(0, Object.keys(CARS).indexOf(tuner.last))].click();
+  $('garage-cars').children[Math.max(0, Object.keys(CARS).indexOf(tuner.last ?? 'semidesyat'))].click();
   $('garage-go').onclick = start;
   $('garage-close').onclick = () => ($('garage').hidden = true);
 
@@ -1487,13 +1491,15 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       list.push(d);
       if (d.f) list.push({ x: d.f[0], z: d.f[1] });
       let t = drivers.get(p.id);
-      if (t && (t.car.kind !== d.car || t.color !== d.color)) {
+      const kind = standIn(d.car);
+      if (kind !== d.car && !quality().lite) loadFlow(d.car).catch(() => {});
+      if (t && (t.car.kind !== kind || t.color !== d.color)) {
         scene.remove(t.car.root);
         if (t.man) scene.remove(t.man.root);
         t = null;
       }
       if (!t) {
-        const car = makeCar(d.car, d.color, { plate: p.plate ?? undefined, pooled: true });
+        const car = makeCar(kind, d.color, { plate: p.plate ?? undefined, pooled: true });
         const tag = label(p.name, 0.55);
         tag.position.y = 2.5;
         car.root.add(tag);
@@ -1554,7 +1560,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       alive.add(bot.id);
       let c = cars.get(bot.id);
       if (!c) {
-        const car = bot.bus ? makeBus(bot.color, 1 + (bot.order % 230)) : makeCar(bot.kind, bot.color, { plate: BOT_PLATES[bot.order % BOT_PLATES.length], pooled: true });
+        const car = bot.bus ? makeBus(bot.color, 1 + (bot.order % 230)) : makeCar(standIn(bot.kind), bot.color, { plate: BOT_PLATES[bot.order % BOT_PLATES.length], pooled: true });
         car.root.rotation.order = 'YXZ';
         scene.add(car.root);
         cars.set(bot.id, (c = { car, bot }));
@@ -2195,7 +2201,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       $('d-fast').firstElementChild.textContent = lever(me) !== 'D' ? lever(me) : CARS[me.kind].engine.electric || Math.abs(me.speed) < 0.1 ? 'D' : `D${me.gear}`;
       $('d-fast').dataset.over = limit > 0 && fast > limit + 2;
       cabinLive?.(dt, shown.lit, dt > 0 ? (me.speed - before.speed) / dt : 0, dt > 0 ? me.speed * Math.atan2(Math.sin(me.heading - before.heading), Math.cos(me.heading - before.heading)) / dt : 0);
-      if (CARS[me.kind].cabin && dash.radio.draw(radio.on ? radio.title : 'Радио выкл', shown.clock, shown.lit, radio.on ? (radio.title.length * 7 % 80) / 100 + 0.1 : 0)) radioTexture.needsUpdate = true;
+      if (CABINS[CARS[me.kind].cabin].radio && dash.radio.draw(radio.on ? radio.title : 'Радио выкл', shown.clock, shown.lit, radio.on ? (radio.title.length * 7 % 80) / 100 + 0.1 : 0)) radioTexture.needsUpdate = true;
       if (t - dialAt > 0.03 || dialAt > t) { // стрелкам хватает тридцати кадров
       dialAt = t;
       dash.panel(me, CARS[me.kind], shown);

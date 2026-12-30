@@ -12,7 +12,7 @@ const city = () => {
   const mail = [], room = new Room(), races = (room.races = new Races(lines, { tell: (id, m) => mail.push([id, m]), crowd: () => [...room.players.values()].filter((p) => p.drive), random: () => 0.5 }));
   return { mail, room, races, of: (p, kind) => mail.filter(([id, m]) => id === p.id && m.do === kind).map(([, m]) => m) };
 };
-const sit = (room, p, at, now, more) => room.drive(p.id, { x: at.x, z: at.z, h: at.h, car: 'barys', ...more }, now);
+const sit = (room, p, at, now, more) => room.drive(p.id, { x: at.x, z: at.z, h: at.h, car: 'semerka', ...more }, now);
 // проехать трассу ровно со скоростью v, кадр раз в 100 мс; slide — машина боком
 function ride({ room, races }, p, id, go, v, { slide = 0, cut = null, claim } = {}) {
   const track = races.tracks[id], s0 = track.start - 5;

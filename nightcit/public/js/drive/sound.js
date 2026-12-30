@@ -128,7 +128,7 @@ export function createSound() {
     return records.get(key);
   };
   // гудок: пока держат кнопку, крутится запись; начинается с рывка мембраны, после — короткий отзвук улицы
-  function horn(key, on, volume = 1, kind = 'sultan') {
+  function horn(key, on, volume = 1, kind = 'semidesyat') {
     if (!ctx || (muted && on)) return;
     const h = honk[key], at = ctx.currentTime;
     if (!on) {
@@ -146,7 +146,7 @@ export function createSound() {
       h.air.frequency.setTargetAtTime(far, at, 0.05);
       return;
     }
-    const notes = HORNS[kind] ?? HORNS.sultan;
+    const notes = HORNS[kind] ?? HORNS.semidesyat;
     const src = Object.assign(ctx.createBufferSource(), { buffer: record(`horn:${notes}`, () => hornLoop(notes)), loop: true }), air = ctx.createBiquadFilter(), gain = ctx.createGain();
     air.type = 'lowpass';
     air.frequency.value = far;

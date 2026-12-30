@@ -1,6 +1,8 @@
 // Приборы. На экране — круглый спортивный прибор, в салоне — щиток с четырьмя циферблатами.
 import { CARS, lever } from './physics.js';
 import { amberFaces, amberPanel, createRadioFace } from './amber.js';
+import { CABINS } from './cabins.js';
+import { drawFace, drawLive } from './dials.js';
 
 const FONT = 'system-ui, sans-serif';
 const LEFT = 1, RIGHT = 2, HEAD = 4;
@@ -242,28 +244,38 @@ export function createDash(canvas) {
   function panel(car, spec, { mask = 0, blink = false, hand = 0, limit = 0, clock = '', scale = 1, tank = 0.8, lit = false } = {}) {
     const W = Math.round(WIDE * scale), kmh = Math.abs(car.speed) * 3.6, [max] = steps(spec.top), { top, of } = effort(spec);
     if (inside.width !== W) Object.assign(inside, { width: W, height: Math.round(HIGH * scale) });
-    const classic = spec.cabin === 'classic', look = `${spec.model} ${classic && lit}`;
+    const { dials, tall = WIDE / HIGH } = CABINS[spec.cabin], classic = dials === 'amber', look = `${spec.model} ${dials !== 'modern' && lit}`;
     if (drawn !== look) {
       drawn = look;
       if (classic) {
         Object.assign(face, { width: WIDE, height: HIGH });
         amberFaces(f, max, effort(spec), lit);
-      } else faces(spec);
+      } else if (dials === 'modern') faces(spec);
+      else {
+        Object.assign(face, { width: WIDE, height: HIGH });
+        drawFace(f, dials, { top: max, right: effort(spec), lit });
+      }
     }
     shown += (kmh - shown) * 0.35;
     fuel += (tank - fuel) * 0.05;
     heat = Math.min(0.5, heat + 0.0004);
-    p.setTransform(scale, 0, 0, scale, 0, 0);
+    const squeeze = WIDE / HIGH / tall; // щиток шире обычного: рисуем уже, и круги остаются круглыми
+    if (squeeze < 1) {
+      p.setTransform(1, 0, 0, 1, 0, 0);
+      p.fillStyle = '#040405';
+      p.fillRect(0, 0, inside.width, inside.height);
+    }
+    p.setTransform(scale * squeeze, 0, 0, scale, (W * (1 - squeeze)) / 2, 0);
     p.textAlign = 'center';
     p.textBaseline = 'middle';
     const at = (v, from, to) => from + Math.max(0, Math.min(1, v)) * (to - from), beat = performance.now();
     trip += Math.min(0.2, (beat - last) / 1000) * Math.abs(car.speed);
     last = beat;
-    if (classic) {
-      amberPanel(p, face, { speed: shown / max, rpm: of(car) / top, fuel, heat }, {
-        lit, left: mask & LEFT && blink, right: mask & RIGHT && blink, gear: gearName(car), limit, over: limit && kmh > limit + 2,
-        trip: (trip / 1000).toFixed(1).padStart(5, '0'), beam: mask & HEAD, brake: hand, draw: { arrow, lamp, parking },
-      });
+    if (dials !== 'modern') {
+      const v = { speed: shown / max, rpm: of(car) / top, fuel, heat };
+      const say = { lit, left: mask & LEFT && blink, right: mask & RIGHT && blink, gear: gearName(car), limit, over: limit && kmh > limit + 2, trip: (trip / 1000).toFixed(1).padStart(5, '0'), beam: mask & HEAD, brake: hand };
+      if (classic) amberPanel(p, face, v, { ...say, draw: { arrow, lamp, parking } });
+      else drawLive(p, dials, face, v, { ...say, kmh, clock, rpm: car.rpm }, { arrow, lamp, parking });
       return;
     }
     p.drawImage(face, 0, 0);

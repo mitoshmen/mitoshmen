@@ -64,8 +64,8 @@ test('подарок переводит тенге хозяину тоя', () =>
 test('машина в Алматы: чужие значения отбрасываются, выход в город убирает её', () => {
   const r = new Room();
   const p = r.join('A');
-  r.drive(p.id, { x: 1e9, z: 5, h: 1, car: 'barys', color: 0xffffff, l: 5 });
-  assert.deepEqual(p.drive, { x: 9000, z: 5, h: 1, car: 'barys', color: 0xffffff, l: 5 });
+  r.drive(p.id, { x: 1e9, z: 5, h: 1, car: 'semerka', color: 0xffffff, l: 5 });
+  assert.deepEqual(p.drive, { x: 9000, z: 5, h: 1, car: 'semerka', color: 0xffffff, l: 5 });
   r.drive(p.id, { x: 1, z: 1, h: 1, car: 'tank' });
   assert.equal(p.drive.x, 9000);
   r.drive(p.id, { off: true });

@@ -6,9 +6,9 @@ export const RACES = {
   drift: { title: 'Дрифт вокруг квартала', text: 'Кто наберёт больше очков за круг по центру', prize: 90, limit: 150, points: true },
 };
 export const RIVALS = [ // боты на свободные места: от спокойного до быстрого
-  { name: 'Бот Серік', kind: 'arlan', color: 0x8c1020, power: 5, top: 42, grip: 3.6, points: [500, 1100] },
-  { name: 'Бот Әлия', kind: 'jorga', color: 0xe9ecf2, power: 7, top: 52, grip: 4.4, points: [1000, 2000] },
-  { name: 'Бот Тимур', kind: 'barys', color: 0x1d4fa8, power: 9.6, top: 60, grip: 5.4, points: [1800, 3200] },
+  { name: 'Бот Серік', kind: 'nexia', color: 0x8c1020, power: 5, top: 42, grip: 3.6, points: [500, 1100] },
+  { name: 'Бот Әлия', kind: 'tseshka', color: 0xe9ecf2, power: 7, top: 52, grip: 4.4, points: [1000, 2000] },
+  { name: 'Бот Тимур', kind: 'semerka', color: 0x1d4fa8, power: 9.6, top: 60, grip: 5.4, points: [1800, 3200] },
 ];
 export const better = (id, a, b) => (RACES[id].points ? a > b : a < b);
 export const showScore = (id, v) => (RACES[id].points ? `${v} очков` : `${Math.floor(v / 60000) ? `${Math.floor(v / 60000)}:` : ''}${((v % 60000) / 1000).toFixed(2).padStart(v >= 60000 ? 5 : 1, '0').replace('.', ',')}`);

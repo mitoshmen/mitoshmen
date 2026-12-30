@@ -1792,7 +1792,7 @@ def tarlan():
     return c
 
 
-def arlan():
+def arlan(badge=True):
     """«Арлан» — городской бизнес-седан, каких в Алматы больше всего: размеры и пропорции настоящей машины этого класса."""
     c = Car(
         top=[(-2.44, 0.7), (-2.4, 0.745), (-2.25, 0.795), (-1.9, 0.865), (-1.4, 0.94), (-1.08, 0.985), (-1.02, 1.0), (-0.6, 1.195), (-0.2, 1.36), (0.1, 1.425), (0.45, 1.445), (0.85, 1.425), (1.2, 1.35), (1.5, 1.235), (1.8, 1.115), (1.88, 1.1), (2.15, 1.105), (2.37, 1.1), (2.42, 1.07), (2.44, 1.0)],
@@ -1844,7 +1844,8 @@ def arlan():
     c.seam([(0.845, 0.475), (0.94, 0.4), (1.13, 0.33)], 'front', 0.008, 'chrome', 0.009, n=6)
     c.bulb(1.0, 0.35, 0.03)
     c.quad('plastic', [(-1.1, 0.212), (-1.12, 0.246), (1.12, 0.246), (1.1, 0.212)], False, 0.016, both=False, n=(30, 2))
-    c.badge(0.612, r=0.045)
+    if badge:
+        c.badge(0.612, r=0.045)
     c.plate(0.41)
     # корма: фонари углом, хромовая планка между ними, номер в бампере
     c.pocket([(0.44, 0.835), (0.46, 0.965), (1.52, 1.0), (1.42, 0.79)], 0.03, True, 'red_glass', 'gloss', n=(24, 6))
@@ -1865,7 +1866,8 @@ def arlan():
     c.seam([(0.88, 0.6), (0.9, 0.78), (0.9, 0.99)], 'back')
     c.pipes((0.6,), 0.285, 0.042)
     c.quad('paint', [(-0.58, 2.3), (-0.56, 2.36), (0.56, 2.36), (0.58, 2.3)], 'top', 0.012, (0.02, 0.03), both=False, n=(24, 3))
-    c.badge(0.975, True, 0.042)
+    if badge:
+        c.badge(0.975, True, 0.042)
     c.sink = 0.02
     c.plate(0.755, True)
     c.sink = 0
@@ -2121,7 +2123,7 @@ def lighter(low, name, faces, ao=True):
     low.data.calc_loop_triangles()
     low.name = f'{name}_lo'
     m = low.modifiers.new('d', 'DECIMATE')
-    m.ratio = faces / len(low.data.loop_triangles)
+    m.ratio = min(1, faces / len(low.data.loop_triangles))
     bpy.context.view_layer.objects.active = low
     bpy.ops.object.select_all(action='DESELECT')
     low.select_set(True)

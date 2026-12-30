@@ -1,6 +1,7 @@
 """Картинки машин для гаража: рендер моделей из public/models/cars в Cycles.
-Запуск после build_cars.py и pack_models.mjs: python tools/render_cars.py [имя…]"""
+Запуск после build_cars.py и pack_models.mjs: python tools/render_cars.py [имя…] --from папка с несжатыми моделями (сжатые Blender не читает)"""
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -10,14 +11,14 @@ from mathutils import Matrix, Vector
 ROOT = Path(__file__).resolve().parent.parent / 'public'
 OUT = ROOT / 'img' / 'cars'
 OUT.mkdir(parents=True, exist_ok=True)
-# колёса: сдвиг вбок, перед, зад, размер, диск (как в public/js/drive/carmodel.js); цвет кузова
-CARS = {'tolqyn': (0.826, 1.374, -1.374, 1.12, 'wheel_tolqyn', 0xdfe3e6), 'nar': (0.875, 1.732, -1.732, 1.25, 'wheel_nar', 0x7c1a16), 'qulan': (0.786, 1.391, -1.391, 0.897, 'wheel_qulan', 0x23466e),
-        'qarlygash': (0.761, 1.251, -1.251, 0.888, 'wheel_qarlygash', 0xb8481a), 'kuzet': (0.8, 1.48, -1.345, 1, 'wheel_steel', 0xf4f6fa), 'qaisar': (0.8, 1.47, -1.42, 1.2, 'wheel_block', 0x2f3a30), 'jorga': (0.8, 1.345, -1.345, 1.05, 'wheel_fork', 0x8e1420),
-        'naizagai': (0.79, 1.4375, -1.4375, 1.0, 'wheel_aero', 0x3c4a63), 'tarlan': (0.685, 1.36, -1.064, 0.853, 'wheel_steel', 0xd8c9a4), 'arlan': (0.8, 1.48, -1.345, 1, 'wheel_wing', 0xf1f2f4), 'sultan': (0.83, 1.7, -1.47, 1.05, 'wheel_blade', 0x0a0a0c), 'altai': (0.89, 1.72, -1.35, 1.225, 'wheel_mono', 0x0a0a0c),
-        'dauyl': (0.845, 1.41, -1.37, 1.02, 'wheel_six', 0x9a9da3), 'barys': (0.8, 1.5, -1.45, 1, 'wheel_sport', 0x183a78),
-        'tulpar': (0.84, 1.46, -1.42, 1.12, 'wheel_suv', 0xe9ecf2), 'sunqar': (0.725, 1.38, -1.32, 0.935, 'wheel_classic', 0x8c0f1a),
-        'samal': (0.75, 1.25, -1.22, 0.935, 'wheel_sport', 0x1f5f63), 'qyran': (0.975, 1.486, -1.314, 1.09, 'wheel_qyran', 0xb51018)}
-CARS = {k: v for k, v in CARS.items() if k in (sys.argv[1:] or CARS)}
+# места колёс и цвет — из самой игры
+FIT = dict(re.findall(r"^  (\w+): \{ (cowl: .*?) \},$", (ROOT / 'js/drive/carmodel.js').read_text(), re.M))
+PAINT = dict(re.findall(r"^  (\w+): \{ title: .*?color: (0x\w+)", (ROOT / 'js/drive/physics.js').read_text(), re.M))
+number = lambda kind, key: float(re.search(rf"\b{key}: (-?[\d.]+)", FIT[kind]).group(1))
+CARS = {k: (*(number(k, v) for v in ('x', 'front', 'rear', 'wheel')), re.search(r"tyre: '(\w+)'", FIT[k]).group(1), int(c, 16)) for k, c in PAINT.items()}
+arg = sys.argv[1:]
+FROM = Path(arg.pop(arg.index('--from') + 1)) if '--from' in arg else ROOT / 'models' / 'cars'
+CARS = {k: v for k, v in CARS.items() if not [a for a in arg if a in CARS] or k in arg}
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -71,7 +72,7 @@ def put(name, matrix):
 home = {}
 for name, (x, front, rear, size, wheel, color) in CARS.items():
     old = set(scene.objects)
-    bpy.ops.import_scene.gltf(filepath=str(ROOT / 'models' / 'cars' / f'{name}.glb'))
+    bpy.ops.import_scene.gltf(filepath=str(FROM / f'{name}.glb'))
     bpy.context.view_layer.update()
     came = [o for o in scene.objects if o not in old]
     tops = {o.name.split('.')[0]: o for o in came if o.parent is None}
@@ -87,7 +88,7 @@ for name, (x, front, rear, size, wheel, color) in CARS.items():
             node.inputs['Base Color'].default_value = (*(((color >> s & 255) / 255) ** 2.2 for s in (16, 8, 0)), 1)
             node.inputs['Metallic'].default_value, node.inputs['Roughness'].default_value = 0.4, 0.35
             node.inputs['Coat Weight'].default_value, node.inputs['Coat Roughness'].default_value = 1, 0.03
-        if slot.material.name.split('.')[0] == 'car_glass' and name != 'qyran':
+        if slot.material.name.split('.')[0] == 'car_glass':
             node = slot.material.node_tree.nodes['Principled BSDF']
             node.inputs['Alpha'].default_value = 0.5
     for side in (-1, 1):
