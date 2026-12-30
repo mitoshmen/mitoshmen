@@ -182,7 +182,7 @@ export function createPolice(city, random = Math.random) {
       }
     } else input.brake = u.speed > 0.3 ? 0.6 : 0;
     if (!input.gas && !u.reverse && Math.abs(u.speed) <= 0.35) [input.brake, u.speed] = [0, 0];
-    for (let left = Math.min(dt, 0.1); left > 1e-4; left -= 1 / 30) step(u, input, Math.min(left, 1 / 30), { weak: u.far > 90 ? 1.25 : 1 });
+    for (let left = Math.min(dt, 0.1); left > 1e-4; left -= 1 / 30) step(u, input, Math.min(left, 1 / 30), { weak: u.far > 90 ? 1.25 : 1, offroad: !u.block && Math.abs(u.y) < 0.4 && city.roadAt(u.x, u.z).gap > 2.5 && !city.paved(u.x, u.z) }); // и патрульный седан в поле вязнет
     if (u.y > -2) {
       const hit = slide(u, CORNERS, city.push);
       if (hit > 4) u.hurt += hit;
@@ -191,7 +191,7 @@ export function createPolice(city, random = Math.random) {
         events.push({ type: 'out', id: u.id });
       }
     }
-    const ground = city.decks.at(u.x, u.z, u.y, u.heading), nose = city.decks.at(u.x + Math.sin(u.heading) * 2, u.z + Math.cos(u.heading) * 2, u.y, u.heading);
+    const lift = (x, z) => Math.max(city.decks.at(x, z, u.y, u.heading), u.y > -1 ? city.ground?.(x, z) ?? 0 : -99), ground = lift(u.x, u.z), nose = lift(u.x + Math.sin(u.heading) * 2, u.z + Math.cos(u.heading) * 2);
     u.y += (ground - u.y) * Math.min(1, dt * 12);
     u.climb += (Math.atan2(nose - ground, 2) - u.climb) * Math.min(1, dt * 8);
     // не едет сквозь игрока и сквозь своих

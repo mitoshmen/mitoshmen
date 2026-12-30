@@ -5,9 +5,9 @@ export const CARS = {
   dvadtsatka: { title: 'Двадцатка', about: 'седан девяностых, 2.2', cabin: 'retro', model: 'car_dvadtsatka', power: 5.2, top: 195, idle: 750, redline: 6200, ratios: [4.0, 2.3, 1.5, 1.1, 0.88], final: 4.0, wheelbase: 2.68, color: 0x7c8a80, engine: { cyl: 4, turbo: 0, loud: 0.8 } },
   sorokovka: { title: 'Сороковка', about: 'просторный седан, 2.4', cabin: 'sorok', model: 'car_sorokovka', power: 6.0, top: 205, idle: 720, redline: 6300, ratios: [4.0, 2.3, 1.5, 1.1, 0.88], final: 3.8, wheelbase: 2.754, color: 0xb9bdc4, engine: { cyl: 4, turbo: 0, loud: 0.68 } },
   korolla: { title: 'Королла', about: 'семейный седан, 1.6', cabin: 'korolla', model: 'car_korolla', power: 5.2, top: 195, idle: 740, redline: 6500, ratios: [3.7, 2.1, 1.4, 1.05, 0.85], final: 4.1, wheelbase: 2.7, color: 0x9aa1aa, engine: { cyl: 4, turbo: 0, loud: 0.65 } },
-  rafik: { title: 'Рафик', about: 'городской кроссовер', cabin: 'rafik', model: 'car_rafik', power: 6.6, top: 200, idle: 720, redline: 6500, ratios: [5.2, 3.0, 1.95, 1.45, 1.22, 1, 0.8], final: 3.9, wheelbase: 2.69, color: 0x3f4c3a, snow: 1.7, engine: { cyl: 4, turbo: 0, loud: 0.65 } },
-  kruzak: { title: 'Крузак', about: 'двухсотый: рамный внедорожник, V8', cabin: 'kruzak', model: 'car_kruzak', power: 7.0, top: 210, idle: 640, redline: 5800, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 3.9, wheelbase: 2.85, color: 0xb4b8bf, snow: 2.4, engine: { cyl: 8, turbo: 0, loud: 0.9 } },
-  tulpar: { title: 'Трёхсотка', about: 'новый большой внедорожник, V6', cabin: 'modern', model: 'car_tulpar', power: 7.9, top: 210, idle: 660, redline: 5900, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 3.9, wheelbase: 2.85, color: 0xf1f2f4, snow: 2.4, engine: { cyl: 6, turbo: 0.6, loud: 0.8 } },
+  rafik: { title: 'Рафик', about: 'городской кроссовер', cabin: 'rafik', model: 'car_rafik', power: 6.6, top: 200, idle: 720, redline: 6500, ratios: [5.2, 3.0, 1.95, 1.45, 1.22, 1, 0.8], final: 3.9, wheelbase: 2.69, color: 0x3f4c3a, engine: { cyl: 4, turbo: 0, loud: 0.65 } },
+  kruzak: { title: 'Крузак', about: 'двухсотый: рамный внедорожник, V8', cabin: 'kruzak', model: 'car_kruzak', power: 7.0, top: 210, idle: 640, redline: 5800, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 3.9, wheelbase: 2.85, color: 0xb4b8bf, engine: { cyl: 8, turbo: 0, loud: 0.9 } },
+  tulpar: { title: 'Трёхсотка', about: 'новый большой внедорожник, V6', cabin: 'modern', model: 'car_tulpar', power: 7.9, top: 210, idle: 660, redline: 5900, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 3.9, wheelbase: 2.85, color: 0xf1f2f4, engine: { cyl: 6, turbo: 0.6, loud: 0.8 } },
   kobalt: { title: 'Кобальт', about: 'рабочая лошадка, 1.5', cabin: 'kobalt', model: 'car_kobalt', power: 4.7, top: 170, idle: 780, redline: 6300, ratios: [3.7, 2.1, 1.4, 1.05, 0.85], final: 4.3, wheelbase: 2.62, color: 0xf1f2f4, engine: { cyl: 4, turbo: 0, loud: 0.68 } },
   onix: { title: 'Оникс', about: 'новый турбоседан', cabin: 'onix', model: 'car_onix', power: 5.4, top: 190, idle: 760, redline: 6200, ratios: [5.2, 3.0, 1.95, 1.45, 1.22, 1, 0.8], final: 4.0, wheelbase: 2.6, color: 0x1b3560, engine: { cyl: 4, turbo: 0.4, loud: 0.62 } },
   malibu: { title: 'Малибу', about: 'большой турбоседан', cabin: 'semdesyat', model: 'car_malibu', power: 7.2, top: 230, idle: 700, redline: 6300, ratios: [5.2, 3.0, 1.95, 1.45, 1.22, 1, 0.8], final: 3.6, wheelbase: 2.83, color: 0x15161c, engine: { cyl: 4, turbo: 0.6, loud: 0.68 } },
@@ -17,20 +17,29 @@ export const CARS = {
   qulan: { title: 'Фокус', about: 'семейный седан, 1.8', cabin: 'nemec', model: 'car_qulan', power: 5.9, top: 205, idle: 740, redline: 6600, ratios: [3.9, 2.3, 1.5, 1.12, 0.88], final: 4.1, wheelbase: 2.78, color: 0x23466e, engine: { cyl: 4, turbo: 0, loud: 0.72 } },
   zhiga: { title: 'Жига', about: 'советская классика, «семёрка»', cabin: 'zhiga', model: 'car_zhiga', power: 3.9, top: 150, idle: 850, redline: 6000, ratios: [3.67, 2.1, 1.36, 1, 0.82], final: 4.1, wheelbase: 2.424, color: 0x7a0f18, engine: { cyl: 4, turbo: 0, loud: 0.95 } },
   semerka: { title: 'Семёрка', about: 'баварский флагман, V8', cabin: 'semerka', model: 'car_semerka', power: 9.4, top: 250, idle: 650, redline: 6600, ratios: [5.2, 3.2, 2.1, 1.7, 1.28, 1, 0.82], final: 3.3, wheelbase: 3.21, color: 0x0a0a0c, engine: { cyl: 8, turbo: 0.3, loud: 0.8 } },
-  ikspyat: { title: 'Икс-пятый', about: 'баварский внедорожник, V8', cabin: 'classic', model: 'car_ikspyat', power: 7.8, top: 230, idle: 680, redline: 6500, ratios: [4.7, 3.1, 2.1, 1.67, 1.29, 1], final: 3.8, wheelbase: 2.82, color: 0x1b2333, snow: 1.9, engine: { cyl: 8, turbo: 0, loud: 0.95 } },
+  ikspyat: { title: 'Икс-пятый', about: 'баварский внедорожник, V8', cabin: 'classic', model: 'car_ikspyat', power: 7.8, top: 230, idle: 680, redline: 6500, ratios: [4.7, 3.1, 2.1, 1.67, 1.29, 1], final: 3.8, wheelbase: 2.82, color: 0x1b2333, engine: { cyl: 8, turbo: 0, loud: 0.95 } },
   eshka: { title: 'Ешка', about: 'бизнес-седан из Штутгарта', cabin: 'eshka', model: 'car_eshka', power: 8.0, top: 240, idle: 680, redline: 6300, ratios: [4.4, 2.9, 1.95, 1.45, 1, 0.82], final: 3.2, wheelbase: 2.874, color: 0xb9bdc4, engine: { cyl: 6, turbo: 0.3, loud: 0.72 } },
   tseshka: { title: 'Цешка', about: 'седан нулевых, компрессор', cabin: 'eshka', model: 'car_tseshka', power: 6.8, top: 235, idle: 720, redline: 6400, ratios: [3.95, 2.4, 1.5, 1.1, 0.83], final: 3.5, wheelbase: 2.715, color: 0x20262e, engine: { cyl: 4, turbo: 0.4, loud: 0.78 } },
-  qaisar: { title: 'Гелик', about: 'квадратный рамный внедорожник', cabin: 'modern', model: 'car_qaisar', power: 7.6, top: 200, idle: 620, redline: 6000, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 4.1, wheelbase: 2.89, color: 0x2f3a30, snow: 2.4, engine: { cyl: 8, turbo: 0.3, loud: 1.05 } },
+  qaisar: { title: 'Гелик', about: 'квадратный рамный внедорожник', cabin: 'modern', model: 'car_qaisar', power: 7.6, top: 200, idle: 620, redline: 6000, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 4.1, wheelbase: 2.89, color: 0x2f3a30, engine: { cyl: 8, turbo: 0.3, loud: 1.05 } },
   oktasha: { title: 'Окташа', about: 'чешский лифтбек, 1.8 турбо', cabin: 'nemec', model: 'car_oktasha', power: 6.5, top: 218, idle: 760, redline: 6500, ratios: [3.8, 2.2, 1.45, 1.1, 0.88], final: 3.8, wheelbase: 2.578, color: 0x5b636e, engine: { cyl: 4, turbo: 0.6, loud: 0.74 } },
   chetverka: { title: 'Четвёрка', about: 'немецкий седан девяностых', cabin: 'nemec', model: 'car_chetverka', power: 6.0, top: 212, idle: 780, redline: 6500, ratios: [3.7, 2.1, 1.4, 1.05, 0.85], final: 3.9, wheelbase: 2.617, color: 0x13351f, engine: { cyl: 4, turbo: 0.4, loud: 0.82 } },
-  altai: { title: 'Эскала', about: 'большой внедорожник, V8', cabin: 'modern', model: 'car_altai', power: 7.4, top: 215, idle: 620, redline: 5900, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 3.9, wheelbase: 3.07, color: 0x0a0a0c, snow: 2.1, engine: { cyl: 8, turbo: 0, loud: 0.95 } },
+  altai: { title: 'Эскала', about: 'большой внедорожник, V8', cabin: 'modern', model: 'car_altai', power: 7.4, top: 215, idle: 620, redline: 5900, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 3.9, wheelbase: 3.07, color: 0x0a0a0c, engine: { cyl: 8, turbo: 0, loud: 0.95 } },
 };
 // служебная машина патруля: в гараже и у игроков её нет, поэтому в общий список она не попадает
-Object.defineProperty(CARS, 'kuzet', { value: { title: 'Күзет', cabin: 'modern', model: 'car_kuzet', power: 10.5, top: 240, idle: 750, redline: 6800, ratios: [4.7, 3.0, 2.0, 1.5, 1.2, 0.95], final: 3.7, wheelbase: 2.825, color: 0xf4f6fa, snow: 1.6, engine: { cyl: 6, turbo: 0.5, loud: 0.9 } } });
+Object.defineProperty(CARS, 'kuzet', { value: { title: 'Күзет', cabin: 'modern', model: 'car_kuzet', power: 10.5, top: 240, idle: 750, redline: 6800, ratios: [4.7, 3.0, 2.0, 1.5, 1.2, 0.95], final: 3.7, wheelbase: 2.825, color: 0xf4f6fa, engine: { cyl: 6, turbo: 0.5, loud: 0.9 } } });
 // каких машин больше нет: кто сидел в старой, пересаживается в похожую
 export const HEIRS = { sultan: 'semerka', arlan: 'sorokovka', tolqyn: 'rafik', nar: 'kruzak', qarlygash: 'onix', jorga: 'rafik', naizagai: 'malibu', tarlan: 'zhiga', dauyl: 'malibu', barys: 'eshka', sunqar: 'dvadtsatka', samal: 'matiz', qyran: 'semerka', poltinnik: 'sorokovka', pyatpyat: 'sorokovka', semidesyat: 'sorokovka', sempyat: 'malibu', vosmidesyat: 'malibu' };
 export const isCar = (kind) => Object.prototype.propertyIsEnumerable.call(CARS, kind);
 const WHEEL = 0.36;
+// проходимость, 0…1: рамные внедорожники едут по снегу, полям и горам, кроссоверы — потихоньку, седаны ползут и буксуют
+const OFF = { kruzak: 1, tulpar: 1, qaisar: 1, altai: 0.85, ikspyat: 0.75, rafik: 0.6, zhiga: 0.28, matiz: 0.1, semerka: 0.08, eshka: 0.1, tseshka: 0.1, kuzet: 0.3 };
+export const offOf = (kind) => OFF[kind] ?? 0.15;
+export const ability = (kind) => (offOf(kind) > 0.8 ? 'Полный привод: поле, снег и горы' : offOf(kind) > 0.5 ? 'Кроссовер: снег и просёлок' : 'Для асфальта: вне дороги буксует');
+// где на целине снег глубже: 0 — наст, 1 — сугроб
+export const snowdrift = (x, z) => {
+  const v = Math.sin(x * 0.071 + Math.sin(z * 0.043) * 2.1) * Math.sin(z * 0.063 - Math.sin(x * 0.037) * 1.7);
+  return Math.max(0, Math.min(1, v * 1.7));
+};
 
 export function createCar(kind, x = 0, z = 0, heading = 0) {
   return { kind, x, z, y: 0, heading, speed: 0, gear: 1, rpm: CARS[kind].idle, steer: 0, stopped: 0, course: heading, slip: 0 };
@@ -53,9 +62,10 @@ export function shift(car, to) {
 // насколько круто машина держит поворот, м/с²: шины с шипами на чищеном асфальте
 const HOLD = 15, LOCK = 0.62;
 
-export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false, fine = false, quick = false } = {}, dt, { offroad = false, ice = 0, weak = 1, cap = Infinity } = {}) {
+export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false, fine = false, quick = false } = {}, dt, { offroad = false, deep = 0, grade = 0, ice = 0, weak = 1, cap = Infinity } = {}) {
   // ice — насколько скользко, 0…1: длиннее тормозной путь, на старте буксуют колёса, в повороте сносит
-  const spec = CARS[car.kind], top = spec.top / 3.6, pace = Math.abs(car.speed);
+  // offroad — под колёсами не дорога, deep — глубина снега там, grade — подъём по ходу машины (тангенс)
+  const spec = CARS[car.kind], top = spec.top / 3.6, pace = Math.abs(car.speed), off = offOf(car.kind), hill = 9.8 * grade / Math.hypot(1, grade);
   // руль. Кнопка: короткое нажатие — чуть подправить, держишь — выворачивает до конца. Палец, геймпад и наклон (fine) — сколько отклонили, столько и повернёт
   const back = Math.abs(steer) < Math.abs(car.steer) || steer * car.steer < 0;
   car.lean = steer && !back ? Math.min(1, (car.lean ?? 0) + dt * 4.5) : 0;
@@ -83,12 +93,19 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = fal
     accel += (pace > cap ? 0 : pull) * spec.power * weak * (1 + 0.35 * Math.max(0, 1 - pace / 14)) * Math.max(0, 1 - (Math.max(0, car.speed) / top) ** 2);
     if (car.speed) accel -= Math.sign(car.speed) * brake * 17 * (1 - 0.42 * ice);
     // сцепления хватает не на всю мощность: лишнее уходит в пробуксовку
-    const bite = 9.5 - 5 * ice + pace * 0.15;
+    const bite = offroad ? (3.4 + 5.6 * off) * (1 - (1 - off) * (0.16 * deep + 0.4 * (car.dug ?? 0))) : 9.5 - 5 * ice + pace * 0.15;
     car.spin = ice && pull > 0.7 && pace < 17 ? Math.max(0, Math.min(1, (accel - bite) / 5)) * (1 - pace / 17) : 0;
-    if (ice && !brake) accel = Math.min(accel, bite + (accel - bite) * 0.25);
+    if (offroad) {
+      car.spin = pull > 0.3 ? Math.max(0, Math.min(1, (accel - bite) / 3.5)) * Math.max(0.25, 1 - pace / 17) : 0;
+      if (!brake) accel = Math.min(accel, bite + Math.max(0, accel - bite) * 0.06);
+    } else if (ice && !brake) accel = Math.min(accel, bite + (accel - bite) * 0.25);
   }
   if (hand && car.speed) accel -= Math.sign(car.speed) * (drift ? 4 : 6.5);
-  const drag = offroad ? (3.5 + pace * 0.55) / (spec.snow ?? 1) : 0.35 + pace * pace * 0.00045 + (pull ? 0 : neutral ? 0.15 : 1.3); // в N мотор не тормозит, машина катится дальше
+  // колёса роют снег на месте — машина садится глубже; назад или без газа выбирается
+  const digs = offroad && !reversing && pull > 0.6 && pace < 2.6 ? (1 - off) * (0.04 + 0.4 * deep * deep) : reversing && pace > 0.3 ? -1.1 : pull < 0.4 ? -0.35 : -0.12;
+  car.dug = offroad || car.dug > 0 ? Math.max(0, Math.min(1, (car.dug ?? 0) + digs * dt)) : 0;
+  if (hill && !(pace < 0.25 && !pull && Math.abs(hill) < 9)) accel -= hill; // на склоне тянет вниз, стоящую держит тормоз
+  const drag = offroad ? (2.1 + pace * 0.36) * (1 - off) + (0.75 + pace * 0.1 + pace * pace * 0.0014) * off + deep * (1 - off) * 0.7 : 0.35 + pace * pace * 0.00045 + (pull ? 0 : neutral ? 0.15 : 1.3); // в N мотор не тормозит, машина катится дальше
   car.speed += accel * dt;
   if (car.speed) {
     const slowed = car.speed - Math.sign(car.speed) * drag * dt;

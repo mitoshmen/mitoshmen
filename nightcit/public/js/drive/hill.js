@@ -74,11 +74,20 @@ export function createHill(scene, city, map, tower) {
   geo.computeVertexNormals();
   group.add(new THREE.Mesh(geo, haze(slopeMaterial(map), 'hill')));
 
-  const woods = [], dice = (n) => { const v = Math.sin(n * 91.7 + 11.3) * 43758.5453; return v - Math.floor(v); };
+  // высота той самой поверхности, что нарисована: по ней едут внедорожники
+  const ground = (x, z) => {
+    const u = ((x - tx + 400) / 690) * N, v = ((z - tz + 580) / 1000) * M, i = Math.floor(u), j = Math.floor(v);
+    if (i < 0 || j < 0 || i >= N || j >= M) return 0;
+    const at = (a, b) => own.get(b * (N + 1) + a) || -1.5, f = u - i, g = v - j, a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1);
+    return Math.max(0, f + g < 1 ? a + (b - a) * f + (c - a) * g : d + (c - d) * (1 - f) + (b - d) * (1 - g));
+  };
+  const woods = [], trunks = new Map(), dice = (n) => { const v = Math.sin(n * 91.7 + 11.3) * 43758.5453; return v - Math.floor(v); };
   for (let i = 0; i < 2600; i++) {
     const x = -390 + dice(i) * 670, z = -570 + dice(i + 0.37) * 980, h = slope.height(tx + x, tz + z);
     if (h < 3 || h > high - 9 || dice(Math.floor(x / 55) * 7 + Math.floor(z / 55) * 31) < 0.28) continue;
     woods.push([['spruce', 'spruce', 'silver', 'elm', 'birch', 'pine', 'ash'][Math.floor(dice(i + 0.71) * 7)], x, z, 0.8 + dice(i + 0.13) * 0.6, h]);
+    const key = `${Math.floor(x / 12)},${Math.floor(z / 12)}`;
+    trunks.set(key, [...(trunks.get(key) ?? []), { x: tx + x, z: tz + z, r: 0.28, hold: Infinity }]);
   }
   const forest = plant(woods, true);
   forest.castShadow = false;
@@ -110,7 +119,15 @@ export function createHill(scene, city, map, tower) {
   cabins.frustumCulled = masts.frustumCulled = ropes.frustumCulled = false;
   group.add(ropes, masts, cabins);
   return {
-    push: slope.push,
+    ground,
+    top: { x: tx, z: tz, high },
+    // стволы рядом и телебашня: в них упираются
+    posts(x, z) {
+      if (Math.abs(x - tx) > 420 || Math.abs(z - tz) > 620) return [];
+      const i = Math.floor((x - tx) / 12), j = Math.floor((z - tz) / 12), out = [{ x: tx + 14, z: tz + 26, r: 11 }];
+      for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) out.push(...(trunks.get(`${i + a},${j + b}`) ?? []));
+      return out;
+    },
     // кабины идут одна за другой: по одному тросу вверх, по другому вниз
     update(time, x, z) {
       tower.from(Math.hypot(x - tx, z - tz));

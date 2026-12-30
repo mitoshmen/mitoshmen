@@ -145,6 +145,19 @@ test('по снегу вне дороги быстро не разогнатьс
   assert.ok(kmh(car) < 50);
 });
 
+test('внедорожник идёт по целине и в гору, седан ползёт, садится в сугроб и выбирается задним ходом', () => {
+  const go = (kind, ground, input = { gas: 1 }) => run(createCar(kind), input, 14, { offroad: true, ice: 0.8, ...ground });
+  for (const kind of ['kruzak', 'tulpar', 'qaisar']) {
+    assert.ok(kmh(go(kind, { deep: 1 })) > 80 && kmh(go(kind, { grade: 0.6 })) > 20, kind);
+  }
+  assert.ok(kmh(go('sorokovka', {})) < 35 && kmh(go('sorokovka', {})) > 12);
+  assert.ok(go('sorokovka', { grade: 0.4 }).speed <= 0.5, 'в гору седан не едет');
+  const car = go('sorokovka', { deep: 1 });
+  assert.ok(car.dug > 0.6 && car.speed < 1);
+  run(car, { brake: 1 }, 4, { offroad: true, deep: 1, ice: 0.8 });
+  assert.ok(car.dug < 0.2 && car.speed < -1.5, 'назад выезжает');
+});
+
 test('зимняя дорога: тормозной путь длиннее, в повороте сносит, но машина слушается', () => {
   const run = (ice) => {
     const c = createCar('malibu', 0, 0, 0);

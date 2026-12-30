@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { astanaClock, daylight, eve, festive, now, toNewYear } from '../astana.js';
 import { prop } from '../props.js';
 import { label } from '../kit.js';
-import { CARS, createCar, post, rails as rails_, slide, step, lever, shift as moveLever } from './physics.js';
+import { CARS, ability, createCar, post, rails as rails_, slide, step, lever, shift as moveLever, snowdrift } from './physics.js';
 import { createFriends } from './friends.js';
 import { autoFull, canFull, goFull, hintOnce, isApp, isFull, release, switchFull } from '../screen.js';
 import { blindSpot, createMirrors } from './mirrors.js';
@@ -245,6 +245,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   }
   function scenery() {
     hill = createHill(scene, city, streets.snow, tower);
+    city.ground = hill.ground; // патруль тоже знает, где склон
   }
 
   // свои вмятины: на кузов, на стекло салона и другим игрокам
@@ -365,13 +366,18 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   // высота под ногами: тротуар и двор на бордюр выше дороги
   const floor = (x, z, y) => {
     const deck = city.decks.at(x, z, y);
-    return Math.max(deck + (Math.abs(deck) < 0.3 && city.roadAt(x, z).gap > 0.15 && !city.paved(x, z) ? 0.14 : 0), deck > -1 ? rails?.floor(x, z) ?? 0 : -99);
+    return Math.max(deck + (Math.abs(deck) < 0.3 && city.roadAt(x, z).gap > 0.15 && !city.paved(x, z) ? 0.14 : 0), deck > -1 ? rails?.floor(x, z) ?? 0 : -99, deck > -1 ? hill.ground(x, z) : -99);
   };
-  const barrier = (x, z, y) => (y > -2 && (city.push(x, z) || rails?.push(x, z, true))) || city.decks.wall(x, z, y) || hill.push(x, z);
+  // высота под колёсами: мост, тоннель или склон горы
+  const rise = (x, z, y, h) => {
+    const deck = city.decks.at(x, z, y, h);
+    return deck > -1 ? Math.max(deck, hill.ground(x, z)) : deck;
+  };
+  const barrier = (x, z, y) => (y > -2 && (city.push(x, z) || rails?.push(x, z, true))) || (hill.ground(x, z) > 0.2 ? null : city.decks.wall(x, z, y));
   function posts(x, z, y) {
     const list = [];
     streets.touch({ x, z, y, heading: 0, speed: 0 }, { x: 0.3, nose: 0.3, tail: -0.3 }, (p) => list.push(p));
-    return y > -2 && rails ? list.concat(rails.posts(x, z)) : list;
+    return y > -2 ? list.concat(rails?.posts(x, z) ?? [], hill.posts(x, z)) : list;
   }
   const person = (name, look) => {
     const a = makeAvatar(name, look, { street: true, warm: climate.warm });
@@ -1092,7 +1098,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     b.append(Object.assign(document.createElement('img'), { src: `img/cars/${kind}.png`, alt: '', width: 320, height: 165 }), Object.assign(document.createElement('b'), { textContent: car.title }));
     b.onclick = () => {
       Object.assign(choice, { kind, color: tuner.hue(kind, car.color) });
-      $('garage-about').textContent = `${car.title}: ${car.about}, до ${car.top} км/ч`;
+      $('garage-about').textContent = `${car.title}: ${car.about}, до ${car.top} км/ч. ${ability(choice.kind)}`;
       pick($('garage-cars'), b);
       pick($('garage-colors'), [...$('garage-colors').children].find((c) => c.dataset.color === `#${choice.color.toString(16).padStart(6, '0')}`));
     };
@@ -1505,7 +1511,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
         const tag = label(p.name, 0.55);
         tag.position.y = 2.5;
         car.root.add(tag);
-        car.root.position.set(d.x, city.decks.at(d.x, d.z, me.y, d.h), d.z);
+        car.root.position.set(d.x, rise(d.x, d.z, me.y, d.h), d.z);
         car.root.rotation.y = d.h;
         scene.add(car.root);
         drivers.set(p.id, (t = { car, color: d.color, plate: p.plate, tag }));
@@ -1515,7 +1521,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       const { root } = t.car, k = Math.min(1, dt * 9), ox = root.position.x, oz = root.position.z;
       root.position.x += (d.x - ox) * k;
       root.position.z += (d.z - oz) * k;
-      root.position.y += (city.decks.at(root.position.x, root.position.z, root.position.y, d.h) - root.position.y) * k;
+      root.position.y += (rise(root.position.x, root.position.z, root.position.y, d.h) - root.position.y) * k;
       const turn = wrap(d.h - root.rotation.y);
       root.rotation.y += turn * k;
       t.v = dt > 0 ? Math.min(90, Math.hypot(root.position.x - ox, root.position.z - oz) / dt) : 0;
@@ -1943,7 +1949,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   }
 
   const target = new THREE.Vector3();
-  let under = false, dialAt = 0, tow = 0, breathAt = 0, jolt = 0, reel = 6.3, climb = 0;
+  let under = false, dialAt = 0, tow = 0, breathAt = 0, jolt = 0, reel = 6.3, climb = 0, grade = 0, sideways = 0, stuckAt = -99, bogged = 0;
   function frame(dt, t) {
     if (warming) return;
     clockNow = t;
@@ -1966,8 +1972,12 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     // зимой скользко: проспекты чистят и солят, в переулках укатанный снег, во дворах почти каток; в тоннеле сухо
     const ice = settings.ice !== 'on' || me.y < -2 ? 0 : slippery(climate.now, lotHere ? 0.7 : [0.32, 0.38, 0.55, 0.75, 0.8][road.segment?.level ?? 4] * (offroad ? 1.15 : 1), gust);
     me.ice = ice;
+    const wild = road.gap > 2.5 && !lotHere, deep = wild && climate.season === 'winter' ? snowdrift(me.x, me.z) : 0;
     // мелкие шаги: на слабом телефоне машина едет так же, как на быстром
-    for (let left = dt; left > 1e-4; left -= 1 / 60) step(me, input, Math.min(left, 1 / 60), { offroad: road.gap > 2.5 && !lotHere, ice, ...service.pull });
+    for (let left = dt; left > 1e-4; left -= 1 / 60) step(me, input, Math.min(left, 1 / 60), { offroad: wild, deep, grade, ice, ...service.pull });
+    // забуксовал: один раз подсказать, что делать
+    bogged = wild && me.dug > 0.6 && Math.abs(me.speed) < 1.6 ? bogged + dt : 0;
+    if (bogged > 0.6 && t - stuckAt > 25) stuckAt = t, note(hill.ground(me.x, me.z) > 2 ? 'Седан в гору не едет: нужен внедорожник. Сдайте назад' : 'Забуксовали! Сдайте назад или отпустите газ и трогайтесь мягче', 5000);
     const fitted = FIT[me.kind];
     // телефон: когда руль отпущен, машина сама выравнивается вдоль улицы, если и так едет почти прямо
     if (!steer && !input.hand && document.body.classList.contains('touch') && road.segment && road.gap < 0 && Math.abs(me.speed) > 7 && Math.abs(me.slip) < 0.1) {
@@ -1978,9 +1988,9 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     // стена дома: скользим вдоль неё
     let hit = slide(me, [[fitted.x, fitted.nose], [0, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, 0], [-fitted.x, 0], [fitted.x, fitted.tail], [0, fitted.tail], [-fitted.x, fitted.tail]], me.y < -2 ? () => null : (x, z) => city.push(x, z) ?? rails?.push(x, z));
     // перила эстакады и стенка насыпи
-    hit = Math.max(hit, slide(me, [[fitted.x, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, fitted.tail], [-fitted.x, fitted.tail]], (x, z) => city.decks.wall(x, z, me.y) ?? hill.push(x, z)));
+    hit = Math.max(hit, slide(me, [[fitted.x, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, fitted.tail], [-fitted.x, fitted.tail]], (x, z) => (hill.ground(me.x, me.z) > 0.2 ? null : city.decks.wall(x, z, me.y))));
     // деревья, столбы и стоящие машины держат, заборы и скамейки разлетаются
-    if (me.y > -2) for (const p of rails?.posts(me.x, me.z) ?? []) hit = Math.max(hit, post(me, fitted, p));
+    if (me.y > -2) for (const p of [...(rails?.posts(me.x, me.z) ?? []), ...hill.posts(me.x, me.z)]) hit = Math.max(hit, post(me, fitted, p));
     const way = () => me.course + (me.speed < 0 ? Math.PI : 0), tell = (one) => send({ t: 'wreck', ...one });
     // отбойник твёрдый: держит машину и гнётся
     if (Math.abs(me.y) < 1) {
@@ -2027,7 +2037,9 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     if (hit > 3 && t - crashed > 0.4) smash(t, hit, me.struck);
     const sin = Math.sin(me.heading), cos = Math.cos(me.heading);
     // эстакада: высота под передними и задними колёсами
-    const front = city.decks.at(me.x + sin * 1.4, me.z + cos * 1.4, me.y, me.heading), rear = city.decks.at(me.x - sin * 1.4, me.z - cos * 1.4, me.y, me.heading);
+    const front = rise(me.x + sin * 1.4, me.z + cos * 1.4, me.y, me.heading), rear = rise(me.x - sin * 1.4, me.z - cos * 1.4, me.y, me.heading);
+    grade = (front - rear) / 2.8;
+    sideways += (Math.atan2(hill.ground(me.x + cos * 0.8, me.z - sin * 0.8) - hill.ground(me.x - cos * 0.8, me.z + sin * 0.8), 1.6) - sideways) * Math.min(1, dt * 8);
     me.y += ((front + rear) / 2 - me.y) * Math.min(1, dt * 14);
     climb += (Math.atan2(front - rear, 2.8) - climb) * Math.min(1, dt * 10);
     fx.floor(me.y);
@@ -2079,7 +2091,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     showBox();
 
     rig.root.position.set(me.x, me.y, me.z);
-    rig.root.rotation.set(-climb, me.heading, 0, 'YXZ');
+    rig.root.rotation.set(-climb, me.heading, sideways, 'YXZ');
     // кузов клюёт носом при торможении и кренится в повороте
     const accel = (me.speed - before.speed) / Math.max(dt, 0.001);
     lastAccel += (Math.max(-13, Math.min(9, accel)) - lastAccel) * Math.min(1, dt * 6);
@@ -2125,7 +2137,8 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       reel += (reach - reel) * (reach < reel ? Math.min(1, dt * 14) : Math.min(1, dt * 4));
       const rough = (offroad ? 0.035 : 0.006) * rush + jolt * 0.16, sx = Math.sin(t * 41) * rough, sy = Math.sin(t * 53 + 1) * rough;
       camera.position.set(me.x - Math.sin(angle) * reel + cos * sx, me.y + lift + sy, me.z - Math.cos(angle) * reel - sin * sx);
-      camera.lookAt(target.set(me.x + Math.sin(chase) * lead, me.y + (camera.aspect < 1 ? 0 : -0.1) + eyes * 2.2 + cheer * lead * (camera.aspect < 1 ? 0.32 : 0.42) + Math.min(1, Math.abs(around)) * 0.5 - Math.min(0, pitch) * 26, me.z + Math.cos(chase) * lead));
+      camera.position.y = Math.max(camera.position.y, hill.ground(camera.position.x, camera.position.z) + 1.1); // склон не закрывает машину
+      camera.lookAt(target.set(me.x + Math.sin(chase) * lead, me.y + Math.sin(climb) * lead * 1.4 + (camera.aspect < 1 ? 0 : -0.1) + eyes * 2.2 + cheer * lead * (camera.aspect < 1 ? 0.32 : 0.42) + Math.min(1, Math.abs(around)) * 0.5 - Math.min(0, pitch) * 26, me.z + Math.cos(chase) * lead));
     } else {
       const [ex, ey, ez] = cam === 1 ? [fitted.eye[0], fitted.eye[1] + RISE - 0.01, fitted.eye[2] - LEAN] : [0, fitted.lampY + 0.66, Math.max(fitted.nose - 1.75, fitted.cowl + 0.05)];
       if (!grabbed && performance.now() > orbitTill) {

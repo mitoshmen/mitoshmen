@@ -36,7 +36,7 @@ export function createPatrols(scene, city) {
         const k = first || !u.smooth ? 1 : Math.min(1, dt * 9), ox = root.position.x, oz = root.position.z;
         root.position.set(ox + (u.x - ox) * k, 0, oz + (u.z - oz) * k);
         o.y = first || !u.smooth ? u.y ?? 0 : o.y;
-        if (u.smooth) o.y += (city.decks.at(root.position.x, root.position.z, o.y, u.h) - o.y) * k;
+        if (u.smooth) o.y += (Math.max(city.decks.at(root.position.x, root.position.z, o.y, u.h), o.y > -1 ? city.ground?.(root.position.x, root.position.z) ?? 0 : -99) - o.y) * k;
         root.position.y = o.y;
         const turn = Math.atan2(Math.sin(u.h - root.rotation.y), Math.cos(u.h - root.rotation.y));
         root.rotation.set(-(u.climb ?? 0), root.rotation.y + turn * k, 0);
