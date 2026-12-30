@@ -32,6 +32,7 @@ import { CHANGE, REGIONS, parsePlate, platePrice, randomPlate } from './plates.j
 import { createLens } from './lens.js';
 import { createSky } from './sky.js';
 import { createFx } from './fx.js';
+import { createRuts, pushed, frostOver, shove } from './rut.js';
 import { createWreck } from './wreck.js';
 import { addDent, dentOf } from './dents.js';
 import { createGlow } from '../glow.js';
@@ -744,6 +745,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
         crew, afoot: () => walk.on,
         me: () => me, here, coins: () => who()?.coins ?? 0, send, note, sound, fx, racing: () => !!racer?.on,
         bent: (dents) => dress(dents),
+        rinse: (k) => Object.assign(coat, { top: Math.min(coat.top, 1 - k), low: Math.min(coat.low, 1 - k) }), // мойка смывает и снег
         route: (v) => {
           toggle('citymap', true);
           guide.open();
@@ -852,11 +854,11 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     return Math.hypot(here().x - x - a, here().z - z - b) < (walk.on ? 26 : 45) ? COLLEGE : null;
   }
   // двери на первых этажах, за которыми есть зал: лаунж-бар, мейрамхана, банки, фитнес
-  let doors = null;
+  let hallDoors = null;
   function hallDoor(p) {
-    doors ??= city.data.services.flatMap(([x, z, face, kind]) => (hallOf(kind) ? [[x, z, Math.sin(face), Math.cos(face), hallOf(kind)]] : []));
+    hallDoors ??= city.data.services.flatMap(([x, z, face, kind]) => (hallOf(kind) ? [[x, z, Math.sin(face), Math.cos(face), hallOf(kind)]] : []));
     let best = null, far = walk.on ? 5 : 15;
-    for (const [x, z, s, c, hall] of doors) {
+    for (const [x, z, s, c, hall] of hallDoors) {
       const dx = p.x - x, dz = p.z - z, out = dx * s + dz * c, away = Math.hypot(dx, dz);
       if (away < far && out > 0) [best, far] = [hall, away];
     }
@@ -1965,6 +1967,29 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     return { x: p.x, z: p.z, turn: facing - Math.PI, hour: hour(), day: night < 0.5, route: racer.route ?? guide.route, from: racer.route ? racer.from : guide.from, me: { x: p.x, z: p.z, heading: facing }, car: walk.on ? me : null, cams: sergek.near(p.x, p.z, 420), bots: [...cars.values()].map((c) => c.bot).filter((b) => b.kind !== 'kuzet'), drivers: [...drivers.values()].map(({ p: o }) => whereIs(o)), cops: [...squad, ...police.units.map((u) => ({ x: u.x, z: u.z, hot: true }))] };
   }
 
+  // упёрлись в бампер и идём — толкаем машину; возвращает, в какую сторону она едет
+  let heaved = 0;
+  function lug(dt, input) {
+    const fit = FIT[me.kind], a = walk.yaw + Math.atan2(-input.x, input.y), much = Math.min(1, Math.hypot(input.x, input.y)), way = shove(me, fit, walk.body, { x: Math.sin(a) * much, z: Math.cos(a) * much });
+    if (!way) {
+      me.speed = heaved = 0;
+      return 0;
+    }
+    heaved += dt;
+    if (heaved < 0.25) return way; // задели — ещё не толкаем
+    const was = me.dug ?? 0, soft = climate.season === 'winter' && city.roadAt(me.x, me.z, null, me.y).gap > 2.5 && !city.paved(me.x, me.z), corners = [[fit.x, fit.front], [-fit.x, fit.front], [fit.x, fit.rear], [-fit.x, fit.rear]].map(([k, l]) => ({ x: me.x + Math.cos(me.heading) * k + Math.sin(me.heading) * l, z: me.z - Math.sin(me.heading) * k + Math.cos(me.heading) * l }));
+    const go = pushed(me, way, dt, { weight: fit.wheel > 1.05 ? 1.7 : 1, deep: soft ? ruts.under(snowdrift(me.x, me.z), corners) : 0 }), to = { x: me.x + Math.sin(me.heading) * go, z: me.z + Math.cos(me.heading) * go }, end = way > 0 ? fit.nose : fit.tail;
+    const edge = [to.x + Math.sin(me.heading) * end, to.z + Math.cos(me.heading) * end];
+    if (city.blocked(...edge) || barrier(...edge, me.y)?.depth > 0 || posts(...edge, me.y).some((o) => Math.hypot(o.x - edge[0], o.z - edge[1]) < o.r + 0.4)) return void (me.speed = 0), way;
+    Object.assign(me, to);
+    me.y = floor(me.x, me.z, me.y);
+    sunk += ((soft ? 0.03 + 0.09 * snowdrift(me.x, me.z) + 0.1 * me.dug : 0) - sunk) * Math.min(1, dt * 3);
+    if (soft) for (const w of corners) ruts.press(w.x, w.z);
+    rig.roll(go, 0);
+    if (was > 0 && me.dug === 0) note('Вытолкали! Садитесь и трогайтесь мягко', 4000);
+    return way;
+  }
+
   // ---------- кадр пешком ----------
   function stroll(dt, t, q) {
     const p = walk.body, pad = gamepad(), on = (key) => (held.has(key) ? 1 : 0), clip = (v) => Math.max(-1, Math.min(1, v));
@@ -1983,11 +2008,14 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       return;
     }
     const first = wide && walk.mode === 'foot';
+    const heave = !ride && walk.mode === 'foot' && Math.abs(p.y - me.y) < 1.2 ? lug(dt, input) : 0;
+    leant += ((heave ? 0.34 : 0) - leant) * Math.min(1, dt * 7);
     if (self()) {
       man.root.visible = !first;
       man.root.position.set(p.x, p.y, p.z);
       man.root.rotation.y = p.heading;
-      stride(man, p.speed, dt, jobs.loaded);
+      man.root.rotation.x = leant;
+      stride(man, heave ? Math.max(0.5, p.speed) : p.speed, dt, jobs.loaded || !!heave);
     }
     const step = ride ? 0 : walk.footfall(dt);
     if (step) {
@@ -2000,8 +2028,9 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     const blink = t % PERIOD < ON;
     beat(t, t, night);
     rig.lights(hazard ? LEFT | RIGHT : 0, night, blink);
-    rig.root.position.set(me.x, me.y, me.z);
+    rig.root.position.set(me.x, me.y - sunk, me.z);
     rig.root.rotation.set(0, me.heading, 0, 'YXZ');
+    frostOver(coat, dt, { falling: climate.now.snow, frost: climate.cold > 0.3, white: climate.now.cover > 0.5 });
     headlights.intensity = 0;
     fx.floor(p.y);
     fx.beam(p.x, p.y, p.z, p.heading, 0);
@@ -2029,7 +2058,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     report(t, hazard ? LEFT | RIGHT : 0);
     guide.frame(t);
     homes.frame(camera.position, night);
-    rig.care(service.care.dirt, service.care.harm);
+    rig.care(service.care.dirt, service.care.harm, coat.top, coat.low);
     shoot(dt, t);
     if (!$('d-ticket').hidden && performance.now() > ticketTill) $('d-ticket').hidden = true;
     if (!$('d-score').hidden && performance.now() > scored) $('d-score').hidden = true;
@@ -2042,7 +2071,8 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   }
 
   const target = new THREE.Vector3();
-  let under = false, dialAt = 0, tow = 0, breathAt = 0, jolt = 0, reel = 6.3, climb = 0, grade = 0, sideways = 0, stuckAt = -99, bogged = 0;
+  let under = false, dialAt = 0, tow = 0, breathAt = 0, jolt = 0, reel = 6.3, climb = 0, grade = 0, sideways = 0, stuckAt = -99, bogged = 0, sunk = 0, leant = 0;
+  const ruts = createRuts(), coat = { top: 0.3, low: 0.12 };
   function frame(dt, t) {
     if (warming) return;
     clockNow = t;
@@ -2065,12 +2095,14 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     // зимой скользко: проспекты чистят и солят, в переулках укатанный снег, во дворах почти каток; в тоннеле сухо
     const ice = settings.ice !== 'on' || me.y < -2 ? 0 : slippery(climate.now, lotHere ? 0.7 : [0.32, 0.38, 0.55, 0.75, 0.8][road.segment?.level ?? 4] * (offroad ? 1.15 : 1), gust);
     me.ice = ice;
-    const wild = road.gap > 2.5 && !lotHere, deep = wild && climate.season === 'winter' ? snowdrift(me.x, me.z) : 0;
+    const wild = road.gap > 2.5 && !lotHere, bed = (k, l) => ({ x: me.x + Math.cos(me.heading) * k * FIT[me.kind].x + Math.sin(me.heading) * l, z: me.z - Math.sin(me.heading) * k * FIT[me.kind].x + Math.cos(me.heading) * l });
+    const drifted = wild && climate.season === 'winter' && climate.now.cover > 0.5, deep = drifted ? ruts.under(snowdrift(me.x, me.z), [bed(1, FIT[me.kind].front), bed(-1, FIT[me.kind].front), bed(1, FIT[me.kind].rear), bed(-1, FIT[me.kind].rear)]) : 0;
+    me.tyres = tuner.tyres;
     // мелкие шаги: на слабом телефоне машина едет так же, как на быстром
     for (let left = dt; left > 1e-4; left -= 1 / 60) step(me, input, Math.min(left, 1 / 60), { offroad: wild, deep, grade, ice, ...service.pull });
     // забуксовал: один раз подсказать, что делать
     bogged = wild && me.dug > 0.6 && Math.abs(me.speed) < 1.6 ? bogged + dt : 0;
-    if (bogged > 0.6 && t - stuckAt > 25) stuckAt = t, note(hill.ground(me.x, me.z) > 2 ? 'Седан в гору не едет: нужен внедорожник. Включите R и сдайте назад' : 'Забуксовали! Включите R и газ или отпустите газ и трогайтесь мягче', 5000);
+    if (bogged > 0.6 && t - stuckAt > 25) stuckAt = t, note(hill.ground(me.x, me.z) > 2 ? 'Седан в гору не едет: нужен внедорожник. Включите R и сдайте назад' : 'Забуксовали! Раскачайте машину: R и газ, потом D. Или выйдите и толкните её сзади', 6000);
     const fitted = FIT[me.kind];
     // телефон: когда руль отпущен, машина сама выравнивается вдоль улицы, если и так едет почти прямо
     if (!steer && !input.hand && document.body.classList.contains('touch') && road.segment && road.gap < 0 && Math.abs(me.speed) > 7 && Math.abs(me.slip) < 0.1) {
@@ -2196,7 +2228,8 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     showBox();
 
     if (crew.on) Object.assign(me, before, { speed: 0, y: 0, struck: null }); // на мойке и подъёмнике машину ведёт crew.js
-    rig.root.position.set(me.x, me.y + crew.lift, me.z);
+    sunk += ((drifted ? 0.03 + 0.09 * snowdrift(me.x, me.z) + 0.1 * (me.dug ?? 0) : 0) - sunk) * Math.min(1, dt * 3);
+    rig.root.position.set(me.x, me.y + crew.lift - sunk, me.z);
     rig.root.rotation.set(-climb, me.heading, sideways, 'YXZ');
     // кузов клюёт носом при торможении и кренится в повороте
     const accel = (me.speed - before.speed) / Math.max(dt, 0.001);
@@ -2275,9 +2308,11 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     const four = [[1, fitted.front], [-1, fitted.front], [1, fitted.rear], [-1, fitted.rear]].map(([s, l]) => spot(s * fitted.x, l));
     celebrate(dt);
     service.frame(dt, t, Math.hypot(me.x - before.x, me.z - before.z), { gas: input.gas, offroad, snow: ice });
+    frostOver(coat, dt, { falling: climate.now.snow, frost: climate.cold > 0.3, speed: me.speed, deep, wild: drifted, white: climate.now.cover > 0.5, covered: under || crew.on });
+    if (drifted) for (const w of four) if (Math.abs(me.speed) > 0.2) ruts.press(w.x, w.z);
     listen(t, { inside: cam === 1, speed: Math.abs(me.speed) });
     if (cam === 1) glass.update(dt, t, climate.now, under, Math.abs(me.speed), night, () => sound.wiper());
-    fx.update(dt, camera.position, four, { speed: me.speed, heading: me.heading, steer: me.steer, slip: me.slip, gas: input.gas, spin: me.spin, offroad, under, snowy: (road.segment?.level ?? 4) > 1 && !under, gust, sky: climate.now, inside: cam === 1, renderer, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
+    fx.update(dt, camera.position, four, { rut: drifted ? four.map((w) => 0.35 + 0.65 * snowdrift(w.x, w.z)) : null, tyre: [0.1, 0.105, 0.115, 0.14][me.tyres], plow: deep, speed: me.speed, heading: me.heading, steer: me.steer, slip: me.slip, gas: input.gas, spin: me.spin, offroad, under, snowy: (road.segment?.level ?? 4) > 1 && !under, gust, sky: climate.now, inside: cam === 1, renderer, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
     const pipes = CARS[me.kind].engine.electric ? [] : [-1, 1].map((s) => spot(s * (fitted.pipe ?? 0.55), fitted.tail - 0.05));
     if (!crew.on) for (const p of pipes) fx.exhaust(p.x, p.z, me.heading, me.speed, (input.gas ? 0.9 : Math.max(0.12, 0.45 - Math.abs(me.speed) / 40)) * Math.max(input.gas ? 0.14 : 0.04, climate.cold), dt);
     if (!under) for (const { bot } of cars.values()) if (bot.v > 6 && Math.hypot(bot.x - me.x, bot.z - me.z) < 48) {
@@ -2338,7 +2373,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     report(t, mask);
     guide.frame(t);
     homes.frame(camera.position, night);
-    rig.care(service.care.dirt, service.care.harm);
+    rig.care(service.care.dirt, service.care.harm, coat.top, coat.low);
     shoot(dt, t);
     if (cam === 1 && cockpit) mirrors.update(camera, me, fitted, rig, q.mirror, blindSpot(me, [...drivers.values()].map(({ p }) => p.drive).concat([...cars.values()].map(({ bot }) => bot))));
     if (ticket) {

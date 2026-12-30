@@ -6,7 +6,7 @@ import { COLORS, RAINBOW, SLOTS, STOCK, cleanOwned, fitted, owns, priceOf } from
 const $ = (id) => document.getElementById(id);
 const KEY = 'nightcit-tune';
 // откуда смотреть на деталь: угол вокруг машины (0 — сзади), высота, расстояние
-const EYE = { rims: [1.75, 0.75, 4.3], metal: [1.75, 0.75, 4.3], tint: [1.35, 1.3, 5.2], drop: [1.6, 0.9, 5.8], pipe: [0.32, 0.8, 4.2], neon: [0.75, 2.1, 6.4], film: [2.45, 1.5, 6], wing: [0.5, 1.9, 5], color: [2.4, 1.6, 6.2] };
+const EYE = { rims: [1.75, 0.75, 4.3], metal: [1.75, 0.75, 4.3], tint: [1.35, 1.3, 5.2], drop: [1.6, 0.9, 5.8], pipe: [0.32, 0.8, 4.2], neon: [0.75, 2.1, 6.4], film: [2.45, 1.5, 6], wing: [0.5, 1.9, 5], tyres: [1.75, 0.75, 4.6], color: [2.4, 1.6, 6.2] };
 const TABS = [...SLOTS.map((s) => s.id), 'color'];
 
 export function createTuner({ send, note, rig, fit, choice, money, ready, sound, motor, aim, stage, blocked }) {
@@ -37,7 +37,7 @@ export function createTuner({ send, note, rig, fit, choice, money, ready, sound,
       const b = Object.assign(document.createElement('button'), { type: 'button', role: 'radio' }), mine = !slot || owns(owned, tab, i);
       const on = slot ? trial[tab] === i : Number.parseInt(title.slice(1), 16) === choice.color;
       b.ariaChecked = String(on);
-      if (slot && i && ['rims', 'pipe', 'wing'].includes(slot.id)) b.append(Object.assign(document.createElement('img'), { src: `img/tune/${slot.id}-${i}.webp`, alt: '', width: 58, height: 58 }));
+      if (slot && i && ['rims', 'pipe', 'wing', 'tyres'].includes(slot.id)) b.append(Object.assign(document.createElement('img'), { src: `img/tune/${slot.id}-${i}.webp`, alt: '', width: 58, height: 58 }));
       else if (!slot || paint !== undefined) {
         const dot = document.createElement('i');
         dot.style.background = !slot ? title : slot.id === 'neon' && i === RAINBOW ? 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)' : `#${paint.toString(16).padStart(6, '0')}`;
@@ -132,7 +132,8 @@ export function createTuner({ send, note, rig, fit, choice, money, ready, sound,
     hue: (kind, stock) => (Number.isInteger(builds.hues?.[kind]) ? builds.hues[kind] & 0xffffff : stock),
     get last() { return builds.last; },
     get open() { return open; },
-    get shown() { return build(); }, // что видят друзья: только купленное
+    get shown() { return build(); },
+    get tyres() { return (open ? trial : build())?.[8] ?? 0; }, // что видят друзья: только купленное
     show() {
       if (!ready()) return note('Остановитесь и закончите дела: тюнинг делают на стоящей машине');
       open = true;

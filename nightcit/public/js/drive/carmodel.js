@@ -13,7 +13,7 @@ import { CABINS } from './cabins.js';
 import { CARS } from './physics.js';
 import { bulbs, glow, plan, winkMaterial } from './lamps.js';
 import { glowTexture } from './streets.js';
-import { DROP, GLASS as SHADES, RAINBOW, SLOTS, STOCK } from './tuning.js';
+import { DROP, GLASS as SHADES, RAINBOW, SLOTS, STOCK, TYRES } from './tuning.js';
 
 export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32, HIGH = 64; // огни одним числом: так они уходят по сети
 export const FIT = {
@@ -78,7 +78,7 @@ function wink(source, kind, mine) {
 const FILM = [{}, { metalness: 0.2, roughness: 0.62, envMapIntensity: 0.9 }, {}, { metalness: 1, roughness: 0.05, envMapIntensity: 1.7 }];
 // Своя машина пачкается и бьётся: грязь ложится снизу вверх, царапины и вмятины — ближе к носу и корме.
 // home переводит точку мира в координаты машины, поэтому узор едет вместе с ней
-export const GRIME = { home: { value: new THREE.Matrix4() }, dirt: { value: 0 }, harm: { value: 0 }, crack: { value: new THREE.Vector4() } };
+export const GRIME = { home: { value: new THREE.Matrix4() }, dirt: { value: 0 }, harm: { value: 0 }, snow: { value: new THREE.Vector2() }, crack: { value: new THREE.Vector4() } };
 // стекло своей машины: после сильного удара по нему идут трещины
 function shatterGlass(shader) {
   Object.assign(shader.uniforms, { uHome: GRIME.home, uCrack: GRIME.crack });
@@ -89,11 +89,11 @@ function shatterGlass(shader) {
   if (uCrack.z > 0.0 && vOwn.z * sign(uCrack.w) > 0.0) { float c = cracks((vOwn.xy - uCrack.xy) * vec2(1.0, 1.5), abs(uCrack.w)) * uCrack.z; diffuseColor = mix(diffuseColor, vec4(0.86, 0.92, 0.96, 0.95), c); }`);
 }
 function soil(shader) {
-  Object.assign(shader.uniforms, { uHome: GRIME.home, uDirt: GRIME.dirt, uHarm: GRIME.harm });
+  Object.assign(shader.uniforms, { uHome: GRIME.home, uDirt: GRIME.dirt, uHarm: GRIME.harm, uSnow: GRIME.snow });
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uHome; varying vec3 vOwn;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvOwn = (uHome * modelMatrix * vec4(transformed, 1.0)).xyz;');
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-uniform float uDirt, uHarm; varying vec3 vOwn;
+uniform float uDirt, uHarm; uniform vec2 uSnow; varying vec3 vOwn;
 float grain1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }`)
     .replace('#include <color_fragment>', `#include <color_fragment>
   vec2 side = vec2(vOwn.z + vOwn.x * 0.37, vOwn.y);
@@ -106,7 +106,15 @@ float grain1(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   vec3 dent = (vec3(grain1(side * 2.6), grain1(side * 2.6 + 9.0), grain1(side * 2.6 + 19.0)) - 0.5) * uHarm * (0.3 + 1.3 * ends) + (vec3(grain1(side * 7.0), grain1(side * 7.0 + 5.0), grain1(side * 7.0 + 15.0)) - 0.5) * uHarm * uHarm * ends * 0.7;`)
     .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.95, max(cover, scar * 0.6));')
     .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= 1.0 - cover;')
-    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + dent);')
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  // снег: сверху лежит шапкой с рваным краем (uSnow.x), снизу набит из-под колёс и налип на корму (uSnow.y)
+  float up = inverseTransformDirection(normal, viewMatrix).y, fleck = grain1(vOwn.xz * 9.0) * 0.45 + grain1(vOwn.xz * 27.0) * 0.35 + grain1(vOwn.xz * 71.0 + vOwn.y * 60.0) * 0.2;
+  float cap = smoothstep(0.0, 0.16, uSnow.x * 1.25 - fleck * 0.75 - (1.0 - smoothstep(0.35, 0.92, up)) * 0.9) * step(0.55, vOwn.y);
+  float pack = smoothstep(0.0, 0.2, uSnow.y * (1.45 - 1.5 * smoothstep(0.12, 0.95, vOwn.y) + 0.35 * smoothstep(1.7, 2.2, -vOwn.z)) - 0.25 - (grain1(side * vec2(7.0, 11.0)) * 0.6 + grain1(side * 31.0) * 0.4) * 0.8);
+  float white = max(cap, pack * 0.94);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.9, 0.97), white);
+  roughnessFactor = mix(roughnessFactor, 0.92, white); metalnessFactor *= 1.0 - white; cover = max(cover, white);
+  normal = normalize(normal + dent * (1.0 - white) + (vec3(grain1(vOwn.xz * 40.0), grain1(vOwn.zy * 40.0), grain1(vOwn.xy * 40.0)) - 0.5) * 0.5 * white);`)
     .replace('#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n#ifdef USE_CLEARCOAT\n  clearcoatNormal = normalize(clearcoatNormal + dent);\n#endif')
     .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n  material.clearcoat *= 1.0 - cover;\n#endif');
 }
@@ -640,11 +648,11 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     return [bit, o];
   }));
 
-  // тюнинг: детали, плёнка, посадка. build — восемь чисел из tuning.js
+  // тюнинг: детали, плёнка, посадка. build — девять чисел из tuning.js
   const shop = dressing(kind, full), extra = new THREE.Group(), panes = rest.filter((o) => o.material.name === GLASS.name && o.material.transparent && full);
   const iron = [...skin, ...rest.filter((o) => !panes.includes(o)), ...panes, ...lamps.map((l) => l.mesh), ...beacons.map(([o]) => o)].map((o) => ({ o, whole: o.geometry, lamp: !!GLOW[o.material.name] || lamps.some((l) => l.mesh === o) })); // что мнётся
   let seated = null, sight = 1;
-  let worn = '', film = 0, custom = false, inside = false, low = 0, tube = null, floor = null, flash = null;
+  let size = 1, worn = '', film = 0, custom = false, inside = false, low = 0, tube = null, floor = null, flash = null;
   body.add(extra);
   const recolor = () => {
     for (const k in front) {
@@ -653,13 +661,16 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     }
     for (const o of skin) o.material = paintMaterial(color, rich, film, mine);
   };
-  function wear([rims, metal, tint, drop, pipe, neon, wrap, wing]) {
-    custom = rims > 0 || metal > 0;
+  function wear([rims, metal, tint, drop, pipe, neon, wrap, wing, tyres]) {
+    custom = rims > 0 || metal > 0 || tyres > 0;
+    size = TYRES[tyres].size;
     for (const w of wheels) {
       w.spin.clear();
       if (w.caliper) w.spin.parent.remove(w.caliper);
       w.caliper = null;
       if (custom || !pooled) w.spin.add(shop.metal(shop.wheel(rims), metal));
+      if (tyres) w.spin.add(shop.part(`tyre_${tyres}${full ? '' : '_lo'}`)); // надеваем поверх заводской: диск остаётся свой
+      w.hub.position.y = 0.352 * fit.wheel * size;
       if (rims && full) {
         w.caliper = shop.part('caliper');
         w.caliper.scale.setScalar(fit.wheel);
@@ -670,7 +681,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     const shade = `tint:${tint}:${mine}`;
     if (tint && !cache.has(shade)) cache.set(shade, Object.assign(mine ? brittle(true) : pane(GLASS.clone()), { opacity: SHADES[tint] }));
     for (const o of panes) o.material = tint ? cache.get(shade) : mine ? brittle() : GLASS;
-    low = DROP[drop];
+    low = DROP[drop] - TYRES[tyres].lift;
     body.position.y = inside ? 0 : -low;
     for (const o of extra.children) if (skin.includes(o)) skin.splice(skin.indexOf(o), 1);
     extra.clear();
@@ -776,11 +787,12 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     // чужая машина уехала: свои копии железа больше не нужны
     scrap() { for (const part of iron) if (part.o.geometry !== part.whole) part.o.geometry.dispose(); },
     // грязь и вмятины; зовут каждый кадр, когда машина уже стоит на месте
-    care(dirt, harm) {
+    care(dirt, harm, snow = 0, packed = 0) {
       root.updateMatrixWorld();
       GRIME.home.value.copy(root.matrixWorld).invert();
       GRIME.dirt.value = dirt;
       GRIME.harm.value = harm;
+      GRIME.snow.value.set(snow, packed);
     },
     flame() { if (flash) flash.until = performance.now() + 90; },
     // из салона и с капота виден только капот
@@ -838,7 +850,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     },
     roll(distance, steer) {
       for (const w of wheels) {
-        w.spin.rotation.x += (w.side * distance) / (0.352 * fit.wheel);
+        w.spin.rotation.x += (w.side * distance) / (0.352 * fit.wheel * size);
         if (w.front) w.hub.rotation.y = -steer * 0.5;
       }
     },

@@ -33,12 +33,15 @@ things = [o for o in bpy.data.objects if o.type == 'MESH']
 for o in things:
     o.hide_render = True
     o.rotation_mode = 'XYZ'
-SHOTS = {'rims-1': 'rim_tor', 'rims-2': 'rim_dish', 'rims-3': 'rim_turbo', 'rims-4': 'rim_split', 'rims-5': 'rim_shanyraq', **{f'pipe-{i}': f'pipe_{i}' for i in (1, 2, 3)}, **{f'wing-{i}': f'wing_{i}' for i in (1, 2, 3)}}
+SHOTS = {'rims-1': 'rim_tor', 'rims-2': 'rim_dish', 'rims-3': 'rim_turbo', 'rims-4': 'rim_split', 'rims-5': 'rim_shanyraq', **{f'tyres-{i}': f'tyre_{i}' for i in (1, 2, 3)}, **{f'pipe-{i}': f'pipe_{i}' for i in (1, 2, 3)}, **{f'wing-{i}': f'wing_{i}' for i in (1, 2, 3)}}
+only = sys.argv[3].split(',') if len(sys.argv) > 3 else SHOTS
 for name, model in SHOTS.items():
+    if name not in only:
+        continue
     o = bpy.data.objects[model]
     o.hide_render = False
     kind = name[:4]
-    turn, tilt, scale, z = {'rims': (-68, 0, 0.74, 0), 'pipe': (155, 12, 0.32, 0), 'wing': (28, 18, 1.5, 0.12)}[kind]
+    turn, tilt, scale, z = {'rims': (-68, 0, 0.74, 0), 'tyre': (-52, 0, 0.98, 0), 'pipe': (155, 12, 0.32, 0), 'wing': (28, 18, 1.5, 0.12)}[kind]
     o.rotation_euler = (0, 0, math.radians(turn))
     cam.data.ortho_scale = scale
     a = math.radians(tilt)

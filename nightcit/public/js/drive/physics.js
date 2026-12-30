@@ -2,6 +2,7 @@
 // Машины — те, на которых ездят в Казахстане, под народными именами; значков и марок нет. cabin — салон из cabins.js.
 // sprint — секунд до сотни, top — максимальная скорость, км/ч: паспортные данные настоящих машин; power — тяга на бездорожье
 // engine: цилиндры, турбина, насколько громкий выхлоп
+import { TYRES } from './tuning.js';
 export const CARS = {
   dvadtsatka: { title: 'Двадцатка', about: 'седан девяностых, 2.2', cabin: 'retro', model: 'car_dvadtsatka', power: 5.2, sprint: 11.4, top: 190, idle: 750, redline: 6200, ratios: [4.0, 2.3, 1.5, 1.1, 0.88], final: 4.0, wheelbase: 2.68, color: 0x7c8a80, engine: { cyl: 4, turbo: 0, loud: 0.8 } },
   sorokovka: { title: 'Сороковка', about: 'просторный седан, 2.4', cabin: 'sorok', model: 'car_sorokovka', power: 6.0, sprint: 10.1, top: 205, idle: 720, redline: 6300, ratios: [4.0, 2.3, 1.5, 1.1, 0.88], final: 3.8, wheelbase: 2.754, color: 0xb9bdc4, engine: { cyl: 4, turbo: 0, loud: 0.68 } },
@@ -42,6 +43,8 @@ const WHEEL = 0.36;
 // проходимость, 0…1: рамные внедорожники едут по снегу, полям и горам, кроссоверы — потихоньку, седаны ползут и буксуют
 const OFF = { kruzak: 1, tulpar: 1, qaisar: 1, altai: 0.85, ikspyat: 0.75, rafik: 0.6, zhiga: 0.28, matiz: 0.1, semerka: 0.08, eshka: 0.1, tseshka: 0.1, kuzet: 0.3, kuzetk: 0.3 };
 export const offOf = (kind) => OFF[kind] ?? 0.15;
+// с шинами из тюнинга: вездеходные вытаскивают и седан
+export const reach = (car) => { const own = offOf(car.kind); return own + (1 - own) * TYRES[car.tyres ?? 0].off; };
 export const ability = (kind) => (offOf(kind) > 0.8 ? 'Полный привод: поле, снег и горы' : offOf(kind) > 0.5 ? 'Кроссовер: снег и просёлок' : 'Для асфальта: вне дороги буксует');
 // где на целине снег глубже: 0 — наст, 1 — сугроб
 export const snowdrift = (x, z) => {
@@ -92,10 +95,10 @@ function pullOf(kind) {
 // насколько круто машина держит поворот, м/с²: шины с шипами на чищеном асфальте
 const HOLD = 15, LOCK = 0.62, STOP = 12; // STOP — тормоз в пол, м/с²
 
-export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false, fine = false } = {}, dt, { offroad = false, deep = 0, grade = 0, ice = 0, weak = 1, cap = Infinity } = {}) {
+export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = false, fine = false } = {}, dt, { offroad = false, deep = 0, grade = 0, ice: slick = 0, weak = 1, cap = Infinity } = {}) {
   // ice — насколько скользко, 0…1: длиннее тормозной путь, на старте буксуют колёса, в повороте сносит
   // offroad — под колёсами не дорога, deep — глубина снега там, grade — подъём по ходу машины (тангенс)
-  const spec = CARS[car.kind], top = spec.top / 3.6, pace = Math.abs(car.speed), off = offOf(car.kind), hill = 9.8 * grade / Math.hypot(1, grade);
+  const tyres = TYRES[car.tyres ?? 0], ice = slick * tyres.ice, spec = CARS[car.kind], top = spec.top * tyres.slow / 3.6, pace = Math.abs(car.speed), off = reach(car), hill = 9.8 * grade / Math.hypot(1, grade);
   // руль. Кнопка: короткое нажатие — чуть подправить, держишь — выворачивает до конца. Палец, геймпад и наклон (fine) — сколько отклонили, столько и повернёт
   const back = Math.abs(steer) < Math.abs(car.steer) || steer * car.steer < 0;
   car.lean = steer && !back ? Math.min(1, (car.lean ?? 0) + dt * 4.5) : 0;
@@ -131,7 +134,7 @@ export function step(car, { gas = 0, brake = 0, steer = 0, hand = 0, drift = fal
   }
   if (hand && car.speed) accel -= Math.sign(car.speed) * (drift ? 4 : 6.5);
   // колёса роют снег на месте — машина садится глубже; назад или без газа выбирается
-  const digs = offroad && !reversing && pull > 0.6 && pace < 2.6 ? (1 - off) * (0.04 + 0.4 * deep * deep) : reversing && pace > 0.3 ? -1.1 : pull < 0.4 ? -0.35 : -0.12;
+  const digs = offroad && !reversing && pull > 0.6 && pace < 2.6 ? (1 - off) * (0.04 + 0.4 * deep * deep) : reversing && pace > 0.3 ? -0.9 : pull < 0.4 ? -0.05 : -0.12;
   car.dug = offroad || car.dug > 0 ? Math.max(0, Math.min(1, (car.dug ?? 0) + digs * dt)) : 0;
   if (hill && !(pace < 0.25 && !pull && Math.abs(hill) < 9)) accel -= hill; // на склоне тянет вниз, стоящую держит тормоз
   const drag = offroad ? (2.1 + pace * 0.36) * (1 - off) + (0.75 + pace * 0.1 + pace * pace * 0.0014) * off + deep * (1 - off) * 0.7 : 0.12 + pace * pace * air + (pull ? 0 : neutral ? 0.1 : 0.85); // в N мотор не тормозит, машина катится дальше

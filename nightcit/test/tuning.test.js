@@ -17,7 +17,7 @@ test('деталь покупают один раз, потом она своя'
 
 test('лишнее в записи о покупках отбрасывается', () => {
   assert.deepEqual(cleanOwned('x'), STOCK);
-  assert.deepEqual(cleanOwned([1e12, 'a', null, 2]).slice(1), [0, 0, 2, 0, 0, 0, 0]);
+  assert.deepEqual(cleanOwned([1e12, 'a', null, 2]).slice(1), [0, 0, 2, 0, 0, 0, 0, 0]);
   const all = cleanOwned(SLOTS.map(() => 0xffff));
   for (let s = 0; s < SLOTS.length; s++) assert.equal(all[s], 2 ** SLOTS[s].items.length - 2);
 });
@@ -30,7 +30,7 @@ test('друзья видят только купленное', () => {
   assert.equal(r.tune(p.id, { slot: 5, item: 1 }).price, 8000);
   assert.equal(p.coins, 12000);
   r.drive(p.id, { x: 0, z: 0, h: 0, car: 'sorokovka', u: [5, 0, 0, 0, 0, 1, 0, 0] });
-  assert.deepEqual(p.drive.u, [0, 0, 0, 0, 0, 1, 0, 0]);
+  assert.deepEqual(p.drive.u, [0, 0, 0, 0, 0, 1, 0, 0, 0], 'сборка из восьми чисел от старой игры тоже годится');
   assert.equal(JSON.stringify([...r.players.values()]).includes('owned'), false, 'список покупок другим не рассылается');
   assert.equal(fitted(STOCK, null), null);
   assert.ok(r.tune(999, { slot: 5, item: 1 }).error);
@@ -54,6 +54,6 @@ test('покупки переживают перезаход вместе с к�
 
 test('у каждой детали есть модель и картинка', () => {
   const glb = readFileSync(new URL('../public/models/cars/tuning.glb', import.meta.url)), json = glb.toString('utf8', 20, 20 + glb.readUInt32LE(12));
-  for (const name of ['rim_tor', 'rim_dish', 'rim_turbo', 'rim_split', 'rim_shanyraq', 'rim_tor_lo', 'rim_shanyraq_lo', 'caliper', 'pipe_1', 'pipe_2', 'pipe_3', 'wing_1', 'wing_2', 'wing_3', 'neon_tube']) assert.ok(json.includes(`"${name}"`), name);
-  for (const s of SLOTS) if (['rims', 'pipe', 'wing'].includes(s.id)) for (let i = 1; i < s.items.length; i++) assert.ok(existsSync(new URL(`../public/img/tune/${s.id}-${i}.webp`, import.meta.url)));
+  for (const name of ['rim_tor', 'rim_dish', 'rim_turbo', 'rim_split', 'rim_shanyraq', 'rim_tor_lo', 'rim_shanyraq_lo', 'tyre_1', 'tyre_2', 'tyre_3', 'tyre_1_lo', 'tyre_3_lo', 'caliper', 'pipe_1', 'pipe_2', 'pipe_3', 'wing_1', 'wing_2', 'wing_3', 'neon_tube']) assert.ok(json.includes(`"${name}"`), name);
+  for (const s of SLOTS) if (['rims', 'pipe', 'wing', 'tyres'].includes(s.id)) for (let i = 1; i < s.items.length; i++) assert.ok(existsSync(new URL(`../public/img/tune/${s.id}-${i}.webp`, import.meta.url)));
 });

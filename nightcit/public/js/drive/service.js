@@ -14,7 +14,7 @@ const LIVE = { fuel: 'Заправляем', wash: 'Моем', fix: 'Чиним'
 const some = (v) => (Math.round(v * 10) / 10).toLocaleString('ru-RU');
 const bumps = (n) => `${n} ${n === 1 ? 'вмятина' : n < 5 ? 'вмятины' : 'вмятин'}`;
 
-export function createService({ me, here, coins, send, note, sound, fx, route, racing, crew = null, afoot = () => false, bent = () => {} }) {
+export function createService({ rinse = () => {}, me, here, coins, send, note, sound, fx, route, racing, crew = null, afoot = () => false, bent = () => {} }) {
   let care, garage, of = '', saved = 0, job = null, warned = 1, smoked = 0, seen = '', shown = '', litres = 0;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ cars: garage ?? {} })); } catch { /* закрытый режим */ } };
   // пересели в другую машину — у неё свой бак и свои вмятины
@@ -137,7 +137,7 @@ export function createService({ me, here, coins, send, note, sound, fx, route, r
         if (crew) told(kind, k);
         if (kind === 'fuel') care.fuel = Math.min(1, had.fuel + job.n * k);
         if (kind === 'fix') care.harm = had.harm * (1 - k);
-        if (kind === 'wash') care.dirt = had.dirt * (1 - k);
+        if (kind === 'wash') care.dirt = had.dirt * (1 - k), rinse(k);
         if (over) {
           if (kind === 'fix') bent((care.dents = []));
           note(kind === 'fuel' ? `${TEXT.fuel.done}: ${some(job.n * tank().litres)} л за ${tg(job.price)}` : TEXT[kind].done, 3000);

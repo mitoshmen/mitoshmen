@@ -7,7 +7,7 @@ from pathlib import Path
 
 import bpy
 import bmesh
-from mathutils import Vector
+from mathutils import Euler, Vector
 
 import build_cars as cars
 from build_cars import finish, mix, save, spin
@@ -133,6 +133,49 @@ for name, face, r in RIMS:
     bpy.ops.object.modifier_apply(modifier='d')
     names += [name, low.name]
 
+
+# ---------- шины: надеваются поверх заводской, диск остаётся свой ----------
+def lug(size, at, rot, taper=0.82):
+    """шашка протектора: сверху чуть уже, низа не видно — его нет"""
+    turn = Euler(rot, 'XYZ').to_matrix()
+    bm = bmesh.new()
+    low, top = ([bm.verts.new(turn @ Vector((x * size[0] / 2 * k, y * size[1] / 2 * k, z * size[2] / 2)) + Vector(at)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for z, k in ((-1, 1), (1, taper)))
+    bm.faces.new(top)
+    for i in range(4):
+        bm.faces.new((low[i], low[(i + 1) % 4], top[(i + 1) % 4], top[i]))
+    obj_from(bm, 'tyre')
+
+
+def rubber(name, r, half, blocks, tall, wide, studs=False):
+    """r — радиус по протектору, half — полширины, blocks — шашек по кругу, tall — глубина рисунка, wide — длина шашки по кругу"""
+    base = r - tall
+    spin('tyre', [(0.292, -0.112), (0.3, -0.121), (mix(0.3, base, 0.45), -half), (base - 0.012, -half + 0.004), (base, -half + 0.02), (base, half - 0.02), (base - 0.012, half - 0.004), (mix(0.3, base, 0.45), half), (0.3, 0.121), (0.292, 0.112)], 56)
+    rows = [(-0.36, 0.0), (0.36, 0.5)] if tall > 0.02 else [(-0.42, 0.0), (0.0, 0.5), (0.42, 0.0)]
+    for i in range(blocks):
+        for off, shift in rows:
+            a = (i + shift) / blocks * TAU
+            w = half * (0.62 if tall > 0.02 else 0.34)
+            lug((w, wide, tall * 1.5), (off * half * 1.15, -math.sin(a) * (r - tall * 0.75), math.cos(a) * (r - tall * 0.75)), (a, 0, 0.32 * (1 if off < 0 else -1) if off else 0))
+            if studs and i % 2:
+                rbox('satin', (0.007, 0.007, 0.006), (off * half, -math.sin(a) * (r + 0.001), math.cos(a) * (r + 0.001)), 0.001, 1, (a, 0, 0))
+        if tall > 0.02:  # грунтозацепы на плече
+            for s in (-1, 1):
+                a = (i + (0.0 if s < 0 else 0.5)) / blocks * TAU
+                lug((0.016, wide * 0.8, tall * 2.2), (s * (half - 0.002), -math.sin(a) * (r - tall * 1.6), math.cos(a) * (r - tall * 1.6)), (a, 0, 0))
+    finish(name)
+    o = bpy.data.objects[name]
+    names.append(name)
+    spin('tyre', [(0.3, -0.12), (r - tall, -half), (r, -half + 0.03), (r, half - 0.03), (r - tall, half), (0.3, 0.12)], 24)
+    for i in range(blocks // 2):  # издалека хватает зубцов по краю
+        a = i / (blocks // 2) * TAU
+        rbox('under', (half * 1.96, wide * 0.7, 0.006), (0, -math.sin(a) * r, math.cos(a) * r), 0.001, 1, (a, 0, 0))
+    finish(f'{name}_lo', False)
+    names.append(f'{name}_lo')
+
+
+rubber('tyre_1', 0.366, 0.124, 40, 0.012, 0.034, True)
+rubber('tyre_2', 0.398, 0.136, 26, 0.024, 0.05)
+rubber('tyre_3', 0.452, 0.162, 22, 0.034, 0.066)
 
 # суппорт отдельно: колесо крутится, он стоит
 brake()

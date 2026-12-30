@@ -16,6 +16,28 @@ function softDot() {
   return new THREE.CanvasTexture(canvas);
 }
 
+// рисунок протектора: ёлочка по дну колеи, по краям полосы чисто — там снежные валы
+function treadMap() {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = canvas.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = '#8f98ab';
+  g.lineWidth = 5;
+  for (let y = -32; y < 96; y += 16) {
+    g.beginPath();
+    g.moveTo(9, y + 14);
+    g.lineTo(30, y);
+    g.moveTo(34, y + 4);
+    g.lineTo(55, y + 18);
+    g.stroke();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return map;
+}
+
 // облако частиц, где у каждой свой размер и прозрачность: клубы растут и тают
 function cloud(scene, n, map) {
   const make = (size) => new THREE.BufferAttribute(new Float32Array(n * size), size).setUsage(THREE.DynamicDrawUsage);
@@ -77,13 +99,42 @@ export function createFx(scene) {
   const snow = cloud(scene, 520, map), smoke = cloud(scene, 150, map);
   let much = 1, leaves = 1;
 
-  // следы: лента из отрезков, самые старые переписываются
-  const MARKS = 700;
+  // следы: лента из отрезков, самые старые переписываются. Поперёк отрезка шесть точек: край вала, гребень, дно колеи, гребень, край.
+  // В глубоком снегу гребни подняты, поэтому колея объёмная; освещает её то же солнце, что и снег вокруг
+  const MARKS = 700, ACROSS = 6, POINTS = ACROSS * 2;
   let base = 0;
-  const tracks = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(MARKS * 18).fill(-50), 3)),
-    new THREE.MeshBasicMaterial({ color: 0x4c5468, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
+  const trail = new THREE.BufferGeometry(), dyn = (n) => new THREE.BufferAttribute(new Float32Array(MARKS * POINTS * n), n).setUsage(THREE.DynamicDrawUsage);
+  trail.setAttribute('position', dyn(3)).setAttribute('normal', dyn(3)).setAttribute('color', dyn(4)).setAttribute('uv', dyn(2));
+  trail.attributes.position.array.fill(-50);
+  trail.setIndex(Array.from({ length: MARKS }, (_, m) => Array.from({ length: ACROSS - 1 }, (_, k) => { const i = m * POINTS + k; return [i, i + 1, i + ACROSS, i + 1, i + ACROSS + 1, i + ACROSS]; })).flat(2));
+  const tracks = new THREE.Mesh(trail, new THREE.MeshLambertMaterial({ map: treadMap(), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  tracks.material.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
   tracks.frustumCulled = false;
+  tracks.receiveShadow = true;
   scene.add(tracks);
+  const SNOWY = [0.42, 0.47, 0.58], BERM = [0.93, 0.95, 1], EARTH = [0.18, 0.14, 0.09], RUBBER = [0.05, 0.05, 0.055];
+  const LANE = [0.02, 0.05, 0.12, 0.88, 0.95, 0.98];
+  let path = 0;
+  // from, to — { x, z, y, r }: r — насколько глубока колея, 0…1; half — полширины шины
+  function strip(from, to, half, floor, ink) {
+    const m = mark++ % MARKS, dx = to.x - from.x, dz = to.z - from.z, len = Math.hypot(dx, dz) || 1, rx = -dz / len, rz = dx / len, { position, normal, color, uv } = trail.attributes;
+    path = (path + len) % 1000;
+    for (const [row, w] of [from, to].entries()) {
+      const r = w.r, bank = half + 0.05 + 0.09 * r, out = half + 0.12 + 0.34 * r, rise = 0.24 * r, dark = ink * (1 - 0.45 * r);
+      const line = [[-out, 0, BERM, 0, -0.25], [-bank, rise, BERM, r > 0.1 ? Math.min(1, 0.45 + r) : 0, 0], [-half, 0.005, floor, dark, 0.75 * r], [half, 0.005, floor, dark, -0.75 * r], [bank, rise, BERM, r > 0.1 ? Math.min(1, 0.45 + r) : 0, 0], [out, 0, BERM, 0, 0.25]];
+      line.forEach(([s, up, c, a, tilt], k) => {
+        const i = m * POINTS + row * ACROSS + k, n = Math.hypot(1, tilt);
+        position.setXYZ(i, w.x + rx * s, w.y + up, w.z + rz * s);
+        normal.setXYZ(i, (rx * tilt) / n, 1 / n, (rz * tilt) / n);
+        color.setXYZW(i, c[0], c[1], c[2], a);
+        uv.setXY(i, LANE[k], (path - (row ? 0 : len)) * 2.2);
+      });
+    }
+    for (const a of [position, normal, color, uv]) {
+      a.addUpdateRange(m * POINTS * a.itemSize, POINTS * a.itemSize);
+      a.needsUpdate = true;
+    }
+  }
   const last = [null, null, null, null];
   let mark = 0;
   const some = (rate) => { // дробное число частиц за кадр: 0,3 — это одна в трёх кадрах
@@ -141,9 +192,8 @@ export function createFx(scene) {
     },
     // след ботинка на снегу и пар изо рта
     print(x, y, z, h) {
-      const fx = Math.sin(h) * 0.15, fz = Math.cos(h) * 0.15, rx = Math.cos(h) * 0.055, rz = -Math.sin(h) * 0.055, pos = tracks.geometry.attributes.position, top = y + 0.02;
-      pos.array.set([x + fx + rx, top, z + fz + rz, x - fx + rx, top, z - fz + rz, x - fx - rx, top, z - fz - rz, x + fx + rx, top, z + fz + rz, x - fx - rx, top, z - fz - rz, x + fx - rx, top, z + fz - rz], (mark++ % MARKS) * 18);
-      pos.needsUpdate = true;
+      const fx = Math.sin(h) * 0.15, fz = Math.cos(h) * 0.15;
+      strip({ x: x - fx, z: z - fz, y: y + 0.02, r: 0.08 }, { x: x + fx, z: z + fz, y: y + 0.02, r: 0.08 }, 0.055, SNOWY, 0.4);
     },
     breath(x, y, z, h, speed) {
       for (let i = 0; i < 3; i++) smoke.add(x, y, z, Math.sin(h) * (0.5 + speed + rnd(0.15)), 0.08, Math.cos(h) * (0.5 + speed + rnd(0.15)), { life: 0.9, size: 0.07, grow: 0.32, alpha: 0.2, fall: -0.15, shade: 0.95, drag: 2.4 });
@@ -171,7 +221,7 @@ export function createFx(scene) {
       smoke.add(x + rnd(0.25), y - smoke.base, z + rnd(0.2), rnd(0.25), 0.9 + Math.random() * 0.5, rnd(0.25), { life: 1.8 + Math.random(), size: 0.35, grow: 0.8, alpha: 0.34, fall: -0.35, shade: 0.2, drag: 0.8 });
     },
     // wheels: передние левое и правое, задние левое и правое
-    update(dt, eye, wheels, { speed, heading, steer = 0, slip = 0, gas = 0, spin = 0, offroad, sliding, under = false, snowy = false, gust = 0.6, sky, inside = false, renderer }) {
+    update(dt, eye, wheels, { rut = null, tyre = 0.1, plow = 0, speed, heading, steer = 0, slip = 0, gas = 0, spin = 0, offroad, sliding, under = false, snowy = false, gust = 0.6, sky, inside = false, renderer }) {
       // в тоннеле ни снега, ни дождя
       flakes.update(dt, eye, base, gust, under, sky.snow);
       rain.update(dt, eye, base, sky, under, inside, renderer.getDrawingBufferSize(screen));
@@ -184,23 +234,22 @@ export function createFx(scene) {
         for (const w of wheels.slice(0, 2)) spray(w, heading, speed, away, (turn > 0.15 ? turn * fast * (offroad ? 1 : 0.75) : offroad ? fast * 0.35 : fast * (wet ? 0.3 : 0.05)) * loose, dt, stuff);
         for (const [i, w] of wheels.slice(2).entries()) spray(w, heading, speed, sliding ? Math.sign(slip) : (i ? 1 : -1) * 0.3, (sliding ? 1 : turn > 0.3 ? turn * fast * 0.6 : Math.max(spin, offroad ? 0.5 * fast + gas * 0.3 : fast * (wet ? 0.5 : 0.12))) * loose, dt, stuff);
       }
+      // нос пашет сугроб: снег расходится волной на обе стороны
+      if (white && plow > 0.05 && v > 2.5 && !under) for (const [i, w] of wheels.slice(0, 2).entries()) spray(w, heading, speed, i ? 1 : -1, plow * Math.min(1, v / 10) * 0.9, dt, 'snow');
       // на сухом асфальте в заносе дымят шины
       if (!white && !wet && !offroad && !under && v > 4 && (sliding || spin > 0.4)) for (const w of wheels.slice(2)) for (let i = some(dt * 22); i > 0; i--) smoke.add(w.x + rnd(0.1), 0.15, w.z + rnd(0.1), rnd(0.6), 0.35, rnd(0.6), { life: 1.1 + Math.random() * 0.7, size: 0.3, grow: 1.5, alpha: 0.16, fall: -0.2, shade: 0.85, drag: 1.6 });
       snow.update(dt);
       smoke.update(dt);
 
-      const pos = tracks.geometry.attributes.position;
-      tracks.material.color.setHex(white ? 0x4c5468 : offroad ? 0x2e2418 : 0x0d0d10);
       wheels.forEach((w, n) => {
-        const from = last[n];
-        if (!from) return void (last[n] = { x: w.x, z: w.z });
-        const dx = w.x - from.x, dz = w.z - from.z, len = Math.hypot(dx, dz);
-        if (len < 0.7) return;
-        last[n] = { x: w.x, z: w.z };
+        const from = last[n], y = base + 0.1, deep = rut?.[n] ?? 0;
+        if (!from) return void (last[n] = { x: w.x, z: w.z, y, r: deep });
+        const len = Math.hypot(w.x - from.x, w.z - from.z);
+        if (len < (deep > 0.1 ? 0.45 : 0.7)) return;
+        const to = { x: w.x, z: w.z, y, r: from.r + (deep - from.r) * 0.45 };
+        last[n] = to;
         if (len > 6 || under || !(offroad || (sliding && !wet) || (snowy && white))) return; // на заснеженной улице след остаётся всегда
-        const nx = (-dz / len) * 0.1, nz = (dx / len) * 0.1, y = base + 0.1;
-        pos.array.set([from.x + nx, y, from.z + nz, w.x + nx, y, w.z + nz, w.x - nx, y, w.z - nz, from.x + nx, y, from.z + nz, w.x - nx, y, w.z - nz, from.x - nx, y, from.z - nz], (mark++ % MARKS) * 18);
-        pos.needsUpdate = true;
+        strip(from, to, tyre, white ? SNOWY : offroad ? EARTH : RUBBER, white ? 0.62 : 0.34);
       });
     },
   };
