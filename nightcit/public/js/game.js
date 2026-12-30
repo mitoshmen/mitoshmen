@@ -28,7 +28,7 @@ import { WEST } from './flat/rules.js';
 import { loadProps, loadFood } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { openMedia, closeMedia, watching } from './media.js';
-import { astanaClock, now as astanaNow } from './astana.js';
+import { astanaClock, daylight, now as astanaNow } from './astana.js';
 import { account, keepUp, onLeave, stopped } from './account.js';
 import { openReader, closeReader, reading } from './reader.js';
 import { makeAvatar, animate, loadModels, OPTIONS } from './avatar.js';
@@ -601,7 +601,7 @@ const tau = createTau({
 });
 const metro = createMetro({ scene, world, self, send, note, time: () => (Date.now() + serverAhead) / 1000 - 1.75e9, muted: () => drive.muted, exit: () => leave() });
 const college = createCollege({ scene, world, self, note, weak: () => frail });
-const eventbar = createEventbar({ scene, world, weak: () => frail });
+const eventbar = createEventbar({ scene, world, weak: () => frail, day: () => daylight(astanaNow()) });
 // видно ли другого игрока: он в том же месте, а в метро — на той же станции
 const seen = (p) => !p.drive && (metro.open ? metro.apart(p.at) !== null : p.at === flat.of);
 $('flat-piano').onclick = () => flat.piano();

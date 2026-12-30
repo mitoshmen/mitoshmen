@@ -12,7 +12,7 @@ import { cinema, CINEMA } from './places/cinema.js';
 import { park } from './places/park.js';
 import { parkEast } from './places/park-east.js';
 import { games, GAMES } from './places/games.js';
-import { EVENTBAR, barFloor } from './places/eventbar-plan.js';
+import { EVENTBAR, TERRACE, barFloor } from './places/eventbar-plan.js';
 export { poolTable } from './places/games.js';
 export { serve } from './places/club.js';
 
@@ -23,11 +23,11 @@ export { READING, SPOTS } from './places/library.js';
 export const floorAt = (x, z, y = 0) => cinemaFloor(x, z) || barFloor(x, z) || clubFloor(x, z, y);
 // выше этого камера внутри здания не поднимается
 export const ceilingAt = (x, z, y) => {
-  const room = [[HALL, 7.8], [LIBRARY, 7.8], [CINEMA, 7.8], [GAMES, 6.2], [EVENTBAR, EVENTBAR.high]].find(([r]) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
+  const room = [[HALL, 7.8], [LIBRARY, 7.8], [CINEMA, 7.8], [GAMES, 6.2], [EVENTBAR, EVENTBAR.high], [TERRACE, TERRACE.high]].find(([r]) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
   return room ? room[1] : clubCeiling(x, z, y);
 };
 // внутри этих зданий камера не поднимается выше потолка
-export const indoorAt = (x, z) => [HALL, LIBRARY, CINEMA, CLUB, GAMES, EVENTBAR].some((r) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
+export const indoorAt = (x, z) => [HALL, LIBRARY, CINEMA, CLUB, GAMES, EVENTBAR, TERRACE].some((r) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
 export { RINK, onRink } from './places/park.js';
 
 // Достопримечательности Астаны на горизонте (стилизованные)

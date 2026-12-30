@@ -19,6 +19,7 @@ for name, color in dict(
     marble=(236, 232, 224), gold=(206, 158, 72), wine=(108, 24, 38), white=(232, 234, 238), concrete=(158, 160, 164), wood=(150, 98, 56), wood2=(112, 70, 40), brick=(146, 72, 52), brick2=(124, 58, 42),
     teal=(18, 74, 88), navy=(22, 32, 66), steel=(120, 126, 136), ice=(196, 224, 240), blue=(24, 96, 170), red=(186, 34, 44), carpet=(150, 18, 34), green=(34, 74, 56),
     glow_pink=(255, 60, 170), glow_blue=(60, 140, 255), glow_violet=(150, 80, 255), glow_cyan=(80, 235, 255), glow_gold=(255, 206, 110), glow_warm=(255, 214, 150), glow_white=(240, 246, 255), glow_red=(255, 60, 60), glow_green=(80, 255, 150),
+    ochre=(214, 180, 124), wine2=(66, 40, 38), bark=(96, 78, 66), leaf=(74, 108, 62), leaf2=(150, 104, 66), dim_red=(170, 40, 44), dim_office=(236, 206, 158), dim_office2=(196, 204, 214),
     dim_warm=(255, 190, 110), dim_warm2=(226, 150, 84), dim_cold=(150, 190, 230), dim_violet=(110, 60, 190),
 ).items():
     mat(name, color, 0.6)
@@ -151,166 +152,200 @@ def ram_horn(material, x, y, z, k, r=0.045):
         tube(material, [(x + s * px * k, y, z + pz * k) for px, pz in pts], r, 5, 3)
 
 
-# ================= клуб: графитовые грани, мансарда со скошенными окнами, неон =================
+# ================= клуб «БХБ»: подвальный этаж старого дома на Курмангазы =================
 def club():
-    X, F, B = 20, -14, 14  # половина ширины, фасад, тыл
-    bx('graphite', -X, X, F, B, 0, 8.4, 'b')
-    # мансарда: наклонные стены с окнами
-    ring = lambda x, y0, y1, z: [(-x, y0, z), (x, y0, z), (x, y1, z), (-x, y1, z)]
-    low, high = ring(X, F, B, 8.4), ring(X - 2.6, F + 2.6, B - 2.6, 13)
-    for i in range(4):
-        j = (i + 1) % 4
-        mid = Vector(low[i]).lerp(Vector(low[j]), 0.5)
-        poly('black', [low[i], low[j], high[j], high[i]], (mid.x, mid.y, 6))
-    poly('snow', high, (0, 0, 1))
-    for i in range(7):
-        x = -13.5 + i * 4.5
-        at = lambda dx, t, up=0.12: (x + dx, F + 2.6 * t - up * 0.87, 8.4 + 4.6 * t + up * 0.5)
-        poly(['dim_violet', 'glass', 'dim_warm'][i % 3], [at(-1.2, 0.2), at(1.2, 0.2), at(1.2, 0.82), at(-1.2, 0.82)], (0, -1, 0.5))
-        for s in (-1, 1):
-            tube('steel', [at(s * 1.2, 0.18, 0.18), at(s * 1.2, 0.84, 0.18)], 0.07, 4, 1)
-        for t in (0.18, 0.84):
-            tube('steel', [at(-1.2, t, 0.18), at(1.2, t, 0.18)], 0.07, 4, 1)
-    for a, b in ((low[0], low[1]), (low[1], low[2]), (low[3], low[0])):  # светящийся карниз
-        tube('glow_pink', [Vector(a) + Vector((0, 0, 0.05)), Vector(b) + Vector((0, 0, 0.05))], 0.1, 6, 1)
-    for a, b in ((high[0], high[1]), (high[1], high[2]), (high[3], high[0])):
-        tube('glow_blue', [a, b], 0.08, 6, 1)
-    # рельеф фасада: треугольные панели
-    n = 10
-    for i in range(n):
-        for k in range(2):
-            x0, x1, z0, z1 = -X + i * 4, -X + i * 4 + 4, 4.2 + k * 2.1, 6.3 + k * 2.1
-            if abs(x0 + 2) < 7:
-                continue
-            tip = (x0 + rnd.uniform(1.2, 2.8), F - rnd.uniform(0.35, 0.7), (z0 + z1) / 2)
-            c = [(x0, F - 0.02, z0), (x1, F - 0.02, z0), (x1, F - 0.02, z1), (x0, F - 0.02, z1)]
-            for j in range(4):
-                poly('graphite2' if (i + j + k) % 2 else 'graphite', [c[j], c[(j + 1) % 4], tip], (0, -1, 0))
+    """Адрес и подвал — из открытых справочников, снимков фасада в открытом доступе нет: дом обычный для этой улицы."""
+    X, F, B, H = 20, -9, 12, 13.6
+    bx('ochre', -X, X, F, B, 0, H, 'b')
+    bx('stone2', -X - 0.15, X + 0.15, F - 0.15, B + 0.15, 0, 1.0, 'b')
+    for z0, z1, o in ((4.4, 4.7, 0.18), (H - 0.9, H - 0.6, 0.22), (H - 0.6, H - 0.25, 0.42), (H - 0.25, H, 0.62)):
+        bx('white', -X - o, X + o, F - o, B + o, z0, z1)
+    for k in range(66):  # сухарики под карнизом
+        x = -X + 0.3 + k * 0.6
+        bx('white', x - 0.12, x + 0.12, F - 0.4, F, H - 1.2, H - 0.9, 'w')
+    poly('snow', [(-X - 0.5, F - 0.5, H + 0.05), (X + 0.5, F - 0.5, H + 0.05), (X + 0.5, (F + B) / 2, H + 3.4), (-X - 0.5, (F + B) / 2, H + 3.4)], (0, -1, 1))
+    poly('snow', [(-X - 0.5, B + 0.5, H + 0.05), (X + 0.5, B + 0.5, H + 0.05), (X + 0.5, (F + B) / 2, H + 3.4), (-X - 0.5, (F + B) / 2, H + 3.4)], (0, 1, 1))
     for s in (-1, 1):
-        glazing(s * 13.5 - 5.6, s * 13.5 + 5.6, 0.5, 3.9, F - 0.05, 6, 1, 'black', ('dim_violet', 'dim_warm2'), 0.7)
-        for k in range(9):  # неоновые рёбра
-            x = s * (8.2 + k * 1.42)
-            tube(('glow_pink', 'glow_violet', 'glow_blue')[k % 3], [(x, F - 0.82, 4.4), (x + s * 0.5, F - 0.82, 8.1)], 0.045, 5, 1)
-    # портал: рамы одна в другой
-    for k, m in enumerate(('glow_pink', 'glow_violet', 'glow_blue')):
-        w, h, y = 6.4 - k * 0.7, 7.6 - k * 0.75, F - 2.4 + k * 0.75
-        bx('black', -w - 0.35, -w, y, F, 0, h, 'bw')
-        bx('black', w, w + 0.35, y, F, 0, h, 'bw')
-        bx('black', -w - 0.35, w + 0.35, y, F, h, h + 0.35, 'w')
-        tube(m, [(-w, y - 0.04, 0.1), (-w, y - 0.04, h), (-w + 0.01, y - 0.04, h)], 0.07, 6, 1)
-        tube(m, [(-w, y - 0.04, h), (w, y - 0.04, h)], 0.07, 6, 1)
-        tube(m, [(w, y - 0.04, 0.1), (w, y - 0.04, h)], 0.07, 6, 1)
-    bx('black', -5, 5, F - 0.3, F, 3.6, 6.1, 'bw')
-    letters('БХБ', 'glow_pink', -0.0, F - 0.45, 4.85, 2.5)
-    doors(0, F, 4.2, 2.9, 'gold', 'dim_violet')
-    steps(0, F, 9, 2, 'black', 0.5)
-    bx('carpet', -1.5, 1.5, F - 9, F - 1.0, 0, 0.06, 'b')
-    for s in (-1, 1):  # столбики с канатом, шары-туи
+        poly('ochre', [(s * X, F - 0.4, H), (s * X, B + 0.4, H), (s * X, (F + B) / 2, H + 3.3)], (s, 0, 0))
+
+    def window(x, y, z0, w, h, m, head):
+        poly(m, [(x - w / 2, y - 0.03, z0), (x + w / 2, y - 0.03, z0), (x + w / 2, y - 0.03, z0 + h), (x - w / 2, y - 0.03, z0 + h)], (0, -1, 0))
+        for q in (-w / 2, 0, w / 2):
+            bx('white', x + q - 0.05, x + q + 0.05, y - 0.1, y, z0, z0 + h, 'btw')
+        bx('white', x - w / 2, x + w / 2, y - 0.1, y, z0 + h * 0.68, z0 + h * 0.68 + 0.08, 'lrw')
+        for q in (-1, 1):  # наличник
+            bx('white', x + q * (w / 2 + 0.14) - 0.12, x + q * (w / 2 + 0.14) + 0.12, y - 0.16, y, z0 - 0.1, z0 + h + 0.1, 'w')
+        bx('white', x - w / 2 - 0.4, x + w / 2 + 0.4, y - 0.28, y, z0 - 0.26, z0 - 0.08, 'w')
+        bx('white', x - w / 2 - 0.34, x + w / 2 + 0.34, y - 0.24, y, z0 + h + 0.1, z0 + h + 0.32, 'w')
+        if head:
+            prism('white', [(x - w / 2 - 0.36, z0 + h + 0.32), (x + w / 2 + 0.36, z0 + h + 0.32), (x, z0 + h + 0.78)], y - 0.22, y)
+
+    n = 11
+    for i in range(n):
+        x = -X + 2.2 + i * (2 * X - 4.4) / (n - 1)
+        for level, (z0, h) in enumerate(((5.6, 2.2), (9.4, 2.1))):
+            window(x, F, z0, 1.35, h, rnd.choice(('dim_warm', 'dim_warm2', 'glass', 'glass')), level == 0)
+        if abs(x) > 5.5:
+            window(x, F, 1.6, 1.7, 2.1, rnd.choice(('dim_warm2', 'glass', 'dim_cold')), False)
+        window_back = len(PARTS)
+        for z0 in (1.7, 5.6, 9.4):
+            window(x, 0, z0, 1.3, 2.0, rnd.choice(('dim_warm', 'glass', 'glass')), False)
+        for o in PARTS[window_back:]:
+            o.data.transform(Matrix.Translation((0, B, 0)) @ Matrix.Rotation(math.pi, 4, 'Z'))
+    for s in (-1, 1):
         for k in range(4):
-            y = F - 2.4 - k * 2
-            lathe('gold', [(0.2, 0), (0.18, 0.06), (0.04, 0.1), (0.035, 0.95), (0.07, 1.0), (0.0, 1.05)], (s * 1.9, y, 0), 10)
+            start = len(PARTS)
+            for z0 in (1.7, 5.6, 9.4):
+                window(0, 0, z0, 1.3, 2.0, rnd.choice(('dim_warm', 'glass')), False)
+            for o in PARTS[start:]:
+                o.data.transform(Matrix.Translation((s * X, F + 3 + k * 5, 0)) @ Matrix.Rotation(s * math.pi / 2, 4, 'Z'))
+        for x in (s * X * 0.995, s * 5.2):  # рустованные лопатки
+            for k in range(9):
+                bx('white', x - 0.42, x + 0.42, F - 0.14, F, 1.05 + k * 0.37, 1.35 + k * 0.37, 'w')
+        tube('steel', [(s * (X - 1), F - 0.2, H - 0.9), (s * (X - 1), F - 0.2, 0.3)], 0.08, 6, 1)
+    for i in range(4):  # балконы
+        x = (-14.24, -7.12, 7.12, 14.24)[i]
+        bx('white', x - 1.3, x + 1.3, F - 1.1, F, 8.8, 8.98)
+        for k in range(12):
+            tube('black', [(x - 1.2 + k * 0.218, F - 1.02, 8.98), (x - 1.2 + k * 0.218, F - 1.02, 9.85)], 0.022, 4, 1)
+        bx('black', x - 1.25, x + 1.25, F - 1.06, F - 0.98, 9.85, 9.92)
+    # вход в подвал: чёрная коробка-портал, лестница вниз, вывеска
+    P = F - 3.4
+    bx('black', -4.6, 4.6, P, F, 3.5, 4.3, 'w')
+    for s in (-1, 1):
+        bx('black', s * 4.6 - 0.18, s * 4.6 + 0.18, P, F, 0, 3.5, 'bw')
+        tube('glow_red', [(s * 4.38, P - 0.03, 0.05), (s * 4.38, P - 0.03, 3.42)], 0.05, 6, 1)
+        bx('graphite', s * 2.9 - 1.5, s * 2.9 + 1.5, F - 0.12, F, 0, 3.5, 'bw')
+    tube('glow_red', [(-4.4, P - 0.03, 3.42), (4.4, P - 0.03, 3.42)], 0.05, 6, 1)
+    letters('BHB', 'glow_white', 0, P - 0.12, 3.9, 0.95)
+    letters('ТҮНГІ КЛУБ', 'glow_red', 3.1, P - 0.06, 3.9, 0.3)
+    for i in range(5):  # ступени вниз: видно верхние, дальше темно
+        bx('concrete', -1.8, 1.8, P + 0.5 + i * 0.42, P + 0.5 + (i + 1) * 0.42, 0.05 - 0.02 * i, 0.06, 'b')
+    doors(0, F, 3.2, 2.7, 'black', 'dim_red')
+    for s in (-1, 1):
+        for k in range(5):
+            tube('steel', [(s * 2.0, P + 0.4 + k * 0.62, 0), (s * 2.0, P + 0.4 + k * 0.62, 1.0)], 0.03, 5, 1)
+        tube('steel', [(s * 2.0, P + 0.4, 1.0), (s * 2.0, F - 0.5, 1.0)], 0.035, 6, 1)
+        for k in range(3):  # очередь: столбики с лентой
+            y = P - 0.8 - k * 1.9
+            lathe('black', [(0.2, 0), (0.18, 0.05), (0.035, 0.08), (0.035, 0.95), (0.06, 1.0), (0.0, 1.03)], (s * 1.8, y, 0), 10)
             if k:
-                tube('wine', [(s * 1.9, y + 2, 0.9), (s * 1.9, y + 1, 0.62), (s * 1.9, y, 0.9)], 0.035, 5, 5)
-        lathe('graphite2', [(0.55, 0), (0.7, 0.9), (0.6, 0.9)], (s * 8.6, F - 1.6, 0), 14)
-        ball('green', 0.85, (s * 8.6, F - 1.6, 1.6), sub=2)
-        ball('snow', 0.7, (s * 8.6, F - 1.6, 2.1), (1, 1, 0.6), 2)
-        # прожекторы на крыше
-        lathe('black', [(0.4, 0), (0.45, 1.0), (0.5, 1.05)], (s * 15, F + 3.4, 13), 12, rot=(0.5, s * 0.3, 0))
-        lathe('glow_white', [(0.42, 1.06), (0.0, 1.07)], (s * 15, F + 3.4, 13), 12, rot=(0.5, s * 0.3, 0))
-        side_glazing(s * (X + 0.04), -8, 8, 4.6, 7.4, 8, 1, s, lit=('dim_violet', 'dim_warm2'), share=0.45, frame='black')
+                tube('red', [(s * 1.8, y + 1.9, 0.86), (s * 1.8, y, 0.86)], 0.03, 4, 1)
+        rbox('graphite2', (1.5, 0.6, 0.9), (s * 7.4, F - 1.2, 0.45), 0.05, 2)
+        ball('green', 0.5, (s * 7.4 - 0.35, F - 1.2, 1.05), sub=2)
+        ball('green', 0.45, (s * 7.4 + 0.4, F - 1.2, 1.0), sub=2)
+    # афиша в световой рамке
+    for x, words, color in ((-7.6, 'LIVE', 'glow_red'), (7.6, 'DJ', 'glow_blue')):
+        bx('black', x - 0.8, x + 0.8, F - 0.2, F, 1.7, 3.9, 'w')
+        tube(color, [(x - 0.7, F - 0.23, 1.8), (x + 0.7, F - 0.23, 1.8), (x + 0.7, F - 0.23, 3.8), (x - 0.7, F - 0.23, 3.8), (x - 0.7, F - 0.23, 1.8)], 0.03, 4, 1)
+        letters(words, color, x, F - 0.24, 2.85, 0.6, depth=0.02)
     finish('venue_club')
 
 
-# ================= Event Bar: тёмный кирпич, арочные окна, латунь, терраса с лампочками =================
+# ================= Event Bar: терраса под деревьями у подножия стеклянной башни — по снимкам с restolife.kz =================
+def leaves(material, blobs, n, size):
+    bm = bmesh.new()
+    for _ in range(n):
+        c, r = rnd.choice(blobs)
+        d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 0.8))).normalized() * r * rnd.uniform(0.6, 1.05)
+        q = Matrix.Rotation(rnd.uniform(0, math.tau), 3, 'Z') @ Matrix.Rotation(rnd.uniform(-1.1, 1.1), 3, 'X')
+        k = size * rnd.uniform(0.7, 1.35)
+        pts = [Vector(c) + d + q @ Vector(p) for p in ((0, -k, 0), (k * 0.55, 0, 0.02), (0, k, 0), (-k * 0.55, 0, 0.02))]
+        bm.faces.new([bm.verts.new(p) for p in pts])
+        bm.faces.new([bm.verts.new(p) for p in reversed(pts)])
+    obj_from(bm, material, False)
+
+
 def eventbar():
-    X, F, B, H = 19, -13, 14, 8.6
-    bx('brick2', -X, X, F, B, 0, H, 'b')
-    bx('graphite', -X - 0.2, X + 0.2, F - 0.2, B + 0.2, 0, 0.7, 'b')
-    for z0, z1, out in ((4.75, 5.0, 0.14), (H - 0.5, H - 0.25, 0.18), (H - 0.25, H + 0.05, 0.34)):  # кирпичные пояса
-        bx('graphite2', -X - out, X + out, F - out, B + out, z0, z1)
-    roof(-X, X, F, B, H, 'graphite2', 1.0)
-
-    def window(x, y, w, z0, z1, m, arch=True):
-        r, n = w / 2, 12
-        top = z1 - r if arch else z1
-        curve = [(x + math.cos(math.pi * i / n) * r, top + math.sin(math.pi * i / n) * r) for i in range(n + 1)] if arch else [(x + r, z1), (x - r, z1)]
-        poly(m, [(x + r, y - 0.03, z0), *[(a, y - 0.03, b) for a, b in curve], (x - r, y - 0.03, z0)], (0, -1, 0))
-        for (a, b), (c, d) in zip([(x + r, z0), *curve], [*curve, (x - r, z0)]):  # откос и латунная кромка
-            tube('gold', [(a, y - 0.1, b), (c, y - 0.1, d)], 0.05, 4, 1)
-        for k in range(1, 4):
-            bx('black', x - r + k * w / 4 - 0.03, x - r + k * w / 4 + 0.03, y - 0.1, y - 0.02, z0, top + (r * (0.8 if k != 2 else 0.97) if arch else 0), 'btw')
-        for k in range(1, 3 + int(z1 - z0 > 3)):
-            z = z0 + (top - z0) * k / (3 if z1 - z0 > 3 else 2)
-            bx('black', x - r, x + r, y - 0.1, y - 0.02, z - 0.03, z + 0.03, 'lrw')
-        bx('stone2', x - r - 0.15, x + r + 0.15, y - 0.3, y, z0 - 0.18, z0)
-
+    X, F, T, B, H = 19, -13, 1.5, 14, 46.0
+    glazing(-X, X, 0.2, H, T, 19, 23, 'black', ('dim_office', 'dim_office2'), 0.13, 0.09)
     for s in (-1, 1):
-        for k in range(3):
-            x = s * (7.2 + k * 4.5)
-            window(x, F, 3.1, 0.95, 4.45, ('dim_warm', 'dim_warm2')[k % 2])
-            window(x, F, 2.4, 5.5, 7.7, ('dim_warm2', 'glass', 'dim_warm')[k], False)
-            if k < 2:  # кирпичные пилястры и бра
-                bx('brick', x + s * 2.25 - 0.32, x + s * 2.25 + 0.32, F - 0.22, F, 0.7, 4.75, 'bw')
-                lathe('gold', [(0.05, 0), (0.17, 0.1), (0.17, 0.5), (0.05, 0.6)], (x + s * 2.25, F - 0.42, 2.7), 10)
-                lathe('glow_gold', [(0.13, 0.11), (0.19, 0.3), (0.13, 0.49)], (x + s * 2.25, F - 0.42, 2.7), 10)
-            for z, w in ((4.42, 3.6),):  # маркизы над окнами
-                poly('green', [(x - w / 2, F - 0.02, z + 0.3), (x + w / 2, F - 0.02, z + 0.3), (x + w / 2, F - 1.1, z - 0.25), (x - w / 2, F - 1.1, z - 0.25)], (0, -0.4, 1))
-                poly('green', [(x - w / 2, F - 1.1, z - 0.5), (x + w / 2, F - 1.1, z - 0.5), (x + w / 2, F - 1.1, z - 0.25), (x - w / 2, F - 1.1, z - 0.25)], (0, -1, 0))
-        for k in range(5):  # боковые окна
-            start = len(PARTS)
-            window(0, 0, 2.6, 0.95, 4.3, 'dim_warm2' if k % 2 else 'glass')
-            window(0, 0, 2.2, 5.5, 7.7, 'glass' if k % 2 else 'dim_warm2', False)
-            turn = Matrix.Translation((s * X, F + 3.4 + k * 5, 0)) @ Matrix.Rotation(s * math.pi / 2, 4, 'Z')
-            for o in PARTS[start:]:
-                o.data.transform(turn)
-    # вход: чёрный портал, латунный козырёк с лампочками, вывеска
-    P = F - 1.2
-    bx('black', -4.4, 4.4, P, F, 0, 7.9, 'bw')
+        side_glazing(s * X, T, B, 0.2, H, 6, 23, s, frame='black', lit=('dim_office', 'dim_office2'), share=0.12, bar=0.09)
+    start = len(PARTS)
+    glazing(-X, X, 0.2, H, 0, 12, 15, 'black', ('dim_office', 'dim_office2'), 0.1, 0.09)
+    for o in PARTS[start:]:
+        o.data.transform(Matrix.Translation((0, B, 0)) @ Matrix.Rotation(math.pi, 4, 'Z'))
+    for z in (5.6, H):
+        bx('black', -X - 0.25, X + 0.25, T - 0.25, B + 0.25, z, z + 0.6)
+    bx('snow', -X, X, T, B, H + 0.6, H + 0.72, 'b')
+    bx('graphite2', -9, 9, T + 3, B - 3, H + 0.6, H + 4.2, 'b')
+    # настил, ограда из кашпо с зеленью
+    bx('wood2', -X, X, F, T, 0, 0.16, 'b')
     for s in (-1, 1):
         for k in range(5):
-            tube('gold', [(s * (2.6 + k * 0.4), P - 0.04, 0.3), (s * (2.6 + k * 0.4), P - 0.04, 4.6)], 0.035, 4, 1)
-    bx('gold', -4.7, 4.7, P - 2.6, P, 4.7, 4.95)
-    bx('black', -4.6, 4.6, P - 2.5, P, 4.62, 4.7)
-    for i in range(12):
-        for k in range(3):
-            ball('glow_gold', 0.07, (-4.1 + i * 0.745, P - 0.5 - k * 0.8, 4.58), sub=1)
-    for i in range(25):
-        ball('glow_gold', 0.08, (-4.6 + i * 0.383, P - 2.66, 4.83), sub=1)
-    letters('EVENT', 'glow_gold', 0, P - 0.12, 6.95, 1.55)
-    letters('BAR', 'glow_gold', 0, P - 0.12, 5.75, 1.0)
-    for s in (-1, 1):
-        tube('glow_gold', [(s * 1.35, P - 0.08, 5.75), (s * 3.6, P - 0.08, 5.75)], 0.045, 5, 1)
-    doors(0, P, 3.4, 3.1, 'gold', 'dim_warm')
-    steps(0, P, 9.2, 2, 'graphite2', 0.5)
-    bx('green', -1.4, 1.4, P - 8, P - 1.0, 0, 0.05, 'b')
-    for s in (-1, 1):
-        for k in range(3):
-            y = P - 2.4 - k * 2
-            lathe('gold', [(0.2, 0), (0.18, 0.06), (0.04, 0.1), (0.035, 0.95), (0.07, 1.0), (0.0, 1.05)], (s * 1.8, y, 0), 10)
-            if k:
-                tube('green', [(s * 1.8, y + 2, 0.9), (s * 1.8, y + 1, 0.62), (s * 1.8, y, 0.9)], 0.035, 5, 5)
-        lathe('gold', [(0.5, 0), (0.62, 0.8), (0.52, 0.8)], (s * 5.6, P - 1.3, 0), 14)
-        lathe('green', [(0.5, 0.8), (0.46, 1.6), (0.03, 3.0)], (s * 5.6, P - 1.3, 0), 10)
-        for t in range(9):
-            a = t * 2.1
-            ball('glow_warm', 0.045, (s * 5.6 + math.cos(a) * (0.5 - t * 0.045), P - 1.3 + math.sin(a) * (0.5 - t * 0.045), 1.0 + t * 0.21), sub=1)
-    # терраса на крыше: перголы, гирлянды, силуэты столов
-    for x in (-15, -7.5, 0, 7.5, 15):
-        for y in (F + 1.2, F + 9):
-            bx('wood2', x - 0.11, x + 0.11, y - 0.11, y + 0.11, H, H + 3.3, 'b')
-        bx('wood2', x - 0.09, x + 0.09, F + 0.6, F + 9.6, H + 3.3, H + 3.5)
-    for y in (F + 1.2, F + 5.1, F + 9):
-        bx('wood2', -15.6, 15.6, y - 0.08, y + 0.08, H + 3.5, H + 3.68)
+            x = s * (5.6 + k * 2.9)
+            rbox('graphite2', (2.7, 0.7, 0.75), (x, F + 0.35, 0.38), 0.03)
+            blobs = [((x + d, F + 0.35, 1.05), 0.5) for d in (-0.95, -0.3, 0.35, 0.95)]
+            leaves('leaf', blobs, 110, 0.13), leaves('leaf2', blobs, 60, 0.13)
         for k in range(4):
-            x0 = -15 + k * 7.5
-            pts = [(x0 + u * 7.5, y, H + 3.4 - math.sin(u * math.pi) * 0.75) for u in (0, 0.2, 0.4, 0.6, 0.8, 1)]
-            tube('black', pts, 0.018, 4, 2)
-            for u in range(1, 10):
-                ball('glow_gold', 0.09, (x0 + u * 0.75, y, H + 3.32 - math.sin(u / 10 * math.pi) * 0.75), sub=1)
-    for x in (-11, -3.7, 3.7, 11):
-        lathe('wood', [(0.7, 0.72), (0.7, 0.78)], (x, F + 5, H), 14)
-        lathe('black', [(0.3, 0.18), (0.05, 0.25), (0.05, 0.72)], (x, F + 5, H), 8)
-        lathe('glow_warm', [(0.09, 0.8), (0.06, 1.05)], (x, F + 5, H), 8)
+            rbox('graphite2', (0.7, 2.7, 0.75), (s * (X - 0.35), F + 2.2 + k * 3.1, 0.38), 0.03)
+            leaves('leaf', [((s * (X - 0.35), F + 2.2 + k * 3.1 + d, 1.05), 0.5) for d in (-0.9, 0, 0.9)], 120, 0.13)
+    # светящаяся арка входа, обвитая виноградом, название над ней
+    w, h = 4.6, 4.3
+    for s in (-1, 1):
+        bx('glow_warm', s * (w / 2 + 0.45) - 0.45, s * (w / 2 + 0.45) + 0.45, F - 0.4, F + 0.5, 0, h)
+    bx('glow_warm', -w / 2 - 0.9, w / 2 + 0.9, F - 0.4, F + 0.5, h, h + 0.9)
+    edge = [((s * (w / 2 + 0.85), F - 0.45, z * 0.62 + 0.3), 0.36) for s in (-1, 1) for z in range(8)] + [((x * 0.55, F - 0.45, h + 0.92), 0.34) for x in range(-5, 6)]
+    leaves('leaf', edge, 420, 0.13), leaves('leaf2', edge, 260, 0.13)
+    letters('event', 'black', 0, F - 0.46, h + 0.42, 0.95, depth=0.05)
+    bx('carpet', -1.5, 1.5, F - 7, T - 0.3, 0.16, 0.2, 'b')
+    bx('carpet', -1.5, 1.5, F - 7, F, 0, 0.06, 'b')
+    doors(0, T - 0.1, 3.4, 3.1, 'black', 'dim_warm')
+    # пульт диджея с большими буквами, фермы, колонки
+    bx('wine2', 5.0, 14.6, -4.4, -2.4, 0.16, 3.4, 'b')
+    letters('event', 'glow_white', 9.8, -4.5, 2.05, 2.3)
+    rbox('black', (2.6, 0.7, 0.9), (9.8, -3.9, 3.8), 0.03)
+    for x in (4.4, 15.2):
+        for a in (-0.18, 0.18):
+            for b in (-0.18, 0.18):
+                tube('steel', [(x + a, -3.6 + b, 0), (x + a, -3.6 + b, 6.6)], 0.035, 5, 1)
+        for k in range(13):
+            tube('steel', [(x + (0.18 if k % 2 else -0.18), -3.78, k * 0.5), (x - (0.18 if k % 2 else -0.18), -3.78, k * 0.5 + 0.5)], 0.018, 4, 1)
+        for k in range(3):
+            rbox('black', (0.95, 0.6, 0.46), (x, -4.3 - 0.03 * k * k, 6.0 - k * 0.5), 0.03, rot=(0.14 * k, 0, 0))
+    tube('steel', [(4.4, -3.6, 6.5), (15.2, -3.6, 6.5)], 0.05, 6, 1)
+    for k in range(6):
+        x = 5.6 + k * 1.7
+        lathe('black', [(0.13, 0.2), (0.17, -0.12)], (x, -3.9, 6.2), 10, rot=(-0.6, 0, 0))
+        lathe(('glow_pink', 'glow_violet')[k % 2], [(0.15, -0.121), (0.0, -0.121)], (x, -3.9, 6.2), 10, rot=(-0.6, 0, 0))
+    # бар слева, холодильник
+    bx('wood', -15.5, -6.5, -1.6, -0.9, 0.16, 1.25, 'b')
+    bx('wood2', -15.6, -6.4, -1.75, -0.8, 1.25, 1.33)
+    tube('glow_gold', [(-15.4, -1.64, 1.15), (-6.6, -1.64, 1.15)], 0.03, 4, 1)
+    bx('dim_cold', -5.6, -4.5, -1.4, -0.8, 0.16, 2.2, 'b')
+    for x, y, k in ((-15.5, -9, 1.0), (-8.2, -7.6, 1.1), (5.2, -9.2, 1.05), (15.6, -8.4, 1.0)):
+        rbox('graphite2', (1.3, 1.3, 0.7), (x, y, 0.5), 0.04)
+        tube('bark', [(x, y, 0.6), (x + 0.08, y, 2.2 * k), (x - 0.05, y, 3.9 * k)], (0.13, 0.06), 7, 3)
+        blobs = []
+        for i in range(7):
+            a, r = i * 2.4 + x, (0.9 + 0.22 * (i % 4)) * k
+            tip = (x + math.cos(a) * r, y + math.sin(a) * r, (3.9 + 0.36 * (i % 3)) * k)
+            tube('bark', [(x, y, (2.4 + 0.25 * (i % 4)) * k), tip], (0.05, 0.015), 5, 1)
+            blobs.append((tip, 0.95 * k))
+        blobs.append(((x, y, 5.1 * k), 1.0 * k))
+        leaves('leaf', blobs, 620, 0.14), leaves('leaf2', blobs, 380, 0.14)
+        for i in range(26):
+            c, r = rnd.choice(blobs)
+            a = rnd.uniform(0, math.tau)
+            ball('glow_gold', 0.05, (c[0] + math.cos(a) * r, c[1] + math.sin(a) * r, c[2] + rnd.uniform(-0.6, 0.6) * r), sub=1)
+    for i, (x, y) in enumerate(((-12, -5.4), (-5.2, -4.6), (-12.4, -10.4), (-6.2, -11), (9, -8.6), (12.6, -11))):
+        bx('wood', x - 0.7, x + 0.7, y - 0.45, y + 0.45, 1.2, 1.28)
+        for a in (-0.6, 0.6):
+            for b in (-0.35, 0.35):
+                tube('black', [(x + a, y + b, 0.16), (x + a, y + b, 1.2)], 0.03, 4, 1)
+        for a in (-0.4, 0.4):
+            for s in (-1, 1):
+                lathe('red', [(0.0, 0.84), (0.2, 0.84), (0.2, 0.9), (0.0, 0.9)], (x + a, y + s * 0.85, 0), 10)
+                tube('black', [(x + a, y + s * 0.85, 0.16), (x + a, y + s * 0.85, 0.84)], 0.03, 4, 1)
+        lathe('glow_gold', [(0.05, 1.28), (0.05, 1.4), (0.0, 1.4)], (x, y, 0), 8)
+    for i in range(4):  # гирлянды
+        x0, x1 = -X + 1 + i * 9.2, -X + 1 + (i + 1) * 9.2
+        for y0, y1 in ((F + 1, T - 0.3),):
+            pts = [(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, 6.3 - math.sin(u * math.pi) * 1.1) for u in (k / 8 for k in range(9))]
+            tube('black', pts, 0.02, 3, 1)
+            for u in range(1, 16):
+                q = u / 16
+                ball('glow_gold', 0.08, (x0 + (x1 - x0) * q, y0 + (y1 - y0) * q, 6.2 - math.sin(q * math.pi) * 1.1), sub=1)
     finish('venue_eventbar')
 
 

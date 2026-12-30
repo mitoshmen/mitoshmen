@@ -11,8 +11,8 @@ export { CLUB };
 export function club(g, scene) {
   const { x, z, w, d } = CLUB;
   const face = x + w / 2, west = x - w / 2, north = z - d / 2, south = z + d / 2;
-  const WALL = 0x4a368c, FLOOR = 0x483784, GOLD = 0xffc54d;
-  box(g, 0x2e2862, w, 0.1, d, x, 0.05, z, 0.25);
+  const WALL = 0x2b2833, FLOOR = 0x26232e, GOLD = 0x17161b; // подвал: тёмный бетон и чёрный металл
+  box(g, 0x1d1b23, w, 0.1, d, x, 0.05, z, 0.25);
   solid(g, WALL, 0.6, H, d, west, z);
   solid(g, WALL, w, H, 0.6, x, north);
   solid(g, WALL, w, H, 0.6, x, south);
@@ -48,7 +48,7 @@ export function club(g, scene) {
     c.fillStyle = '#fff';
     c.textAlign = 'center';
     c.font = 'bold 52px system-ui, sans-serif';
-    c.fillText('ASTANA NIGHT', 256, 62);
+    c.fillText('BHB', 256, 62);
     screen.needsUpdate = true;
   });
   box(g, 0x111024, 3, 0.25, 6.4, face + 1.7, 4.65, z);
@@ -93,14 +93,18 @@ export function club(g, scene) {
   collide(STAIR.x1, (STAIR.z1 + STAIR.z2) / 2, 0.3, 2.4, 2.5);
   sign(scene, 'VIP · 2 ЭТАЖ ↑', 2.8, 0.55, STAIR.x2 + 0.1, 2.6, STAIR.z2 - 1.2, Math.PI / 2, '#ffd23f', '#3a0a22');
 
-  // танцпол из цветных плиток
-  const colors = [0xff2fd0, 0x22e0ff, 0x9d5cff, 0xffd23f];
-  const tiles = colors.map((c) => new THREE.MeshBasicMaterial({ color: c }));
+  // танцпол: чёрное стекло, под ним в такт пробегает свет одной гаммы
+  const colors = [0xff2f8f, 0x8a3dff, 0x3a5cff, 0xff4a4a];
+  const tiles = colors.map((c) => new THREE.MeshBasicMaterial({ color: c })), seam = new THREE.MeshBasicMaterial({ color: 0x5a2f9a });
   const floor = new THREE.Group(); // плитки склеиваются по цветам, иначе телефон рисует их по одной
+  const bed = new THREE.Mesh(boxGeo, seam);
+  bed.scale.set(14.7, 0.02, 12.3);
+  bed.position.set(x, 0.105, z);
+  floor.add(bed);
   for (let i = 0; i < 12; i++)
     for (let k = 0; k < 10; k++) {
-      const m = new THREE.Mesh(boxGeo, tiles[(i + k) % 4]);
-      m.scale.set(1.15, 0.03, 1.15);
+      const m = new THREE.Mesh(boxGeo, tiles[(i * 7 + k * 3 + ((i * k) % 5)) % 4]);
+      m.scale.set(1.195, 0.03, 1.195);
       m.position.set(x - 6.7 + i * 1.22, 0.12, z - 5.5 + k * 1.22);
       floor.add(m);
     }
@@ -114,7 +118,8 @@ export function club(g, scene) {
   lamp.position.set(x, 6.5, z);
   scene.add(lamp);
   animated.push((t) => {
-    tiles.forEach((m, i) => m.color.setHex(colors[(i + Math.floor(t * 2)) % 4]).multiplyScalar(0.75));
+    const beat = t * 2, step = Math.floor(beat);
+    tiles.forEach((m, i) => m.color.setHex(colors[(step >> 2) % 4]).multiplyScalar(0.035 + (i === step % 4 ? 0.4 * (1 - (beat % 1)) : 0)));
     ball.rotation.y = t * 0.6;
     lamp.color.setHex(colors[Math.floor(t * 2) % 4]);
   });
@@ -144,22 +149,17 @@ export function club(g, scene) {
     scene.add(pool);
     glowing.push({ halo: halo.material, pool: pool.material });
   };
-  const heart = [[0, -0.8], [-0.9, 0], [-0.85, 0.6], [-0.4, 0.75], [0, 0.35], [0.4, 0.75], [0.85, 0.6], [0.9, 0]];
-  const note8 = [[-0.5, -0.6], [-0.75, -0.8], [-0.45, -0.95], [-0.2, -0.75], [-0.2, 0.8], [0.3, 0.6], [0.65, 0.15], [0.5, -0.15]];
-  const wave = [[-1.4, 0], [-1, 0.5], [-0.6, -0.5], [-0.2, 0.8], [0.2, -0.8], [0.6, 0.5], [1, -0.4], [1.4, 0]];
-  const star = Array.from({ length: 10 }, (_, i) => {
-    const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.4 : 1;
-    return [Math.cos(a) * r, Math.sin(a) * r];
-  });
+  // прямые трубки и рамки вместо картинок
+  const line = (len) => [[-len / 2, 0], [0, 0.001], [len / 2, 0]];
+  const frame = (a, b) => [[-a, -b], [-a, 0], [-a, b], [0, b], [a, b], [a, 0], [a, -b], [0, -b]].map(([u, v]) => [u, v]);
   const bx = west + 0.36, nz = north + 0.36, sz = south - 0.36;
-  neon(heart, 0xff2f9a, bx, 2.4, z - 8, Math.PI / 2, true);
-  neon(note8, 0x22e0ff, bx, 2.4, z + 6, Math.PI / 2);
-  neon(wave, 0xb45cff, bx, 7.6, z, Math.PI / 2);
-  neon(star, 0xffd23f, x - 7, 7.4, nz, 0, true);
-  neon(wave, 0xff2f9a, x, 7.6, nz, 0);
-  neon(note8, 0x6dff8a, x + 7, 7.4, nz, 0);
-  neon(heart, 0x6dff8a, x + 6, 7.4, sz, Math.PI, true);
-  neon(star, 0x22e0ff, x - 6, 7.4, sz, Math.PI, true);
+  for (const [o, c] of [[-9, 0xff2f8f], [9, 0x3a5cff]]) for (const y of [1.5, 2.1, 2.7]) neon(line(3.4), c, bx, y, z + o, Math.PI / 2);
+  neon(frame(3.2, 0.95), 0xff3a4a, bx, 7.5, z, Math.PI / 2, true);
+  sign(scene, 'BHB', 5.6, 1.5, bx + 0.05, 7.5, z, Math.PI / 2, '#ffffff', '#120d14');
+  for (const o of [-8, 0, 8]) {
+    neon(line(5), 0x8a3dff, x + o, 7.9, nz, 0);
+    neon(line(5), 0xff2f8f, x + o, 7.9, sz, Math.PI);
+  }
   animated.push((t) => glowing.forEach((n, i) => {
     const beat = 0.75 + Math.sin(t * 4 + i * 1.3) * 0.25;
     n.halo.opacity = 0.55 * beat;
@@ -227,10 +227,10 @@ export function club(g, scene) {
   onBar.forEach((name, i) => prop(g, name, x - 6.6 + i * 1.25, 1.32, bz + (name === 'beer_tap' ? -0.1 : 0.12), name === 'beer_tap' ? Math.PI : 0, name.startsWith('glass') ? 1.15 : 1));
   for (const y of [2.1, 2.9, 3.7]) {
     box(g, 0x666680, 16, 0.08, 0.35, x + 1, y, north + 0.5);
-    add(g, new THREE.BoxGeometry(16, 0.03, 0.03), glow([0x22e0ff, 0xff2fd0, 0xffd23f][Math.round((y - 2.1) / 0.8)]), x + 1, y - 0.06, north + 0.69);
+    add(g, new THREE.BoxGeometry(16, 0.03, 0.03), glow(0xffb46a), x + 1, y - 0.06, north + 0.69);
     for (let i = 0; i < 38; i++) prop(g, ['bottle_a', 'bottle_b', 'bottle_c'][(i * 7 + Math.round(y)) % 3], x - 6.7 + i * 0.41, y + 0.04, north + 0.5, i);
   }
-  sign(scene, 'BAR', 2.4, 0.8, x + 1, 4.45, north + 0.34, 0, '#22e0ff', '#0b0720');
+  sign(scene, 'BAR', 2.4, 0.8, x + 1, 4.45, north + 0.34, 0, '#ffb46a', '#120d14');
 
   // VIP-кабинки: внизу под южным балконом и наверху по трём сторонам
   let cabin = 0;

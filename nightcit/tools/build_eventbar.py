@@ -22,6 +22,12 @@ for name, color, *more in (
     ('leaf', (44, 96, 56), 0.7), ('leaf_b', (88, 132, 70), 0.7), ('pampas', (226, 204, 170), 0.98), ('rose', (222, 128, 138), 0.9), ('rose_b', (244, 214, 208), 0.9), ('paper', (244, 238, 224), 0.9),
     ('liquor_a', (178, 92, 28), 0.3), ('liquor_b', (52, 108, 62), 0.3), ('liquor_c', (150, 30, 38), 0.3), ('liquor_d', (206, 214, 218), 0.3), ('liquor_e', (40, 74, 132), 0.3),
     ('glass', (210, 226, 232), 0.05, 0.1, 0, 0.18), ('glow_warm', (255, 206, 140), 0.5), ('glow_gold', (255, 184, 92), 0.5), ('glow_onyx', (238, 158, 82), 0.5), ('glow_neon', (255, 104, 128), 0.5), ('glow_green', (92, 240, 180), 0.5),
+    ('bark', (92, 72, 58), 0.9), ('t_leaf', (112, 132, 78), 0.8), ('t_leaf_b', (160, 120, 84), 0.8), ('t_planter', (70, 66, 64), 0.8), ('t_soil', (48, 38, 32), 1.0), ('t_deck', (132, 96, 68), 0.7), ('t_deck_b', (116, 82, 58), 0.7),
+    ('t_wall', (150, 142, 136), 0.9), ('t_frame', (44, 46, 52), 0.5), ('t_black', (22, 22, 26), 0.6), ('t_panel', (70, 48, 42), 0.6), ('t_steel', (168, 172, 180), 0.4), ('t_counter', (104, 72, 50), 0.6), ('t_top', (156, 112, 74), 0.5), ('t_seat', (130, 50, 46), 0.8),
+    ('t_disc', (40, 30, 34), 0.4), ('t_glass', (40, 48, 62), 0.1), ('t_glass_b', (52, 62, 80), 0.1), ('c_white', (240, 242, 248), 0.6), ('c_dark', (20, 20, 26), 0.5),
+    ('glow_portal', (255, 226, 158), 0.5), ('glow_letters', (255, 250, 238), 0.5), ('glow_office', (255, 214, 150), 0.5), ('glow_office_b', (206, 222, 240), 0.5), ('glow_disc', (40, 190, 96), 0.5), ('glow_led', (120, 220, 255), 0.5), ('glow_mag', (255, 90, 200), 0.5),
+    ('glow_blue', (90, 120, 255), 0.5), ('glow_under', (255, 150, 70), 0.5), ('glow_fridge', (214, 232, 240), 0.5), ('glow_candle', (255, 190, 110), 0.5), ('glow_heat', (255, 120, 48), 0.5), ('glow_bulb', (255, 206, 130), 0.5), ('glow_ice', (190, 230, 255), 0.5),
+    ('glow_sky', (14, 18, 42), 0.5), ('glow_far', (22, 26, 48), 0.5), ('glow_win', (232, 184, 116), 0.5),
     ('glow_wall', (62, 26, 74), 0.5), ('glow_spot', (255, 240, 214), 0.5)):
     mat(name, color, *more)
 
@@ -70,7 +76,12 @@ def bricks(ax, ay, bx, by, z1, holes=()):
     u = (b - a).normalized()
     n = Vector((-u.y, u.x, 0))
     long = (b - a).length
-    sheet('mortar', (a, b, a + Vector((0, 0, z1))), n)
+    if holes:  # подложка вокруг проёма
+        p, q, _, hi = holes[0]
+        for s0, s1, lo in ((0, p, 0), (p, q, hi), (q, long, 0)):
+            sheet('mortar', (a + u * s0 + Vector((0, 0, lo)), a + u * s1 + Vector((0, 0, lo)), a + u * s0 + Vector((0, 0, z1))), n)
+    else:
+        sheet('mortar', (a, b, a + Vector((0, 0, z1))), n)
     layers = {'brick': bmesh.new(), 'brick_b': bmesh.new()}
     h, w = 0.2, 0.62  # крупная кладка: мелкую телефон не вытянет
     for r in range(int(z1 / h)):
@@ -149,7 +160,7 @@ def room():
         tube('black', [(x, 0.2, H - 0.55), (x, D - 0.2, H - 0.55)], 0.13, 10, 1)
     bricks(W, 0, W, D, H)
     bricks(-W, D, -W, 0, H)
-    bricks(W, D, -W, D, H)
+    bricks(W, D, -W, D, H, ((1.1, 3.9, -1, 3.1),))  # проём на террасу: x 7,1…9,9
     bricks(-W, 0, -1.6, 0, H)
     bricks(1.6, 0, W, 0, H)
     bricks(-1.6, 0.0, 1.6, 0.0, 0.01)
@@ -538,6 +549,291 @@ def lights():
             ball('glow_gold', 0.055, (p[0], p[1], p[2] - 0.06), sub=1)
 
 
+# ---------- терраса под открытым небом: по трём снимкам с restolife.kz (сами снимки в игру не входят) ----------
+Y0, Y1 = D + 0.3, 33.0  # терраса за задней стеной зала
+PORTALS = ((8.5, Y0 + 0.12, 0), (6.6, Y1 - 1.3, 0))
+TREES = ((-9.4, 21.2, 1.0), (-3.2, 20.6, 0.92), (3.6, 21.0, 0.95), (10.0, 25.2, 1.0), (-9.8, 27.2, 1.05), (3.2, 30.9, 1.1))
+SHOW = (-3.2, 23.4, 0)
+HIGH = ((-6.6, 21.6), (-0.2, 21.4), (6.2, 23.2), (-6.8, 24.6), (8.6, 28.2), (5.4, 27.0), (0.4, 20.0 + 4.0))
+
+
+def leaves(material, blobs, n, size):
+    """Листва: россыпь мелких листьев, повёрнутых как попало; видна с обеих сторон."""
+    bm = bmesh.new()
+    for _ in range(n):
+        c, r = rnd.choice(blobs)
+        d = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 0.8))).normalized() * r * rnd.uniform(0.55, 1.05)
+        q = Matrix.Rotation(rnd.uniform(0, math.tau), 3, 'Z') @ Matrix.Rotation(rnd.uniform(-1.1, 1.1), 3, 'X')
+        k = size * rnd.uniform(0.7, 1.35)
+        bm.faces.new([bm.verts.new(Vector(c) + d + q @ Vector(p)) for p in ((0, -k, 0), (k * 0.5, 0, 0.02), (0, k, 0), (-k * 0.5, 0, 0.02))])
+    raw(bm, material)
+
+
+def tree(x, y, k):
+    h = 3.4 * k
+    tube('bark', [(x, y, 0), (x + 0.05, y, h * 0.5), (x - 0.04, y + 0.05, h)], (0.09 * k, 0.05 * k), 7, 3)
+    blobs = []
+    for i in range(7):
+        a, r = i * 2.4 + x, (0.6 + 0.16 * (i % 4)) * k * 1.35
+        tip = (x + math.cos(a) * r, y + math.sin(a) * r, h + (0.1 + 0.28 * (i % 3)) * k)
+        tube('bark', [(x, y, h * (0.62 + 0.05 * (i % 4))), ((x + tip[0]) / 2, (y + tip[1]) / 2, tip[2] - 0.25), tip], (0.035 * k, 0.012), 5, 2)
+        blobs.append((tip, 0.78 * k))
+    blobs.append(((x, y, h + 0.95 * k), 0.85 * k))
+    leaves('t_leaf', blobs, 760, 0.085)
+    leaves('t_leaf_b', blobs, 460, 0.08)
+    rbox('t_planter', (1.0, 1.0, 0.5), (x, y, 0.25), 0.03)
+    rbox('t_soil', (0.9, 0.9, 0.04), (x, y, 0.5), 0.01)
+
+
+def portal(x, y, turn, w=3.0, h=3.4):
+    """Светящаяся арка, обвитая виноградом."""
+    with place(x, y, turn):
+        for s in (-1, 1):
+            rbox('glow_portal', (0.52, 0.5, h), (s * (w / 2 + 0.26), 0, h / 2), 0.02)
+        rbox('glow_portal', (w + 1.04, 0.5, 0.52), (0, 0, h + 0.26), 0.02)
+        path = [(-w / 2 - 0.26, z) for z in (0.3, 0.9, 1.5, 2.1, 2.7, 3.3)] + [(u * w / 2, h + 0.3) for u in (-0.8, -0.4, 0, 0.4, 0.8)] + [(w / 2 + 0.26, z) for z in (3.3, 2.7, 2.1, 1.5, 0.9, 0.3)]
+        for off in (-0.2, 0.2):
+            tube('bark', [(px + off * math.sin(i * 1.7), -0.28 - 0.03 * (i % 2), pz) for i, (px, pz) in enumerate(path)], 0.018, 4, 2)
+        side = [((px + (0.24 if px > 0 else -0.24) * (abs(px) > w / 2), -0.26, pz), 0.24) for px, pz in path]
+        leaves('t_leaf', side, 330, 0.1)
+        leaves('t_leaf_b', side, 200, 0.1)
+
+
+def tower():
+    """Стеклянный фасад башни за баром и слева: витраж, часть окон светится."""
+    def wall(ax, ay, bx_, by, z1, holes=()):
+        a, b = Vector((ax, ay, 0)), Vector((bx_, by, 0))
+        u, long = (b - a).normalized(), (b - a).length
+        n = Vector((-u.y, u.x, 0))
+        cols, rows = round(long / 1.5), round(z1 / 1.6)
+        w, h = long / cols, z1 / rows
+        layers = {m: bmesh.new() for m in ('t_glass', 't_glass_b', 'glow_office', 'glow_office_b')}
+        for i in range(cols):
+            for j in range(rows):
+                m = 't_glass' if rnd.random() < 0.6 else 't_glass_b'
+                if j > 2 and rnd.random() < 0.11:
+                    m = rnd.choice(('glow_office', 'glow_office_b'))
+                bm = layers[m]
+                f = bm.faces.new([bm.verts.new(a + u * p + Vector((0, 0, q))) for p, q in ((i * w, j * h), ((i + 1) * w, j * h), ((i + 1) * w, (j + 1) * h), (i * w, (j + 1) * h))])
+                f.normal_update()
+                if f.normal.dot(n) < 0:
+                    f.normal_flip()
+        for m, bm in layers.items():
+            raw(bm, m) if bm.faces else bm.free()
+        for i in range(cols + 1):
+            c = a + u * i * w + n * 0.05
+            rbox('t_frame', (0.09, 0.1, z1), (c.x, c.y, z1 / 2), 0.0, rot=(0, 0, math.atan2(u.y, u.x)))
+        for j in range(rows + 1):
+            c = (a + b) / 2 + n * 0.04
+            rbox('t_frame', (long, 0.08, 0.07 if j % 2 else 0.16), (c.x, c.y, j * h), 0.0, rot=(0, 0, math.atan2(u.y, u.x)))
+    wall(W, Y1, -W, Y1, 16)
+    wall(-W, Y1, -W, Y0, 16)
+
+
+def ground():
+    for i in range(22):  # настил поперёк
+        x = -W + i
+        rbox('t_deck' if i % 2 else 't_deck_b', (1.0, Y1 - Y0, 0.03), (x + 0.5, (Y0 + Y1) / 2, 0.0), 0.0)
+    rbox('t_wall', (W + 7.1, 0.3, 7.2), ((7.1 - W) / 2, Y0 - 0.15, 3.6), 0.0)  # стена зала снаружи и проём
+    rbox('t_wall', (W - 9.9, 0.3, 7.2), ((W + 9.9) / 2, Y0 - 0.15, 3.6), 0.0)
+    rbox('t_wall', (2.8, 0.3, 4.1), (8.5, Y0 - 0.15, 5.15), 0.0)
+    rbox('t_frame', (2 * W, 0.5, 0.18), (0, Y0 - 0.1, 7.25), 0.01)
+    for k in range(34):  # стена зала: рейки, поверху вьётся зелень
+        x = -W + 0.3 + k * 0.52
+        rbox('t_deck_b' if k % 2 else 't_deck', (0.16, 0.06, 3.0), (x, Y0 + 0.03, 1.75), 0.0)
+    rbox('glow_under', (17.6, 0.03, 0.05), (-2.1, Y0 + 0.08, 3.32), 0.0)
+    vine = [((-W + 0.4 + k * 0.6, Y0 + 0.1, 3.75 + 0.22 * math.sin(k * 1.9)), 0.42) for k in range(29)]
+    leaves('t_leaf', vine, 900, 0.09)
+    leaves('t_leaf_b', vine, 500, 0.085)
+    # правая сторона: белая стена, круглые диски с зелёной подсветкой, живая изгородь
+    rbox('t_wall', (0.3, Y1 - Y0, 4.6), (W + 0.15, (Y0 + Y1) / 2, 2.3), 0.0)
+    for k, y in enumerate((21.2, 23.0, 24.8)):
+        lathe('t_disc', [(0.0, 0), (0.82, 0), (0.86, 0.05), (0.8, 0.09), (0.0, 0.09)], (W - 0.02, y, 2.35), 32, rot=(0, -math.pi / 2, 0))
+        lathe('glow_disc', [(0.98, 0.0), (0.84, 0.03)], (W - 0.0, y, 2.35), 32, rot=(0, -math.pi / 2, 0), caps=False)
+        tube('t_frame', [(W - 0.2, y, 1.5), (W - 0.2, y, 0)], 0.03, 5, 1)
+    for k in range(9):
+        blobs = [((W - 0.35, 26.4 + k * 0.72 + d, 0.9 + e), 0.42) for d, e in ((0, 0), (0.2, 0.7), (-0.1, 1.3))]
+        leaves('t_leaf', blobs, 130, 0.1)
+        leaves('t_leaf_b', blobs, 70, 0.1)
+
+
+def dj():
+    """Пульт на высоком помосте с названием, перед ним стойка с барменами."""
+    x0, x1, y = -8.2, 1.0, 30.6
+    cx, w = (x0 + x1) / 2, x1 - x0
+    rbox('t_panel', (w, 1.9, 2.5), (cx, y + 0.95, 1.25), 0.02)
+    rbox('t_frame', (w + 0.1, 2.0, 0.08), (cx, y + 0.95, 2.52), 0.01)
+    words('event', 2.15, (cx, y - 0.03, 1.86), 'glow_letters', 0, 0.05)
+    rbox('t_panel', (2.6, 0.7, 1.0), (cx, y + 0.7, 3.02), 0.03)  # пульт
+    for s in (-0.7, 0.7):
+        lathe('t_frame', [(0.24, 0), (0.24, 0.05), (0, 0.05)], (cx + s, y + 0.7, 3.52), 20)
+        lathe('glow_led', [(0.2, 0.052), (0.18, 0.06)], (cx + s, y + 0.7, 3.52), 20, caps=False)
+    rbox('t_frame', (0.4, 0.5, 0.12), (cx, y + 0.7, 3.58), 0.01)
+    for k in range(6):
+        rbox('glow_led', (0.03, 0.03, 0.02), (cx - 0.13 + (k % 3) * 0.13, y + 0.6 + (k // 3) * 0.16, 3.65), 0.0)
+    # фермы с подвешенными колонками
+    for x in (x0 - 0.45, x1 + 0.45):
+        for dx in (-0.17, 0.17):
+            for dy in (-0.17, 0.17):
+                tube('t_steel', [(x + dx, y + 0.6 + dy, 0), (x + dx, y + 0.6 + dy, 6.3)], 0.028, 5, 1)
+        for k in range(15):
+            a, b, z = (-0.17, 0.17, k * 0.42) if k % 2 else (0.17, -0.17, k * 0.42)
+            tube('t_steel', [(x + a, y + 0.43, z), (x + b, y + 0.43, z + 0.42)], 0.014, 4, 1)
+            tube('t_steel', [(x - 0.17, y + 0.6 + a, z), (x - 0.17, y + 0.6 + b, z + 0.42)], 0.014, 4, 1)
+        s = 1 if x < cx else -1
+        with place(x + s * 0.1, y - 0.15, s * 14):
+            for k in range(3):
+                rbox('t_black', (0.86, 0.55, 0.42), (0, -0.02 * k * k, 5.75 - k * 0.45), 0.03, rot=(0.14 * k, 0, 0))
+                rbox('t_frame', (0.74, 0.02, 0.32), (0, -0.29 - 0.02 * k * k, 5.74 - k * 0.45), 0.01, rot=(0.14 * k, 0, 0))
+    for z in (5.95, 6.25):
+        tube('t_steel', [(x0 - 0.45, y + 0.6, z), (x1 + 0.45, y + 0.6, z)], 0.028, 5, 1)
+    for k in range(7):
+        x = x0 + 0.6 + k * (w - 1.2) / 6
+        lathe('t_black', [(0.1, 0.2), (0.14, -0.1), (0.13, -0.12)], (x, y + 0.4, 5.75), 12, rot=(-0.5, 0, 0))
+        lathe(('glow_mag', 'glow_blue')[k % 2], [(0.12, -0.11), (0.0, -0.11)], (x, y + 0.4, 5.75), 12, rot=(-0.5, 0, 0))
+    # стойка
+    b = 28.7
+    rbox('t_counter', (w, 0.55, 1.05), (cx, b, 0.53), 0.02)
+    rbox('t_top', (w + 0.16, 0.75, 0.07), (cx, b, 1.1), 0.015)
+    rbox('glow_under', (w - 0.1, 0.02, 0.04), (cx, b - 0.29, 0.98), 0.0)
+    for k in range(14):
+        rbox('t_deck_b', (0.05, 0.03, 0.86), (x0 + 0.3 + k * (w - 0.6) / 13, b - 0.29, 0.48), 0.005)
+    for k in range(16):
+        bottle(x0 + 0.5 + k * 0.54, b + 0.18, 1.135) if k % 4 else drink(x0 + 0.5 + k * 0.54, b - 0.1, 1.135, k)
+    # холодильник с подсветкой
+    rbox('t_black', (1.0, 0.7, 2.0), (2.6, 28.9, 1.0), 0.03)
+    rbox('glow_fridge', (0.84, 0.02, 1.7), (2.6, 28.54, 1.02), 0.0)
+    for j in range(4):
+        rbox('t_steel', (0.84, 0.05, 0.02), (2.6, 28.5, 0.3 + j * 0.42), 0.0)
+        for i in range(8):
+            lathe(('liquor_b', 'liquor_a', 'liquor_c')[(i + j) % 3], [(0.035, 0), (0.035, 0.18), (0.013, 0.25), (0.013, 0.3), (0, 0.3)], (2.25 + i * 0.1, 28.48, 0.31 + j * 0.42), 6)
+
+
+def high_table():
+    rbox('t_top', (1.15, 0.75, 0.06), (0, 0, 1.06), 0.015)
+    for s in (-1, 1):
+        for q in (-1, 1):
+            tube('t_frame', [(s * 0.5, q * 0.3, 1.04), (s * 0.5, q * 0.3, 0)], 0.022, 5, 1)
+        tube('t_frame', [(s * 0.5, -0.3, 0.3), (s * 0.5, 0.3, 0.3)], 0.016, 5, 1)
+    drink(-0.3, 0.1, 1.09, 0), drink(0.25, -0.15, 1.09, 1), drink(0.32, 0.18, 1.09, 2)
+    bottle(0.0, 0.12, 1.09)
+    lathe('glow_candle', [(0.045, 0), (0.05, 0.1), (0.0, 0.1)], (0.05, -0.16, 1.09), 10)
+    for s in (-1, 1):
+        for x in (-0.3, 0.3):
+            with place(x, s * 0.72, 0 if s < 0 else 180):
+                lathe('t_seat', [(0.0, 0.7), (0.18, 0.7), (0.19, 0.76), (0.0, 0.77)], (0, 0, 0), 14)
+                for a in (45, 135, 225, 315):
+                    c, q = math.cos(math.radians(a)), math.sin(math.radians(a))
+                    tube('t_frame', [(c * 0.13, q * 0.13, 0.7), (c * 0.2, q * 0.2, 0)], 0.013, 4, 1)
+                tube('t_frame', [(math.cos(a) * 0.175, math.sin(a) * 0.175, 0.26) for a in (i / 8 * math.tau for i in range(9))], 0.01, 4, 1)
+
+
+def heater(x, y):
+    lathe('t_steel', [(0.26, 0), (0.26, 0.5), (0.05, 0.56), (0.04, 2.0), (0.12, 2.03), (0.12, 2.12)], (x, y, 0), 16)
+    lathe('glow_heat', [(0.11, 2.02), (0.13, 2.24)], (x, y, 0), 14, caps=False)
+    lathe('t_steel', [(0.0, 2.38), (0.46, 2.26), (0.47, 2.28), (0.0, 2.42)], (x, y, 0), 22)
+
+
+def outdoor():
+    ground()
+    tower()
+    dj()
+    for t in TREES:
+        tree(*t)
+    for p in PORTALS:
+        portal(*p)
+    keep = PARTS[:]
+    PARTS.clear()
+    high_table()
+    one = PARTS[:]
+    PARTS.clear()
+    PARTS.extend(keep)
+    for i, (x, y) in enumerate(HIGH):
+        for o in one:
+            me = o.data.copy()
+            me.transform(Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.radians((i * 47) % 40 - 20), 4, 'Z'))
+            q = bpy.data.objects.new('h', me)
+            bpy.context.collection.objects.link(q)
+            PARTS.append(q)
+    for o in one:
+        bpy.data.objects.remove(o)
+    for x, y in ((-10.2, 24.2), (10.2, 21.4), (3.0, 26.0)):
+        heater(x, y)
+    for i, (x0, y0, x1, y1) in enumerate(((-11, 19, 11, 24), (-11, 24.5, 11, 20), (-11, 27, 11, 26.5))):  # гирлянды
+        pts = [(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, 5.4 - math.sin(u * math.pi * 3) ** 2 * 0.55) for u in (k / 18 for k in range(19))]
+        tube('t_black', pts, 0.01, 3, 2)
+        for u in range(1, 36):
+            q = u / 36
+            ball('glow_bulb', 0.05, (x0 + (x1 - x0) * q, y0 + (y1 - y0) * q, 5.33 - math.sin(q * math.pi * 3) ** 2 * 0.55), sub=1)
+
+
+def performer():
+    """Артистка в белом костюме из светящихся дисков, как на снимке."""
+    lathe('c_white', [(0.34, 0), (0.3, 0.5), (0.2, 1.0), (0.15, 1.3), (0.19, 1.5), (0.16, 1.62), (0.06, 1.68), (0.05, 1.78)], (0, 0, 0), 18)
+    ball('c_white', 0.12, (0, 0, 1.88), (0.9, 1, 1.15), 3)
+    rbox('c_dark', (0.17, 0.05, 0.05), (0, -0.1, 1.9), 0.02)
+    for z, r, tilt in ((0.62, 0.62, 0), (0.86, 0.68, 0.03), (1.52, 0.56, -0.1), (2.06, 0.42, 0.2)):
+        with place(0, 0, 0):
+            rot = (tilt, tilt * 0.6, 0)
+            lathe('c_white', [(0.1, 0.05), (r, 0.0), (r, 0.02), (0.1, 0.075)], (0, 0, z), 30, rot=rot)
+            m = Matrix.Translation((0, 0, z)) @ Matrix.Rotation(rot[1], 4, 'Y') @ Matrix.Rotation(rot[0], 4, 'X')
+            for i in range(18):
+                a = i / 18 * math.tau
+                ball('glow_ice', 0.018, m @ Vector((math.cos(a) * r, math.sin(a) * r, 0.01)), sub=1)
+    for s in (-1, 1):
+        tube('c_white', [(s * 0.17, 0, 1.5), (s * 0.3, -0.12, 1.25), (s * 0.12, -0.3, 1.42)], (0.05, 0.035), 7, 3)
+
+
+def sky():
+    """Небо и дальние дома вокруг террасы: город в зале спрятан."""
+    x, y0, y1, z = 15.0, 14.0, 37.0, 22.0
+    for pts, face in (
+        (((-x, y0, z), (x, y0, z), (-x, y1, z)), (0, 0, -1)), (((-x, Y0 - 0.4, 5.7), (x, Y0 - 0.4, 5.7), (-x, Y0 - 0.4, z)), (0, 1, 0)),
+        (((x, Y0 - 0.4, 0), (x, y1, 0), (x, Y0 - 0.4, z)), (-1, 0, 0)), (((-x, Y0 - 0.4, 0), (-x, y1, 0), (-x, Y0 - 0.4, z)), (1, 0, 0)), (((-x, y1, 0), (x, y1, 0), (-x, y1, z)), (0, -1, 0))):
+        sheet('glow_sky', pts, face)
+    for y, w, h in ((19.4, 2.2, 7.4), (22.4, 2.6, 10.6), (25.6, 2.0, 8.2), (28.4, 2.8, 12.0), (31.6, 2.2, 9.0)):
+        rbox('glow_far', (0.4, w, h), (x - 0.4, y, h / 2), 0.0)
+        for j in range(int(h / 0.7)):
+            for i in range(int(w / 0.4)):
+                if rnd.random() < 0.38:
+                    rbox('glow_win', (0.02, 0.2, 0.32), (x - 0.62, y - w / 2 + 0.3 + i * 0.4, 0.5 + j * 0.7), 0.0)
+
+
+# свет террасы, запечённый в вершины: [точка, цвет, сила, дальность]
+LAMPS = [((x + dx, y - 0.9, z), (1.0, 0.72, 0.34), 1.15, 4.2) for x, y, _ in PORTALS for dx, z in ((-1.8, 1.8), (1.8, 1.8), (0, 3.4))] + [
+    ((-3.6, 28.0, 5.4), (1.0, 0.2, 0.75), 1.5, 9.0), ((-8.0, 26.0, 4.6), (0.32, 0.36, 1.0), 1.2, 8.0), ((0.8, 25.5, 4.6), (0.62, 0.25, 1.0), 1.1, 8.0),
+    ((-9.4, 21.2, 0.8), (1.0, 0.25, 0.6), 1.1, 4.4), ((3.6, 21.0, 0.8), (1.0, 0.3, 0.55), 1.0, 4.4), ((-3.2, 20.6, 0.8), (0.9, 0.3, 0.8), 1.0, 4.4), ((3.2, 30.9, 0.8), (0.45, 0.45, 1.0), 1.0, 4.6), ((-9.8, 27.2, 0.8), (0.55, 0.3, 1.0), 1.0, 4.6),
+    ((10.2, 23.0, 2.4), (0.12, 1.0, 0.4), 1.1, 3.6), ((2.6, 27.9, 1.2), (0.8, 0.95, 1.0), 0.8, 2.2), ((-3.6, 28.0, 0.8), (1.0, 0.55, 0.25), 0.7, 3.0)] + [((x, y, 2.6), (1.0, 0.5, 0.25), 0.75, 3.4) for x, y in HIGH]
+
+
+def lit(name, both=(), base=(0.13, 0.125, 0.17), at=(0, 0, 0)):
+    """Собирает деталь и запекает цветной свет в вершины."""
+    bpy.ops.object.select_all(action='DESELECT')
+    finish(name)
+    me = bpy.data.objects[name].data
+    layer, memo, normals = me.color_attributes.new('Color', 'FLOAT_COLOR', 'CORNER'), {}, me.corner_normals
+    lamps = [(Vector(p) - Vector(at), c, k, r) for p, c, k, r in LAMPS]
+    soft = {i for i, m in enumerate(me.materials) if m.name in both}
+    for poly in me.polygons:
+        flat = poly.material_index in soft
+        for li in poly.loop_indices:
+            co, n = me.vertices[me.loops[li].vertex_index].co, normals[li].vector
+            key = (round(co.x, 2), round(co.y, 2), round(co.z, 2), round(n.x, 1), round(n.y, 1), round(n.z, 1), flat)
+            if key not in memo:
+                out = list(base)
+                for p, c, k, r in lamps:
+                    d = p - co
+                    far = d.length
+                    if far < r:
+                        fall = (1 - far / r) ** 1.6 * k * (0.75 if flat else max(0.0, n.dot(d) / max(far, 0.05)) * 0.9 + 0.1)
+                        for i in range(3):
+                            out[i] += c[i] * fall
+                memo[key] = tuple(min(1.0, v) for v in out)
+            layer.data[li].color = (*memo[key], 1)
+    me.color_attributes.active_color = layer
+    me.color_attributes.render_color_index = me.color_attributes.active_color_index
+
+
 SOFT = dict(rays=24, reach=1.0, floor=0.0, strength=0.66)
 only = set(sys.argv[2].split(',')) if len(sys.argv) > 2 else None
 
@@ -556,5 +852,10 @@ make('seats', seats, rays=0)
 make('tables', tables, rays=0)
 make('photo', photo)
 make('lights', lights, strength=0.2, floor=None, rays=8)
+for name, fn, both in (('terrace', outdoor, ('t_leaf', 't_leaf_b')), ('performer', performer, ()), ('sky', sky, ())):
+    if only is None or name in only:
+        rnd.seed(name)
+        fn()
+        lit(name, both, (0.12, 0.12, 0.17), SHOW if name == 'performer' else (0, 0, 0))
 bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True, export_apply=True, export_texcoords=False, export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True, export_materials='EXPORT', export_animations=False)
 print('готово', OUT.stat().st_size)

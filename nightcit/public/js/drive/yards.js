@@ -84,7 +84,7 @@ export function furnish(t, { city, rich, put, free, inTile, area, beacon }) {
     const len = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / len, uz = (bz - az) / len, color = RAILS[Math.floor(dice(Math.floor(ax / 90), Math.floor(az / 90), 6) * RAILS.length)];
     for (let d = 1.5; d < len; d += 3) {
       const x = ax + ux * d, z = az + uz * d;
-      if (inTile(x, z) && city.roadAt(x, z).gap > 0.8 && !city.blocked(x, z)) put('fence_bars', x, z, Math.atan2(-uz, ux), 1, color);
+      if (inTile(x, z) && city.roadAt(x, z).gap > 0.8 && !city.blocked(x, z) && !city.claimed(x, z)) put('fence_bars', x, z, Math.atan2(-uz, ux), 1, color);
     }
   }
   // частный сектор: вдоль улиц глухие заборы из профлиста с кирпичными столбами
