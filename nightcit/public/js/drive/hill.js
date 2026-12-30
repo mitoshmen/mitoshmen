@@ -147,3 +147,6 @@ export function createHill(scene, city, map, tower) {
     },
   };
 }
+
+// город без горы: всюду ноль, рисовать нечего
+export const createFlat = () => ({ ground: () => 0, posts: () => [], update() {}, top: null });

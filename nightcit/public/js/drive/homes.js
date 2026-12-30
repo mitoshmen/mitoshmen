@@ -6,7 +6,8 @@ import { getJson } from '../patient.js';
 import { firstPay } from '../money.js';
 import { CLASSES, HOMES, ROOM, SHOWS, SPOTS, moveCost } from '../flat/rules.js';
 import { DOOR, place } from '../flat/plan.js';
-import { PLACES } from './places.js';
+import { TOWN, TOWNS, moveTo } from './towns.js';
+import { groupsOf } from './places.js';
 
 const $ = (id) => document.getElementById(id);
 const make = (tag, props = {}, ...kids) => {
@@ -19,14 +20,14 @@ const half = [ROOM.w / 2, ROOM.d / 2], stand = place(...DOOR);
 export function createHomes({ scene, who, send, note, own, coins, ready, go, route, enter, sound, open, close }) {
   let list = [], flats = null, own_ = null, invite = null, night = 0, wait = false, trip = null;
   const windows = new Map();
-  getJson('almaty/flats.json').then((data) => {
+  getJson(`${TOWN}/flats.json`).then((data) => {
     flats = data;
     show();
   }).catch(() => {});
   const mine = () => list.find((h) => h.id === own()) ?? null;
   const spot = (h) => flats?.[HOMES[h.jk]?.id]?.spots[h.n] ?? null;
-  const title = (jk) => HOMES[jk].house ?? `ЖК «${PLACES[HOMES[jk].id]}»`;
-  const where = (h) => (HOMES[h.jk].house ? `${title(h.jk)}, № ${h.n + 1}` : `${title(h.jk)}, ${floorOf(h)} этаж`);
+  const title = (jk) => HOMES[jk].house || `ЖК «${groupsOf(HOMES[jk].town)['Жилые комплексы'][HOMES[jk].id]}»`, local = (jk) => HOMES[jk]?.town === TOWN;
+  const where = (h) => (local(h.jk) ? '' : `${TOWNS[HOMES[h.jk].town].title}, `) + (HOMES[h.jk].house ? `${title(h.jk)}, № ${h.n + 1}` : `${title(h.jk)}, ${floorOf(h)} этаж`);
   const roadOf = (jk, n = 0) => flats[HOMES[jk].id].roads?.[n] ?? flats[HOMES[jk].id].road;
   const holder = (jk, n) => list.find((h) => h.jk === jk && h.n === n) ?? null;
 
@@ -148,8 +149,8 @@ export function createHomes({ scene, who, send, note, own, coins, ready, go, rou
     return o;
   }
   function signs(p) {
-    HOMES.forEach(({ id, house }, jk) => {
-      if (!house || !flats) return;
+    HOMES.forEach(({ id, house, town }, jk) => {
+      if (!house || !flats || town !== TOWN) return;
       const near = Math.hypot(p.x - flats[id].door[0], p.z - flats[id].door[1]) < 420, now = boards.get(jk);
       const want = near ? flats[id].doors.map((_, n) => n).filter((n) => !holder(jk, n)).join() : null;
       if ((now?.name ?? null) === want) return;
@@ -179,7 +180,8 @@ export function createHomes({ scene, who, send, note, own, coins, ready, go, rou
   function findDoor(p, walking) {
     if (!flats) return null;
     let n = -1;
-    const jk = HOMES.findIndex(({ id }) => {
+    const jk = HOMES.findIndex(({ id, town }) => {
+      if (town !== TOWN) return false;
       const f = flats[id];
       if (f.doors) { // частный дом: у каждого своя дверь
         if (Math.hypot(p.x - f.door[0], p.z - f.door[1]) > 700) return false;
@@ -216,7 +218,7 @@ export function createHomes({ scene, who, send, note, own, coins, ready, go, rou
   function jump(venue) {
     if (!ready()) return note('Сначала закончите дела на дороге: погоню, заказ или гонку', 4000);
     close();
-    go(...roadOf(venue.flat.jk, venue.flat.n));
+    if (local(venue.flat.jk)) go(...roadOf(venue.flat.jk, venue.flat.n)); // дом в другом городе — только заходим внутрь
     enter(venue);
   }
 
@@ -230,7 +232,7 @@ export function createHomes({ scene, who, send, note, own, coins, ready, go, rou
     if (me) {
       $('flats-mine').replaceChildren(make('img', { src: `img/places/${HOMES[me.jk].id}.webp`, alt: '', width: 320, height: 200 }),
         make('div', {}, make('b', { textContent: HOMES[me.jk].house ? 'Ваш дом' : 'Ваша квартира' }), make('span', { textContent: where(me) }), make('small', { textContent: `Вещей: ${me.set.slice(0, 10).filter(Boolean).length} из 10. Свет ${me.lit ? 'горит' : 'погашен'}, дверь ${me.open ? 'открыта' : 'закрыта'}` })),
-        make('div', { className: 'row' }, make('button', { type: 'button', className: 'main', textContent: 'Сразу домой', onclick: () => jump(guest(me)) }), make('button', { type: 'button', textContent: 'Поехать', onclick: () => way(me.jk, me.n) })));
+        make('div', { className: 'row' }, make('button', { type: 'button', className: 'main', textContent: 'Сразу домой', onclick: () => jump(guest(me)) }), make('button', { type: 'button', textContent: local(me.jk) ? 'Поехать' : `Город: ${TOWNS[HOMES[me.jk].town].title}`, onclick: () => (local(me.jk) ? way(me.jk, me.n) : ready() && moveTo(HOMES[me.jk].town)) })));
     }
     $('flats-guests').hidden = !guests.length;
     $('flats-guests').replaceChildren(make('h3', { textContent: 'Двери открыты' }), ...guests.map((h) => make('div', { className: 'row' }, make('span', { textContent: `${h.name}, ${title(h.jk)}` }), make('button', { type: 'button', textContent: 'Зайти', onclick: () => jump(guest(h)) }))));
@@ -239,7 +241,7 @@ export function createHomes({ scene, who, send, note, own, coins, ready, go, rou
       sheet();
       $('flats-list').scrollTo({ left: 0 });
     } })));
-    const order = HOMES.map((_, i) => i).filter((i) => tab < 0 || HOMES[i].cls === tab).sort((a, b) => (b === first) - (a === first) || HOMES[a].price - HOMES[b].price);
+    const order = HOMES.map((_, i) => i).filter((i) => local(i) && (tab < 0 || HOMES[i].cls === tab)).sort((a, b) => (b === first) - (a === first) || HOMES[a].price - HOMES[b].price);
     $('flats-list').replaceChildren(...order.map((jk) => {
       const cost = moveCost(me, jk), home = me?.jk === jk, debt = who()?.debt > 0, spare = SPOTS - list.filter((h) => h.jk === jk).length;
       const buy = make('button', { type: 'button', className: 'main', textContent: home ? 'Вы здесь живёте' : cost < 0 ? `Переехать, вернём ${tg(-cost)}` : me ? `Доплатить ${tg(cost)}` : 'Купить', disabled: home });

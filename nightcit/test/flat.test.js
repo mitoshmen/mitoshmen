@@ -6,6 +6,8 @@ import { DOOR, busy, layout, nearThing, place, thing } from '../public/js/flat/p
 import { Room } from '../lib/room.js';
 import { Wallet } from '../lib/wallet.js';
 import { createCity } from '../public/js/drive/city.js';
+import { TOWNS } from '../public/js/drive/towns.js';
+import { plotsOf } from '../public/js/drive/venues.js';
 
 const buyer = (coins, flat = null) => ({ coins, flat, debt: 0 });
 test('квартиру покупают, при переезде старая засчитывается целиком', () => {
@@ -109,9 +111,9 @@ test('жильё продают с мебелью по классу, а своя
 });
 
 test('картинки, виды из окон и места окон на месте', () => {
-  const spots = JSON.parse(readFileSync(new URL('../public/almaty/flats.json', import.meta.url)));
-  for (const { id } of HOMES) {
-    assert.equal(spots[id].spots.length, SPOTS, id);
+  const flats = Object.fromEntries(Object.keys(TOWNS).map((t) => [t, JSON.parse(readFileSync(new URL(`../public/${t}/flats.json`, import.meta.url)))]));
+  for (const { id, town } of HOMES) {
+    assert.equal(flats[town][id].spots.length, SPOTS, id);
     for (const t of ['day', 'night']) assert.ok(existsSync(new URL(`../public/img/flat/view/${id}-${t}.webp`, import.meta.url)), `${id} ${t}`);
     assert.ok(existsSync(new URL(`../public/img/places/${id}.webp`, import.meta.url)), id);
   }
@@ -125,8 +127,11 @@ test('частный дом: выбирают свой, занятый не пр
   assert.equal(a.flat.n, 7);
   r.flat(b.id, { do: 'buy', jk, n: 7 });
   assert.notEqual(b.flat.n, 7);
-  const all = JSON.parse(readFileSync(new URL('../public/almaty/flats.json', import.meta.url))), city = createCity(JSON.parse(readFileSync(new URL('../public/almaty/map.json', import.meta.url))));
-  for (const { id, house } of HOMES) if (house) {
+  for (const town of Object.keys(TOWNS)) {
+    const all = JSON.parse(readFileSync(new URL(`../public/${town}/flats.json`, import.meta.url))), city = createCity(JSON.parse(readFileSync(new URL(`../public/${town}/map.json`, import.meta.url))), [...plotsOf(town).venues, ...plotsOf(town).stations]);
+    for (const h of HOMES) if (h.house && h.town === town) check(h.id, all, city);
+  }
+  function check(id, all, city) {
     const f = all[id];
     for (const key of ['doors', 'roads', 'signs', 'spots']) assert.equal(f[key].length, SPOTS, `${id} ${key}`);
     f.doors.forEach(([x, z], n) => {

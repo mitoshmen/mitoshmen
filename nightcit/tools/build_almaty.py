@@ -1,5 +1,5 @@
-"""Карта Алматы из открытых данных Overture Maps (на основе OpenStreetMap, лицензия ODbL).
-Запуск: python tools/build_almaty.py <папка с segment, building, land, land_use, water, infrastructure .parquet> (нужны pyarrow, shapely, numpy).
+"""Карта города из открытых данных Overture Maps (на основе OpenStreetMap, лицензия ODbL).
+Запуск: python tools/build_almaty.py <папка с segment, building, land, land_use, water, infrastructure .parquet> [город из towns.py] (нужны pyarrow, shapely, numpy).
 Координаты в полуметрах от центра: x — на восток, z — на юг; у каждой линии первая точка полная, дальше разности."""
 import collections
 import json
@@ -18,8 +18,11 @@ from shapely.geometry import LineString, Point
 from shapely.strtree import STRtree
 
 SRC = Path(sys.argv[1])
-OUT = Path(__file__).resolve().parent.parent / 'public' / 'almaty' / 'map.json'
-LAT0, LON0 = 43.238, 76.895
+TOWN = sys.argv[2] if len(sys.argv) > 2 else 'almaty'
+OTHER = __import__('towns').TOWNS.get(TOWN)  # None — Алматы, её списки ниже
+OUT = Path(__file__).resolve().parent.parent / 'public' / TOWN / 'map.json'
+OUT.parent.mkdir(exist_ok=True)
+LAT0, LON0 = OTHER['center'] if OTHER else (43.238, 76.895)
 KX, KZ = 111320 * math.cos(math.radians(LAT0)), 111132
 CLASSES = {'motorway': 0, 'trunk': 0, 'primary': 0, 'secondary': 1, 'tertiary': 2, 'residential': 3, 'unclassified': 3, 'living_street': 3, 'service': 4}
 WIDTH, ONEWAY = [21, 15.5, 11, 7, 5], [11.5, 10.5, 7.5, 5.5, 4]  # как в public/js/drive/city.js; 4 — въезды и проезды во дворах
@@ -27,7 +30,7 @@ WIDTH, ONEWAY = [21, 15.5, 11, 7, 5], [11.5, 10.5, 7.5, 5.5, 4]  # как в pub
 # гора Көк-Төбе: вершина, высота и подошва (от вершины). Внутри гора, поэтому серпантин и домики на ней в карту не берём: наверх возит канатка
 TOP, HIGH = (6536.7, 522), 130
 FOOT = [(-380, 60), (-370, -60), (-330, -230), (-200, -420), (-60, -560), (60, -520), (180, -350), (260, -150), (270, 100), (200, 280), (80, 380), (-60, 400), (-240, 330), (-360, 200)]
-HILL = shapely.geometry.Polygon([(TOP[0] + x, TOP[1] + z) for x, z in FOOT])
+HILL = shapely.geometry.Polygon() if OTHER else shapely.geometry.Polygon([(TOP[0] + x, TOP[1] + z) for x, z in FOOT])
 
 
 def flat(geometry):
@@ -130,6 +133,8 @@ tree = STRtree(major)
 table = pq.read_table(SRC / 'building.parquet', columns=['geometry', 'height', 'num_floors', 'class', 'subtype', 'names'])
 houses = list(flat(shapely.from_wkb(table['geometry'].to_pylist())))
 info = table.drop(['geometry']).to_pylist()
+if OTHER:  # здание из отдельных частей — несколько домов
+    houses, info = map(list, zip(*((part, row) for shape, row in zip(houses, info) for part in getattr(shape, 'geoms', [shape]))))
 # что за дом: 1 многоквартирный, 2 частный, 3 торговый или конторский, 4 школа, больница, вуз, 5 склад или гараж, 0 неизвестно
 KINDS = {'apartments': 1, 'residential': 1, 'dormitory': 1, 'house': 2, 'detached': 2, 'allotment_house': 2, 'retail': 3, 'commercial': 3, 'office': 3, 'hotel': 3, 'supermarket': 3,
          'school': 4, 'kindergarten': 4, 'university': 4, 'hospital': 4, 'college': 4, 'public': 4, 'government': 4, 'clinic': 4,
@@ -211,6 +216,8 @@ LANDMARKS = {
     'capital': (43.205207, 76.890906), 'teniz': (43.228665, 76.951009)}
 # этих зданий в данных нет: место известно, контур — круг (радиус в метрах)
 ROUND = {'circus': (43.23998, 76.91728, 33), 'monument': (43.23856, 76.94556, 7)}
+if OTHER:
+    LANDMARKS, ROUND = OTHER['LANDMARKS'], OTHER['ROUND']
 marks, outlines = [], {}
 # ---------- жилые комплексы и школы: дома берём внутри участка с таким названием или по названию самого дома ----------
 zones = [(r['names']['primary'], flat(wkb.loads(r['geometry'])), r['class']) for r in pq.read_table(SRC / 'land_use.parquet').to_pylist() if r['names'] and 'Polygon' in wkb.loads(r['geometry']).geom_type]
@@ -241,6 +248,8 @@ SCHOOLS = {
     'rfmsh': 'Республиканская специализированная физико-мат', 'nis': '^Назарбаев Зияткерлік мектебі', 'nis_hbn': 'химия-биология бағытындағы', 'ktl': 'казахско-турецкий лицей', 'haileybury': 'Haileybury',
     'miras': 'школа «Мирас»', 'kis': 'Kazakhstan International School', 'intl_school': 'Алматы халықаралық мектебі', 'gym12': '№12 Гимназия', 'gym159': '№159 Гимназия', 'lyceum28': '№28 Лицейі',
     'gym56': '№56 гимназия', 'lyceum131': '№131 мектеп', 'lyceum178': 'Лицей №178', 'valikhanov': 'Шоқан Уәлиханов атындағы Мектеп', 'gym138': '№138-ші', 'gym140': 'Гимназия №140', 'gym30': '№30 Мектеп'}
+if OTHER:
+    HOMES, SCHOOLS = OTHER['HOMES'], {}
 complexes, home_of, estate_of, boards = {}, {}, {}, []
 
 
@@ -271,11 +280,12 @@ spot_names, spot_tree = list(spots), STRtree(list(spots.values()))
 house_tree = STRtree(houses)
 special = [next((houses[i] for i in sorted(house_tree.query(p, predicate='dwithin', distance=1))), None) for p in spots.values()]
 special_tree = STRtree([g for g in special if g is not None])
+stands = [Point((lon - LON0) * KX, (LAT0 - lat) * KZ) for lat, lon, _ in ROUND.values()]  # Байтерек, стелы: их место на карте занято своим домом
 buildings, rest = [], []  # rest: дома в глубине кварталов и дворовые постройки, они едут отдельным файлом
 for number, (shape, row) in enumerate(zip(houses, info)):
     if shape.geom_type == 'MultiPolygon':
         shape = max(shape.geoms, key=lambda g: g.area)
-    if shape.area < 28 or HILL.intersects(shape):
+    if shape.area < 28 or HILL.intersects(shape) or any(shape.distance(p) < 4 for p in stands):
         continue
     if shape.area < 70:
         if number not in home_of and not len(special_tree.query(shape, predicate='dwithin', distance=30)):
@@ -538,14 +548,16 @@ for r in pq.read_table(SRC / 'segment.parquet', columns=['class', 'subclass', 'l
             paths.append([3 if r['class'] == 'steps' else 4 if r['class'] == 'pedestrian' else 2, pack(part.coords)])
 
 data = {'marks': marks, 'plates': plates, 'signals': signals, 'stops': stops, 'stopNames': stop_names, 'crossings': crossings, 'bans': [v for pair in sorted(bans) for v in pair], 'raised': raised,
-        'things': things, 'fountains': fountains, 'metro': metro, 'hill': [*TOP, HIGH, *(v for p in FOOT for v in p)], 'paths': paths, 'lat': LAT0, 'lon': LON0, 'names': names, 'roads': roads, 'buildings': buildings,
+        'things': things, 'fountains': fountains, 'metro': metro, **({} if OTHER else {'hill': [*TOP, HIGH, *(v for p in FOOT for v in p)]}), 'paths': paths, 'lat': LAT0, 'lon': LON0, 'names': names, 'roads': roads, 'buildings': buildings,
         'parks': areas('land_use', lambda r: r['subtype'] in ('park', 'cemetery', 'golf') or r['class'] in ('park', 'garden')),
         'water': areas('water', lambda r: True),
         'trees': green(), 'fences': lines('infrastructure', of('fence', 'wall'), 70),
         'parking': areas('infrastructure', of('parking'), 1.5, 180, 90), 'play': areas('land_use', of('playground'), 1.5, 90, 110), 'pitch': areas('land_use', of('pitch'), 1.5, 150, 110)}
-(Path(__file__).with_name('landmarks.json')).write_text(json.dumps(outlines))
-(Path(__file__).with_name('homes.json')).write_text(json.dumps(homes, separators=(',', ':')))
-(Path(__file__).with_name('schools.json')).write_text(json.dumps(schools))
+tail = f'_{TOWN}' if OTHER else ''
+(Path(__file__).with_name(f'landmarks{tail}.json')).write_text(json.dumps(outlines))
+(Path(__file__).with_name(f'homes{tail}.json')).write_text(json.dumps(homes, separators=(',', ':')))
+if not OTHER:
+    (Path(__file__).with_name('schools.json')).write_text(json.dumps(schools))
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))
 print({k: len(data[k]) for k in ('trees', 'fences', 'parking', 'play', 'pitch')}, 'этажи', collections.Counter(b[0] for b in buildings).most_common(8), 'виды', collections.Counter(b[2] for b in buildings))
 print('plates', len(plates), 'жилые комплексы', {k: len(v) for k, v in homes.items()}, 'нет', [k for k in (*HOMES, *SCHOOLS, *LANDMARKS) if k not in {m[0] for m in marks}])

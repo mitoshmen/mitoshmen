@@ -1,7 +1,7 @@
 """Стройки: участки, которые в открытой карте отмечены как строящиеся (land_use, construction), там раньше был голый снег.
 На каждом ставит квартал: часть домов уже сдана, часть — бетонные каркасы с кранами, вокруг забор. Что именно строят, карта не знает:
-сетка домов, этажность и краны придуманы. Дописывает public/almaty/map.json (можно запускать повторно), нужны numpy, pyarrow, shapely.
-Запуск: python tools/build_sites.py <папка с land_use.parquet>"""
+сетка домов, этажность и краны придуманы. Дописывает public/<город>/map.json (можно запускать повторно), нужны numpy, pyarrow, shapely.
+Запуск: python tools/build_sites.py <папка с land_use.parquet> [город]"""
 import json
 import math
 import sys
@@ -15,12 +15,13 @@ from shapely.affinity import rotate, translate
 from shapely.geometry import LineString, Polygon, box
 from shapely.strtree import STRtree
 
-SRC, OUT = Path(sys.argv[1]), Path(__file__).resolve().parent.parent / 'public' / 'almaty' / 'map.json'
+SRC, OUT = Path(sys.argv[1]), Path(__file__).resolve().parent.parent / 'public' / (sys.argv[2] if len(sys.argv) > 2 else 'almaty') / 'map.json'
 data = json.loads(OUT.read_text())
 LAT0, LON0 = data['lat'], data['lon']
 KX, KZ = 111320 * math.cos(math.radians(LAT0)), 111132
 if 'sites' in data:  # прошлый запуск убираем
     del data['buildings'][data['sites']['from']:]
+PLOTS = [tuple(map(float, p.split(','))) for p in sys.argv[3:]]
 WIDE = (24, 20, 16, 10, 8, 6)  # полная ширина дороги по видам, с запасом
 FRAME = (24.6, 15.6)  # каркас из tools/build_yard.py
 
@@ -55,8 +56,10 @@ for name in ('water', 'pitch', 'play', 'parking', 'parks'):
     busy += [Polygon(unpack(p)).buffer(0) for p in data[name] if len(p) > 5]
 busy += [LineString(unpack(p[3])).buffer(WIDE[min(p[0], 5)] / 2 + 5) for p in data['roads'] if len(p[3]) > 3]
 busy += [shapely.Point(m[1], m[2]).buffer(70) for m in data['marks']]
-lrt = np.array(data['transit']['lrt']['pts']).reshape(-1, 2)
-busy.append(LineString(lrt).buffer(16))
+if 'transit' in data:
+    busy.append(LineString(np.array(data['transit']['lrt']['pts']).reshape(-1, 2)).buffer(16))
+for x, z in PLOTS:  # участки заведений и заправок (venues.js)
+    busy.append(shapely.Point(x, z).buffer(75))
 tree = STRtree(busy)
 
 plots = sorted((g for r in pq.read_table(SRC / 'land_use.parquet').to_pylist() if r['class'] == 'construction' for g in [flat(wkb.loads(r['geometry'])).buffer(0)] if g.geom_type == 'Polygon' and g.area > 900), key=lambda g: -g.area)

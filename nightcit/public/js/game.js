@@ -31,6 +31,7 @@ import { openMedia, closeMedia, watching } from './media.js';
 import { astanaClock, daylight, now as astanaNow } from './astana.js';
 import { account, keepUp, onLeave, stopped } from './account.js';
 import { openReader, closeReader, reading } from './reader.js';
+import { TOWN, TOWNS, arrived, moveTo } from './drive/towns.js';
 import { makeAvatar, animate, loadModels, OPTIONS } from './avatar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -124,6 +125,15 @@ function buildOptions() {
   }
 }
 
+// город выбирают до входа; имя, которое уже ввели, не теряется
+try { $('name').value ||= sessionStorage.getItem('nightcit-name') ?? ''; } catch { /* память закрыта */ }
+$('towns').append(...Object.entries(TOWNS).map(([id, { title }]) => Object.assign(document.createElement('button'), {
+  type: 'button', role: 'radio', textContent: title, ariaChecked: String(id === TOWN), onclick: () => { keepName(); moveTo(id, false); },
+})));
+function keepName() {
+  try { sessionStorage.setItem('nightcit-name', $('name').value); } catch { /* память закрыта */ }
+}
+
 loadModels().then(() => {
   buildOptions();
   nameHair();
@@ -133,6 +143,7 @@ loadModels().then(() => {
   scene.add(tamada.root);
   $('enter').disabled = false;
   $('enter').textContent = 'Войти в город';
+  if (arrived()) $('start').requestSubmit(); // приехали из другого города
 }).catch(() => ($('enter').textContent = 'Не загрузилось. Обновите страницу.'));
 
 let ws, me, avatar;
@@ -380,7 +391,7 @@ function connect() {
     clearTimeout(stuck);
     let saved = null;
     try { saved = localStorage.getItem('nightcit-wallet'); } catch {}
-    send({ t: 'join', name: $('name').value, look, wallet: saved, guest: account.guest });
+    send({ t: 'join', name: $('name').value, look, wallet: saved, guest: account.guest, town: TOWN });
     if (tries) note('Снова на связи');
     tries = 0;
   };
@@ -418,6 +429,7 @@ setInterval(() => !document.hidden && send({ t: 'here' }), 4 * 60000); // пок
 $('start').onsubmit = (e) => {
   e.preventDefault();
   if ($('enter').disabled) return;
+  keepName();
   autoFull();
   connect();
 };

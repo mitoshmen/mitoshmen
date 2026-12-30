@@ -1,7 +1,8 @@
 import { earn } from '../public/js/money.js';
 import { createDrift } from '../public/js/drive/drift.js';
+import { TOWNS } from '../public/js/drive/towns.js';
 import { COURSES } from '../public/js/tau/plan.js';
-import { RACES, RIVALS, SEATS, better, createPace, createRun, createTrack, prize } from '../public/js/drive/races.js';
+import { RACES, RIVALS, SEATS, bestKey, better, createPace, createRun, createTrack, prize } from '../public/js/drive/races.js';
 // Гонки на сервере: собирает участников, даёт старт, сам следит за отметками и временем, платит приз.
 const ALONE = 5000, TOGETHER = 14000, LOCK = 4000; // ждём соперников; за LOCK до старта ворота закрыты
 const LAG = 900, FASTEST = 95; // столько мс прощаем связи; быстрее 95 м/с не бывает
@@ -10,7 +11,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export const cleanBest = (v) => {
   const out = {};
-  for (const id of [...Object.keys(RACES), ...Object.keys(COURSES)]) if (Number.isInteger(v?.[id]) && v[id] > 0 && v[id] < 1e6) out[id] = v[id];
+  for (const id of [...Object.keys(TOWNS).flatMap((town) => Object.keys(RACES).map((race) => bestKey(race, town))), ...Object.keys(COURSES)]) if (Number.isInteger(v?.[id]) && v[id] > 0 && v[id] < 1e6) out[id] = v[id];
   return out;
 };
 
@@ -21,9 +22,9 @@ export class Races {
   tops = Object.fromEntries(Object.keys(RACES).map((id) => [id, []])); // рекорды: { key, name, score }
 
   // lines — races.json; tell(id игрока, сообщение), paid(id игрока), crowd() — кто сейчас за рулём
-  constructor(lines, { tell = () => {}, paid = () => {}, crowd = () => [], random = Math.random } = {}) {
+  constructor(lines, { tell = () => {}, paid = () => {}, crowd = () => [], random = Math.random, town = 'almaty' } = {}) {
     this.tracks = Object.fromEntries(Object.entries(lines).map(([id, line]) => [id, createTrack(line)]));
-    Object.assign(this, { tell, paid, crowd });
+    Object.assign(this, { tell, paid, crowd, town });
     this.#random = random;
   }
 
@@ -151,8 +152,8 @@ export class Races {
     const rows = this.#rows(race), place = rows.findIndex((v) => v.id === p.id) + 1;
     r.prize = prize(id, place, r.score);
     earn(p, r.prize);
-    const old = p.best[id], record = old === undefined || better(id, r.score, old);
-    if (record) p.best[id] = r.score;
+    const kept = bestKey(id, this.town), old = p.best[kept], record = old === undefined || better(id, r.score, old);
+    if (record) p.best[kept] = r.score;
     this.paid(p.id); // кошелёк с новым рекордом; после этого у игрока точно есть номер кошелька
     if (record) this.remember(p);
     this.tell(p.id, { t: 'race', do: 'finish', n: race.n, id, place, score: r.score, prize: r.prize, record, first: this.tops[id][0]?.key === this.#key(p) && record });
@@ -171,7 +172,7 @@ export class Races {
   remember(p) {
     const key = this.#key(p);
     for (const id in RACES) {
-      const score = p.best?.[id];
+      const score = p.best?.[bestKey(id, this.town)];
       if (score === undefined) continue;
       const list = this.tops[id].filter((v) => v.key !== key);
       list.push({ key, name: p.name, score });

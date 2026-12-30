@@ -1,13 +1,19 @@
-// Частные дома на продажу: node tools/build_villages.mjs → дописывает их в public/almaty/flats.json
+// Частные дома на продажу: node tools/build_villages.mjs [город] → дописывает их в public/<город>/flats.json
 // Улица: { door, road — середина для маршрута, doors: [[x, z]], roads: [[x, z]], spots: [[x, y, z, нормаль x, z, ширина, высота, этажей]] } — по номеру дома
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createCity } from '../public/js/drive/city.js';
 import { doorOn, frontOf } from '../public/js/drive/plots.js';
-import { L, styleOf } from '../public/js/drive/style.js';
 import { SPOTS } from '../public/js/flat/rules.js';
 
-const PLACE = { dom_nikolaev: [7200, -4800], dom_prokofiev: [-1600, -800], dom_nurpeisov: [-6400, 2400], dom_sandyktas: [0, 6400], dom_azerbaev: [4800, 2400], dom_olympic: [5600, 5600] };
-const file = new URL('../public/almaty/flats.json', import.meta.url), out = JSON.parse(readFileSync(file)), city = createCity(JSON.parse(readFileSync(new URL('../public/almaty/map.json', import.meta.url))));
+const TOWN = process.argv[2] ?? 'almaty';
+globalThis.location = { search: `?town=${TOWN}` }; // фасады и сами зависят от города
+const { L, styleOf } = await import('../public/js/drive/style.js');
+const PLACE = {
+  almaty: { dom_nikolaev: [7200, -4800], dom_prokofiev: [-1600, -800], dom_nurpeisov: [-6400, 2400], dom_sandyktas: [0, 6400], dom_azerbaev: [4800, 2400], dom_olympic: [5600, 5600] },
+  astana: { dom_zengir: [1500, -2000], dom_beisekova: [-2600, -6500] },
+  shymkent: { dom_tolstoy: [500, 500], dom_tauke: [2500, 2000] },
+}[TOWN];
+const file = new URL(`../public/${TOWN}/flats.json`, import.meta.url), out = JSON.parse(readFileSync(file)), city = createCity(JSON.parse(readFileSync(new URL(`../public/${TOWN}/map.json`, import.meta.url))));
 const round = (v, k = 100) => Math.round(v * k) / k, gap = (x, z) => city.roadAt(x, z).gap;
 for (const [id, [cx, cz]] of Object.entries(PLACE)) {
   const found = [], seen = new Set();

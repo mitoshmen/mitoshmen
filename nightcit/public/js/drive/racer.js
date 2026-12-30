@@ -2,7 +2,8 @@ import { tg } from '../money.js';
 import * as THREE from 'three';
 import { shape, stockMaterial, stockMany } from './stock.js';
 import { createDrift } from './drift.js';
-import { RACES, RIVALS, createPace, createRun, createTrack, showScore } from './races.js';
+import { TOWN } from './towns.js';
+import { bestKey, RACES, RIVALS, createPace, createRun, createTrack, showScore } from './races.js';
 // Гонки на экране: старт по огням, соперники, ворота, линия на асфальте, место и время. Судит сервер (lib/race.js).
 const $ = (id) => document.getElementById(id);
 const AHEAD = 24, GAP = 9; // стрелок на асфальте и метров между ними
@@ -15,7 +16,7 @@ const el = (tag, props = {}, ...kids) => {
 
 export function createRacer({ scene, city, send, note, sound, me, players, own, ready, settle, close }) {
   let tracks = null, race = null, best = {}, invite = null, stage = null;
-  const load = () => (tracks ??= fetch('almaty/races.json').then((r) => {
+  const load = () => (tracks ??= fetch(`${TOWN}/races.json`).then((r) => {
     if (!r.ok) throw new Error(`Трассы: ${r.status}`);
     return r.json();
   }).then((all) => Object.fromEntries(Object.entries(all).map(([id, line]) => {
@@ -179,7 +180,7 @@ export function createRacer({ scene, city, send, note, sound, me, players, own, 
       for (const row of tops[id] ?? []) list.append(el('li', { className: row.me ? 'me' : '' }, el('span', { textContent: row.name }), el('b', { textContent: showScore(id, row.score) })));
       const b = el('button', { type: 'button', textContent: 'На старт' });
       b.onclick = () => enter({ do: 'call', id });
-      return el('div', {}, el('b', { textContent: r.title }), el('small', { textContent: `${r.text}. Приз до ${tg(r.prize)}` }), list.children.length ? list : el('p', { textContent: 'Рекордов пока нет, поставьте первый' }), el('small', { className: 'own', textContent: best[id] ? `Ваш лучший: ${showScore(id, best[id])}` : '' }), b);
+      return el('div', {}, el('b', { textContent: r.title }), el('small', { textContent: `${r.text}. Приз до ${tg(r.prize)}` }), list.children.length ? list : el('p', { textContent: 'Рекордов пока нет, поставьте первый' }), el('small', { className: 'own', textContent: best[bestKey(id, TOWN)] ? `Ваш лучший: ${showScore(id, best[bestKey(id, TOWN)])}` : '' }), b);
     }));
   }
   function rows(list) {
@@ -195,7 +196,7 @@ export function createRacer({ scene, city, send, note, sound, me, players, own, 
     $('race-score').textContent = `${RACES[race.id].title}: ${showScore(race.id, score)}${first ? '. Рекорд города!' : record ? '. Ваш новый рекорд!' : ''}`;
     $('race-prize').textContent = `+${tg(sum)}`;
     $('race-end').hidden = false;
-    best[race.id] = record ? score : best[race.id];
+    best[bestKey(race.id, TOWN)] = record ? score : best[bestKey(race.id, TOWN)];
     sound.coins();
   }
   function clear() {

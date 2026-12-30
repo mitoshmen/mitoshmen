@@ -4,6 +4,9 @@ import { add, animated, benches, box, boxGeo, brickWall, canvasTexture, collide,
 import { prop, hasProp, loadFood } from '../props.js';
 import { animate, avatarsReady, makeAvatar } from '../avatar.js';
 import { CLUB, DEPTH, HEIGHT as H, STAIR, UP } from './club-plan.js';
+import { TOWN } from '../drive/towns.js';
+
+const NAME = TOWN === 'almaty' ? 'BHB' : 'CLUB';
 
 export { CLUB };
 
@@ -48,7 +51,7 @@ export function club(g, scene) {
     c.fillStyle = '#fff';
     c.textAlign = 'center';
     c.font = 'bold 52px system-ui, sans-serif';
-    c.fillText('BHB', 256, 62);
+    c.fillText(NAME, 256, 62);
     screen.needsUpdate = true;
   });
   box(g, 0x111024, 3, 0.25, 6.4, face + 1.7, 4.65, z);
@@ -155,7 +158,7 @@ export function club(g, scene) {
   const bx = west + 0.36, nz = north + 0.36, sz = south - 0.36;
   for (const [o, c] of [[-9, 0xff2f8f], [9, 0x3a5cff]]) for (const y of [1.5, 2.1, 2.7]) neon(line(3.4), c, bx, y, z + o, Math.PI / 2);
   neon(frame(3.2, 0.95), 0xff3a4a, bx, 7.5, z, Math.PI / 2, true);
-  sign(scene, 'BHB', 5.6, 1.5, bx + 0.05, 7.5, z, Math.PI / 2, '#ffffff', '#120d14');
+  sign(scene, NAME, 5.6, 1.5, bx + 0.05, 7.5, z, Math.PI / 2, '#ffffff', '#120d14');
   for (const o of [-8, 0, 8]) {
     neon(line(5), 0x8a3dff, x + o, 7.9, nz, 0);
     neon(line(5), 0xff2f8f, x + o, 7.9, sz, Math.PI);

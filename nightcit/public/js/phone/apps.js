@@ -2,10 +2,12 @@
 import { DAY, NEW_SIM, OPERATORS, RATE, SEND_MAX, TOP, grown, niceNumber, showNumber, simPrice } from './rules.js';
 import { SONGS, createShelf } from './songs.js';
 import { embedUrl, parseYouTube } from '../youtube.js';
-import { GROUPS } from '../drive/places.js';
+import { GROUPS, groupsOf } from '../drive/places.js';
+import { TOWN, TOWNS } from '../drive/towns.js';
 import { CARS } from '../drive/physics.js';
 
-const VENUE_PHOTOS = { club: 'Клуб «БХБ»', eventbar: 'Event Bar', cinema: 'Кинотеатр', library: 'Кітапхана', hall: 'Банкетный зал', park: 'Зимний парк', games: 'Игровой зал', tau: 'Медеу и Шымбулак', cablecar: 'Канатка на Көк-Төбе', pool: 'Бассейн' };
+const VENUE_PHOTOS = { club: 'Клуб «БХБ»', nightclub: 'Ночной клуб', eventbar: 'Event Bar', cinema: 'Кинотеатр', library: 'Кітапхана', hall: 'Банкетный зал', park: 'Зимний парк', games: 'Игровой зал', tau: 'Медеу и Шымбулак', cablecar: 'Канатка на Көк-Төбе', pool: 'Бассейн' };
+const SKIP = TOWN === 'almaty' ? ['nightclub'] : ['club', 'eventbar', 'tau', 'cablecar', 'pool']; // чего в этом городе нет
 const TONES = ['none', 'saturate(1.45) contrast(1.08)', 'sepia(.32) saturate(1.3) hue-rotate(-12deg)', 'grayscale(1) contrast(1.15)'];
 const when = (at) => new Date(at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Almaty' });
 const ago = (at) => {
@@ -153,16 +155,16 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
   }
 
   // ---------- «Сурет»: лента фотографий ----------
-  const places = () => [...Object.entries(VENUE_PHOTOS), ...Object.values(GROUPS).flatMap((g) => Object.entries(g))];
+  const places = () => [...Object.entries(VENUE_PHOTOS).filter(([id]) => !SKIP.includes(id)), ...Object.values(GROUPS).flatMap((g) => Object.entries(g))];
   const picture = ({ place, car, tone }) => el('div', { className: 'ph-pic', style: { '--tone': TONES[tone] ?? 'none' } }, el('img', { src: `img/places/${place}.webp`, alt: '', loading: 'lazy' }), car && el('img', { className: 'car', src: `img/cars/${car}.png`, alt: '', loading: 'lazy' }));
   function suret() {
     if (writing) return compose();
-    const all = Object.fromEntries(places()), posts = state.posts;
+    const all = Object.assign({}, VENUE_PHOTOS, ...Object.keys(TOWNS).flatMap((id) => Object.values(groupsOf(id)))), posts = state.posts;
     show(el('div', { className: 'ph-app one suret' }, head('Сурет', button('＋ Пост', () => {
       const near = drive.nearPhoto?.();
-      writing = { place: near ?? 'hotel', car: drive.kind ?? null, tone: 0, text: '' };
+      writing = { place: near ?? places()[0][0], car: drive.kind ?? null, tone: 0, text: '' };
       suret();
-    }, 'main')), !posts ? el('p', { className: 'ph-hint', textContent: 'Загружаем…' }) : !posts.length ? el('p', { className: 'ph-hint', textContent: 'Пока ни одного фото. Выложите первое: ваша машина у любимого места.' }) : el('div', { className: 'ph-feed' }, posts.map((m) => el('article', {}, el('div', { className: 'ph-by' }, face(m.name), el('b', { textContent: m.name }), el('small', { textContent: `${all[m.place] ?? 'Алматы'} · ${ago(m.at)}` })), picture(m),
+    }, 'main')), !posts ? el('p', { className: 'ph-hint', textContent: 'Загружаем…' }) : !posts.length ? el('p', { className: 'ph-hint', textContent: 'Пока ни одного фото. Выложите первое: ваша машина у любимого места.' }) : el('div', { className: 'ph-feed' }, posts.map((m) => el('article', {}, el('div', { className: 'ph-by' }, face(m.name), el('b', { textContent: m.name }), el('small', { textContent: `${all[m.place] ?? 'Казахстан'} · ${ago(m.at)}` })), picture(m),
       el('div', { className: 'ph-acts' }, el('button', { type: 'button', ariaLabel: 'Нравится', ariaPressed: String(m.liked), disabled: m.mine, on: () => {
         if (m.liked) return;
         m.liked = true;

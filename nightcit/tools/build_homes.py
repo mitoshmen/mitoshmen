@@ -1,5 +1,5 @@
-"""Известные жилые комплексы Алматы: все дома комплекса одним файлом (как запускать — в build_landmarks.py).
-Контуры и этажность настоящие (tools/homes.json из build_almaty.py), фасады приблизительные."""
+"""Известные жилые комплексы Алматы, Астаны и Шымкента: все дома комплекса одним файлом (как запускать — в build_landmarks.py).
+Контуры и этажность настоящие (tools/homes*.json из build_almaty.py), фасады приблизительные."""
 import json
 import math
 import random
@@ -14,7 +14,7 @@ mat('lm_rose', (166, 140, 126), 0.8)
 mat('lm_peach', (190, 150, 130), 0.8)
 mat('lm_c_b4a690', (188, 178, 160), 0.8)
 mat('lm_lamp', (255, 214, 140), 0.5, glow=0.8)
-HOMES = json.loads((HERE / 'homes.json').read_text())
+HOMES = {k: v for f in sorted(HERE.glob('homes*.json')) for k, v in json.loads(f.read_text()).items()}
 
 
 def local(ring):
@@ -257,6 +257,36 @@ LOOKS = {
     'arena_city': (9, [dict(wall=W, accent='lm_blue', front='lm_blue', crown='frame', bands=3)]),
     'exclusive_opera': (9, [dict(wall='lm_sand', accent='lm_bronze', front='lm_curtain', crown='penthouse', w=0.62, bands=3)]),
     'nest_grand': (12, [dict(wall='lm_brown', accent='lm_sand', front='lm_curtain', crown='frame', bands=4), dict(wall='lm_sand', accent='lm_brown', front='lm_curtain', crown='frame', bands=4)]),
+    # Астана
+    'zhagalau': (9, [dict(wall='lm_sand', accent='lm_brown', front='lm_curtain', crown='gable', every=9), dict(wall=W, accent='lm_blue', front='lm_blue', crown='gable', every=9)]),
+    'seoul': (9, [dict(wall=W, accent=D, front='lm_curtain', crown='plain', w=0.62, bands=3), dict(wall='lm_brown', accent=W, front='lm_curtain', crown='plain', w=0.62, bands=3), dict(wall=G, accent='lm_yellow', front='lm_yellow', crown='plain', w=0.62)]),
+    'arena_towers': (22, [dict(wall=W, accent='lm_blue', front='lm_blue', crown='frame', every=9), dict(wall='lm_concrete', accent='lm_blue', front='lm_curtain', crown='frame', every=9)]),
+    'tokyo': (12, [dict(wall=W, accent=D, front='lm_white', crown='plain', w=0.6, bands=2), dict(wall=D, accent=W, front='lm_curtain', crown='plain', w=0.6, bands=2)]),
+    'evolution': (20, [dict(wall=W, accent=G, front='lm_curtain', window='lm_curtain', crown='penthouse', w=0.7, bands=5)]),
+    'stolichny_astana': (16, [dict(wall=B, accent='lm_red', front='lm_curtain', crown='gable', corner='lm_sand', every=9)]),
+    'expo_boulevard': (9, [dict(wall=W, accent='lm_brown', front='lm_curtain', crown='plain', w=0.6, bands=3), dict(wall='lm_brown', accent=W, front='lm_curtain', crown='plain', w=0.6), dict(wall='lm_sand', accent=D, front='lm_curtain', crown='plain', w=0.6, bands=3)]),
+    'expo_residence': (9, [dict(wall=W, accent='lm_blue', front='lm_blue', crown='plain', every=9), dict(wall='lm_concrete', accent='lm_yellow', front='lm_yellow', crown='plain', every=9)]),
+    'expo_plaza': (9, [dict(wall=G, accent=W, front='lm_curtain', crown='penthouse', w=0.64, bands=3)]),
+    'triumfalny': (7, [dict(wall='lm_sand', accent=W, front='lm_curtain', crown='gable', every=10)]),
+    'infinity': (12, [dict(wall=D, accent=W, front='lm_curtain', window='lm_curtain', crown='frame', w=0.68, bands=4), dict(wall=W, accent=D, front='lm_curtain', window='lm_curtain', crown='frame', w=0.68, bands=4)]),
+    'promenade_expo': (12, [dict(wall='lm_sand', accent='lm_brown', front='lm_curtain', crown='penthouse', bands=4, every=12), dict(wall=W, accent='lm_brown', front='lm_curtain', crown='penthouse', bands=4, every=12)]),
+    'viva_plaza': (16, [dict(wall='lm_brown', accent='lm_sand', front='lm_curtain', crown='frame', bands=4), dict(wall='lm_sand', accent='lm_brown', front='lm_curtain', crown='frame', bands=4)]),
+    'aqzam': (14, [dict(wall=W, accent='lm_bronze', front='lm_curtain', window='lm_curtain', crown='penthouse', w=0.66, bands=5)]),
+    'grandkomplex': (9, [dict(wall='lm_yellow', accent=W, front='lm_brown', crown='gable'), dict(wall=B, accent=W, front='lm_green', crown='gable')]),
+    'akbulak': (9, [dict(wall=W, accent='lm_turquoise', front='lm_turquoise', crown='plain', every=9)]),
+    'french_quarter': (8, [dict(wall=B, accent=W, front='lm_white', crown='gable', bands=2, every=9)]),
+    'capital_park': (22, [dict(wall=G, accent=W, front='lm_curtain', window='lm_curtain', crown='spire', w=0.7, every=8)]),
+    'vivaldi': (12, [dict(wall=B, accent='lm_red', front='lm_curtain', crown='arch', bands=4)]),
+    'highvill_ishim': (22, [dict(wall=W, accent='lm_brown', front='lm_brown', crown='frame', every=9), dict(wall=W, accent=G, front='lm_curtain', crown='frame', every=9)]),
+    'highvill': (24, [dict(wall=W, accent='lm_blue', front='lm_blue', crown='frame', every=9), dict(wall=B, accent='lm_brown', front='lm_brown', crown='frame', every=9), dict(wall=W, accent='lm_green', front='lm_green', crown='frame', every=9)]),
+    'italian_quarter': (7, [dict(wall='lm_yellow', accent=W, front='lm_white', crown='gable', shops=False)]),
+    'grand_astana': (19, [dict(wall=B, accent='lm_brown', front='lm_curtain', second='lm_sand', crown='spire', every=9)]),
+    'vostok_astana': (12, [dict(wall=W, accent='lm_red', front='lm_red', crown='plain')]),
+    'sancy': (9, [dict(wall='lm_brown', accent='lm_sand', front='lm_curtain', window='lm_curtain', crown='penthouse', w=0.62, bands=3)]),
+    # Шымкент
+    'medina': (9, [dict(wall=B, accent='lm_turquoise', front='lm_turquoise', crown='plain')]),
+    'tamerlan': (9, [dict(wall='lm_sand', accent='lm_brown', front='lm_brown', crown='gable'), dict(wall='lm_yellow', accent=W, front='lm_curtain', crown='gable')]),
+    'firkan': (9, [dict(wall=W, accent='lm_blue', front='lm_blue', crown='frame', bands=3)]),
 }
 assert set(LOOKS) == set(HOMES), set(LOOKS) ^ set(HOMES)
 
@@ -275,7 +305,7 @@ for name, parts in HOMES.items():
             terraces(ring, floors or usual, n)
             n += 1
             continue
-        if (floors or usual) < 5 or (not floors and area > 5000):
+        if (floors or usual) < 5 or (not floors and area > 5000 and len(parts) > 1):
             mall(ring, min(floors or 3, 5))
             continue
         if looks == 'slot':
@@ -289,5 +319,6 @@ for name, parts in HOMES.items():
     tube('lm_grey', [(0, 0, 0.0), (0, 0, 0.02)], 0.01, 3, 1)
     finish(f'lm_{name}', 0)
     WINDOWS[name] = PANES[:]
-if not WANT:  # [x, z, нормаль x, z, ширина, середина окна первого этажа, высота, шаг этажа, этажей]
-    (OUT / 'windows.json').write_text(json.dumps(WINDOWS))
+# [x, z, нормаль x, z, ширина, середина окна первого этажа, высота, шаг этажа, этажей]
+kept = OUT / 'windows.json'
+kept.write_text(json.dumps({**(json.loads(kept.read_text()) if kept.exists() else {}), **WINDOWS}))

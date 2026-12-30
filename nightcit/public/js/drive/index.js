@@ -15,7 +15,7 @@ import { createPeople } from './people.js';
 import { createRails } from './rails.js';
 import { pulse, shape, stockMaterial } from './stock.js';
 import { BUS, makeBus } from './bus.js';
-import { createHill } from './hill.js';
+import { createFlat, createHill } from './hill.js';
 import { createTower } from './tower.js';
 import { createTraffic } from './traffic.js';
 import { getBytes, getJson, watch } from '../patient.js';
@@ -69,19 +69,22 @@ import { createTuner } from './tuner.js';
 import { createMarket } from './market.js';
 import { createRacer } from './racer.js';
 import { COLORS } from './tuning.js';
+import { TOWN, TOWNS, moveTo, town as SITE } from './towns.js';
 
 const $ = (id) => document.getElementById(id);
-const STREETS = ['Әл-Фараби даңғылы', 'Төле би көшесі', 'Рысқұлов даңғылы', 'Розыбакиев көшесі', 'Абай даңғылы', 'Достық даңғылы', 'Саин көшесі', 'Райымбек даңғылы', 'Назарбаев даңғылы', 'Сейфуллин даңғылы', 'Жандосов көшесі', 'Тимирязев көшесі'];
+const STREETS = SITE.streets;
 const LOW = 0.045; // панель чуть ниже глаз, чем в модели: над ней виден капот
 const LEAN = 0.22; // голова у подголовника: руль и щиток видны целиком, а не из-под носа
 const VIEWS = ['сзади', 'из салона', 'с капота', 'сверху'];
 const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
   let n = i * 7919 + 13; // номера ботов у всех игроков одинаковые
-  return randomPlate(() => ((n = (n * 48271) % 2147483647) / 2147483647), i % 6 ? '02' : '05').text;
+  return randomPlate(() => ((n = (n * 48271) % 2147483647) / 2147483647), i % 6 ? SITE.code : { almaty: '05', astana: '03', shymkent: '13' }[TOWN]).text;
 });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function createDrive({ renderer, idle = () => {}, send, note, onEnter, onNear, others, clock, who, id }) {
+export function createDrive({ renderer, idle = () => {}, send, note, onEnter, onNear, others: all, clock, who, id }) {
+  // кто едет по другому городу, здесь не виден; в помещениях встречаются все
+  const others = () => all().filter((p) => !p.drive || (p.town ?? 'almaty') === TOWN);
   const canvas = renderer.domElement;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(62, 1, 0.12, 9000);
@@ -257,7 +260,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     lens.draw(scene, camera, { dt, time: t, air: under ? { ...sky.view, beams: 0, wet: 0 } : sky.view, cars: list, floor: walk.on ? walk.body.y : me.y, blur: settings.blur === 'on' && (cam === 0 || cam === 3), speed: walk.on ? 0 : Math.abs(me.speed), mine: !walk.on });
   }
   function scenery() {
-    hill = createHill(scene, city, streets.snow, tower);
+    hill = tower ? createHill(scene, city, streets.snow, tower) : createFlat();
     city.ground = hill.ground; // патруль тоже знает, где склон
   }
 
@@ -587,7 +590,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   // карта и машины качаются, пока выбирают машину; если не вышло — спросим снова по кнопке
   let map = null;
   const prepare = () => {
-    map ??= Promise.all([getJson('almaty/map.json'), getBytes('almaty/houses.bin').catch(() => null)]).catch((e) => {
+    map ??= Promise.all([getJson(`${TOWN}/map.json`), getBytes(`${TOWN}/houses.bin`).catch(() => null)]).catch((e) => {
       map = null;
       throw e;
     });
@@ -660,7 +663,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
         const loaded = createCity(data, undefined, small);
         quiet = watch((k) => (go.textContent = `Загружаем улицы… ${Math.round(k * 100)}%`));
         signals = createSignals(loaded);
-        [streets, , tower, rails] = await Promise.all([createStreets(scene, loaded, signals, touch || quality().lite, (group) => renderer.compileAsync(group, camera, scene)), loadCars(), createTower(0.13), createRails(scene, loaded).catch((e) => (console.error(e), null))]);
+        [streets, , tower, rails] = await Promise.all([createStreets(scene, loaded, signals, touch || quality().lite, (group) => renderer.compileAsync(group, camera, scene)), loadCars(), loaded.data.hill && createTower(0.13), loaded.transit && createRails(scene, loaded).catch((e) => (console.error(e), null))]);
         city = loaded;
         traffic = createTraffic(city, seconds, signals, hours);
         sergek = createSergek(city, signals);
@@ -680,14 +683,22 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
         sky2 = createFireworks(scene, { sparks: { tiny: 4500, low: 11000, mid: 26000 }[level] ?? 40000 });
         party = createNewYear({ sound, voice });
         lampMap = createGlow(settings.quality === 'tiny' ? 256 : 512);
-        gateSign = createSign(scene);
-        const gateway = city.place(null, GATE.x, GATE.z, 0.5, 4);
-        const gs = Math.sin(gateway.heading), gc = Math.cos(gateway.heading);
-        gateSign.stand(gateway.x + gs * 9, gateway.z + gc * 9, gateway.heading + Math.PI);
+        if (loaded.data.hill) {
+          gateSign = createSign(scene);
+          const gateway = city.place(null, GATE.x, GATE.z, 0.5, 4);
+          const gs = Math.sin(gateway.heading), gc = Math.cos(gateway.heading);
+          gateSign.stand(gateway.x + gs * 9, gateway.z + gc * 9, gateway.heading + Math.PI);
+        }
         scenery();
         poles();
         guide = createNavigator({
           scene, city, view: view2d, places: places(), streets: STREETS, hour, day: () => night < 0.5, settings, note, voice,
+          leave: (id) => {
+            if (id === TOWN) return note(`Вы уже ${SITE.at}`);
+            if (police.units.length || jobs.busy || racer?.on || ride) return note('Сначала закончите дела на дороге: погоню, заказ или гонку', 4000);
+            note(`Едем: ${TOWNS[id].title}`);
+            moveTo(id);
+          },
           position: here, drivers: () => [...drivers.values()].map(({ p }) => whereIs(p)), cams: sergek.list,
           teleport: (x, z, id) => {
             const v = [...VENUES, ...PUMPS].find((o) => o.id === id);
@@ -781,7 +792,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     send({ t: 'dents', list: service.care.dents });
     if (!keep) {
       park(VENUES.find((v) => v.id === 'hall'));
-      note('Это Алматы. Клуб, кино, библиотека, игры и каток есть на карте: выберите и езжайте по маршруту', 8000);
+      note(`Это ${SITE.title}. Клуб, кино, библиотека, игры и каток есть на карте: выберите и езжайте по маршруту`, 8000);
     }
     else {
       streets.update(here().x, here().z, Math.round(quality().see), quality().rich, true);
@@ -813,12 +824,12 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   const inside = (v) => others().filter((o) => !o.drive && inRoom(v.room, o)).length;
   // нижняя станция канатки: отсюда поднимаются на Көк-Төбе
   function cableStation() {
-    const [, x, z] = city.data.marks.find((m) => m[0] === HILL.mark);
+    const [, x, z] = city.data.marks.find((m) => m[0] === HILL.mark) ?? [];
     return Math.hypot(here().x - x, here().z - z) < 130 ? HILL : null;
   }
   // колледж: крыльцо на Калдаякова, на машине — с улицы напротив
   function campus() {
-    const [, x, z] = city.data.marks.find((m) => m[0] === COLLEGE.mark), [a, b] = COLLEGE.porch;
+    const [, x, z] = city.data.marks.find((m) => m[0] === COLLEGE.mark) ?? [], [a, b] = COLLEGE.porch;
     return Math.hypot(here().x - x - a, here().z - z - b) < (walk.on ? 26 : 45) ? COLLEGE : null;
   }
   function approach(t) {
@@ -914,7 +925,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     drawPlate($('plate-new'), p?.text ?? `${$('plate-digits').value.padEnd(3, '·')} ${$('plate-letters').value.toUpperCase().padEnd(3, '·')} ${$('plate-region').value}`);
   }
   $('plate-region').replaceChildren(...Object.entries(REGIONS).sort(([a], [b]) => a - b).map(([code, name]) => Object.assign(document.createElement('option'), { value: code, textContent: `${code} ${name}` })));
-  $('plate-region').value = '02';
+  $('plate-region').value = SITE.code;
   $('plate-digits').oninput = (e) => {
     e.target.value = e.target.value.replace(/\D/g, '');
     price();
@@ -1011,14 +1022,14 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   const pump = (v) => ({ id: v.id, img: 'azs', title: v.title, group: 'Заправки', ...spotOf(v, 0, 20) });
   const places = () => [
     ...VENUES.map((v) => ({ id: v.id, title: v.title, venue: true, group: 'Заведения', ...spotOf(v, 0, lot(v).to) })),
-    { ...GATE, venue: true, group: 'Заведения' },
+    ...(gateSign ? [{ ...GATE, venue: true, group: 'Заведения' }] : []),
     ...PUMPS.map(pump),
     ...Object.entries(PLACES).map(([id, title]) => {
       const [, x, z] = city.data.marks.find((m) => m[0] === id);
       return { id, title, x, z, group: groupOf(id) };
     }),
-    ...city.transit.metro.map(([name, , , x, z], i) => ({ id: `metro-${i}`, img: 'metro', title: name, about: 'станция метро', x, z, group: 'Метро', tint: '#ff5a4a', small: true })),
-    ...city.transit.stops.map(({ i, s, name }) => ({ id: `lrt-${i}`, img: 'lrt', title: `ЛРТ ${name}`, about: 'остановка трамвая', x: city.transit.on(s).x, z: city.transit.on(s).z, group: 'ЛРТ', tint: '#19c0c8', small: true })),
+    ...(city.transit?.metro ?? []).map(([name, , , x, z], i) => ({ id: `metro-${i}`, img: 'metro', title: name, about: 'станция метро', x, z, group: 'Метро', tint: '#ff5a4a', small: true })),
+    ...(city.transit?.stops ?? []).map(({ i, s, name }) => ({ id: `lrt-${i}`, img: 'lrt', title: `ЛРТ ${name}`, about: 'остановка трамвая', x: city.transit.on(s).x, z: city.transit.on(s).z, group: 'ЛРТ', tint: '#19c0c8', small: true })),
   ];
   $('d-map').onclick = $('minimap').onclick = () => toggle('citymap') && guide.open();
   $('map-close').onclick = () => toggle('citymap', false);
@@ -1040,7 +1051,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   $('work').addEventListener('click', (e) => e.target.closest('#work-taxi, #work-food, #work-tour') && toggle('work', false));
 
   // ---------- друзья и полный экран ----------
-  const everyone = others;
+  const everyone = all;
   const friends = createFriends({ me: here, players: everyone, plate: () => plate, cars: CARS, note, jump: (x, z) => (toggle('friends', false), teleport(x, z)), route: (place) => (toggle('friends', false), toggle('citymap', true), guide.open(), guide.choose(place)) });
   $('d-plate').onclick = $('d-friends').onclick = () => toggle('friends') && friends.show();
   $('friends-close').onclick = () => toggle('friends', false);
@@ -1731,7 +1742,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     fx.light(day, renderer.domElement.height);
     headlights.intensity = 0;
     streets.marks(here().x, here().z, quality().see * 200);
-    gateSign.look(here());
+    gateSign?.look(here());
     lights();
   }
 
@@ -1861,7 +1872,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     const p = here();
     hill.update(seconds(), p.x, p.z);
     rails?.update(seconds(), p.x, p.z, { tiny: 2, low: 4 }[settings.quality === 'auto' ? level : settings.quality] ?? 8);
-    tower.light(night, hour(), t);
+    tower?.light(night, hour(), t);
     streets.update(p.x, p.z, Math.round(q.see), q.rich);
     wreck.update(dt, p);
     pulse.time.value = sheen.time.value = t;

@@ -1,7 +1,8 @@
 import { FED, LIMIT, START, buyBiz, buyCar, classOf, CLASSES, cleanBiz, cleanDay, collect, earn, greet, ownsCar, repay, sellCar, tg } from '../public/js/money.js';
 import { CARS, isCar, offOf } from '../public/js/drive/physics.js';
 import { KINDS, price } from '../public/js/drive/care.js';
-import { STATIONS, venueNear } from '../public/js/drive/venues.js';
+import { plotsOf, venueNear } from '../public/js/drive/venues.js';
+import { TOWNS, isTown } from '../public/js/drive/towns.js';
 import { createJudge } from '../public/js/drive/drift.js';
 import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
 import { HOMES, ROOM, SPOTS, WEST, cleanFlat, furnish, moveIn } from '../public/js/flat/rules.js';
@@ -63,11 +64,12 @@ export class Room {
   #nextId = 1;
 
   // saved — кошелёк из прошлого раза: { id, n, coins, plate }
-  join(name, look, saved = null) {
+  join(name, look, saved = null, town = 'almaty') {
     const twin = saved && [...this.players.values()].some((q) => q.wallet?.id === saved.id); // та же вкладка второй раз
     const p = {
       id: this.#nextId++,
       name: clean(name, 16) || 'Қонақ',
+      town: isTown(town) ? town : 'almaty', // по какому городу едет; помещения у всех общие
       look: cleanLook(look),
       x: (Math.random() - 0.5) * 4, z: 8, ry: Math.PI,
       sit: false, coins: saved && !twin ? saved.coins : START_COINS, plate: null,
@@ -76,7 +78,7 @@ export class Room {
       Object.defineProperty(p, 'wallet', { value: { id: saved.id, n: saved.n }, writable: true }); // наружу кошелёк не уходит
       if (saved.plate && !this.#taken(saved.plate)) p.plate = saved.plate;
     } else Object.defineProperty(p, 'wallet', { value: undefined, writable: true });
-    p.plate ??= this.#freePlate();
+    p.plate ??= this.#freePlate(TOWNS[p.town].code);
     Object.defineProperty(p, 'judge', { value: createJudge() });
     Object.defineProperty(p, 'shift', { value: createShift() });
     Object.defineProperty(p, 'owned', { value: cleanOwned(saved && !twin ? saved.owned : null), writable: true });
@@ -310,7 +312,7 @@ export class Room {
   // заправка, мойка, ремонт: m = { do, n: сколько сделать от 0 до 1 }. Только на станции
   service(id, m = {}) {
     const p = this.players.get(id);
-    if (!p?.drive || !venueNear(STATIONS, p.drive.x, p.drive.z)) return { error: 'Подъезжайте к заправке' };
+    if (!p?.drive || !venueNear(plotsOf(p.town).stations, p.drive.x, p.drive.z)) return { error: 'Подъезжайте к заправке' };
     if (!KINDS.includes(m.do) || !(m.n > 0 && m.n <= 1)) return { error: 'Такой услуги нет' };
     const cost = price(m.do, m.n, CARS[p.drive.car]?.engine.electric);
     if (p.coins < cost) return { error: `Не хватает тенге: нужно ${tg(cost)}` };

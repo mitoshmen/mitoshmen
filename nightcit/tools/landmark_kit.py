@@ -16,7 +16,7 @@ from kit3d import MATS, PARTS, ball, lathe, mat, rbox, tube
 HERE = Path(__file__).resolve().parent
 OUT = Path(sys.argv[1])  # папка для несжатых моделей
 WANT = set(sys.argv[2:])  # какие здания сохранить; пусто — все
-OUTLINES = json.loads((HERE / 'landmarks.json').read_text())
+OUTLINES = {k: v for f in sorted(HERE.glob('landmarks*.json')) for k, v in json.loads(f.read_text()).items()}  # все города
 random.seed(3)
 
 mat('lm_window', (38, 52, 66), 0.12, 0.2)

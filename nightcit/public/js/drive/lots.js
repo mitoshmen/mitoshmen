@@ -18,7 +18,7 @@ function place(group, items) {
 const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x3a3d44, 0x1a2f55, 0xdfe2e6];
 
 export async function createLots(scene, city, asphaltMap) {
-  const files = (await Promise.all(['venues', 'station'].map((name) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/${name}.glb`)))).map((f) => f.scene), models = new Map();
+  const files = (await Promise.all(['venues', 'station', ...(city.venues.some((v) => v.model === 'nightclub') ? ['nightclub'] : [])].map((name) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/${name}.glb`)))).map((f) => f.scene), models = new Map();
   const model = (name) => models.get(name) ?? models.set(name, fuse(files.map((f) => f.getObjectByName(`venue_${name}`)).find(Boolean))).get(name);
   // под навесом светло: всё между магазином и стелой ночью чуть светится само
   const { position, extra } = model('station').attributes;

@@ -1,4 +1,6 @@
 // Какой фасад у дома: по виду здания, этажности и району. Соседние дома одного квартала — одной серии, как в городе.
+import { TOWN } from './towns.js';
+
 export const dice = (x, z, n = 0) => { // постоянное «случайное» число для места на карте
   const v = Math.sin(x * 12.9898 + z * 78.233 + n * 37.719) * 43758.5453;
   return v - Math.floor(v);
@@ -7,9 +9,9 @@ export const dice = (x, z, n = 0) => { // постоянное «случайн�
 export const L = { panel: 0, brick: 1, stalin: 2, glass: 3, stone: 4, office: 5, cottage: 6, shops: 7, entrance: 8, lobby: 9, screen: 10, shops2: 11, end: 12, loft: 13, renewed: 14, ribs: 15, dark: 16, clinker: 17, white: 18, school: 19, ribbon: 20, olive: 21, tower: 22, brickhome: 23 };
 
 // старый центр: улицы от Фурманова до Байтурсынова, от Райымбека до Сатпаева
-const centre = (x, z) => x > 2700 && x < 5200 && z > -3400 && z < 500;
+const centre = { almaty: (x, z) => x > 2700 && x < 5200 && z > -3400 && z < 500, astana: (x, z) => x > -2600 && x < 1800 && z > -5600 && z < -3000, shymkent: (x, z) => Math.abs(x) < 1700 && z > -1700 && z < 2300 }[TOWN];
 // деловой юг: Аль-Фараби, Тимирязева, Есентай
-const south = (x, z) => x > 900 && z > 900;
+const south = { almaty: (x, z) => x > 900 && z > 900, astana: (x, z) => z > -2300, shymkent: () => false }[TOWN]; // в Астане — левый берег
 const pick = (r, ...list) => { // [доля, стиль]…
   for (const [k, style] of list) if ((r -= k) < 0) return style;
   return list.at(-1)[1];
@@ -19,7 +21,7 @@ const pick = (r, ...list) => { // [доля, стиль]…
 const KNOWN = [[5031, -944, L.ribbon], [5017, -1086, L.ribbon], [5078, -866, L.ribs], [4942, -934, L.tower], [4920, -977, L.olive], [4967, -880, L.brick], [4872, -933, L.olive], [4879, -856, L.stalin], [5076, -1057, L.panel], [5157, -967, L.stalin]];
 
 export function styleOf({ x, z, h, kind, area }) {
-  if (Math.abs(x - 5010) < 180 && Math.abs(z + 970) < 180) for (const [a, b, style] of KNOWN) if (Math.abs(a - x) < 3 && Math.abs(b - z) < 3) return style;
+  if (TOWN === 'almaty' && Math.abs(x - 5010) < 180 && Math.abs(z + 970) < 180) for (const [a, b, style] of KNOWN) if (Math.abs(a - x) < 3 && Math.abs(b - z) < 3) return style;
   const size = Math.abs(area), block = dice(Math.floor(x / 280), Math.floor(z / 280), 31), own = dice(x, z, 3);
   const r = own < 0.75 ? block : (own - 0.75) * 4;
   if (kind >= 6) return [L.dark, L.clinker, L.white][kind - 6]; // современный жилой комплекс: все дома в одном стиле

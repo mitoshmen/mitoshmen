@@ -1,5 +1,6 @@
-// Известные здания Алматы по разделам; ключи — как в map.json, у каждого своя модель в models/landmarks
-export const GROUPS = {
+// Известные здания по городам и разделам; ключи — как в map.json, у каждого своя модель в models/landmarks
+import { TOWN } from './towns.js';
+const ALMATY = {
   'Вузы': {
     kbtu: 'КБТУ', satbayev: 'Политех Сәтбаева', kaznu: 'КазНУ, ректорат', mitu: 'Инженерный университет',
     mitu_glass: 'Инженерный университет, стеклянный корпус', kimep: 'КИМЭП', kaznpu: 'Педуниверситет Абая', rvmk: 'Колледж РВМК', kaznmu: 'Медуниверситет Асфендиярова',
@@ -62,11 +63,61 @@ export const GROUPS = {
     element: 'Элемент Тауэр', capital: 'Капитал Тауэр', teniz: 'Теңіз Тауэрс',
   },
 };
+const ASTANA = {
+  'Главное': {
+    baiterek: 'Бәйтерек', khan_shatyr: 'Хан Шатыр', akorda: 'Ақорда', pyramid: 'Дворец мира и согласия', hazret_sultan: 'Мечеть Әзірет Сұлтан', grand_mosque: 'Соборная мечеть Астаны',
+    mosque_nur: 'Мечеть Нұр Астана', independence: 'Дворец Независимости', national_museum: 'Национальный музей', kazakh_eli: 'Монумент «Қазақ Елі»', expo_sphere: 'Сфера «Нұр Әлем», EXPO',
+  },
+  'Культура': {
+    opera_astana: 'Астана Опера', ballet: 'Астана Балет', concert_hall: 'Концертный зал «Қазақстан»', circus_astana: 'Цирк Астаны', congress: 'Конгресс-центр', arts_university: 'Университет искусств',
+    natlib_astana: 'Национальная академическая библиотека', president_library: 'Президентская библиотека', pupils_palace: 'Дворец школьников', zhastar_palace: 'Дворец «Жастар»',
+    military_museum: 'Военно-исторический музей', korme: 'Выставочный центр «Көрме»', nazarbayev_uni: 'Назарбаев Университет', enu: 'ЕНУ Гумилёва',
+  },
+  'Спорт': {
+    astana_arena: 'Астана Арена', barys_arena: 'Барыс Арена', alau: 'Ледовый дворец «Алау»', velodrome: 'Велотрек «Сарыарқа»', athletics: 'Легкоатлетический комплекс', wrestling: 'Дворец единоборств',
+  },
+  'Город': {
+    ministries: 'Дом министерств', government: 'Дом Правительства', mazhilis: 'Мәжіліс', senate: 'Сенат', supreme_court: 'Верховный суд', mfa: 'Министерство иностранных дел', defence: 'Министерство обороны',
+    arc_north: 'Дуга у Бәйтерека, север', arc_south: 'Дуга у Бәйтерека, юг', kazmedia: 'Казмедиа орталығы',
+  },
+  'Бизнес-центры': {
+    abu_dhabi: 'Абу-Даби Плаза', talan: 'Талан Тауэрс', emerald: 'Изумрудный квартал', ktz: 'Башня КТЖ', transport_tower: 'Транспорт Тауэр', kmg_a: 'Арка у Хан Шатыра, север', kmg_b: 'Арка у Хан Шатыра, юг',
+    ibc: 'Международный бизнес-центр', moskva_bc: 'Бизнес-центр «Москва»', spb_bc: 'Бизнес-центр «Санкт-Петербург»', etalon: 'Эталонный центр', forte: 'Башня банка у Достық', syganaq: 'Сығанақ', rixos_astana: 'Гостиница у бульвара',
+  },
+  'Покупки': {
+    mega_silk_way: 'Мега Силк Уэй', keruen: 'Керуен', keruen_city: 'Керуен Сити', asia_park_astana: 'Азия Парк', saryarka_mall: 'Сарыарқа', astana_mall: 'Астана Молл', ailand: 'Думан и Ailand',
+    respublika: 'Республика Плаза', artem: 'Артём', eurasia_mall: 'Евразия',
+  },
+  'Жилые комплексы': {
+    north_lights: 'Северное сияние', triumph: 'Триумф Астаны', highvill: 'Хайвил Астана', highvill_ishim: 'Хайвил Ишим', seoul: 'BI City Seoul', tokyo: 'BI City Tokyo', viva_plaza: 'Viva Plaza',
+    expo_boulevard: 'Экспо Бульвар', promenade_expo: 'Променад Экспо', expo_plaza: 'Экспо Плаза', expo_residence: 'Экспо Резиденс', triumfalny: 'Триумфальный', grandkomplex: 'Градкомплекс', infinity: 'Инфинити',
+    aqzam: 'AQZAM', sancy: 'Sancy', akbulak: 'Акбулак Ривьера', arena_towers: 'Арена Тауэрс', evolution: 'Эволюшн', capital_park: 'Капитал Парк', grand_astana: 'Гранд Астана', french_quarter: 'Французский квартал',
+    italian_quarter: 'Итальянский квартал', vivaldi: 'Вивальди', stolichny_astana: 'Столичный', zhagalau: 'Жағалау', vostok_astana: 'Премьер Палас',
+  },
+};
+const SHYMKENT = {
+  'Главное': {
+    ordabasy_monument: 'Монумент «Отан-Ана», площадь Ордабасы', akmeshit: 'Ақмешіт', opera_shymkent: 'Театр оперы и балета', circus_shymkent: 'Цирк', korme_shymkent: 'Выставочный центр «Көрме»',
+    assembly: 'Ассамблея народа Казахстана', press_museum: 'Музей жертв репрессий', akimat_shymkent: 'Акимат', fantasy_world: 'Наурыз парк',
+  },
+  'Культура': {
+    philharmonic_shymkent: 'Филармония', metallurg: 'ДК «Металлург»', dk_turkestan: 'ДК «Туркестан»', auezov_uni: 'Университет Ауэзова', tech_college: 'Колледж новых технологий',
+  },
+  'Храмы': { seitzhan_mosque: 'Мечеть Сейітжан қари', ordabasy_mosque: 'Мечеть Ордабасы', kazan_church: 'Церковь Николая Чудотворца' },
+  'Спорт': { stadium_shymkent: 'Стадион Қажымұқан', ice_shymkent: 'Ледовый дворец' },
+  'Гостиницы': { khadisha: 'Гостиница «Хадиша»', hotel_shymkent: 'Гостиница «Шымкент»', ramada_shymkent: 'Гостиница у Темірлан' },
+  'Покупки': { shymkent_plaza: 'Шымкент Плаза', mega_planet: 'Мега Планет', tsum_shymkent: 'ЦУМ', kolos: 'Колос', hyper_house: 'Гипер Хаус', rahima: 'Рахима Плаза' },
+  'Жилые комплексы': { tamerlan: 'Тамерлан Резиденс', medina: 'Медина', firkan: 'Фиркан Сити' },
+};
+const ALL = { almaty: ALMATY, astana: ASTANA, shymkent: SHYMKENT };
+export const groupsOf = (town) => ALL[town];
+export const GROUPS = ALL[TOWN];
 export const HOMES = GROUPS['Жилые комплексы'];
 export const PLACES = Object.assign({}, ...Object.values(GROUPS));
 export const groupOf = (id) => Object.keys(GROUPS).find((g) => id in GROUPS[g]);
 
 // с какого расстояния показывать большое здание, метры
-export const FAR = { rvmk: 50, apple_town: 230, amanat: 120, kausar: 120, lake_town: 130, gauhartas: 160, abay130: 150, arai: 150, legenda: 200, bulvar: 100, terra: 140, comfort_city: 190, mega_towers: 330, lumiere: 140, metropole: 290, central_avenue: 180, alfarabi27: 190, afd_plaza: 200, tengiz: 150, theatral: 80, zhastar: 140, eurasia: 120, almatym: 190, stolichny: 110, arbat: 130, exclusive_res: 120, vostochny: 130, maxima: 160, dostyk_res: 190, samal_deluxe: 90, gorky: 130, rfmsh: 80, nis: 95, nis_hbn: 115, ktl: 80, haileybury: 60, miras: 120, kis: 115, intl_school: 105, gym12: 105, gym159: 90, lyceum28: 70, gym56: 70, lyceum131: 95, lyceum178: 75, valikhanov: 95, gym138: 85, gym140: 105, gym30: 95, hotel: 175, esentai: 210, towers: 150, nurly_a: 150, mega: 230, stadium: 190, dostyk_plaza: 190, kaznu: 190, forum: 160, nbank: 130, officers: 120, pupils: 140, arena: 140, sayran: 130, esentai_mall: 140, natlib: 110, bazaar: 120, almaty_hotel: 110, arts: 120, satbayev: 170, narxoz: 150, kazgasa: 200, atakent: 160, samal_towers: 150, kaznau: 130, asia_park: 130, sputnik: 130, almaty_mall: 120, uib: 110, alt: 120, sport_academy: 110, mitu: 50, mitu_glass: 60, dku: 50, german_theatre: 55, kaznmu: 70, uyghur: 70, rams_city: 325, rams_garden: 105, esentai_city: 330, four_you: 190, gagarin_park: 90, shahristan: 200, manhattan: 110, alatau_city: 385, arena_city: 60, exclusive_opera: 60, nest_grand: 75, park_view: 50, aurora: 50, sat: 50, baykonyr: 55, ken_dala: 65, bnc: 50, ablai_plaza: 95, globus: 105, adk: 130, grand_park: 230, mega_park: 160, moskva: 140, silk_way_city: 75, promenade: 50, halyk_arena: 125, element: 50, capital: 50, teniz: 50 };
+export const FAR = { rvmk: 50, apple_town: 230, amanat: 120, kausar: 120, lake_town: 130, gauhartas: 160, abay130: 150, arai: 150, legenda: 200, bulvar: 100, terra: 140, comfort_city: 190, mega_towers: 330, lumiere: 140, metropole: 290, central_avenue: 180, alfarabi27: 190, afd_plaza: 200, tengiz: 150, theatral: 80, zhastar: 140, eurasia: 120, almatym: 190, stolichny: 110, arbat: 130, exclusive_res: 120, vostochny: 130, maxima: 160, dostyk_res: 190, samal_deluxe: 90, gorky: 130, rfmsh: 80, nis: 95, nis_hbn: 115, ktl: 80, haileybury: 60, miras: 120, kis: 115, intl_school: 105, gym12: 105, gym159: 90, lyceum28: 70, gym56: 70, lyceum131: 95, lyceum178: 75, valikhanov: 95, gym138: 85, gym140: 105, gym30: 95, hotel: 175, esentai: 210, towers: 150, nurly_a: 150, mega: 230, stadium: 190, dostyk_plaza: 190, kaznu: 190, forum: 160, nbank: 130, officers: 120, pupils: 140, arena: 140, sayran: 130, esentai_mall: 140, natlib: 110, bazaar: 120, almaty_hotel: 110, arts: 120, satbayev: 170, narxoz: 150, kazgasa: 200, atakent: 160, samal_towers: 150, kaznau: 130, asia_park: 130, sputnik: 130, almaty_mall: 120, uib: 110, alt: 120, sport_academy: 110, mitu: 50, mitu_glass: 60, dku: 50, german_theatre: 55, kaznmu: 70, uyghur: 70, rams_city: 325, rams_garden: 105, esentai_city: 330, four_you: 190, gagarin_park: 90, shahristan: 200, manhattan: 110, alatau_city: 385, arena_city: 60, exclusive_opera: 60, nest_grand: 75, park_view: 50, aurora: 50, sat: 50, baykonyr: 55, ken_dala: 65, bnc: 50, ablai_plaza: 95, globus: 105, adk: 130, grand_park: 230, mega_park: 160, moskva: 140, silk_way_city: 75, promenade: 50, halyk_arena: 125, element: 50, capital: 50, teniz: 50,
+  athletics: 120, barys_arena: 165, nazarbayev_uni: 195, khan_shatyr: 115, alau: 165, astana_arena: 135, mega_silk_way: 285, grand_mosque: 220, wrestling: 100, velodrome: 110, opera_astana: 105, saryarka_mall: 95, asia_park_astana: 105, kmg_a: 190, kmg_b: 85, ibc: 80, keruen_city: 100, triumph: 110, expo_c4: 140, defence: 180, abu_dhabi_c: 50, mfa: 110, talan: 85, military_museum: 80, respublika: 140, abu_dhabi: 115, natlib_astana: 55, abu_dhabi_b: 90, keruen: 90, rixos_astana: 90, korme: 110, ktz: 100, north_lights: 105, emerald_b: 75, emerald: 130, congress: 105, ballet: 190, expo_c2: 130, expo_c1: 125, expo_c3: 205, expo_sphere: 60, transport_tower: 50, mosque_nur: 70, forte: 90, kazmedia: 140, circus_astana: 105, ailand: 135, zhastar_palace: 60, artem: 95, akorda: 65, president_library: 50, supreme_court: 80, mazhilis: 75, senate: 60, concert_hall: 105, syganaq: 55, government: 100, moskva_bc: 70, arc_south: 270, etalon: 50, spb_bc: 50, arc_north: 230, pupils_palace: 90, pyramid: 50, astana_mall: 130, enu: 95, national_museum: 150, eurasia_mall_c: 100, eurasia_mall_b: 95, arts_university: 70, eurasia_mall: 105, independence: 120, hazret_sultan: 85, zhagalau: 250, seoul: 155, arena_towers: 330, tokyo: 165, evolution: 150, stolichny_astana: 85, expo_boulevard: 330, expo_residence: 220, expo_plaza: 170, triumfalny: 155, infinity: 205, promenade_expo: 240, viva_plaza: 60, aqzam: 60, grandkomplex: 235, akbulak: 60, french_quarter: 130, capital_park: 60, vivaldi: 95, highvill_ishim: 215, highvill: 330, italian_quarter: 70, grand_astana: 80, vostok_astana: 60, sancy: 60, akmeshit: 75, circus_shymkent: 50, hotel_shymkent: 80, opera_shymkent: 105, metallurg: 60, shymkent_plaza: 105, kolos: 75, philharmonic_shymkent: 60, ordabasy_mosque: 50, kazan_church: 50, khadisha: 85, mega_planet: 70, tsum_shymkent: 65, auezov_uni_b: 155, auezov_uni: 90, assembly: 50, ice_shymkent: 65, tech_college: 110, press_museum: 50, stadium_shymkent: 165, fantasy_world: 50, ramada_shymkent: 50, hyper_house: 55, rahima: 100, dk_turkestan: 50, korme_shymkent: 50, akimat_shymkent: 50, seitzhan_mosque: 90, medina: 60, tamerlan: 85, firkan: 80, baiterek: 130, kazakh_eli: 110, ordabasy_monument: 70 };
 // комплексы шире обычного: сколько метров от отметки до крайнего дома, чтобы не пропадали, пока мы у края
-export const WIDE = {alatau_city: 370, rams_city: 320, mega_towers: 280, esentai_city: 1070, metropole: 230};
+export const WIDE = { alatau_city: 370, rams_city: 320, mega_towers: 280, esentai_city: 1070, metropole: 230, zhagalau: 240, arena_towers: 320, expo_boulevard: 330, expo_residence: 210, promenade_expo: 230, grandkomplex: 220, highvill_ishim: 200, highvill: 390 };

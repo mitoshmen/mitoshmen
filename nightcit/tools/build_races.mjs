@@ -1,10 +1,10 @@
-// Трассы для гонок по настоящим улицам: node tools/build_races.mjs → public/almaty/races.json
+// Трассы для гонок по настоящим улицам: node tools/build_races.mjs [город] → public/<город>/races.json
 // Точки через 6 м: [x, z, высота]. start и finish — метры от начала линии, gates — отметки, которые надо проехать.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createCity } from '../public/js/drive/city.js';
 import { createNav } from '../public/js/drive/nav.js';
 
-const root = new URL('../public/almaty/', import.meta.url), city = createCity(JSON.parse(readFileSync(new URL('map.json', root)))), nav = createNav(city);
+const TOWN = process.argv[2] ?? 'almaty', root = new URL(`../public/${TOWN}/`, import.meta.url), city = createCity(JSON.parse(readFileSync(new URL('map.json', root)))), nav = createNav(city);
 const STEP = 6, BEFORE = 48, AFTER = 90, N = city.names;
 const on = (name, x, z) => { // середина ближайшего отрезка этой улицы
   let best = null, least = Infinity;
@@ -12,13 +12,32 @@ const on = (name, x, z) => { // середина ближайшего отрез
     const d = Math.hypot((s.ax + s.bx) / 2 - x, (s.az + s.bz) / 2 - z);
     if (d < least) [best, least] = [s, d];
   }
-  return { x: (best.ax + best.bx) / 2, z: (best.az + best.bz) / 2 };
+  return { x: (best.ax + best.bx) / 2, z: (best.az + best.bz) / 2, name };
 };
-const TRACKS = [
+// та же улица, но, может быть, другая сторона: берём отрезки, с которыми круг короче и без разворотов
+const tight = (vias) => {
+  const list = vias.map((v) => [v, ...city.segments.filter((s) => N[s.name] === v.name && !s.road.link && s.len > 12).map((s) => ({ x: (s.ax + s.bx) / 2, z: (s.az + s.bz) / 2, name: v.name })).filter((p) => Math.hypot(p.x - v.x, p.z - v.z) < 130)]);
+  const long = (a, b) => nav.route(a, b)?.len ?? Infinity, n = list.length, now = [...vias], cost = (i, v) => long(now[(i + n - 1) % n], v) + long(v, now[(i + 1) % n]);
+  for (let k = 0; k < 3; k++) list.forEach((some, i) => (now[i] = some.map((v) => [cost(i, v), v]).sort((a, b) => a[0] - b[0])[0][1]));
+  return now;
+};
+const TRACKS = {
+  almaty: () => [
   { id: 'mile', length: 402, via: [{ x: -138, z: 2910 }, { x: -78, z: 3520 }] },
   { id: 'ring', via: [on('Әл-Фараби даңғылы', 150, 4640), on('Розыбакиев көшесі', -100, 3300), on('Қожанов көшесі', 380, 3050)] },
   { id: 'drift', via: [on('Төле би көшесі', 4560, -1850), on('Достық даңғылы', 4800, -2050), on('Қазыбек би көшесі', 4560, -2200), on('Қонаев көшесі', 4400, -2000)] },
-];
+],
+  astana: () => [
+    { id: 'mile', length: 402, via: [on('Тұран даңғылы', -2050, 1500), on('Тұран даңғылы', -2050, 2400)] },
+    { id: 'ring', via: tight([on('Сығанақ көшесі', -300, 750), on('Қабанбай Батыр даңғылы', -1050, 300), on('Достық көшесі', -300, 300), on('Мәңгілік Ел даңғылы', 420, 500)]) },
+    { id: 'drift', via: tight([on('Ақмешіт көшесі', -200, 100), on('Қонаев көшесі', 0, -100), on('Түркістан көшесі', 100, 100), on('Достық көшесі', 0, 350)]) },
+  ],
+  shymkent: () => [
+    { id: 'mile', length: 402, via: [on('Тәуке хан даңғылы', -700, 1400), on('Тәуке хан даңғылы', 300, 1100)] },
+    { id: 'ring', via: tight([on('Тәуке хан даңғылы', 0, 1200), on('Қазыбек би көшесі', 750, 500), on('Желтоқсан көшесі', 200, 600), on('Байтұрсынұлы көшесі', -200, 700)]) },
+    { id: 'drift', via: tight([on('Төреқұлов көшесі', 700, 400), on('Қазыбек би көшесі', 750, 550), on('Желтоқсан көшесі', 600, 750), on('Дулати көшесі', 500, 550)]) },
+  ],
+}[TOWN]();
 
 function trace(via, closed) {
   const pts = [], legs = closed ? via.length : via.length - 1, streets = [];

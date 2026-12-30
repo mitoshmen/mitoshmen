@@ -1,8 +1,9 @@
-// Заведения игры на карте Алматы: где стоят, где парковка, куда попадаешь внутри.
+// Заведения игры на карте: где стоят, где парковка, куда попадаешь внутри. Помещения у всех городов общие, участки свои.
+import { TOWN } from './towns.js';
 // x, z — середина здания, h — куда смотрит фасад; w, d — участок; edge — от середины до края дороги.
 // room — помещение в городской сцене, at — место сразу за дверью, yaw — куда смотрит камера.
 const venue = (v) => ({ venue: true, edge: v.d / 2 + 24, ...v });
-export const VENUES = [
+const ALMATY = [
   venue({ id: 'club', title: 'Клуб «БХБ»', about: 'Құрманғазы көшесі: танцпол, бар, VIP', x: 4941.9, z: -761.5, h: -3.037, w: 42, d: 34, room: [-46, 27, -12, 57], at: [-18.5, 42], yaw: Math.PI / 2 }),
   venue({ id: 'hall', title: 'Тойхана «Шаңырақ»', about: 'той с тамадой', x: 2314.1, z: 2519.3, h: 0.788, w: 50, d: 38, room: [-13, -40, 13, -20], at: [0, -26], yaw: 0 }),
   venue({ id: 'library', title: 'Кітапхана', about: 'стихи Абая', x: 2391.7, z: -262.7, h: -3.05, w: 48, d: 34, room: [-29, -13, -9, 5], at: [-14.5, -4], yaw: Math.PI / 2 }),
@@ -14,7 +15,7 @@ export const VENUES = [
 
 // Заправки с мойкой и СТО: места нашёл tools/find_stations.mjs, модель — station() в tools/build_venues.py
 const station = (v) => venue({ station: true, model: 'station', title: `АЗС, ${v.street}`, about: 'бензин, мойка, СТО', w: 40, d: 14, ...v });
-export const STATIONS = [
+const PUMPS = [
   station({ id: 'azs1', street: 'Әуезов көшесі', x: 760.3, z: 537.3, h: 1.669 }),
   station({ id: 'azs2', street: 'Шығыс айналма жолы', x: 7394.8, z: -3405, h: 1.434 }),
   station({ id: 'azs3', street: 'Керей-Жәнібек хандар көшесі', x: 7257.7, z: 4577.9, h: -1.093 }),
@@ -26,6 +27,50 @@ export const STATIONS = [
   station({ id: 'azs9', street: 'Луганский көшесі', x: 5570.1, z: 569.3, h: 1.984 }),
   station({ id: 'azs10', street: 'Саин көшесі', x: -3183.9, z: 2648.2, h: 2.16 }),
 ];
+// участки в Астане и Шымкенте: свободные места у настоящих улиц, на карте города заведений с такими именами там нет
+const sited = (spots) => spots.map(({ id, ...at }) => ({ ...ALMATY.find((v) => v.id === id), ...at }));
+const PLOTS = {
+  almaty: { venues: ALMATY, stations: PUMPS },
+  astana: {
+    venues: sited([
+      { id: 'club', model: 'nightclub', img: 'nightclub', title: 'Ночной клуб', about: 'Қабанбай батыр: танцпол, бар, VIP', x: -1168.5, z: 783.4, h: -1.682 },
+      { id: 'hall', x: -1633.1, z: -2.6, h: -0.268 },
+      { id: 'library', x: 2302.2, z: 462.3, h: 2.737 },
+      { id: 'cinema', x: -1762.3, z: 3612.4, h: 1.348 },
+      { id: 'games', x: 747.9, z: -3170.7, h: 2.687 },
+      { id: 'park', x: -635.7, z: -1781.4, h: 1.198 },
+    ]),
+    stations: [
+      station({ id: 'azs1', street: 'Түркістан көшесі', x: 151.2, z: 411.6, h: -1.807 }),
+      station({ id: 'azs2', street: 'Сығанақ көшесі', x: -3306.5, z: 70.1, h: 2.96 }),
+      station({ id: 'azs3', street: 'Тұрар Рысқұлов көшесі', x: -1563.7, z: 4975.8, h: 2.905 }),
+      station({ id: 'azs4', street: 'Қаныш Сәтбаев көшесі', x: 2788.4, z: -2270.4, h: -1.126 }),
+      station({ id: 'azs5', street: 'Ықылас Дүкенұлы көшесі', x: -764.3, z: -5396.9, h: -2.956 }),
+      station({ id: 'azs6', street: 'Жұмекен Нәжімеденов көшесі', x: 4586, z: 1555.6, h: -0.243 }),
+      station({ id: 'azs7', street: 'Керей, Жәнібек хандар көшесі', x: 1635.1, z: 2917, h: 2.436 }),
+    ],
+  },
+  shymkent: {
+    venues: sited([
+      { id: 'club', model: 'nightclub', img: 'nightclub', title: 'Ночной клуб', about: 'Рысқұлбеков көшесі: танцпол, бар, VIP', x: -579.4, z: 159.8, h: 1.265 },
+      { id: 'hall', x: 1288.4, z: -1507.7, h: 1.263 },
+      { id: 'library', x: -1006.5, z: 371.8, h: -1.161 },
+      { id: 'cinema', x: -1033.3, z: 1391.3, h: -0.751 },
+      { id: 'games', x: 401.7, z: 1632, h: -1.858 },
+      { id: 'park', x: 1267.3, z: -2152.3, h: -1.489 },
+    ]),
+    stations: [
+      station({ id: 'azs1', street: 'Төреқұлов көшесі', x: 63, z: 278.7, h: 2.836 }),
+      station({ id: 'azs2', street: 'улица Гагарина', x: -5325.8, z: -716.9, h: 2.482 }),
+      station({ id: 'azs3', street: 'улица Шаяхметова', x: 3584.7, z: -2192.4, h: -1.824 }),
+      station({ id: 'azs4', street: 'Сайрамская улица', x: 3222.9, z: 2948.8, h: -2.67 }),
+      station({ id: 'azs5', street: 'улица Исмаилова', x: -2535.9, z: 2840.9, h: 2.957 }),
+      station({ id: 'azs6', street: 'Шұбаркөл көшесі', x: -6.1, z: -4856.4, h: 2.825 }),
+    ],
+  },
+};
+export const plotsOf = (town) => PLOTS[town] ?? PLOTS.almaty;
+export const { venues: VENUES, stations: STATIONS } = plotsOf(TOWN);
 export const ISLANDS = [[-7, 17, 5.2, 1.1], [7, 17, 5.2, 1.1]]; // колонки: в них упирается машина
 
 // точка участка в координатах карты: a — вправо от фасада, b — вперёд, к дороге

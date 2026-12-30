@@ -1,12 +1,13 @@
-// Где продаются квартиры: node tools/build_flats.mjs окна.json → public/almaty/flats.json
+// Где продаются квартиры: node tools/build_flats.mjs окна.json [город] → public/<город>/flats.json
 // окна.json пишет tools/build_homes.py. Берём лоджии, которые видно с улицы: их свет заметят прохожие.
 // Дом: { door: [x, z] у подъезда, road: [x, z] где встать на машине, spots: [[x, y, z, нормаль x, z, ширина, высота, этаж]] }
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createCity } from '../public/js/drive/city.js';
 import { HOMES } from '../public/js/flat/rules.js';
 
-const root = new URL('../public/almaty/', import.meta.url), city = createCity(JSON.parse(readFileSync(new URL('map.json', root)))), windows = JSON.parse(readFileSync(process.argv[2])), SPOTS = 20, out = {};
-for (const { id, price } of HOMES) {
+const TOWN = process.argv[3] ?? 'almaty', root = new URL(`../public/${TOWN}/`, import.meta.url), city = createCity(JSON.parse(readFileSync(new URL('map.json', root)))), windows = JSON.parse(readFileSync(process.argv[2])), SPOTS = 20, out = {};
+for (const { id, price, house, town } of HOMES) {
+  if (house || town !== TOWN) continue;
   const [, mx, mz] = city.data.marks.find((m) => m[0] === id);
   const stacks = windows[id].map(([x, z, nx, nz, w, y0, h, lift, floors]) => {
     const p = { x: mx + x, z: mz + z, nx, nz, w, y0, h, lift, floors, road: null, open: 0 };

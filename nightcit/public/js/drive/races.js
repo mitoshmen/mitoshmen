@@ -10,6 +10,8 @@ export const RIVALS = [ // боты на свободные места: от с�
   { name: 'Бот Әлия', kind: 'tseshka', color: 0xe9ecf2, power: 7, top: 52, grip: 4.4, points: [1000, 2000] },
   { name: 'Бот Тимур', kind: 'semerka', color: 0x1d4fa8, power: 9.6, top: 60, grip: 5.4, points: [1800, 3200] },
 ];
+// под каким именем рекорд лежит в кошельке: трассы в городах разные
+export const bestKey = (id, town = 'almaty') => (town === 'almaty' ? id : `${id}-${town}`);
 export const better = (id, a, b) => (RACES[id].points ? a > b : a < b);
 export const showScore = (id, v) => (RACES[id].points ? `${v} очков` : `${Math.floor(v / 60000) ? `${Math.floor(v / 60000)}:` : ''}${((v % 60000) / 1000).toFixed(2).padStart(v >= 60000 ? 5 : 1, '0').replace('.', ',')}`);
 // первое место — весь приз, дальше меньше; за дрифт платят ещё и по очкам

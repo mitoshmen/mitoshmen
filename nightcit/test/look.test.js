@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { createCity } from '../public/js/drive/city.js';
-import { FAR, GROUPS, PLACES, groupOf } from '../public/js/drive/places.js';
+import { FAR, GROUPS, PLACES, groupOf, groupsOf } from '../public/js/drive/places.js';
 import { L, styleOf } from '../public/js/drive/style.js';
 
 const city = createCity(JSON.parse(readFileSync(new URL('../public/almaty/map.json', import.meta.url))));
@@ -57,7 +57,8 @@ test('у каждого известного здания есть отметк�
   }
   for (const id of Object.keys(PLACES)) assert.ok(marks.includes(id) && file(`img/places/${id}.webp`) && groupOf(id), id);
   assert.equal(Object.values(GROUPS).reduce((n, g) => n + Object.keys(g).length, 0), Object.keys(PLACES).length);
-  for (const id of Object.keys(FAR)) assert.ok(PLACES[id], id);
+  const all = Object.assign({}, ...['almaty', 'astana', 'shymkent'].flatMap((t) => Object.values(groupsOf(t))));
+  for (const id of Object.keys(FAR)) assert.ok(all[id] || file(`models/landmarks/${id}.glb`), id);
 });
 
 test('известные здания не стоят на дорогах, и рядом есть откуда на них смотреть', () => {

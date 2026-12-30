@@ -111,7 +111,7 @@ if (face.y < 0.6) {
   diffuseColor.rgb *= mix(vec3(0.7, 0.68, 0.66), vec3(1.0), smoothstep(-0.4, 2.6, vSpot.y + stain));
   totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.7, 0.4) * night * 0.55 * exp(-max(0.0, vSpot.y) / 13.0) * (0.55 + 0.45 * cos(u * 0.9)); // вечерняя подсветка снизу
 } else diffuseColor.rgb *= 0.92 + 0.12 * cloud(vSpot.xz * 0.5);`;
-const ANNEX = /^(esentai_[bc]|mega_(zebra|box))$/; // корпуса рядом с главным зданием: площадь у них общая
+const ANNEX = /^(esentai_[bc]|mega_(zebra|box)|expo_c[1-4]|abu_dhabi_[bc]|(emerald|eurasia_mall|auezov_uni|ministries)_b|eurasia_mall_c)$/; // корпуса рядом с главным зданием: площадь у них общая
 // известные здания (tools/build_landmarks.py): каждое в своём файле и грузится, когда к нему подъезжают
 function landmarks(scene, city, ready) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), stuff = new Map(), square = createSquares(city); // stuff — материалы, общие для всех зданий

@@ -7,6 +7,7 @@ import { light } from './streets.js';
 import { AIR, air } from './season.js';
 import { lacquer } from './lacquer.js';
 import { shades } from './trees.js';
+import { town } from './towns.js';
 
 const DAY = { top: 0x3f7cc4, low: 0xd3dbe2 }, DUSK = { top: 0x3b4a86, low: 0xf0a878 }, NIGHT = { top: 0x0b1020, low: 0x393a48 }; // зимой ночное небо над городом рыжее: облака подсвечены снизу
 const c = (hex) => new THREE.Color(hex);
@@ -128,7 +129,8 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
   const ridge = new THREE.Mesh(slopes, cover), rock = [{ material: cover, own: cover.color.clone() }];
   ridge.renderOrder = 8;
   range.add(ridge);
-  scene.add(range);
+  range.scale.y = town.tall; // в степи гор нет, у Шымкента они ниже
+  if (town.tall) scene.add(range);
 
   const hemi = new THREE.HemisphereLight(0xffffff, 0x9aa2b4, 1), sun = new THREE.DirectionalLight(0xffffff, 1);
   scene.add(hemi, sun, sun.target);

@@ -15,7 +15,7 @@ export const SLOTS = [
   { id: 'walls', title: 'Стены', items: [['Белые'], ['Тёплые', 3000, 0xd9c3a5], ['Зелёные', 4500, 0x35513f], ['Графит', 4500, 0x4a4e57], ['Кирпич', 9000, 0xa8604a]] },
   { id: 'floor', title: 'Пол', items: [['Ламинат', 0, 0xb99a74], ['Дуб ёлочкой', 6000, 0x9a6b3f], ['Бетон', 4500, 0x8f9194], ['Мрамор', 13500, 0xe9e6e0]] },
 ];
-// жилые комплексы и частные дома (со своим названием). Названия комплексов — drive/places.js, окна и двери — almaty/flats.json.
+// жилые комплексы и частные дома (со своим названием). Названия комплексов — drive/places.js, окна и двери — <город>/flats.json.
 // Новые дописывать только в конец: номер в списке хранится у игроков
 // третье число — класс (CLASSES): от него отделка, планировка и вид комнаты
 export const HOMES = [
@@ -23,7 +23,12 @@ export const HOMES = [
   ['mega_towers', 560_000, 1], ['kausar', 800_000, 2], ['metropole', 950_000, 2], ['samal_deluxe', 1_200_000, 2], ['alfarabi27', 2_200_000, 3], ['exclusive_res', 3_500_000, 3],
   ['dom_nikolaev', 700_000, 4, 'Дом у Николаева'], ['dom_prokofiev', 900_000, 4, 'Дом у Прокофьева'], ['dom_nurpeisov', 1_400_000, 4, 'Дом у Нурпеисова'],
   ['dom_sandyktas', 2_000_000, 5, 'Дом у Сандыктаса'], ['dom_azerbaev', 3_800_000, 5, 'Дом у Азербаева'], ['dom_olympic', 5_500_000, 5, 'Дом у Олимпийской'],
-].map(([id, price, cls, house]) => ({ id, price, cls, house }));
+  ['zhagalau', 230_000, 0, '', 'astana'], ['expo_residence', 340_000, 0, '', 'astana'], ['expo_boulevard', 520_000, 1, '', 'astana'], ['highvill', 640_000, 1, '', 'astana'],
+  ['infinity', 1_100_000, 2, '', 'astana'], ['highvill_ishim', 1_400_000, 2, '', 'astana'], ['viva_plaza', 2_800_000, 3, '', 'astana'],
+  ['dom_zengir', 1_100_000, 4, 'Дом на Зеңгір', 'astana'], ['dom_beisekova', 4_200_000, 5, 'Дом у Бейсековой', 'astana'],
+  ['medina', 150_000, 0, '', 'shymkent'], ['tamerlan', 320_000, 1, '', 'shymkent'], ['firkan', 650_000, 2, '', 'shymkent'],
+  ['dom_tolstoy', 600_000, 4, 'Дом у Толстого', 'shymkent'], ['dom_tauke', 2_400_000, 5, 'Дом у Тәуке хана', 'shymkent'],
+].map(([id, price, cls, house, town = 'almaty']) => ({ id, price, cls, house, town }));
 export const CLASSES = ['Эконом', 'Комфорт', 'Бизнес', 'Элит', 'Дом', 'Особняк'];
 export const SPOTS = 20; // квартир в каждом комплексе, домов на каждой улице
 export const EMPTY = SLOTS.map(() => 0);

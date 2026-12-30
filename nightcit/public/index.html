@@ -24,6 +24,7 @@
   <h1>Night<b>Cit</b></h1>
   <div class="account-line" hidden><span></span><button type="button">Войти</button></div>
   <input id="name" maxlength="16" placeholder="Ваше имя" autocomplete="nickname">
+  <div class="row" id="towns" role="radiogroup" aria-label="Город"></div>
   <div id="options"></div>
   <button id="enter" disabled>Загрузка…</button>
 </form>
@@ -183,7 +184,7 @@
   <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, моргнуть G, коробка 1 — R, 2 — N, 3 — D, дрифт F, телефон O, радио R, камера C, взгляд назад B, сигнал H, карта M. Подходит и геймпад.</p>
 </section>
 <div id="d-newyear" role="status" hidden></div>
-<section id="drive" aria-label="Езда по Алматы" hidden>
+<section id="drive" aria-label="Езда по городу" hidden>
   <div id="d-head">
     <output id="d-fps" hidden></output>
     <canvas id="minimap" width="220" height="220" role="button" aria-label="Открыть карту"></canvas>
@@ -303,7 +304,7 @@
   <header><h2>Погода</h2><button id="weather-close" type="button" aria-label="Закрыть">✕</button></header>
   <p id="weather-now"></p>
   <h3>На улице</h3>
-  <div class="row" id="weather-kinds" data-set="weather" role="radiogroup" aria-label="Погода"><button type="button" role="radio" data-value="auto">Как в Алматы сейчас</button><button type="button" role="radio" data-value="clear">Без снегопада</button><button type="button" role="radio" data-value="snow">Снег</button><button type="button" role="radio" data-value="sleet">Снег с дождём</button><button type="button" role="radio" data-value="blizzard">Метель</button></div>
+  <div class="row" id="weather-kinds" data-set="weather" role="radiogroup" aria-label="Погода"><button type="button" role="radio" data-value="auto">Как в городе сейчас</button><button type="button" role="radio" data-value="clear">Без снегопада</button><button type="button" role="radio" data-value="snow">Снег</button><button type="button" role="radio" data-value="sleet">Снег с дождём</button><button type="button" role="radio" data-value="blizzard">Метель</button></div>
   <p>Выбор виден только вам, у друзей своя погода.</p>
   <p id="weather-real"></p>
   <p>Погода: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></p>
@@ -367,7 +368,7 @@
   <div class="row"><button id="radio-power" type="button">Включить</button><input id="radio-volume" type="range" min="0" max="100" step="5" data-level="radio" aria-label="Громкость радио"><output></output></div>
   <p id="radio-note" role="status"></p>
 </section>
-<section id="citymap" class="sheet" aria-label="Карта Алматы" hidden>
+<section id="citymap" class="sheet" aria-label="Карта города" hidden>
   <header><form id="map-find" role="search"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M21 35a14 14 0 1 0 0-28 14 14 0 0 0 0 28ZM31 31l10 10"/></svg><input id="map-q" type="search" enterkeyhint="search" placeholder="Место или улица" aria-label="Куда едем: место или улица" autocomplete="off" maxlength="60"><button id="map-clear" type="button" aria-label="Стереть" hidden>✕</button></form><b id="map-jams"></b><button id="map-close" type="button" aria-label="Закрыть">✕</button></header>
   <div id="map-hits" hidden></div>
   <div id="map-frame"><canvas id="map-big"></canvas><div><button id="map-in" type="button" aria-label="Ближе">+</button><button id="map-out" type="button" aria-label="Дальше">−</button></div></div>
@@ -378,6 +379,8 @@
     <details id="map-steps"><summary>Повороты по пути</summary><ol id="map-list"></ol></details>
   </div>
   <div id="map-trips" hidden></div>
+  <h3>Город</h3>
+  <div id="map-towns"></div>
   <h3>Места</h3>
   <div id="map-groups" role="group" aria-label="Раздел"></div>
   <div id="map-places"></div>

@@ -1,4 +1,5 @@
 // Работа в городе: такси и доставка. Выходим на линию → приходит заказ → едем за ним → везём → получаем тенге.
+import { TOWN } from './towns.js';
 import { CLASSES, FED, classOf, tg } from '../money.js';
 import { offOf } from './physics.js';
 import * as THREE from 'three';
@@ -126,7 +127,7 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
   }
   function* invite() {
     const p = here(), me = car(), food = on === 'food';
-    const [hx, hz] = city.data.hill, tour = on === 'tour', far = tour && Math.hypot(hx - p.x, hz - p.z) > 3800; // туристов ищем поближе к горе
+    const [hx, hz] = city.data.hill ?? [0, 0], tour = on === 'tour', far = tour && Math.hypot(hx - p.x, hz - p.z) > 3800; // туристов ищем поближе к горе
     const from = yield* handy(me, () => (far ? doorstep(city, hx, hz, 700, 2600) : doorstep(city, p.x, p.z, 250, 1500, { shop: food }) ?? doorstep(city, p.x, p.z, 200, 3500, { shop: food })));
     const to = tour ? from && lookout(city, hill) : from && (yield* handy({ x: from.x, z: from.z }, () => doorstep(city, from.x, from.z, food ? 700 : 900, food ? 2800 : 4200)));
     if (!to || !on) return void (next = clock + 6);
@@ -208,7 +209,7 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
   // ---------- что на экране ----------
   function sheet() {
     const level = classOf(car()?.kind);
-    $('work-fed').textContent = well() ? 'Вы сыты: заказы на 10% дороже' : 'Поешьте в БХБ или Event Bar: сытому платят на 10% больше';
+    $('work-fed').textContent = well() ? 'Вы сыты: заказы на 10% дороже' : `Поешьте ${TOWN === 'almaty' ? 'в БХБ или Event Bar' : 'в клубе'}: сытому платят на 10% больше`;
     for (const kind of ['taxi', 'food', 'tour']) {
       const { n, sum, stars } = stats[kind], b = $(`work-${kind}`);
       b.ariaPressed = String(on === kind);
@@ -393,6 +394,7 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
   $('work-taxi').onclick = () => shift('taxi');
   $('work-food').onclick = () => shift('food');
   $('work-tour').onclick = () => shift('tour');
+  $('work-tour').hidden = !city.data.hill; // туры в горы есть там, где есть гора
   $('offer-yes').onclick = accept;
   $('offer-no').onclick = () => decline();
   $('job-drop').onclick = () => drop('Заказ отменён');
