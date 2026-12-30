@@ -6,7 +6,7 @@ import { busy, piled, share } from './jams.js';
 const PACE = [16.5, 13.5, 11], SPACING = [95, 120, 190], DENSE = [13, 17, 60];
 const CRAWL = 0.62; // на сколько падает скорость, когда улица забита полностью
 // чаще те, кого в Алматы больше
-export const FLEET = ['sorokovka', 'kobalt', 'korolla', 'nexia', 'kruzak', 'oktasha', 'akcent', 'zhiga', 'rafik', 'onix', 'malibu', 'sonat', 'eshka', 'dvadtsatka', 'tulpar', 'kobalt', 'qulan', 'sorokovka', 'matiz', 'chetverka', 'korolla', 'ikspyat', 'nexia', 'qaisar', 'semerka', 'akcent', 'tseshka', 'bestik', 'kruzak', 'kobalt', 'malibu', 'rafik', 'altai'];
+export const FLEET = ['sorokovka', 'kobalt', 'bestik', 'nexia', 'sonat', 'korolla', 'kruzak', 'oktasha', 'akcent', 'zhiga', 'rafik', 'onix', 'malibu', 'bestik', 'eshka', 'dvadtsatka', 'tulpar', 'kobalt', 'qulan', 'sorokovka', 'matiz', 'chetverka', 'korolla', 'ikspyat', 'nexia', 'qaisar', 'semerka', 'akcent', 'tseshka', 'bestik', 'kruzak', 'kobalt', 'malibu', 'rafik', 'altai'];
 export const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7a0f18, 0x1b3560, 0xd8d2c2, 0x2f5d4a, 0x5b2333];
 
 const REACT = 1.1, SLIDE = 0.34; // поворотник до перестроения, секунды; полос в секунду

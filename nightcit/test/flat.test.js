@@ -39,7 +39,7 @@ test('вещь покупают один раз, потом переставля
 
 test('квартира и вещи сохраняются в подписанном кошельке', () => {
   const w = new Wallet('ключ'), r = new Room(), p = r.join('Хозяин');
-  p.coins = 5e5;
+  p.coins = 1e6;
   assert.equal(r.flat(p.id, { do: 'buy', jk: 2 }).price, HOMES[2].price);
   r.flat(p.id, { do: 'item', slot: 3, item: 3 });
   const again = new Room().join('Хозяин', {}, w.open(w.save(p)));

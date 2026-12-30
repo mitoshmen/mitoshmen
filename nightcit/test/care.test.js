@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FRESH, KINDS, PRICES, cleanCare, hurt, knock, need, price, pull, wear } from '../public/js/drive/care.js';
+import { CAN, FRESH, cleanCare, hurt, knock, need, price, pull, tankOf, wear } from '../public/js/drive/care.js';
 import { ISLANDS, STATIONS, VENUES, lot, spotOf, venueNear } from '../public/js/drive/venues.js';
+import { CARS } from '../public/js/drive/physics.js';
+import { FREE } from '../public/js/money.js';
+import { fare } from '../public/js/drive/orders.js';
 import { createCity } from '../public/js/drive/city.js';
 import { Room, START_COINS } from '../lib/room.js';
 
@@ -21,28 +24,42 @@ test('бак, грязь и удары считаются, но машина в�
   assert.deepEqual(cleanCare({ fuel: 'x', dirt: 9, harm: -1 }), { fuel: FRESH.fuel, dirt: 1, harm: 0, dents: [] });
 });
 
-test('цена зависит от того, сколько сделать', () => {
-  for (const kind of KINDS) assert.equal(price(kind, 1), PRICES[kind]);
-  assert.equal(price('fix', 1), 0, 'ремонт бесплатный');
+test('бензин продают литрами, ремонт стоит денег, на дороге дороже', () => {
+  for (const kind of Object.keys(CARS)) assert.ok(tankOf(kind).litres >= 35 && tankOf(kind).range > 40_000, kind);
+  const t = tankOf('sorokovka');
+  assert.equal(price('fuel', 10 / t.litres, 'sorokovka'), 10 * t.price);
+  assert.ok(price('fuel', 1, 'kruzak') > price('fuel', 1, 'matiz') * 3, 'у внедорожника бак больше');
+  assert.ok(price('fix', 1, 'qaisar') > price('fix', 1, 'nexia') * 2, 'дорогую машину чинить дороже');
+  assert.ok(price('fix', 0.2, 'nexia', { dents: 3 }) > price('fix', 0.2, 'nexia'), 'вмятины считаются');
+  assert.ok(price('fix', 0.2, 'nexia', { out: true }) > price('fix', 0.2, 'nexia') * 1.5);
   assert.ok(!hurt(cleanCare(null)) && hurt({ harm: 0.3, dents: [] }) && hurt({ harm: 0, dents: [[1]] }));
-  assert.equal(price('fuel', 0.5), PRICES.fuel / 2);
-  assert.ok(price('fuel', 0.5, true) < price('fuel', 0.5));
   assert.equal(need({ fuel: 0.25, dirt: 0.5, harm: 0.1 }, 'fuel'), 0.75);
 });
 
-test('сервер берёт деньги только на станции', () => {
-  const r = new Room(), p = r.join('Водитель'), at = spotOf(STATIONS[0], 0, 20);
-  assert.ok(r.service(p.id, { do: 'fuel', n: 1 }).error);
+test('работы хватает и на бензин, и на жизнь', () => {
+  for (const kind of FREE) { // полбака пути пустым, полбака с пассажиром
+    const { range } = tankOf(kind), earned = (range / 2 / 3000) * fare('taxi', 3000 / 1.35);
+    assert.ok(price('fuel', 1, kind) < earned * 0.45, `${kind}: бензин ${price('fuel', 1, kind)}, заработок ${Math.round(earned)}`);
+  }
+});
+
+test('сервер берёт деньги на станции, а на дорогу едут только мастер и канистра', () => {
+  const r = new Room(), p = r.join('Водитель'), at = spotOf(STATIONS[0], 0, 20), litres = tankOf('sorokovka').litres;
+  assert.ok(r.service(p.id, { do: 'fuel', n: 0.1 }).error, 'без машины');
   r.drive(p.id, { x: 0, z: 0, h: 0, car: 'sorokovka' });
   assert.match(r.service(p.id, { do: 'fuel', n: 1 }).error, /заправк/);
+  assert.match(r.service(p.id, { do: 'wash', n: 1 }).error, /заправк/);
+  const can = r.service(p.id, { do: 'fuel', n: CAN / litres }).price;
+  assert.equal(can, price('fuel', CAN / litres, 'sorokovka', { out: true }));
+  assert.equal(p.coins, START_COINS - can);
   r.drive(p.id, { ...at, h: 0, car: 'sorokovka' });
-  assert.equal(r.service(p.id, { do: 'fuel', n: 0.5 }).price, 3000);
-  assert.equal(p.coins, START_COINS - 3000);
-  assert.equal(r.service(p.id, { do: 'fix', n: 1 }).price, 0);
+  p.coins = 50_000;
+  assert.equal(r.service(p.id, { do: 'fix', n: 0, dents: 2 }).price, price('fix', 0, 'sorokovka', { dents: 2 }));
+  assert.equal(r.service(p.id, { do: 'fuel', n: 0.5 }).price, price('fuel', 0.5, 'sorokovka'));
   p.coins = 20;
   assert.match(r.service(p.id, { do: 'fuel', n: 1 }).error, /Не хватает/);
   p.coins = 70;
-  for (const m of [{ do: 'gold', n: 1 }, { do: 'fuel', n: -1 }, { do: 'fuel', n: 5 }, { do: 'fuel', n: 'x' }, { do: '__proto__', n: 1 }, {}]) assert.match(r.service(p.id, m).error, /нет/);
+  for (const m of [{ do: 'gold', n: 1 }, { do: 'fuel', n: -1 }, { do: 'fuel', n: 5 }, { do: 'fuel', n: 'x' }, { do: 'fuel', n: 0 }, { do: 'fix', n: 0, dents: 99 }, { do: 'fix', n: 0, dents: 0.5 }, { do: '__proto__', n: 1 }, {}]) assert.match(r.service(p.id, m).error, /нет/);
   assert.equal(p.coins, 70);
 });
 

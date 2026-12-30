@@ -1,6 +1,6 @@
 import { FED, LIMIT, START, buyBiz, buyCar, classOf, CLASSES, cleanBiz, cleanDay, collect, earn, greet, ownsCar, repay, sellCar, tg } from '../public/js/money.js';
 import { CARS, isCar, offOf } from '../public/js/drive/physics.js';
-import { KINDS, price } from '../public/js/drive/care.js';
+import { CAN, KINDS, price, tankOf } from '../public/js/drive/care.js';
 import { plotsOf, venueNear } from '../public/js/drive/venues.js';
 import { TOWNS, isTown } from '../public/js/drive/towns.js';
 import { createJudge } from '../public/js/drive/drift.js';
@@ -309,12 +309,13 @@ export class Room {
     return guests.map((p) => p.id);
   }
 
-  // заправка, мойка, ремонт: m = { do, n: сколько сделать от 0 до 1 }. Только на станции
+  // заправка, мойка, ремонт: m = { do, n: сколько сделать от 0 до 1, dents }. На дороге — только мастер и канистра, дороже
   service(id, m = {}) {
     const p = this.players.get(id);
-    if (!p?.drive || !venueNear(plotsOf(p.town).stations, p.drive.x, p.drive.z)) return { error: 'Подъезжайте к заправке' };
-    if (!KINDS.includes(m.do) || !(m.n > 0 && m.n <= 1)) return { error: 'Такой услуги нет' };
-    const cost = price(m.do, m.n, CARS[p.drive.car]?.engine.electric);
+    if (!KINDS.includes(m.do) || !(m.n >= 0 && m.n <= 1) || !Number.isInteger(m.dents ?? 0) || m.dents < 0 || m.dents > 9 || !(m.n > 0 || (m.do === 'fix' && m.dents > 0))) return { error: 'Такой услуги нет' };
+    const car = p?.drive?.car, out = !!car && !venueNear(plotsOf(p.town).stations, p.drive.x, p.drive.z);
+    if (!car || (out && (m.do === 'wash' || (m.do === 'fuel' && m.n * tankOf(car).litres > CAN + 0.01)))) return { error: 'Подъезжайте к заправке' };
+    const cost = price(m.do, m.n, car, { dents: m.do === 'fix' ? m.dents ?? 0 : 0, out });
     if (p.coins < cost) return { error: `Не хватает тенге: нужно ${tg(cost)}` };
     p.coins -= cost;
     return { price: cost };

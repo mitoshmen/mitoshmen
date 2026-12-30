@@ -240,7 +240,7 @@ function settled(name, empty = false) {
     turn.getNormalMatrix(o.matrixWorld);
     for (let i = 0; i < n; i++) {
       p.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld).toArray(at, i * 3);
-      inside[i] = Math.abs(p.x) < 0.31 && p.y < 0.1 && (p.z < 0 ? p.y > -0.8 && p.z > -1.05 : p.z < 0.33 && p.y > -0.6);
+      inside[i] = Math.abs(p.x) < 0.29 && (p.z < 0 ? p.y < 0.1 && p.y > -0.8 && p.z > -1.05 : p.y < -0.12 && p.z < 0.33 && p.y > -0.6);
       p.fromBufferAttribute(normal, i).applyMatrix3(turn).normalize().toArray(way, i * 3);
     }
     o.geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
@@ -261,13 +261,14 @@ function settled(name, empty = false) {
   kit.userData.settled = true;
   return kit.clone();
 }
+export const LIFT = 0.075; // руль выше, чем в моделях: приборы видны сквозь него, как у настоящего водителя
 export async function makeCockpit(kind, { dials, media, radio, phone }, mirrors, tints) {
-  const { cabin } = CARS[kind], { drop, tilt: lean, tree: hung, phone: hold } = CABINS[cabin], classic = cabin === 'classic', name = { modern: 'cockpit' }[cabin] ?? `cockpit_${cabin}`, lights = [];
+  const { cabin } = CARS[kind], { drop, tilt: lean, tree: hung, phone: hold, lift } = CABINS[cabin], classic = cabin === 'classic', name = { modern: 'cockpit' }[cabin] ?? `cockpit_${cabin}`, lights = [];
   await Promise.all([load(`cabins/${cabin}`), load('cabins/mirrors'), load('cabins/driver')]);
   const root = new THREE.Group(), wheel = new THREE.Group(), tilt = new THREE.Group();
   root.add(settled(name, true));
   wheel.add(settled(name.replace('cockpit', 'steering')));
-  tilt.position.set(0, -drop, 0.52);
+  tilt.position.set(0, (lift ?? LIFT) - drop, 0.52);
   tilt.rotation.x = -lean;
   root.add(tilt.add(wheel));
   const driver = createDriver({ kit: (n) => settled(n), root, tilt, steering: wheel, ...tints });

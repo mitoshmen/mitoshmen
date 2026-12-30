@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BACK, BONUS, BUSINESS, FREE, GARAGE, LOAN, MENU, START, buyCar, cleanCars, earn, firstPay, income, loanFor, packCars, perHour, priceOfCar } from '../public/js/money.js';
 import { CARS } from '../public/js/drive/physics.js';
+import { HOMES } from '../public/js/flat/rules.js';
 import { Room } from '../lib/room.js';
 import { Wallet } from '../lib/wallet.js';
 import { unpack } from '../lib/wallet.js';
@@ -11,7 +12,7 @@ const HOUR = 3600e3;
 test('у каждой машины есть цена и класс, начать можно без денег', () => {
   assert.deepEqual(Object.keys(GARAGE).sort(), Object.keys(CARS).sort());
   assert.ok(FREE.length >= 3 && Object.values(GARAGE).every(([, cls]) => cls >= 0 && cls < 3));
-  assert.ok(START + fare('taxi', 2500) * 2 > firstPay(90_000), 'первый кредит — после нескольких поездок');
+  assert.ok(START + fare('taxi', 2500) * 2 > firstPay(priceOfCar('chetverka')), 'первый кредит — после нескольких поездок');
 });
 
 test('машину покупают сразу или в кредит, продают дешевле', () => {
@@ -20,12 +21,12 @@ test('машину покупают сразу или в кредит, прод�
   for (const kind of ['nexia', 'kuzet', '__proto__', null]) assert.ok(r.trade(p.id, { do: 'buy', kind }).error, String(kind));
   p.coins = 60_000;
   assert.ok(!r.trade(p.id, { do: 'buy', kind: 'sorokovka', credit: true }).error);
-  assert.deepEqual([p.coins, p.debt, p.cars], [60_000 - firstPay(250_000), loanFor(250_000), ['sorokovka']]);
+  assert.deepEqual([p.coins, p.debt, p.cars], [60_000 - firstPay(priceOfCar('sorokovka')), loanFor(priceOfCar('sorokovka')), ['sorokovka']]);
   assert.match(r.trade(p.id, { do: 'buy', kind: 'kobalt', credit: true }).error, /кредит/);
   const debt = p.debt, { bank } = earn(p, 4000);
   assert.deepEqual([bank, p.debt], [4000 * LOAN.cut, debt - bank]);
   r.trade(p.id, { do: 'sell', kind: 'sorokovka' });
-  assert.equal(p.debt, debt - bank - 250_000 * BACK, 'продажа гасит долг');
+  assert.equal(p.debt, debt - bank - priceOfCar('sorokovka') * BACK, 'продажа гасит долг');
   assert.ok(r.trade(p.id, { do: 'sell', kind: 'sorokovka' }).error);
 });
 
@@ -42,7 +43,7 @@ test('кредитом нельзя намыть денег', () => {
   p.coins = 1e6;
   r.flat(p.id, { do: 'buy', jk: 5, credit: true });
   r.flat(p.id, { do: 'buy', jk: 0 });
-  assert.ok(p.coins - p.debt + 180_000 < 1e6, 'переезд туда и обратно');
+  assert.ok(p.coins - p.debt + HOMES[0].price < 1e6, 'переезд туда и обратно');
 });
 
 test('на чужой машине не работают, в горы — только внедорожник, класс и сытость прибавляют', () => {

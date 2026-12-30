@@ -74,7 +74,7 @@ import { TOWN, TOWNS, moveTo, town as SITE } from './towns.js';
 
 const $ = (id) => document.getElementById(id);
 const STREETS = SITE.streets;
-const LOW = 0.045; // панель чуть ниже глаз, чем в модели: над ней виден капот
+const LOW = 0.015; // панель чуть ниже глаз, чем в модели: над ней виден капот
 const LEAN = 0.22; // голова у подголовника: руль и щиток видны целиком, а не из-под носа
 const VIEWS = ['сзади', 'из салона', 'с капота', 'сверху'];
 const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
@@ -725,7 +725,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
         scene, city, car: () => me, fit: () => FIT[me.kind], hill, own: () => market.mine(me.kind), here, walking: () => walk.on, man: self, floor, guide, who, send, note, sound, voice, paid, limit: () => limit, warm: () => climate.warm,
       });
       service ??= createService({
-        me: () => me, here, coins: () => who()?.coins ?? 0, electric: () => !!CARS[me.kind].engine.electric, send, note, sound, fx, racing: () => !!racer?.on,
+        me: () => me, here, coins: () => who()?.coins ?? 0, send, note, sound, fx, racing: () => !!racer?.on,
         bent: (dents) => dress(dents),
         route: (v) => {
           toggle('citymap', true);
@@ -2192,7 +2192,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       // лёжа взгляд чуть правее: водитель сидит слева, так видны оба зеркала
       const turn = me.heading + (behind ? Math.PI : orbit - (cam === 1 && wide ? 0.085 : 0)), shake = Math.sin(t * 37) * Math.min(1, Math.abs(me.speed) / 30) * (offroad ? 0.012 : 0.0015);
       camera.position.set(me.x + ex * cos + ez * sin, me.y + ey + shake, me.z - ex * sin + ez * cos);
-      camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, me.y + ey + Math.sin(climb) * 30 - 30 * Math.tan((cam === 1 ? 0.178 : 0.06) + pitch), camera.position.z + Math.cos(turn) * 30));
+      camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, me.y + ey + Math.sin(climb) * 30 - 30 * Math.tan((cam === 1 ? 0.14 : 0.06) + pitch), camera.position.z + Math.cos(turn) * 30));
       if (cam === 1) {
         camera.fov = wide ? Math.min(60, 2 * Math.atan(1.11 / camera.aspect) * 180 / Math.PI) : 82; // вширь не больше 96°: иначе руль и стойки тянет по краям
         mirrors.arrange(!wide);
