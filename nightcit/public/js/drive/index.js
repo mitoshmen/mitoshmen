@@ -92,6 +92,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   camera.layers.enable(1);
   const settings = loadSettings();
   const touch = matchMedia('(pointer: coarse)').matches;
+  let stuck = 0, told = 0;
   const firstLevel = () => guess(touch, navigator, chipName(renderer.getContext()));
   let level = lower(recall() ?? 'high', firstLevel());
 
@@ -2132,6 +2133,13 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     if (!$('d-score').hidden && performance.now() > scored) $('d-score').hidden = true;
     const lit = lampsOn ?? night > 0.3, high = beaming();
     const braking = input.brake && Math.abs(me.speed) > 0.05;
+    // держит тормоз на месте — видимо, хочет назад: подсказка про рычаг, не чаще двух раз
+    stuck = input.brake && !walk.on && Math.abs(me.speed) < 0.05 && lever(me) === 'D' && police.mode !== 'stopped' ? stuck + dt : 0;
+    if (stuck > 1.6 && told < 2) {
+      told++;
+      stuck = -1e9;
+      note(touch ? 'Назад: нажмите R и держите газ' : 'Назад: включите R (клавиша 1) и держите газ', 3000);
+    }
     const mask = (hazard ? LEFT | RIGHT : signal) | (lit ? HEAD : 0) | (braking || input.hand ? BRAKE : 0) | (me.gear < 0 ? BACK : 0) | (honking ? HORN : 0) | (high ? HIGH : 0);
     showBox();
 
