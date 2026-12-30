@@ -685,7 +685,9 @@ def finish_car(name, spec, whole, wheel, hubs):
     for back, z in zip((False, True), spec['plates']):
         s = 1 if back else -1
         ys = [h[0].y for q in (-0.24, -0.12, 0, 0.12, 0.24) for d in (-0.05, 0, 0.05) if (h := tree.ray_cast(Vector((q, s * 4, z + d)), Vector((0, -s, 0))))[0]]
-        cars.plate_box(max(ys, key=lambda y: y * s, default=s * 2), z, back)
+        cars.plate_box(spec['plate_y'] if s < 0 and 'plate_y' in spec else max(ys, key=lambda y: y * s, default=s * 2), z, back)
+    if 'restyle' in spec:
+        spec['restyle'](tree)
     for s, z, wide, tall, material in spec.get('blank', ()):  # на месте знака марки — гладкая накладка
         ys = [h[0].y for q in (-wide * 0.7, 0, wide * 0.7) for d in (-tall * 0.6, 0, tall * 0.6) if (h := tree.ray_cast(Vector((q, s * 4, z + d)), Vector((0, -s, 0))))[0]]
         PARTS.append(dome(material, max(ys, key=lambda y: y * s), z, wide, tall, s))

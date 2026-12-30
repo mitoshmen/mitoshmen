@@ -987,89 +987,6 @@ def samal():
     return c
 
 
-def tulpar():
-    """«Тұлпар» — большой внедорожник."""
-    c = Car(
-        top=[(-2.42, 1.02), (-2.38, 1.08), (-2.2, 1.12), (-1.6, 1.156), (-1.1, 1.172), (-1.05, 1.189), (-0.75, 1.483), (-0.45, 1.738), (-0.3, 1.816), (0, 1.866), (0.8, 1.894), (1.6, 1.883), (2.05, 1.844), (2.16, 1.794), (2.24, 1.65), (2.34, 1.294), (2.39, 1.15), (2.42, 1)],
-        rail=[(-2.42, 0.78, 1.005), (-2.1, 0.84, 1.1), (-1.2, 0.86, 1.15), (-0.98, 0.855, 1.183), (-0.7, 0.8, 1.439), (-0.4, 0.735, 1.683), (-0.1, 0.71, 1.777), (0.6, 0.705, 1.81), (1.6, 0.705, 1.799), (2, 0.71, 1.749), (2.14, 0.725, 1.672), (2.26, 0.75, 1.383), (2.34, 0.77, 1.161), (2.42, 0.76, 0.98)],
-        belt=[(-2.42, 0.87, 0.97), (-2.1, 0.9, 1.05), (-1.2, 0.915, 1.1), (-0.4, 0.915, 1.115), (0.8, 0.915, 1.13), (1.8, 0.91, 1.145), (2.2, 0.9, 1.14), (2.42, 0.87, 0.96)],
-        wide=[(-2.42, 0.935), (-1.46, 0.972), (-0.3, 0.958), (0.5, 0.958), (1.42, 0.975), (2.42, 0.935)],
-        crease=[(-2.42, 0.9), (0, 0.965), (2.42, 1.0)],
-        wheels=(-1.46, 1.42), arch=0.424, floor=0.36, hub=0.395,
-        nose=[(0.36, -0.06), (0.5, 0.03), (0.66, 0.035), (0.72, 0.0), (0.95, -0.01), (1.08, -0.05)],
-        tail=[(0.36, -0.05), (0.5, 0.035), (0.68, 0.04), (0.74, 0.0), (1.1, -0.01), (1.7, -0.01)], ends=(0.4, 4.0, 0.3, 4.2), sill=0.05, scoop=0.008, flare=0.022)
-    c.screen(-1.02, -0.4, 0.78, 0.67, -0.04, -0.015)
-    c.screen(1.24, 1.72, 0.68, 0.62, 0, 0, 'back', 0.025)
-    c.windows([(-0.88, -0.56), (0.12, 0.14), (1.02, 1.0), (1.98, 1.86)], drop=0.045, trim='chrome')
-    for pts in ([(-0.94, 0.5), (-0.96, 0.8), (-0.93, 1.1)], [(0.1, 0.45), (0.11, 0.8), (0.12, 1.12)], [(0.92, 0.72), (1.0, 0.86), (1.05, 1.0), (1.03, 1.14)]):
-        c.seam(pts)
-    c.seam([(-0.94, 0.47), (0.1, 0.46), (0.88, 0.48)])
-    c.seam([(0.77, -2.1), (0.815, -1.7), (0.825, -1.12)], 'top')
-    c.seam([(0.45, -2.2), (0.5, -1.7), (0.6, -1.12)], 'top', 0.014, 'paint', 0.004)
-    c.handle(-0.06, 1.0, 'chrome')
-    c.handle(0.84, 1.01, 'chrome')
-    for wy in c.wheels:
-        c.seam([(wy + math.cos(a) * 0.448, 0.395 + math.sin(a) * 0.448) for a in (math.radians(-4 + i * 18.8) for i in range(11))], 'side', 0.027, 'plastic', 0.014, n=4)
-    c.quad('plastic', [(-0.93, 0.362), (-0.93, 0.5), (0.86, 0.5), (0.86, 0.362)], 'side', 0.012, n=(24, 3))
-    c.quad('chrome', [(-0.9, 0.5), (-0.9, 0.514), (0.84, 0.514), (0.84, 0.5)], 'side', 0.016, n=(24, 1))
-    for s in (-1, 1):
-        rbox('plastic', (0.2, 1.72, 0.05), (s * 0.98, -0.02, 0.37), 0.02, 3)
-        rbox('satin', (0.12, 1.6, 0.008), (s * 1.0, -0.02, 0.398), 0.003)
-        rail = [c.above(0.64, y)[0] for y in (-0.2, 0.3, 0.9, 1.5, 1.95)]
-        tube('satin', [Vector((s * v.x, v.y, v.z + (0.012 if i in (0, 4) else 0.05))) for i, v in enumerate(rail)], 0.017, 8, 5)
-    # решётка из толстых хромовых планок, которые переходят в фары
-    c.pocket([(-0.5, 0.76), (-0.55, 1.0), (0.55, 1.0), (0.5, 0.76)], 0.06, False, 'under', 'plastic', bow=(0, 0.01), both=False, n=(20, 6))
-    c.sink = 0.02
-    for z, w in ((0.795, 0.5), (0.865, 0.52), (0.935, 0.535)):
-        c.quad('chrome', [(-w, z - 0.019), (-w, z + 0.019), (w, z + 0.019), (w, z - 0.019)], False, 0.026, both=False, n=(20, 2))
-        c.quad('gloss', [(-w, z - 0.004), (-w, z + 0.004), (w, z + 0.004), (w, z - 0.004)], False, 0.03, both=False, n=(20, 1))
-    for a, b in (((-0.5, 0.75), (0.5, 0.75)), ((-0.57, 1.012), (0.57, 1.012)), ((-0.5, 0.75), (-0.57, 1.012)), ((0.5, 0.75), (0.57, 1.012))):
-        c.seam([a, b], 'front', 0.03, 'chrome', 0.022, both=False, n=14)
-    c.sink = 0
-    c.pocket([(0.59, 0.805), (0.62, 1.008), (1.48, 1.018), (1.37, 0.842)], 0.05, False, 'mirror', 'mirror', n=(20, 5))
-    c.sink = 0.044
-    c.projector(0.74, 0.91, 0.0344, ring=False)
-    c.projector(0.89, 0.915, 0.0344, ring=False)
-    c.quad('headlight', [(0.63, 0.978), (0.632, 0.992), (1.43, 1.0), (1.42, 0.985)], False, 0.013, n=(20, 1))
-    c.quad('headlight', [(0.62, 0.83), (0.62, 0.842), (1.3, 0.872), (1.3, 0.86)], False, 0.013, n=(17, 1))
-    c.quad('turn', [(1.02, 0.88), (1.02, 0.965), (1.4, 0.97), (1.36, 0.893)], False, 0.012, n=(9, 3))
-    c.sink = 0
-    c.quad('lens', [(0.59, 0.805), (0.62, 1.008), (1.48, 1.018), (1.37, 0.842)], False, 0.0025, n=(20, 5))
-    for back in (False, True):
-        c.quad('plastic', [(-1.45, 0.4), (-1.45, 0.56), (1.45, 0.56), (1.45, 0.4)], back, 0.012, both=False, n=(34, 3))
-        c.quad('satin', [(-0.42, 0.385), (-0.48, 0.47), (0.48, 0.47), (0.42, 0.385)], back, 0.022, both=False, n=(12, 2))
-    c.quad('gloss', [(-0.5, 0.585), (-0.56, 0.68), (0.56, 0.68), (0.5, 0.585)], False, 0.002, both=False, n=(16, 3))
-    c.quad('gloss', [(0.78, 0.585), (0.8, 0.67), (1.1, 0.68), (1.08, 0.59)], False, 0.004, n=(6, 3))
-    c.bulb(0.94, 0.628, 0.034)
-    c.badge(0.865, r=0.062)
-    c.plate(0.63, tilt=0)
-    c.pocket([(0.6, 0.93), (0.6, 1.115), (1.52, 1.12), (1.52, 0.9)], 0.03, True, 'red_glass', 'gloss', n=(24, 6))
-    c.sink = 0.024
-    c.quad('taillight', [(0.62, 1.055), (0.62, 1.1), (1.5, 1.105), (1.5, 1.055)], True, 0.004, n=(24, 2))
-    c.quad('taillight', [(1.3, 0.92), (1.3, 1.05), (1.5, 1.05), (1.5, 0.915)], True, 0.004, n=(6, 4))
-    c.quad('turn', [(0.88, 0.945), (0.88, 1.04), (1.28, 1.04), (1.28, 0.935)], True, 0.004, n=(12, 4))
-    c.quad('reverse_light', [(0.62, 0.95), (0.62, 1.04), (0.83, 1.04), (0.83, 0.947)], True, 0.004, n=(7, 4))
-    c.sink = 0
-    c.quad('lens', [(0.6, 0.93), (0.6, 1.115), (1.52, 1.12), (1.52, 0.9)], True, 0.002, n=(24, 6))
-    c.quad('chrome', [(-0.58, 0.995), (-0.58, 1.06), (0.58, 1.06), (0.58, 0.995)], True, 0.014, both=False, n=(18, 2))
-    c.pocket([(-0.32, 0.8), (-0.34, 0.985), (0.34, 0.985), (0.32, 0.8)], 0.026, True, 'paint', 'paint', both=False, n=(12, 4))
-    c.seam([(0.86, 0.72), (0.9, 0.9), (0.9, 1.15)], 'back')
-    c.seam([(-0.86, 0.72), (0, 0.715), (0.86, 0.72)], 'back', both=False)
-    c.quad('taillight', [(0.8, 0.57), (0.8, 0.6), (1.12, 0.6), (1.12, 0.57)], True, 0.006, n=(5, 1))
-    p = c.above(0, 2.08)[0]
-    rbox('paint', (1.16, 0.16, 0.026), (0, 2.16, p.z - 0.022), 0.012, 3, rot=(-0.16, 0, 0))
-    rbox('taillight', (0.34, 0.012, 0.014), (0, 2.242, p.z - 0.036), 0.004)
-    tube('plastic', [(-0.05, 2.335, 1.25), (0.2, 2.34, 1.26), (0.5, 2.315, 1.29)], (0.012, 0.007), 6, 2)
-    c.badge(1.105, True, 0.036)
-    c.sink = 0.02
-    c.plate(0.885, True)
-    c.sink = 0
-    c.mirror(-0.84, 1.17, 'paint', 1.22)
-    c.wipers(-1.06)
-    c.fin(1.75)
-    return c
-
-
 def ring_lamp(c, q, z, r, material='taillight', back=True):
     """Круглый фонарь: светящееся кольцо в тёмном стакане."""
     p, n = c.end(q, z, back)
@@ -1938,9 +1855,9 @@ CABINS = {'kuzet': dict(front=0.14, rear=1.02, z=0.4, roof=1.4), 'qaisar': dict(
           'naizagai': dict(front=0.1, rear=1.0, z=0.38, roof=1.4, leather='leather_tan'), 'tarlan': dict(front=0.1, rear=0.8, z=0.4, roof=1.4, leather='leather_tan'),
           'arlan': dict(front=0.14, rear=1.02, z=0.4, roof=1.4, leather='leather_tan'),
           'barys': dict(front=0.2, rear=1.08, z=0.38, roof=1.36), 'sunqar': dict(front=0.12, rear=0.92, z=0.38, roof=1.34),
-          'samal': dict(front=0.12, rear=0.9, z=0.44, roof=1.44, leather='leather_tan'), 'tulpar': dict(front=0.06, rear=1.0, z=0.72, roof=1.76, leather='leather_tan')}
-MAKES = (kuzet, qaisar, jorga, naizagai, tarlan, arlan, barys, sunqar, samal, tulpar, sultan, altai, dauyl)
-WHEELS = {'kuzet': 'wheel_steel', 'qaisar': 'wheel_block', 'jorga': 'wheel_fork', 'naizagai': 'wheel_aero', 'tarlan': 'wheel_steel', 'arlan': 'wheel_wing', 'barys': 'wheel_sport', 'sunqar': 'wheel_classic', 'samal': 'wheel_sport', 'tulpar': 'wheel_suv', 'sultan': 'wheel_blade', 'altai': 'wheel_mono', 'dauyl': 'wheel_six', 'qyran': 'wheel_qyran'}
+          'samal': dict(front=0.12, rear=0.9, z=0.44, roof=1.44, leather='leather_tan')}
+MAKES = (kuzet, qaisar, jorga, naizagai, tarlan, arlan, barys, sunqar, samal, sultan, altai, dauyl)
+WHEELS = {'kuzet': 'wheel_steel', 'qaisar': 'wheel_block', 'jorga': 'wheel_fork', 'naizagai': 'wheel_aero', 'tarlan': 'wheel_steel', 'arlan': 'wheel_wing', 'barys': 'wheel_sport', 'sunqar': 'wheel_classic', 'samal': 'wheel_sport', 'sultan': 'wheel_blade', 'altai': 'wheel_mono', 'dauyl': 'wheel_six', 'qyran': 'wheel_qyran'}
 
 
 def qyran(path):

@@ -16,8 +16,8 @@ import { DROP, GLASS as SHADES, RAINBOW, SLOTS, STOCK } from './tuning.js';
 export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32, HIGH = 64; // огни одним числом: так они уходят по сети
 export const FIT = {
   kuzet: { cowl: 1.06, x: 0.703, front: 1.281, rear: -1.281, wheel: 0.865, tyre: 'wheel_oktasha', eye: [0.35, 1.13, 0.12], nose: 2.25, tail: -2.34, lampY: 0.65, pipe: 0.45 },
-  // свои кузова: tools/build_gelik.py, build_cars.py
-  tulpar: { cowl: 0.98, x: 0.84, front: 1.46, rear: -1.42, wheel: 1.12, tyre: 'wheel_suv', eye: [0.4, 1.55, 0.1], nose: 2.42, tail: -2.42, lampY: 0.92 },
+  // свои кузова: tools/build_gelik.py, build_trehsotka.py, build_cars.py
+  tulpar: { cowl: 1.06, x: 0.815, front: 1.425, rear: -1.425, wheel: 1.14, tyre: 'wheel_tulpar', eye: [0.4, 1.53, 0.02], nose: 2.42, tail: -2.6, lampY: 0.99, pipe: 0.62 },
   qaisar: { cowl: 0.85, x: 0.815, front: 1.443, rear: -1.443, wheel: 1.108, tyre: 'wheel_qaisar', eye: [0.38, 1.6, 0], nose: 2.29, tail: -2.55, lampY: 0.91, pipe: 0.95 },
   altai: { cowl: 1.38, x: 0.89, front: 1.72, rear: -1.35, wheel: 1.225, tyre: 'wheel_mono', eye: [0.41, 1.62, 0], nose: 2.69, tail: -2.69, lampY: 1.04, pipe: 0.66 },
   // из открытых моделей: tools/build_open.py печатает эти числа

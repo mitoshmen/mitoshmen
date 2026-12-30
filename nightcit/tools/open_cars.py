@@ -6,6 +6,8 @@ import math
 
 from mathutils import Matrix
 
+import kruzak_face
+
 R90, R180, RX = Matrix.Rotation(math.pi / 2, 4, 'Z'), Matrix.Rotation(math.pi, 4, 'Z'), Matrix.Rotation(-math.pi / 2, 4, 'X')
 L90 = Matrix.Rotation(-math.pi / 2, 4, 'Z')
 SIDE = lambda c: 'indicator_l' if c.x > 0 else 'indicator_r'
@@ -79,7 +81,7 @@ CARS = {
         'main_paint': lambda o, c, t: 'chrome' if 'frontlights' in o else 'cabin' if 'dashboard' in o else 'paint', 'dark_plastic_grainy': 'cabin', 'invisible_dark': 'under', 'Material.004': 'car_glass', 'carpet': 'under', 'leather': 'leather', 'seat_fabric': 'leather', 'plastic1': 'plastic', 'fabric_high': 'cabin',
         'Material.013': 'rim', 'Material.011': 'tyre', 'tyre_side': 'tyre', 'car_plastic': 'cabin', 'belts': 'cabin', 'klosz': 'lens', 'M_dashboard': 'cabin', 'M_Steering_wheel': 'cabin', 'Material.008': None, 'Material.005': 'taillight',
         'Material.010': None, 'Material.003': 'reverse_light', 'miror': 'mirror', 'speaker': None, 'screen': None, 'Material.014': turn, 'Material.0': None, 'smal_screen': None}),
-    'kruzak': dict(cap=0.07, badges=[F(0, 0.8, 0.2, 1.12), B(0, 1.0, 0.15, 1.28)], zones=[('paint', ((-0.445, -3, 0.79), (0.445, -2.1, 1.125)), 'chrome'), ('paint', ((0.5, -3, 0.97), (0.9, -1.95, 1.095)), 'gloss'), ('paint', ((-1.2, -3, 0), (1.2, 3, 0.4)), 'under'), ('paint', B(0.5, 1.02, 0.755, 1.06), 'reverse_light')], file='lc200/scene.gltf', length=4.95, turn=Matrix(), plates=(0.72, 0.98), names={
+    'kruzak': dict(cap=0.07, restyle=kruzak_face.restyle, plate_y=-2.349, badges=[F(0, 0.8, 0.2, 1.12), B(0, 1.0, 0.15, 1.28)], zones=[('paint', ((-0.445, -3, 0.79), (0.445, -2.1, 1.125)), 'chrome'), ('paint', ((0.5, -3, 0.97), (0.9, -1.95, 1.095)), 'gloss'), ('paint', ((-1.2, -3, 0), (1.2, 3, 0.4)), 'under'), ('paint', B(0.5, 1.02, 0.755, 1.06), 'reverse_light'), *kruzak_face.CUT], file='lc200/scene.gltf', length=4.95, turn=Matrix(), plates=(0.62, 0.98), names={
         'Black_plastic_PL': lambda o, c, t: 'cabin' if abs(c.x) < 0.64 and -0.7 < c.y < -0.45 and 0.9 < c.z < 1.34 else 'paint', 'BrownInterior': 'leather_tan', 'Metallic_1': 'car_glass', 'Tire': 'tyre', 'Metallic_0': 'rim', 'GrayInterior': 'cabin',
         'Metal_Black_Dixon': 'paint', 'BlackMatt': 'plastic', 'Regular': 'cabin', 'Black_gem': 'cabin', 'Glass.001': 'lens', 'Brake_Disc': 'disc', 'WhiteInterior': 'cabin', 'BrakeCaliper': None, 'RedChrome': 'taillight', 'RedGlass': 'red_glass',
         'WoodPanel': 'cabin', 'Rust': None, 'Metallic': 'satin', 'Glass_Without': None, 'Signal': turn, 'Chrome2': 'rim', 'material': lambda o, c, t: 'headlight' if c.y < 0 else 'reverse_light', 'BrakeLight': 'taillight', 'Screen': 'cabin',
