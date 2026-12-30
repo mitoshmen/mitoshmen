@@ -55,6 +55,8 @@ import { createNewYear } from './newyear.js';
 import { createSergek, limitOf } from './sergek.js';
 import { setMaster } from '../volume.js';
 import { DEEDS, STARS, createPolice } from './police.js';
+import { RULES, createPdd, wrongWay } from './pdd.js';
+import { createStop } from './stop.js';
 import { createPatrols } from './patrol.js';
 import { FAR, PLACES, groupOf } from './places.js';
 import { createHomes } from './homes.js';
@@ -932,16 +934,31 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     scored = performance.now() + 1800;
     sound.coins();
   };
-  const fined = ({ sum, paid: taken = sum, why, again = 1, list = [], full, early }) => {
+  // ---------- езда по правилам ----------
+  let points = 100;
+  try { points = Math.max(0, Math.min(100, Number(localStorage.getItem('nightcit-pdd') ?? 100) || 0)); } catch { /* закрытый режим */ }
+  const pdd = createPdd(points);
+  function byRules(dt, t, road, lit) {
+    if (racer.on || police.stars) return;
+    const wrong = settings.police === 'on' && road.gap < 0.2 && Math.abs(me.y) < 0.6 && wrongWay(road.segment, me), dark = night > 0.6 && !lit;
+    for (const e of pdd.update(dt, t, { speed: Math.abs(me.speed), over: limit ? Math.abs(me.speed) * 3.6 - limit : 0, wrong, dark })) {
+      if (e.type === 'clean') send({ t: 'clean' });
+      else {
+        note(`ПДД ${e.points}: ${RULES[e.why]}`, 2500);
+        if (e.why === 'wrong' || e.why === 'dark') police.deed(e.why, t, me, { patrols: squad });
+      }
+      try { localStorage.setItem('nightcit-pdd', pdd.points); } catch { /* закрытый режим */ }
+    }
+  }
+  const stop = createStop({ send, shout: (...a) => voice?.shout(...a), person, floor, scene, me: () => me, done: () => { held.clear(); police.release(clockNow); } });
+  let loot = null; // сумка из банка: { sum, text, hot — погоня началась }
+
+  const fined = ({ sum, paid: taken = sum, why, again = 1, list = [], full, early, spare, loot: taken2 }) => {
     const short = taken < sum ? `, списали ${tg(taken)}: больше нет` : '';
     if (why === 'speed') $('ticket-sum').textContent = sum ? `Штраф ${tg(sum)}${again > 1 ? ` (нарушение ${again}-е, дороже)` : ''}${short}` : 'Предупреждение';
     else if (why === 'police') {
-      $('arrest-list').replaceChildren(...list.map((d) => {
-        const li = document.createElement('li');
-        li.append(Object.assign(document.createElement('span'), { textContent: DEEDS[d.why] }), Object.assign(document.createElement('b'), { textContent: `${tg(d.sum)}` }));
-        return li;
-      }));
-      $('arrest-sum').textContent = early ? `Остановились сразу — половина: ${tg(sum)} вместо ${tg(full)}${short}` : `Всего: ${tg(sum)}${short}`;
+      stop.bill({ sum, short, list, full, early, spare, loot: taken2 });
+      if (taken2) loot = null;
     } else if (sum) note(`📸 Проезд на красный: штраф ${tg(sum)}`);
   };
   const wanted = () => parsePlate(`${$('plate-digits').value} ${$('plate-letters').value} ${$('plate-region').value}`);
@@ -1516,12 +1533,6 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     party.play();
     sky2.year(now(), camera.position);
   };
-  $('arrest-go').onclick = () => {
-    $('arrest').hidden = true;
-    held.clear();
-    police.release(clockNow);
-    voice.shout('police-bye', 0.8);
-  };
 
   const KEYS = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand', KeyB: 'behind', ShiftLeft: 'run', ShiftRight: 'run' };
   const STROLL = ['d-cam', 'd-map', 'd-door', 'd-enter']; // что из клавиш работает пешком
@@ -1740,6 +1751,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
         }
         if (o.bot) o.bot.hazard = 6;
         const fault = Math.abs(before) > 4 && (o.unit ? before > o.unit.speed + 4 || o.unit.block : o.bot);
+        if (fault && !racer.on) pdd.miss('crash', t);
         if (fault && !racer.on) police.deed(o.unit ? 'ram' : 'crash', t, me, { patrols: squad });
       }
     }
@@ -1824,8 +1836,8 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     for (const e of events) {
       if (e.type === 'start') {
         if (e.bot !== null) traffic.take(e.bot);
-        note(`🚓 ${DEEDS[e.why]}! Остановитесь сразу — штраф вдвое меньше`, 5000);
-        voice.shout(e.why === 'wanted' ? 'police-found' : `police-${e.why}`);
+        note(e.why === 'heist' ? '🚨 Погоня! Оторвитесь и спрячьтесь, тогда деньги ваши' : `🚓 ${DEEDS[e.why]}! Остановитесь сразу — штраф вдвое меньше`, 5000);
+        voice.shout(['wanted', 'heist', 'wrong', 'dark'].includes(e.why) ? 'police-found' : `police-${e.why}`);
         nagAt = t + 7;
       } else if (e.type === 'join') voice.shout('police-help', 0.7);
       else if (e.type === 'out') note('🚓 Патруль разбил машину и отстал', 3500);
@@ -1834,18 +1846,21 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
         note('Патруль потерял вас. Не попадайтесь на глаза', 4000);
         voice.shout('police-lost', 0.6);
       } else if (e.type === 'found') voice.shout('police-found');
-      else if (e.type === 'escaped') note('Оторвались! Но номер запомнили: ещё 2,5 минуты сторонитесь патрулей и камер или смените номер в гараже', 8000);
+      else if (e.type === 'escaped' && loot) {
+        send({ t: 'heist', do: 'safe' });
+        loot = null;
+      } else if (e.type === 'escaped') note('Оторвались! Но номер запомнили: ещё 2,5 минуты сторонитесь патрулей и камер или смените номер в гараже', 8000);
       else if (e.type === 'caught') {
         held.clear();
         drift.drop();
-        $('arrest-say').textContent = e.early ? 'Спасибо, что остановились. Вот протокол.' : 'Приехали. Документы, пожалуйста. Вот протокол.';
-        $('arrest-list').replaceChildren();
-        $('arrest-sum').textContent = 'Считаем…';
         for (const id of ['citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats', 'biz', 'service']) $(id).hidden = true;
-        $('arrest').hidden = false;
-        voice.shout('police-hello', 0.9);
-        send({ t: 'police', deeds: e.deeds, early: e.early });
+        stop.begin(e, police.units.reduce((a, u) => (!a || u.far < a.far ? u : a), null));
       }
+    }
+    if (loot && (police.mode === 'chase' ? (loot.hot = true) : loot.hot && police.mode === 'calm')) if (police.mode === 'calm') { // полицию выключили или нас перенесли
+      send({ t: 'heist', do: 'drop' });
+      note('Сумку с деньгами потеряли по дороге', 3500);
+      loot = null;
     }
     const { mode, stars, units } = police, near = Math.min(...units.map((u) => u.far), 999);
     if (mode === 'chase' && t > nagAt && near < 60) {
@@ -1855,7 +1870,8 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     const hot = mode === 'chase' || mode === 'search';
     if ($('d-chase').hidden !== !hot) $('d-chase').hidden = !hot;
     if (hot) {
-      const text = mode === 'search' ? `Ищут ещё ${police.left(t)} с` : near < 12 ? 'Рядом!' : near < 900 ? `Погоня · ${Math.round(near / 10) * 10} м` : 'Погоня';
+      let text = mode === 'search' ? `Ищут ещё ${police.left(t)} с` : near < 12 ? 'Рядом!' : near < 900 ? `Погоня · ${Math.round(near / 10) * 10} м` : 'Погоня';
+      if (loot && t % 4 < 1.6) text = `💰 ${loot.text}`;
       if ($('chase-text').textContent !== text) $('chase-text').textContent = text;
       const row = '★'.repeat(stars) + '☆'.repeat(STARS - stars);
       if ($('chase-stars').textContent !== row) $('chase-stars').textContent = row;
@@ -1939,7 +1955,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     const p = here(), name = lotHere ? venueNear([...VENUES, ...PUMPS], p.x, p.z)?.title ?? 'Парковка' : road.name || 'Двор';
     if (name !== street) $('d-street').textContent = street = name;
     const online = everyone().length + 1;
-    $('d-online').textContent = `${online} онлайн`;
+    $('d-online').textContent = `${online} онлайн · ПДД ${pdd.points}`;
     $('d-count').textContent = online > 1 ? online : '';
     document.body.classList.toggle('lush', ['mid', 'high'].includes(level)); // размытое стекло — где телефон тянет
     if (!$('friends').hidden) friends.show();
@@ -2124,6 +2140,8 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
 
     // поворотник гаснет сам, когда поворот закончен
     turned += wrap(me.heading - before.heading);
+    if (!signal && !hazard && settings.police === 'on' && !racer.on && Math.abs(turned) > 1.15 && Math.abs(me.steer) < 0.15 && Math.abs(me.speed) > 3 && road.gap < 0.5) pdd.miss('wink', t);
+    if (Math.abs(me.steer) < 0.05 && !signal) turned = 0;
     if (signal && Math.abs(turned) > 0.6 && Math.abs(me.steer) < 0.15) {
       signal = 0;
       lights();
@@ -2140,6 +2158,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     if (!racer.on && me.speed > 1.5 && Math.abs(me.y) < 2.5 && signals.ran(before, me, me.course, time)) {
       flash();
       send({ t: 'redlight' });
+      pdd.miss('red', t);
       police.deed('red', t, me, { patrols: squad });
     }
     const shot = !racer.on && Math.abs(me.y) < 2.5 && sergek.pass(before, me, me.course, me.speed);
@@ -2151,6 +2170,8 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     }
     if (shot && settings.police === 'on') police.pass(t, me);
     chased(dt, t);
+    stop.frame(dt);
+    byRules(dt, t, road, !!(lampsOn ?? night > 0.3));
     racer.update(before, dt, t);
     if (settings.drift === 'on' && !racer.on) {
       drift.add(me.slip, Math.abs(me.speed), dt);
@@ -2330,6 +2351,14 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   return {
     get active() { return active; },
     get spot() { return here(); },
+    cleaned({ sum }) { if (sum) paid(sum), note(`Езда по правилам: премия ${tg(sum)}. ПДД ${pdd.points}`, 3000); },
+    // вышли из банка с сумкой: патрули уже рядом
+    raid(text) {
+      loot = { text };
+      view(0);
+      police.raid(clockNow, me);
+    },
+    looted(m) { if (m.sum) paid(m.sum), note(`Оторвались! В сумке было ${tg(m.sum)}`, 5000); else if (m.lost) note('Слишком быстро всё кончилось: сумка потерялась', 4000); },
     link({ vitals, talkie }) {
       body = vitals;
       friends.link(talkie);
@@ -2352,6 +2381,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     },
     back: (gate = null) => start().then(() => gate !== null && active && emerge(gate)), // из помещения снова к машине, а из метро — на улицу у входа
     get muted() { return sound.muted; },
+    get police() { return settings.police === 'on'; },
     park: (id) => park(VENUES.find((v) => v.id === id)),
     teleport,
     visit,

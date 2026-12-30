@@ -8,11 +8,12 @@ import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
 import { HOMES, ROOM, SPOTS, WEST, cleanFlat, furnish, moveIn } from '../public/js/flat/rules.js';
 import { cleanSave, cleanSim, deposit, simPrice, transfer } from '../public/js/phone/rules.js';
 import { COLLEGE, FROM as CAMPUS, TILL } from '../public/js/college/plan.js';
-import { NEAR as HALLS, keep } from '../public/js/halls/plan.js';
+import { NEAR as HALLS, hallAt, keep } from '../public/js/halls/plan.js';
 import { HERE, WEST as UNDER, isPlace } from '../public/js/metro/plan.js';
 import { LIMIT as TAU } from '../public/js/tau/plan.js';
 import { bill, clear, cleanCards, cleanPhone, cleanPlans, issue, lend, settle, takePhone, tipOf } from '../public/js/bank.js';
 import { cleanBest } from './race.js';
+import { CLEAN, praise } from '../public/js/drive/pdd.js';
 import { SNACKS, priceOfSnack } from '../public/js/shop.js';
 import { TOUGH, createShift } from '../public/js/drive/orders.js';
 import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/plates.js';
@@ -30,7 +31,8 @@ export const RED_LIGHT = 1_500; // штраф за красный свет
 export const speedPrice = (over) => Math.min(15_000, Math.max(250, Math.round((over * over) / 180) * 250));
 const AGAIN = 10 * 60000; // нарушил снова за десять минут — дороже в полтора раза, в третий раз и дальше — вдвое
 // протокол патруля: тенге за каждое нарушение
-const POLICE = { drift: 2_000, red: 1_500, crash: 2_000, ram: 5_000, wanted: 2_000, flee: 4_000 };
+const HEIST = { sum: [9_000, 15_000], fine: 12_000, every: 20 * 60e3, bank: 3 * 60e3, crack: 2_500, chase: 25_000, locks: 3 }; // добыча с замка, штраф, перерывы грабителя и банка, мс
+const POLICE = { heist: 0, wrong: 4_000, dark: 500, drift: 2_000, red: 1_500, crash: 2_000, ram: 5_000, wanted: 2_000, flee: 4_000 };
 
 // Сколько вариантов у каждой настройки; порядок совпадает с public/js/avatar.js
 export const LOOK = { g: 2, outfit: 3, hair: 3, hairColor: 5, skin: 4 };
@@ -62,6 +64,7 @@ export const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.
 
 export class Room {
   players = new Map();
+  heists = new Map(); // номер машины или банк → когда снова можно
   toi = null;
   races = null; // гонки подключает сервер
   slopes = null; // забеги в горах тоже
@@ -83,6 +86,7 @@ export class Room {
       if (saved.plate && !this.#taken(saved.plate)) p.plate = saved.plate;
     } else Object.defineProperty(p, 'wallet', { value: undefined, writable: true });
     p.plate ??= this.#freePlate(TOWNS[p.town].code);
+    for (const [key, value] of Object.entries({ heist: null, spared: 0, way: 0, streak: 0 })) Object.defineProperty(p, key, { value, writable: true }); // way — метров без нарушений
     Object.defineProperty(p, 'judge', { value: createJudge() });
     Object.defineProperty(p, 'shift', { value: createShift() });
     Object.defineProperty(p, 'owned', { value: cleanOwned(saved && !twin ? saved.owned : null), writable: true });
@@ -221,6 +225,7 @@ export class Room {
   fine(id, price = RED_LIGHT) {
     const p = this.players.get(id);
     if (!p?.drive) return 0;
+    p.way = p.streak = 0;
     const sum = Math.min(p.coins, price);
     p.coins -= sum;
     return sum;
@@ -237,7 +242,8 @@ export class Room {
   }
 
   // протокол патруля: deeds — [{ why, over, n }], early — остановился сразу, тогда половина
-  police(id, { deeds, early } = {}) {
+  // talk — как говорил с инспектором: sorry — извинился (мелочь прощают раз в 15 минут), argue — спорил, скидки нет
+  police(id, { deeds, early, talk } = {}, now = Date.now()) {
     const p = this.players.get(id), list = [];
     if (!p?.drive || !Array.isArray(deeds)) return null;
     for (const d of deeds.slice(0, 8)) {
@@ -245,9 +251,51 @@ export class Room {
       const one = d?.why === 'speed' && Number.isFinite(d.over) && d.over > 0 ? speedPrice(d.over) : Object.hasOwn(POLICE, d?.why) ? POLICE[d.why] : 0;
       if (one) list.push({ why: d.why, sum: one * clamp(Math.floor(d.n) || 1, 1, 3) });
     }
+    const loot = p.heist ? this.heist(id, { do: 'drop' }).lost : 0;
+    if (loot || deeds.some((d) => d?.why === 'heist')) list.unshift({ why: 'heist', sum: HEIST.fine });
     if (!list.length) return null;
-    const full = list.reduce((n, v) => n + v.sum, 0), sum = early === true ? Math.ceil(full / 2) : full;
-    return { list, full, sum, early: early === true, paid: this.fine(id, sum) };
+    const full = list.reduce((n, v) => n + v.sum, 0), kind = early === true && talk !== 'argue';
+    const spare = talk === 'sorry' && kind && full <= 3_000 && now > (p.spared ?? 0), sum = spare ? 0 : Math.ceil(full * (kind ? 0.5 : 1) * (talk === 'sorry' ? 0.9 : 1));
+    if (spare) p.spared = now + 15 * 60e3;
+    p.way = p.streak = 0;
+    return { list, full, sum, early: kind, spare, loot, paid: this.fine(id, sum) };
+  }
+
+  // премия за два километра без нарушений: путь меряет сервер
+  clean(id) {
+    const p = this.players.get(id);
+    if (!p?.drive || !(p.way >= CLEAN * 0.85)) return 0;
+    const sum = praise(p.streak);
+    p.way = 0;
+    p.streak++;
+    earn(p, sum);
+    return sum;
+  }
+
+  // ограбление: start — вошёл в хранилище, grab — открыт замок, safe — оторвался от погони, drop — всё потерял
+  heist(id, { do: act } = {}, now = Date.now()) {
+    const p = this.players.get(id), h = p?.heist;
+    if (!p) return { error: 'Сначала войдите в город' };
+    if (act === 'start') {
+      const bank = !p.drive && p.at === undefined ? hallAt(p.x, p.z)?.hall : null;
+      if (bank !== 'kaspi' && bank !== 'freedom') return { error: 'Подойдите к стойке банка' };
+      const rest = Math.max((this.heists.get(p.plate) ?? 0) - now, (this.heists.get(bank) ?? 0) - now);
+      if (rest > 0) return { error: `Хранилище пустое, охрана начеку. Приходите через ${Math.ceil(rest / 60e3)} мин` };
+      this.heists.set(p.plate, now + HEIST.every).set(bank, now + HEIST.bank);
+      p.heist = { bank, loot: 0, locks: 0, at: now };
+      return { bank };
+    }
+    if (!h) return { error: 'Денег из банка у вас нет' };
+    if (act === 'grab') {
+      if (h.locks >= HEIST.locks || p.drive || now - h.at < HEIST.crack * h.locks) return { error: 'Замок не поддался' };
+      h.locks++;
+      h.loot += Math.round((HEIST.sum[0] + Math.random() * (HEIST.sum[1] - HEIST.sum[0])) / 100) * 100;
+      h.out = now;
+      return { loot: h.loot, text: tg(h.loot) };
+    }
+    p.heist = null;
+    if (act !== 'safe' || !p.drive || !h.loot || now - h.out < HEIST.chase || now - h.out > 20 * 60e3) return { lost: h.loot };
+    return { sum: h.loot, ...earn(p, h.loot) };
   }
 
   // тюнинг: купить деталь. Возвращает { price } или { error }
@@ -421,6 +469,7 @@ export class Room {
     p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 127 : 0 };
     if (was) p.shift.moved([was.x, was.z], [p.drive.x, p.drive.z], now - p.moved);
     const gone = now - p.moved;
+    if (was) p.way += Math.min(Math.hypot(p.drive.x - was.x, p.drive.z - was.z), (gone / 1000) * 60);
     p.moved = now;
     // вышел из машины: где он сам и куда смотрит
     if (Array.isArray(f) && [0, 1, 2].every((i) => Number.isFinite(f[i]))) p.drive.f = [limit(f[0]), limit(f[1]), f[2]];

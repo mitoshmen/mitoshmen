@@ -17,6 +17,7 @@ import { autoFull } from './screen.js';
 import { createDrunk } from './drunk.js';
 import { createTownNight } from './townnight.js';
 import { createHalls } from './halls/index.js';
+import { createHeist } from './halls/heist.js';
 import { serves } from './halls/plan.js';
 import { VENUES, inRoom } from './drive/venues.js';
 import { createHill } from './koktobe/index.js';
@@ -346,6 +347,11 @@ const handlers = {
   drift(m) { drive.paid(m.tenge); },
   plate(m) { drive.plated(m); },
   fine(m) { drive.fined(m); },
+  clean(m) { drive.cleaned(m); },
+  heist(m) {
+    if (m.do === 'safe' || m.do === 'drop') return drive.looted(m);
+    heist.answer(m);
+  },
   job(m) { drive.job(m); },
   tune(m) { drive.tuned(m); },
   trade(m) { drive.traded(m); },
@@ -636,7 +642,7 @@ const metro = createMetro({ scene, world, self, send, note, time: () => (Date.no
 const college = createCollege({ scene, world, self, note, weak: () => frail });
 const eventbar = createEventbar({ scene, world, weak: () => frail, day: () => daylight(astanaNow()) });
 const halls = createHalls({
-  scene, world, self, note, weak: () => frail, day: () => daylight(astanaNow()), bank: ({ kind, title }) => phone.open(kind === 'freedom' ? 'fridom' : 'kaspi', title === 'Банкомат' || title === 'Биржа' ? undefined : 'card'),
+  scene, world, self, note, weak: () => frail, day: () => daylight(astanaNow()), heist: () => heist, bank: ({ kind, title }) => phone.open(kind === 'freedom' ? 'fridom' : 'kaspi', title === 'Банкомат' || title === 'Биржа' ? undefined : 'card'),
   others: () => [...others.values()].filter((o) => o.a.root.visible).map((o) => o.p),
 });
 // видно ли другого игрока: он в том же месте, а в метро — на той же станции
@@ -772,6 +778,13 @@ const talkie = createTalkie({ voice, send, note, me: () => me, others: () => [..
 const vitals = createVitals({ send, note, coins: () => me?.coins ?? 0, onZero: () => drive.faint() });
 drive.link({ vitals, talkie });
 let talkAt = 0;
+const heist = createHeist({ send, note, sound: drive, leave: () => {
+  const text = heist.loot ? $('heist-sum').textContent : null;
+  leave(true);
+  if (text) drive.raid(text);
+  else send({ t: 'heist', do: 'drop' });
+} });
+$('hall-rob').onclick = () => (drive.police ? heist.ask() : note('Полиция выключена. Включите её в меню: без погони грабить нечестно', 4500));
 drive.onSong = () => phone.songEnded();
 $('d-phone').onclick = $('hud-phone').onclick = () => phone.toggle();
 addEventListener('keydown', (e) => {
@@ -1053,6 +1066,7 @@ function frame(at) {
   college.frame(dt, t);
   eventbar.frame(dt, t, camera);
   halls.frame(dt, t, camera, avatar);
+  heist.frame(dt, t);
   metro.frame(dt);
   drunk.apply(camera, t);
   townNight.update(camera, Boolean(avatar));

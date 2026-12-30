@@ -55,6 +55,7 @@
     <button id="flat-call" type="button" hidden>📣 Позвать гостей</button>
     <button id="lesson-open" type="button" hidden></button>
     <button id="hall-use" type="button" hidden></button>
+    <button id="hall-rob" type="button" hidden>🦹 Ограбить</button>
     <button id="metro-step" type="button" hidden></button>
     <button id="metro-out" type="button" hidden>⬆ Выйти в город</button>
     <button id="garage-open" type="button">🚗 К машине</button>
@@ -380,12 +381,16 @@
   <div id="tune-items" role="radiogroup"></div>
   <button id="tune-buy" type="button" hidden></button>
 </section>
-<section id="arrest" class="sheet" role="alertdialog" aria-label="Протокол" hidden>
-  <header><h2>Патрульная полиция</h2></header>
-  <p id="arrest-say"></p>
+<section id="arrest" class="sheet" role="alertdialog" aria-label="Разговор с инспектором" hidden>
+  <header><i aria-hidden="true">👮</i><h2 id="arrest-who"></h2></header>
+  <p id="arrest-say" role="status"></p>
   <ul id="arrest-list"></ul>
   <p id="arrest-sum"></p>
-  <button id="arrest-go" class="main" type="button">Понятно, еду дальше</button>
+  <div id="arrest-answers"></div>
+</section>
+<section id="heist" aria-label="Хранилище" hidden>
+  <div id="heist-dial" aria-hidden="true"><i></i><b id="heist-time"></b></div>
+  <div><strong id="heist-sum"></strong><p id="heist-text" role="status"></p><div class="row"><button id="heist-hit" type="button">🔓 Открыть</button><button id="heist-run" type="button">🏃 Бежать</button></div></div>
 </section>
 <section id="apple" class="sheet" aria-label="Полный экран на iPhone" hidden>
   <header><h2>Полный экран на iPhone</h2><button id="apple-close" type="button" aria-label="Закрыть">✕</button></header>

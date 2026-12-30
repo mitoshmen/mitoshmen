@@ -33,7 +33,7 @@ const inMap = (s, gain) => {
   s.fragmentShader = s.fragmentShader.replace('lightMapTexel.rgb * lightMapIntensity * RECIPROCAL_PI', `lightMapTexel.rgb * lightMapTexel.rgb * ${RANGE} * ${gain}`);
 };
 
-export function createHalls({ scene, world, self, note, weak, day, others, bank }) {
+export function createHalls({ scene, world, self, note, weak, day, others, bank, heist = () => null }) {
   const kept = new Map(), textures = new THREE.TextureLoader();
   let now = null, training = null, near = null, shadows = null;
   const pic = (url, set = {}) => Object.assign(textures.load(url), set);
@@ -246,7 +246,7 @@ export function createHalls({ scene, world, self, note, weak, day, others, bank 
       for (const o of [now.root, ...now.stay]) o.visible = false;
       now.server?.hide();
       if (shadows) shadows.visible = false;
-      $('hall-use').hidden = true;
+      $('hall-use').hidden = $('hall-rob').hidden = true;
       document.body.classList.remove('at-college');
       now = null;
       world.away(null);
@@ -259,7 +259,9 @@ export function createHalls({ scene, world, self, note, weak, day, others, bank 
       now.screens.frame(t, weak());
       for (const v of now.views) if (v.userData.day) v.userData.day.value = day();
       for (const p of now.people) if (p) {
-        animate(p.a, t + p.spot.x, dt, false, p.sit);
+        const scared = !!heist()?.on; // все садятся на пол и не мешают
+        animate(p.a, t + p.spot.x, dt, false, p.sit || scared);
+        if (!p.sit) p.a.root.position.y = p.spot.y - (scared ? 0.52 : 0);
         const far = camera.position.distanceTo(p.a.root.position);
         if (p.tag) p.tag.visible = far > 3.6 && far < 8; // имена издали закрывали бы вывески
       }
@@ -271,8 +273,10 @@ export function createHalls({ scene, world, self, note, weak, day, others, bank 
         if (n > was && n % SET === 0 && !CARDIO.has(training.d.name)) note(`Подход ${n / SET} готов 💪`, 2500);
       }
       for (const d of now.drills) d.frame(dt, d === training?.d ? avatar : null);
-      near = training ? null : closest();
+      near = training || heist()?.on ? null : closest();
       $('hall-use').hidden = !near;
+      const desk = !near || near.drill || !['kaspi', 'freedom'].includes(now.h.hall) || near.title === 'Банкомат' || near.title === 'Биржа';
+      if ($('hall-rob').hidden !== desk) $('hall-rob').hidden = desk;
       if (near) $('hall-use').textContent = near.drill ? `🏋 ${near.title}` : `🏦 ${near.title}`;
       shade([...now.people.filter((p) => p && !p.sit).map((p) => p.spot), ...(training ? [] : self.sit ? [] : [self]), ...others().filter((p) => !p.sit && p.z < -40)]);
     },

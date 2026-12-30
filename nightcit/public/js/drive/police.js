@@ -1,7 +1,7 @@
 // Полиция: что считается нарушением, кто его видел, погоня, поиск, перекрытие улицы и остановка. Без графики, проверяется в Node.
 import { createCar, patrolOf, shift, slide, step } from './physics.js';
 
-export const DEEDS = { speed: 'Превышение скорости', drift: 'Дрифт в городе', red: 'Проезд на красный', crash: 'Авария', ram: 'Таран патруля', wanted: 'Машина в розыске', flee: 'Неподчинение патрулю' };
+export const DEEDS = { heist: 'Ограбление банка', wrong: 'Езда по встречной', dark: 'Езда без фар в темноте', speed: 'Превышение скорости', drift: 'Дрифт в городе', red: 'Проезд на красный', crash: 'Авария', ram: 'Таран патруля', wanted: 'Машина в розыске', flee: 'Неподчинение патрулю' };
 export const STARS = 5;
 const UNITS = [0, 1, 2, 2, 3, 3], SEE = 95; // машин в погоне по звёздам; как далеко видит патруль, м
 const GRACE = 14, WANTED = 150; // сколько секунд можно остановиться «по-хорошему»; сколько помнят номер
@@ -81,7 +81,7 @@ export function createPolice(city, random = Math.random) {
     if (mode === 'chase') {
       cool[why] = time + 9;
       add(why, over);
-      rise({ ram: 1, crash: 0.4, red: 0.25 }[why] ?? 0.12); // в погоне и так едут быстро: за саму скорость звёзды почти не растут
+      rise({ ram: 1, crash: 0.4, red: 0.25, wrong: 0.2 }[why] ?? 0.12); // в погоне и так едут быстро: за саму скорость звёзды почти не растут
     } else if (mode === 'calm') {
       const bot = patrols.find((b) => sees(b, me));
       if (bot) begin(why, time, me, bot, over);
@@ -234,6 +234,13 @@ export function createPolice(city, random = Math.random) {
   }
 
   return {
+    // ограбили банк: патрули уже ждут у выхода, три звезды сразу
+    raid(time, me) {
+      if (mode !== 'calm') this.reset();
+      peace = 0;
+      begin('heist', time, me, null, 0);
+      rise(2);
+    },
     // limit — разрешённая скорость здесь, patrols — патрульные машины в потоке, bots — остальные машины, most — сколько преследователей потянет телефон
     update(dt, time, me, { limit = 0, patrols = [], bots = [], most = 3, on = true } = {}) {
       events.length = 0;

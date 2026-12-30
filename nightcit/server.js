@@ -347,6 +347,15 @@ wss.on('connection', (ws, req) => {
       const done = room.service(me.id, m);
       if (!done.error) coins(me.id, { fuel: 'Заправка', wash: 'Мойка', fix: 'Ремонт' }[m.do] ?? 'Станция');
       send(ws, { t: 'service', do: m.do, ...done });
+    } else if (m.t === 'clean' && every('clean', 20000)) {
+      const sum = room.clean(me.id);
+      if (sum) coins(me.id, 'Премия за езду по правилам');
+      send(ws, { t: 'clean', sum });
+    } else if (m.t === 'heist' && every(`heist-${m.do}`, 700)) {
+      const done = room.heist(me.id, m);
+      if (done.sum) coins(me.id, 'Сумка из банка');
+      if (m.do === 'start' && !done.error) for (const p of room.players.values()) if (p !== me && p.town === me.town && sockets.has(p.id)) send(sockets.get(p.id), { t: 'note', text: `🚨 Сигнализация в банке «${done.bank === 'kaspi' ? 'Каспий' : 'Freedom'}»! Полиция выехала` });
+      send(ws, { t: 'heist', do: m.do, ...done });
     } else if (m.t === 'ears') me.ears = m.on === true;
     else if (m.t === 'shop' && every('shop', 400)) {
       const done = room.shop(me.id, m);
