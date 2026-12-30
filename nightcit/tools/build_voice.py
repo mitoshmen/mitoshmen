@@ -86,7 +86,7 @@ def record(job):
         text = text if text[-1] in '.!' else text + '.'
         best = None
         for _ in range(TAKES if hear else 1):
-            sound = say(text, (PATROL if key.startswith('police-') else WOMAN if key.startswith('pf-') else MAN if key.startswith('pm-') else SPEAKER)[lang])
+            sound = say(text, (PATROL if key.startswith('police-') else WOMAN if key.startswith(('pf-', 'mt-')) else MAN if key.startswith('pm-') else SPEAKER)[lang])
             err = miss(letters(text), letters(hear(sound))) if hear else 0
             if best is None or err < best[0]:
                 best = (err, sound)

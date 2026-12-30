@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { FARE, Room, START_COINS } from '../lib/room.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DWELL, EVERY, FAR, HERE, LAST, LEG, STATIONS, TRACK, blocked, carSeats, checkRide, isPlace, sideOf, trainAt, tripAt, wait, GONE, LANES, TREAD, TREADS, laneOf, laneWay, rise, treadAt, treadUnder } from '../public/js/metro/plan.js';
+import { DWELL, EVERY, FAR, HALLS, HERE, LAST, LEG, STATIONS, TRACK, blocked, carSeats, hallSeats, inArch, checkRide, isPlace, sideOf, trainAt, tripAt, wait, GONE, LANES, TREAD, TREADS, laneOf, laneWay, rise, treadAt, treadUnder, wayOut, CARS, DOORS, HALF } from '../public/js/metro/plan.js';
 
 test('станции и карта совпадают', () => {
   const { transit } = JSON.parse(readFileSync(new URL('../public/almaty/map.json', import.meta.url)));
@@ -45,11 +45,23 @@ test('в поезд входят только через открытую две
 });
 
 test('по залу можно пройти насквозь и к эскалатору', () => {
-  for (const columns of [false, true]) {
-    for (let z = -30; z < 30; z += 0.3) assert.equal(blocked(HERE.x + 2, z, { columns }), false, `${z}`);
-    for (let z = -30; z > -36; z -= 0.3) assert.equal(blocked(HERE.x, z, { columns }), false, `эскалатор ${z}`);
-    assert.equal(blocked(HERE.x + 4.6, -31.5, { columns }), true);
-    for (const x of [-3.1, -1.07, 1.07, 3.1]) for (let z = -31; z > -40; z -= 0.5) assert.equal(blocked(HERE.x + x, z, { columns }), true, `сквозь поручни ${x}`);
+  for (const hall of Object.keys(HALLS)) {
+    for (let z = -30; z < 30; z += 0.3) assert.equal(blocked(HERE.x + 2, z, { hall }), false, `${z}`);
+    for (let z = -30; z > -36; z -= 0.3) assert.equal(blocked(HERE.x, z, { hall }), false, `эскалатор ${z}`);
+    assert.equal(blocked(HERE.x + 4.6, -31.5, { hall }), true);
+    for (const x of [-3.1, -1.07, 1.07, 3.1]) for (let z = -31; z > -40; z -= 0.5) assert.equal(blocked(HERE.x + x, z, { hall }), true, `сквозь поручни ${x}`);
+  }
+});
+
+test('к поезду можно пройти на каждой станции, лавки стоят в зале', () => {
+  assert.ok(STATIONS.every((s) => HALLS[s.hall]));
+  for (const [hall, { gaps }] of Object.entries(HALLS)) {
+    const z = gaps ? gaps[0][3] : 2.45;
+    assert.equal(inArch(hall, z), true);
+    for (const s of [-1, 1]) for (let a = 1.2; a < 5; a += 0.1) assert.equal(blocked(HERE.x + s * a, z, { hall }), false, `${hall} ${a}`);
+    for (let a = -30; a < 30; a += 0.3) assert.equal(blocked(HERE.x + 4.7, a, { hall }), false, `${hall}: вдоль поезда ${a}`);
+    if (gaps) assert.equal(blocked(HERE.x + 3.4, (gaps[0][3] + gaps[0][4]) / 2, { hall }), true, `${hall}: сквозь стену`);
+    for (const s of hallSeats(hall)) assert.ok(Math.abs(s.x - HERE.x) < 3 && Math.abs(s.z) < 30);
   }
 });
 
@@ -65,6 +77,16 @@ test('эскалатор: ступени идут ровным шагом, по�
   }
   assert.equal(rise(0.5), 0);
   assert.equal(laneOf(HERE.x + 1.9), LANES[2]);
+});
+
+test('пассажиры не проходят сквозь стены ни на одной станции', () => {
+  for (const { hall } of STATIONS) for (const dir of [0, 1]) for (const c of CARS) for (const d of DOORS) for (const lane of [LANES[1], LANES[2]]) {
+    const way = wayOut(hall, dir, Math.max(-21, c + d), lane);
+    for (let i = 1; i < way.length; i++) for (let k = 0; k <= 1; k += 0.02) {
+      const [x, z] = [0, 1].map((j) => way[i - 1][j] + (way[i][j] - way[i - 1][j]) * k);
+      assert.ok(!blocked(HERE.x + x, z, { hall }), `${hall} ${x.toFixed(1)} ${z.toFixed(1)}`);
+    }
+  }
 });
 
 test('ключ места проверяется', () => {

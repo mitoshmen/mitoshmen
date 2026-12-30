@@ -4,15 +4,23 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { reflections } from '../props.js';
-import { BELT, CARS, DOORS, EDGE, FAR, GONE, HALF, HALL_SEATS, HERE, LANES, LAST, STATIONS, TRACK, TREADS, blocked, carSeats, climb, laneOf, laneWay, onStairs, rise, sideOf, trainAt, treadAt, treadUnder, tripAt, wait, zone } from './plan.js';
-import { master } from '../volume.js';
+import { BELT, CARS, DOORS, EDGE, FAR, GONE, HALF, HALLS, HERE, LANES, LAST, PIER, STATIONS, TRACK, TREADS, blocked, carSeats, climb, hallSeats, inArch, laneOf, laneWay, onStairs, rise, sideOf, trainAt, treadAt, treadUnder, tripAt, wait, zone } from './plan.js';
+import { createCrowd } from './crowd.js';
+import { createSound } from './sound.js';
 
 const $ = (id) => document.getElementById(id);
 const SHINE = /^(floor_t|accent_t|granite|steel|steel_dark|gold|glass_dark|seat_gold)$/, SEEN = 72, NOSE = 9.8, INNER = TRACK - 1.5;
+// картинки камня и панно: public/img/metro. Размер в метрах: [ширина, высота, начало по ширине, начало по высоте]
+const TILES = {
+  m_beige: [2.4, 2.4], m_trav: [3.2, 3.2], m_brown: [1.6, 1.6], m_tile: [1.6, 1.6], m_grey: [2.4, 2.4], m_white: [2, 2], m_green: [1.6, 1.6], p_white: [2, 2], p_blue: [1.6, 1.6], w_almaly: [1.7, 1.7], w_silk: [1.8, 4], w_frieze: [2.6, 0.33, 0, 3.67],
+  ...Object.fromEntries(['silk', 'almaly', 'ray', 'abay', 'theatre', 'baik', 'alatau', 'frame'].map((n) => [`f_${n}`, [11, 7.75, 5.5, 0]])),
+  ...Object.fromEntries(['silk', 'almaly', 'abay', 'theatre'].map((n) => [`a_${n}`, [6, 6.6, 3, 0.35]])), a_raiymbek: [10.8, 3.4, 5.4, 4.2], a_alatau: [14.6, 3.35, 7.3, 4.2], a_screen: [3.96, 2.31, 1.98, 1.82],
+};
+const WHITE = new THREE.Color(1, 1, 1);
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const ROOM = [HERE.x - 30, -70, HERE.x + 30, 70];
 
-export function createMetro({ scene, world, self, send, note, time, muted, exit }) {
+export function createMetro({ scene, world, self, send, note, time, muted, few, exit }) {
   const root = new THREE.Group(), hall = new THREE.Group();
   root.position.set(HERE.x, 0, HERE.z);
   root.visible = false;
@@ -24,7 +32,8 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     glass: new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
   };
   const nodes = {}, kits = {}, arts = [];
-  let loading = null, open = false, at = 0, trip = null, hallZ = 0, shift = 0, painted = -1, doors = [false, false], gates = [0, 0], steps, level = 0, warned = false, shown = '', told = -1, cars, noses, leaves, tunnels, tables, sound = null, said = 0;
+  let loading = null, open = false, at = 0, trip = null, hallZ = 0, shift = 0, painted = -1, doors = [false, false], gates = [0, 0], steps, level = 0, warned = false, shown = '', told = -1, cars, noses, leaves, tunnels, tables, said = 0, called = -1, warnedAt = 0;
+  const sound = createSound(muted), wasOpen = [false, false], crowd = createCrowd(root, { few }), screens = [];
 
   // ---------- модели: у каждой части до четырёх сеток, по виду материала ----------
   function pack(node, dim = 1) {
@@ -32,7 +41,7 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     node.updateMatrixWorld(true);
     node.traverse((o) => {
       if (!o.isMesh) return;
-      const { name, color } = o.material, kind = name.startsWith('glow') ? 'glow' : name === 'glass' ? 'glass' : SHINE.test(name) ? 'shine' : 'dull';
+      const { name, color: own } = o.material, color = name.startsWith('x_') ? WHITE : own, kind = name.startsWith('x_') ? name : name.startsWith('glow') ? 'glow' : name === 'glass' ? 'glass' : SHINE.test(name) ? 'shine' : 'dull';
       const s = (sets[kind] ??= { pos: [], nor: [], col: [], index: [], tints: [] }), { position, normal, color: shade } = o.geometry.attributes, from = s.pos.length / 3, k = kind === 'glow' ? 1 : dim;
       turn.getNormalMatrix(o.matrixWorld);
       for (let i = 0; i < position.count; i++) {
@@ -49,15 +58,51 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     return Object.entries(sets).map(([kind, s]) => {
       const geometry = new THREE.BufferGeometry();
       for (const [name, list] of [['position', s.pos], ['normal', s.nor], ['color', s.col]]) geometry.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
+      if (kind.startsWith('x_')) geometry.setAttribute('uv', new THREE.Float32BufferAttribute(spread(kind.slice(2), s.pos, s.nor), 2));
       geometry.setIndex(s.index);
       return { kind, geometry, tints: s.tints };
     });
+  }
+  // куда на картинке попадает точка: по полу — поперёк и вдоль, по стене — вдоль и вверх, в торце — поперёк и вверх
+  function spread(name, pos, nor) {
+    const uv = [];
+    for (let i = 0; i < pos.length; i += 3) {
+      const [x, y, z] = [pos[i], pos[i + 1], pos[i + 2]], up = Math.abs(nor[i + 1]) > 0.75, end = name[0] === 'a' || (!up && Math.abs(nor[i + 2]) > 0.75);
+      if (name === 'r_medal') { // четыре рельефа на одном листе, по кругу
+        const k = Math.round((z + 23.25) / 7.75), side = x > 0 ? 1 : -1, n = (k + (side > 0 ? 2 : 0)) % 4;
+        uv.push(0.25 + (n % 2) * 0.5 + ((z + 23.25 - k * 7.75) * side * 0.236) / 0.65, 0.75 - (n > 1 ? 0.5 : 0) + ((y - 2.35) * 0.236) / 0.65);
+        continue;
+      }
+      const [w, h, u0 = 0, v0 = 0] = TILES[name];
+      uv.push(((up || end ? (end ? -x : x) : z) + u0) / w, ((up ? z : y) - v0) / h);
+    }
+    return uv;
+  }
+  // камень и пол: картинка ложится, когда загрузится, до того — ровный цвет
+  const stone = {};
+  function stoneOf(kind) {
+    if (stone[kind]) return stone[kind];
+    const name = kind.slice(2), lit = name[0] === 'a' || name[0] === 'r', shiny = name[0] === 'f' || name[0] === 'p';
+    const m = shiny
+      ? new THREE.MeshStandardMaterial({ color: name[0] === 'f' ? 0x9a9a9a : 0xd8d8d8, vertexColors: true, side: THREE.DoubleSide, roughness: name[0] === 'f' ? 0.55 : 0.5, metalness: name[0] === 'p' ? 0.25 : 0, envMap: reflections, envMapIntensity: name[0] === 'f' ? 0.42 : 0.3 })
+      : name === 'a_almaly' || name === 'a_screen' ? new THREE.MeshBasicMaterial({}) : new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: 0xffffff, emissiveIntensity: lit ? 0.4 : 0.12 });
+    stone[kind] = m;
+    if (name === 'a_screen') m.map = show.map;
+    else new THREE.TextureLoader().load(`img/metro/${name}.webp`, (map) => {
+      map.colorSpace = THREE.SRGBColorSpace;
+      if (!lit) map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.anisotropy = 4;
+      m.map = map;
+      if (m.emissive && !shiny) m.emissiveMap = map;
+      m.needsUpdate = true;
+    });
+    return m;
   }
   function put(parts, parent) {
     const group = new THREE.Group();
     group.parts = parts;
     for (const { kind, geometry } of parts) {
-      const m = new THREE.Mesh(geometry, looks[kind]);
+      const m = new THREE.Mesh(geometry, looks[kind] ?? stoneOf(kind));
       m.receiveShadow = kind !== 'glow' && kind !== 'glass';
       if (kind === 'glass') m.renderOrder = 2;
       group.add(m);
@@ -88,16 +133,21 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     Object.assign(p.g, { font: `700 ${size}px system-ui, sans-serif`, fillStyle: color, textAlign: align, textBaseline: 'middle' });
     p.g.fillText(text, x, y, wide);
   };
-  const title = plate(1024, 96), next = plate(512, 108), boards = [plate(1024, 200), plate(1024, 200)];
+  const title = plate(1024, 192), strip = plate(1536, 72), next = plate(512, 108), boards = [plate(1024, 200), plate(1024, 200)], show = plate(384, 224), tv = plate(448, 260), names = [];
   function signs() {
-    const face = (p, w, h, x, y, z, turn, parent) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: p.map }));
+    const face = (p, w, h, x, y, z, turn, parent, clear = false) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: p.map, transparent: clear }));
       m.position.set(x, y, z);
       m.rotation.y = turn;
       parent.add(m);
+      return m;
     };
-    for (const s of [-1, 1]) for (const z of [-20, 0, 20]) face(title, 7.4, 0.7, s * 9.3, 2.4, z, (-s * Math.PI) / 2, hall);
+    for (const s of [-1, 1]) {
+      for (const z of [-20.4, 0, 20.4]) names.push(face(title, 5.4, 1.01, s * 9.2, 2.4, z, (-s * Math.PI) / 2, hall, true));
+      for (const z of [-10.2, 10.2]) names[names.length] = face(strip, 6, 0.28, s * 9.18, 2.35, z, (-s * Math.PI) / 2, hall);
+    }
     for (const z of [-13, 13]) for (const s of [-1, 1]) face(boards[s < 0 ? 0 : 1], 4.5, 0.86, 0, 3.5, z + s * 0.13, s < 0 ? Math.PI : 0, hall);
+    for (const z of [-19, 0, 19]) for (const s of [-1, 1]) screens.push(face(tv, 0.9, 0.52, 0, 2.69, z + s * 0.765, s < 0 ? Math.PI : 0, hall));
     tables = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.2, 0.25), new THREE.MeshBasicMaterial({ map: next.map }), 24);
     tables.frustumCulled = false;
     root.add(tables);
@@ -109,10 +159,16 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
   function paint(i) {
     if (painted === i) return;
     painted = i;
+    crowd.place([i === LAST, i === 0]);
     const s = STATIONS[i], tone = new THREE.Color();
     for (const [name, group] of Object.entries(kits)) {
-      group.visible = name === 'hall' || name === `hall_${s.hall}`;
-      if (group.visible) for (const { geometry, tints } of group.parts) {
+      if (name !== 'hall') group.visible = false;
+    }
+    kits[`hall_${s.hall}`] ??= put(pack(nodes[`hall_${s.hall}`]), hall); // убранство собираем, когда приехали на станцию
+    for (const name of ['hall', `hall_${s.hall}`]) {
+      const group = kits[name];
+      group.visible = true;
+       for (const { geometry, tints } of group.parts) {
         const { color } = geometry.attributes;
         for (const { key, from, shade } of tints) {
           tone.setHex(s[key]).multiplyScalar(key === 'floor' ? 0.62 : key === 'glow' ? 1 : 0.86);
@@ -122,16 +178,36 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
       }
     }
     arts.forEach((a) => a && (a.visible = false));
-    arts[i] ??= put(pack(nodes[`art_${i}`]), hall);
-    arts[i].rotation.y = Math.PI;
-    arts[i].position.set(0, 3.35, HALF - 0.12);
-    arts[i].scale.setScalar(1.75);
-    arts[i].visible = true;
-    lamp(title, '#0d4c55');
-    title.g.fillStyle = '#dfb058';
-    title.g.fillRect(0, 88, 1024, 8);
-    write(title, s.name, 512, 46, 62, '#ffffff', 980);
+    if (nodes[`art_${i}`]) {
+      arts[i] ??= put(pack(nodes[`art_${i}`]), hall);
+      arts[i].rotation.y = Math.PI;
+      arts[i].position.set(0, 3.35, HALF - 0.12);
+      arts[i].scale.setScalar(s.hall === 'frame' ? 1.4 : 1.75);
+      arts[i].visible = true;
+    }
+    // название буквами на стене и схема линии
+    const ink = `#${s.sign[0].toString(16).padStart(6, '0')}`;
+    title.g.clearRect(0, 0, 1024, 192);
+    write(title, (s.title ?? s.name).toUpperCase(), 512, 70, 96, ink, 1000);
+    title.g.letterSpacing = '14px';
+    write(title, 'БЕКЕТІ', 512, 150, 48, ink, 500);
+    title.g.letterSpacing = '0px';
     title.map.needsUpdate = true;
+    for (const m of names) {
+      if (m.material.map === title.map) m.position.y = s.sign[1];
+      m.position.x = Math.sign(m.position.x) * (s.hall === 'ray' ? 8.76 : m.material.map === title.map ? 9.2 : 9.18); // на «Райымбеке» — поверх пилястр
+    }
+    for (const m of screens) m.visible = s.hall === 'ray';
+    lamp(strip, '#1c86c8');
+    STATIONS.forEach((o, k) => {
+      const w = 1536 / STATIONS.length, x = (LAST - k) * w;
+      strip.g.fillStyle = '#eef3f6';
+      strip.g.fillRect(x + 4, 6, w - 8, 60);
+      strip.g.fillStyle = k === i ? '#d02330' : '#d8808a';
+      strip.g.fillRect(x + 4, k === i ? 6 : 48, w - 8, k === i ? 60 : 18);
+      write(strip, o.name, x + w / 2, k === i ? 36 : 28, 20, k === i ? '#ffffff' : '#20303c', w - 16);
+    });
+    strip.map.needsUpdate = true;
     for (const b of boards) b.text = '';
   }
   // указатели в зале: куда идёт поезд слева и справа и через сколько придёт
@@ -144,15 +220,32 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
       const left = show(back ? 0 : 1), right = show(back ? 1 : 0), text = `${at}${left}${right}`;
       if (b.text === text) return;
       b.text = text;
-      lamp(b, '#0a1518');
-      write(b, '←', 60, 100, 110, '#19a0a8');
-      write(b, '→', 964, 100, 110, '#19a0a8');
-      write(b, left[0], 130, 56, 44, '#ffffff', 360, 'left');
-      write(b, left[1], 130, 138, 74, '#ffb545', 360, 'left');
-      write(b, right[0], 894, 56, 44, '#ffffff', 360, 'right');
-      write(b, right[1], 894, 138, 74, '#ffb545', 360, 'right');
+      lamp(b, '#f2f7fb');
+      b.g.fillStyle = '#1b7fc4';
+      b.g.fillRect(0, 92, 1024, 108);
+      b.g.fillRect(508, 0, 8, 92);
+      write(b, '←', 62, 146, 96, '#ffffff');
+      write(b, '→', 962, 146, 96, '#ffffff');
+      write(b, left[0], 28, 48, 50, '#12496f', 460, 'left');
+      write(b, left[1], 130, 148, 74, '#ffffff', 360, 'left');
+      write(b, right[0], 996, 48, 50, '#12496f', 460, 'right');
+      write(b, right[1], 894, 148, 74, '#ffffff', 360, 'right');
       b.map.needsUpdate = true;
     });
+  }
+  // экраны на тумбах «Райымбек батыра»: часы и ближайший поезд
+  function tvAt(t) {
+    if (STATIONS[at].hall !== 'ray') return;
+    const now = new Date(), hour = now.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Almaty' }), train = trainAt(1, at, t), text = hour + (train.here ? 'стоит' : clock(wait(1, at, t)));
+    if (tv.text === text) return;
+    tv.text = text;
+    lamp(tv, '#0d3f74');
+    tv.g.fillStyle = '#e8b23c';
+    tv.g.fillRect(0, 150, 448, 5);
+    write(tv, hour, 224, 78, 112, '#ffffff', 420);
+    write(tv, STATIONS[0].name, 224, 184, 30, '#ffffff', 420);
+    write(tv, train.here ? 'поезд на станции' : `через ${clock(wait(1, at, t))}`, 224, 226, 34, '#ffd77a', 420);
+    tv.map.needsUpdate = true;
   }
   function nextTable(text) {
     if (next.text === text) return;
@@ -162,10 +255,66 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     next.map.needsUpdate = true;
   }
 
+  // видеостена Байқоңыра: старт ракеты по кругу, рисуем раз в 0,1 с и только на этой станции
+  let film = 0;
+  function rocket(t) {
+    if (STATIONS[at].hall !== 'baik' || Math.abs(t - film) < 0.1) return;
+    film = t;
+    const { g } = show, k = (t % 24) / 24, W = 384, H = 224, rise = k < 0.25 ? 0 : ((k - 0.25) / 0.75) ** 2.2, sky = Math.min(1, rise * 1.5);
+    const grad = g.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, `rgb(${40 - 34 * sky},${96 - 84 * sky},${170 - 130 * sky})`);
+    grad.addColorStop(1, `rgb(${206 - 190 * sky},${190 - 160 * sky},${170 - 90 * sky})`);
+    g.fillStyle = grad;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = `rgba(255,255,255,${sky})`;
+    for (let i = 0; i < 50; i++) g.fillRect((i * 97) % W, (i * 61 + rise * 300 * (1 + (i % 3))) % H, 1.6, 1.6);
+    const land = 190 + rise * 520, x = W / 2 + rise * 30, y = 176 - Math.min(70, rise * 260);
+    g.fillStyle = '#5a4a38';
+    g.fillRect(0, land, W, H);
+    g.fillStyle = '#39424c';
+    g.fillRect(W / 2 + 26, land - 96, 12, 96);
+    for (let j = 0; j < 5; j++) g.fillRect(W / 2 + 12, land - 90 + j * 18, 16, 3);
+    if (k > 0.16) for (let i = 0; i < 26; i++) { // пламя и дым
+      const p = ((i * 0.618 + t * 1.7) % 1), wide = 4 + p * (rise > 0.02 ? 26 : 60);
+      g.fillStyle = p < 0.25 ? '#fff2b0' : p < 0.45 ? '#ffab3c' : `rgba(226,220,214,${0.5 * (1 - p)})`;
+      g.beginPath();
+      g.arc(x + Math.sin(i * 7.1) * wide * 0.6, y + 14 + p * (60 + rise * 40), wide * 0.35 + 2, 0, 7);
+      g.fill();
+    }
+    g.fillStyle = '#f0f2f4';
+    g.beginPath();
+    g.moveTo(x - 7, y + 12);
+    g.lineTo(x - 7, y - 58);
+    g.quadraticCurveTo(x - 6, y - 82, x, y - 92);
+    g.quadraticCurveTo(x + 6, y - 82, x + 7, y - 58);
+    g.lineTo(x + 7, y + 12);
+    g.fill();
+    g.fillStyle = '#c8501e';
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(x + s * 6, y - 22);
+      g.lineTo(x + s * 15, y + 14);
+      g.lineTo(x + s * 6, y + 14);
+      g.fill();
+    }
+    g.fillStyle = '#1e7fc0';
+    g.fillRect(x - 7, y - 50, 14, 9);
+    g.fillStyle = '#0a2236c0';
+    g.fillRect(0, 0, W, 22);
+    Object.assign(g, { font: '600 14px system-ui, sans-serif', fillStyle: '#cfe8ff', textAlign: 'left', textBaseline: 'middle' });
+    g.fillText('БАЙҚОҢЫР', 10, 12);
+    g.textAlign = 'right';
+    const sec = Math.round((k - 0.16) * 24);
+    g.fillText(sec < 0 ? `T−${-sec} с` : `T+${sec} с`, W - 10, 12);
+    g.strokeStyle = 'rgba(8,16,26,.55)';
+    for (let i = 1; i < 4; i++) g.strokeRect(-1, (i * H) / 4, W + 2, 0.5), g.strokeRect((i * W) / 4, -1, 0.5, H + 2);
+    show.map.needsUpdate = true;
+  }
+
   // ---------- загрузка ----------
   const load = () => (loading ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('models/metro.glb').then(({ scene: file }) => {
     for (const n of [...file.children]) nodes[n.name] = n;
-    for (const name of ['hall', 'hall_rings', 'hall_columns']) kits[name] = put(pack(nodes[name]), hall);
+    kits.hall = put(pack(nodes.hall), hall);
     cars = many(pack(nodes.metro_car), 6);
     noses = many(pack(nodes.metro_nose), 4);
     leaves = many(pack(nodes.metro_leaf), 96);
@@ -178,48 +327,16 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
       root.add(dark);
     }
     for (const z of [-20, 0, 20]) {
-      const p = new THREE.PointLight(0xffe8c6, 6.5, 30, 1.1);
-      p.position.set(0, 5.4, z);
+      const p = new THREE.PointLight(0xffe8c6, 3.4, 30, 1.1);
+      p.position.set(0, 4.6, z);
       hall.add(p);
     }
+    root.add(new THREE.HemisphereLight(0x3a3630, 0xfff0d8, 1.5)); // свет, отражённый полом и стенами: без него своды серые
     scene.add(root);
   }).catch((e) => {
     loading = null;
     throw e;
   }));
-
-  // ---------- звук: гул колёс и два тона ----------
-  function hear() {
-    if (sound || muted()) return;
-    try {
-      const ctx = new (window.AudioContext ?? window.webkitAudioContext)(), noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = noise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      const src = Object.assign(ctx.createBufferSource(), { buffer: noise, loop: true }), low = Object.assign(ctx.createBiquadFilter(), { type: 'lowpass' }), gain = ctx.createGain();
-      gain.gain.value = 0;
-      src.connect(low).connect(gain).connect(master(ctx));
-      src.start();
-      sound = { ctx, low, gain };
-    } catch {}
-  }
-  function hum(v, far) {
-    if (!sound) return;
-    const now = sound.ctx.currentTime;
-    sound.low.frequency.setTargetAtTime(90 + v * 26, now, 0.2);
-    sound.gain.gain.setTargetAtTime(muted() ? 0 : (Math.min(1, v / 16) * 0.22) / (1 + far / 22), now, 0.15);
-  }
-  function chime(notes) {
-    if (!sound || muted()) return;
-    notes.forEach((f, i) => {
-      const { ctx } = sound, o = ctx.createOscillator(), g = ctx.createGain(), t0 = ctx.currentTime + i * 0.24;
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(0.1, t0 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.7);
-      o.connect(g).connect(master(ctx));
-      o.start(t0);
-      o.stop(t0 + 0.75);
-    });
-  }
 
   // ---------- вход и выход ----------
   async function enter(i) {
@@ -235,8 +352,8 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
       world.away(root.position, ROOM, true);
       world.dim(0.62, 0.16);
     }
-    hear();
-    sound?.ctx.resume?.();
+    sound.start();
+    setTimeout(() => open && !trip && sound.say(['mt-hold'], [659, 523]), 900);
     document.body.classList.add('at-metro');
     // спускаемся сами: лента довозит до зала
     Object.assign(self, { x: HERE.x + LANES[0], z: -HALF - 6.4, y: (level = climb(-HALF - 6.4)), ry: 0, sit: false, at: `m${i}` });
@@ -254,7 +371,7 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     delete self.at;
     document.body.classList.remove('at-metro');
     $('metro-line').hidden = $('metro-step').hidden = $('metro-out').hidden = true;
-    sound?.ctx.suspend?.();
+    sound.stop();
     return at;
   }
 
@@ -302,6 +419,7 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
   });
   function board(dir, k) {
     trip = { dir, k };
+    told = at + 100;
     self.at = `t${dir}-${k}`;
   }
   function alight(i) {
@@ -340,6 +458,7 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     }
     paint(at);
     if (!trip) belts(dt, t);
+    rocket(t);
     hall.position.z = hallZ;
     hall.visible = Math.abs(hallZ) < SEEN + HALF + 16;
 
@@ -382,11 +501,26 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
       count([tables], n);
     }
 
+    // пассажиры на платформе; чужой поезд их увозит по-настоящему
+    crowd.frame(dt, { hall: STATIONS[at].hall, hallZ, eye: self.z, trains: [0, 1].map((dir) => (trip?.dir === dir ? ride : trainAt(dir, at, t))) });
+
     // закрывается дверь — с порога внутрь или обратно в зал
     const a = Math.abs(self.x - HERE.x), sign = self.x < HERE.x ? -1 : 1;
     if (!doors[self.x < HERE.x ? 0 : 1] && a > EDGE - 0.3 && a < INNER + 0.38) self.x = HERE.x + sign * (trip ? INNER + 0.42 : EDGE - 0.34);
-    if (trip) hum(v, 0);
-    else hum(loud, far);
+    if (trip) sound.frame({ dt, v, far: 0, inside: true, soon: 99, stairs: 99 });
+    else {
+      const soon = Math.min(...[0, 1].filter((dir) => at !== (dir ? 0 : LAST) && !trainAt(dir, at, t).here).map((dir) => wait(dir, at, t)));
+      sound.frame({ dt, v: loud, far, inside: false, soon, stairs: Math.max(0, self.z + HALF) });
+      if (soon < 8 && soon > 6 && t - warnedAt > 25) {
+        warnedAt = t;
+        sound.say(['mt-come'], [784, 587]);
+      }
+    }
+    // двери: своего поезда слышно рядом, соседнего — издали
+    for (const dir of [0, 1]) if (doors[dir] !== wasOpen[dir]) {
+      wasOpen[dir] = doors[dir];
+      if (!trip || trip.dir === dir) sound.doors(doors[dir], trip ? 0 : Math.abs(self.x - HERE.x - sideOf(dir) * TRACK));
+    }
     if (!trip && self.z < -HALF - GONE) return exit();
     words(t, ride);
   }
@@ -398,17 +532,22 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
         told = ride.i + ride.here * 100;
         if (ride.here) {
           note(`Станция «${STATIONS[ride.i].name}»`, 3000);
-          chime([659, 523]);
+          sound.say(ride.next < 0 ? [`mt-at-${ride.i}`, 'mt-last'] : [`mt-at-${ride.i}`], [659, 523]);
         } else {
           note(`Келесі бекет: ${STATIONS[ride.next].name}`, 3500);
-          chime([523, 659, 784]);
+
         }
       }
+      if (ride.here && ride.next >= 0 && ride.left < 8 && called !== ride.i) { // «двери закрываются» — пока они ещё открыты
+        called = ride.i;
+        sound.say([`mt-go-${ride.next}`], [523, 659, 784]);
+      }
       nextTable(ride.here ? STATIONS[ride.i].name : `Келесі: ${STATIONS[ride.next].name}`);
-    } else told = at;
+    } else [told, called] = [at, -1];
     if (Math.abs(t - said) < 0.25) return;
     said = t;
     boardsAt(t);
+    tvAt(t);
     const left = (dir) => {
       const train = trainAt(dir, at, t);
       return at === (dir ? 0 : LAST) ? '' : `${STATIONS[dir ? 0 : LAST].name}: ${train.here ? 'стоит' : clock(wait(dir, at, t))}`;
@@ -447,14 +586,17 @@ export function createMetro({ scene, world, self, send, note, time, muted, exit 
     get i() { return at; },
     get trip() { return trip; },
     get far() { return trip ? 3.4 : 6; },
-    get seats() { return trip ? carSeats(trip.dir) : HALL_SEATS; },
-    blocked: (x, z) => blocked(x, z, { open: doors, columns: STATIONS[at].hall === 'columns', ride: trip?.dir ?? null }),
+    get seats() { return trip ? carSeats(trip.dir) : hallSeats(STATIONS[at].hall); },
+    blocked: (x, z) => blocked(x, z, { open: doors, hall: STATIONS[at].hall, ride: trip?.dir ?? null }),
     floorAt: footing,
     // где камере нельзя быть: за стенами зала и вагона
     solid(x, z, y) {
       const a = Math.abs(x - HERE.x);
       if (trip) return Math.abs(a - TRACK) > 1.36 || y > 2.7 || Math.abs(z) > CARS[2] + 9.4;
       if (z < -HALF) return a > 3.2 || y > climb(z) + 3.9 || y < climb(z) + (LANES.some((l) => Math.abs(x - HERE.x - l) < 0.5) ? 0.3 : 1.15);
+      const { hall: name } = STATIONS[at], walls = HALLS[name].gaps;
+      if (walls && (a > PIER[0] - 0.15 && a < PIER[1] + 0.15 ? y > 2.6 || !inArch(name, z) : a <= PIER[0] - 0.15 ? y > 6 - a * 0.7 : y > 4.6)) return true;
+      if (name === 'frame' && y > 4.9) return true;
       const vault = 3.3 + 4.4 * Math.max(0, 1 - (a / 9.4) ** 2.3) ** 0.62;
       return a > 9 || y > vault - 0.35 || z > HALF - 0.4 || (z < -HALF + 0.4 && a > 3.2);
     },

@@ -599,7 +599,7 @@ const tau = createTau({
   renderer, send, note, keys, stick, me: () => me, others: () => [...others.values()].map((o) => o.p), day: () => world.setTime(astanaNow())[0], muted: () => drive.muted, exit: () => leave(), did: (id) => daily.did(id),
   view: { get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get pitch() { return pitch; }, set pitch(v) { pitch = v; }, get first() { return first; }, get dragging() { return !!drag; } },
 });
-const metro = createMetro({ scene, world, self, send, note, time: () => (Date.now() + serverAhead) / 1000 - 1.75e9, muted: () => drive.muted, exit: () => leave() });
+const metro = createMetro({ scene, world, self, send, note, time: () => (Date.now() + serverAhead) / 1000 - 1.75e9, muted: () => drive.muted, few: () => frail, exit: () => leave() });
 const college = createCollege({ scene, world, self, note, weak: () => frail });
 const eventbar = createEventbar({ scene, world, weak: () => frail, day: () => daylight(astanaNow()) });
 // видно ли другого игрока: он в том же месте, а в метро — на той же станции
