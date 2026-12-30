@@ -19,7 +19,7 @@ export function createGait(cap) {
         period = gaps[10] / 1000;
         gaps.length = 0;
       }
-      const screen = Math.min(period, 1 / 40), most = cap ? Math.max(1, Math.round(1 / 60 / screen)) : 1;
+      const screen = Math.min(period, 1 / 40), most = cap ? Math.max(1, Math.round(1 / 60 / screen + 0.05)) : 1;
       every = gait.half ? Math.max(1, Math.round(1 / 30 / screen)) : most;
       if (every > 1 && at - drawn < (every - 0.4) * screen * 1000) return true;
       drawn = at;

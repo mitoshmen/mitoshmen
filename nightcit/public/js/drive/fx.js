@@ -151,6 +151,10 @@ export function createFx(scene) {
     puff(x, z, heading) {
       for (let i = 0; i < 5; i++) smoke.add(x, 0.3, z, -Math.sin(heading) * (1 + Math.random() * 2), 0.2, -Math.cos(heading) * (1 + Math.random() * 2), { life: 1.1, size: 0.16, grow: 1.1, alpha: 0.32, fall: -0.3, shade: 0.42, drag: 2 });
     },
+    // брызги и пена на мойке
+    spray(x, y, z, vx, vy, vz, { size, grow, life, alpha }) {
+      snow.add(x, y - snow.base, z, vx, vy, vz, { life, size, grow, alpha, fall: 5, shade: 1, drag: 1.6 });
+    },
     // облачко снега с веток или пыль от упавшего
     heap(x, y, z, white) {
       for (let i = 0; i < 3; i++) snow.add(x + rnd(0.4), y - snow.base, z + rnd(0.4), rnd(0.9), rnd(0.4), rnd(0.9), { life: 0.9 + Math.random() * 0.9, size: 0.5 + Math.random() * 0.5, grow: 0.9, alpha: white ? 0.5 : 0.2, shade: white ? 1 : 0.42, fall: white ? 2.6 : 0.3, drag: 1.6 });

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PARKED, bake, fuse, pulse, stockMaterial } from './stock.js';
 import { festive, now } from '../astana.js';
 import { plant } from './trees.js';
@@ -17,12 +18,19 @@ function place(group, items) {
 }
 const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x3a3d44, 0x1a2f55, 0xdfe2e6];
 
+// подвижное на заправках: портал мойки, щётки, лапы подъёмника, пистолет — ими двигает crew.js
+export const kit = {}, yards = [];
 export async function createLots(scene, city, asphaltMap) {
   const files = (await Promise.all(['venues', 'station', ...(city.venues.some((v) => v.model === 'nightclub') ? ['nightclub'] : [])].map((name) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/${name}.glb`)))).map((f) => f.scene), models = new Map();
   const model = (name) => models.get(name) ?? models.set(name, fuse(files.map((f) => f.getObjectByName(`venue_${name}`)).find(Boolean))).get(name);
   // под навесом светло: всё между магазином и стелой ночью чуть светится само
   const { position, extra } = model('station').attributes;
   for (let i = 0; i < position.count; i++) if (position.getZ(i) > 6 && position.getZ(i) < 24 && position.getY(i) < 5.31 && !extra.getX(i)) extra.setX(i, 0.3);
+  for (const name of ['wash_gate', 'wash_brush', 'wash_roller', 'lift_arms', 'fuel_nozzle', 'jerrycan', 'air_wrench']) kit[name] = fuse(files.map((f) => f.getObjectByName(name)).find(Boolean));
+  // во вторых боксах портал и лапы стоят на месте: они часть здания
+  const still = (name, x, y, z) => kit[name].clone().translate(x, y, z);
+  models.set('station', mergeGeometries([model('station'), still('wash_gate', 16.725, 0, 2.4), still('wash_brush', 15, 0, 2.45), still('wash_brush', 18.45, 0, 2.45), still('wash_roller', 16.725, 2.75, 2), still('lift_arms', -16.725, 0.5, 0.9)]));
+  yards.length = 0;
   const map = asphaltMap.clone();
   map.repeat.set(1, 1);
   const asphalt = new THREE.MeshLambertMaterial({ map, color: new THREE.Color(2, 1.98, 2) }), white = new THREE.MeshLambertMaterial({ color: 0xdfe3ea });
@@ -69,12 +77,25 @@ export async function createLots(scene, city, asphaltMap) {
       pool.onBeforeRender = () => { glow.opacity = pulse.night.value * 0.75; };
       g.add(pool);
     }
+    if (v.station) {
+      const part = (name) => g.children[g.add(Object.assign(new THREE.Mesh(kit[name], stockMaterial), { castShadow: true, receiveShadow: true })).children.length - 1];
+      const yard = { v, gate: part('wash_gate'), brushes: [part('wash_brush'), part('wash_brush'), part('wash_roller')], arms: part('lift_arms') }, all = [yard.gate, ...yard.brushes, yard.arms];
+      yard.move = () => all.forEach((o) => (o.updateMatrix(), o.matrixWorld.multiplyMatrices(g.matrixWorld, o.matrix)));
+      yard.rest = () => {
+        yard.gate.position.set(10.675, 0, 2.4);
+        yard.brushes.forEach((o, k) => o.position.set(10.675 + [-1.72, 1.72, 0][k], k < 2 ? 0 : 2.75, k < 2 ? 2.45 : 2));
+        yard.arms.position.set(-10.675, 0.2, 0.9);
+        yard.move();
+      };
+      yards.push(yard);
+    }
     if (v.station) for (const s of [-1, 1]) {
       for (let k = 0; k < 3; k++) items.push(['tree_spruce', s * (half + 3 + (k % 2) * 1.2), 4 - k * 6, k, 0.7 + k * 0.1]);
       items.push(['bush', s * 5, to + 3.4, s, 1.1], ['bin', s * 2.2, v.d / 2 + 0.6]);
     }
     place(g, items);
     scene.add(g);
+    if (v.station) yards.at(-1).rest();
     g.updateMatrixWorld(true);
     g.traverse((o) => (o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false)); // участки никуда не едут
     all.push(g);

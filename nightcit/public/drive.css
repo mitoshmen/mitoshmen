@@ -241,3 +241,9 @@ body.onrail :is(#f-stick, #f-run, #d-door) { display: none !important; }
 body.touch #drive:has(#d-mend:not([hidden])) #d-sky { display: none; }
 @media (min-width: 621px) and (max-width: 720px) { body.touch:not(.tall) #drive #d-strip { left: calc(50% + 24px); gap: 3px; } body.touch:not(.tall) #drive #d-strip button { width: calc(34px * var(--k)); height: calc(34px * var(--k)); } body.touch:not(.tall) #drive #d-enter { left: calc(50% + 40px); } }
 #d-fps { position: absolute; left: 56%; top: max(6px, env(safe-area-inset-top)); transform: translateX(-50%); padding: 2px 8px; border-radius: 6px; background: #0b0f1acc; color: #7dff9b; font: 600 12px/1.4 ui-monospace, monospace; pointer-events: none; z-index: 4; }
+/* заправка, мойка, СТО: пока мастера работают, на экране только строка снизу */
+#d-veil { position: fixed; inset: 0; z-index: 4; background: #05070c; opacity: 0; pointer-events: none; transition: opacity 0.26s; } #d-veil.on { opacity: 1; }
+body.served #drive { visibility: hidden; } body.served #d-credit { visibility: visible; }
+#d-serve { display: none; } body.served #d-serve { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); translate: -50% 0; z-index: 5; width: min(92vw, 420px); display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 12px; padding: 10px 10px 10px 16px; border-radius: 16px; background: #10151fd9; color: #fff; font-size: 16px; }
+#d-serve span { white-space: nowrap; font-variant-numeric: tabular-nums; opacity: 0.85; } #d-serve .bar { grid-column: 1 / 3; grid-row: 2; height: 5px; border-radius: 3px; background: #ffffff24; overflow: hidden; } #serve-bar { display: block; height: 100%; background: #ffb347; transform-origin: 0 50%; scale: 0 1; }
+#serve-skip { grid-column: 3; grid-row: 1 / 3; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: #ffffff1f; color: #fff; font-size: 14px; }

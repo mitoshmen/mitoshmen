@@ -57,6 +57,7 @@ import { DEEDS, STARS, createPolice } from './police.js';
 import { createPatrols } from './patrol.js';
 import { FAR, PLACES, groupOf } from './places.js';
 import { createHomes } from './homes.js';
+import { createCrew } from './crew.js';
 import { createService } from './service.js';
 import { STATIONS as PUMPS, VENUES, inRoom, localOf, lot, spotOf, venueNear } from './venues.js';
 import { COLLEGE } from '../college/plan.js';
@@ -104,7 +105,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   let police = null, patrols = null, voice = null, lean = 0, walls = 0, above = 0, lampMap, gateSign = null, sky2 = null, party = null, gust = 0.6, clockNow = 0;
   let rails = null, ride = null; // трамвай и поездка в нём: { n — номер трамвая, at — место, want — просит выйти }
   const walk = createWalk(), here = () => (walk.on ? walk.body : me); // где сам игрок: в машине или пешком
-  let man = null, leaving = false, wide = false, jobs = null, seatWas = 0, racer = null, gridding = false;
+  let man = null, crew = null, camWas = 0, leaving = false, wide = false, jobs = null, seatWas = 0, racer = null, gridding = false;
   const chasers = [], feet = { gas: 0, brake: 0 };
   let hudAt = 0, eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
   let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, bentAt = -10, scraped = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
@@ -730,7 +731,13 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       jobs ??= createJobs({
         scene, city, car: () => me, fit: () => FIT[me.kind], hill, own: () => market.mine(me.kind), here, walking: () => walk.on, man: self, floor, guide, who, send, note, sound, voice, paid, limit: () => limit, warm: () => climate.warm,
       });
+      crew ??= createCrew({
+        scene, me: () => me, rig: () => rig, person, fx, sound, wreck: () => wreck, put: (spot) => (putCar(spot), (chase = null)),
+        others: () => others().map((p) => p.drive).filter(Boolean),
+        turnTo: (n) => { if (n === null) view(camWas); else camWas = cam, view(n); },
+      });
       service ??= createService({
+        crew, afoot: () => walk.on,
         me: () => me, here, coins: () => who()?.coins ?? 0, send, note, sound, fx, racing: () => !!racer?.on,
         bent: (dents) => dress(dents),
         route: (v) => {
@@ -863,6 +870,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
 
   function exit(venue) {
     active = false;
+    crew?.stop();
     held.clear();
     guide.stop();
     police.reset();
@@ -2151,10 +2159,11 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       stuck = -1e9;
       note(touch ? 'Назад: нажмите R и держите газ' : 'Назад: включите R (клавиша 1) и держите газ', 3000);
     }
-    const mask = (hazard ? LEFT | RIGHT : signal) | (lit ? HEAD : 0) | (braking || input.hand ? BRAKE : 0) | (me.gear < 0 ? BACK : 0) | (honking ? HORN : 0) | (high ? HIGH : 0);
+    const mask = (hazard ? LEFT | RIGHT : signal) | (lit ? HEAD : 0) | ((braking || input.hand) && !crew.on ? BRAKE : 0) | (me.gear < 0 ? BACK : 0) | (honking ? HORN : 0) | (high ? HIGH : 0);
     showBox();
 
-    rig.root.position.set(me.x, me.y, me.z);
+    if (crew.on) Object.assign(me, before, { speed: 0, y: 0, struck: null }); // на мойке и подъёмнике машину ведёт crew.js
+    rig.root.position.set(me.x, me.y + crew.lift, me.z);
     rig.root.rotation.set(-climb, me.heading, sideways, 'YXZ');
     // кузов клюёт носом при торможении и кренится в повороте
     const accel = (me.speed - before.speed) / Math.max(dt, 0.001);
@@ -2174,7 +2183,8 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     camera.fov = (camera.aspect < 1 ? 78 : 56) + rush * 17;
     jolt *= Math.exp(-dt * 6);
     if (stick?.look || stick?.tilt) glance(stick.look * dt * 3, stick.tilt * dt * 1.6);
-    if (tuner.open) tuner.view(camera, target, me, orbit, pitch, dt);
+    if (crew.on && !tuner.open) crew.view(camera);
+    else if (tuner.open) tuner.view(camera, target, me, orbit, pitch, dt);
     else if (cam === 0 || cam === 3) {
       // на разгоне камера отстаёт, на торможении догоняет; в заносе смотрит туда, куда едем, а не куда нос
       tow += (lastAccel * 0.11 - tow) * Math.min(1, dt * 3);
@@ -2236,7 +2246,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     if (cam === 1) glass.update(dt, t, climate.now, under, Math.abs(me.speed), night, () => sound.wiper());
     fx.update(dt, camera.position, four, { speed: me.speed, heading: me.heading, steer: me.steer, slip: me.slip, gas: input.gas, spin: me.spin, offroad, under, snowy: (road.segment?.level ?? 4) > 1 && !under, gust, sky: climate.now, inside: cam === 1, renderer, sliding: Math.abs(me.slip) > 0.12 && Math.abs(me.speed) > 5 });
     const pipes = CARS[me.kind].engine.electric ? [] : [-1, 1].map((s) => spot(s * (fitted.pipe ?? 0.55), fitted.tail - 0.05));
-    for (const p of pipes) fx.exhaust(p.x, p.z, me.heading, me.speed, (input.gas ? 0.9 : Math.max(0.12, 0.45 - Math.abs(me.speed) / 40)) * Math.max(input.gas ? 0.14 : 0.04, climate.cold), dt);
+    if (!crew.on) for (const p of pipes) fx.exhaust(p.x, p.z, me.heading, me.speed, (input.gas ? 0.9 : Math.max(0.12, 0.45 - Math.abs(me.speed) / 40)) * Math.max(input.gas ? 0.14 : 0.04, climate.cold), dt);
     if (!under) for (const { bot } of cars.values()) if (bot.v > 6 && Math.hypot(bot.x - me.x, bot.z - me.z) < 48) {
       const b = FIT[bot.kind] ?? BUS;
       fx.wake(bot.x + Math.sin(bot.h) * b.tail, bot.y ?? 0, bot.z + Math.cos(bot.h) * b.tail, bot.h, bot.v, climate.now, dt);
@@ -2248,7 +2258,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       fx.exhaust(bot.x + Math.sin(bot.h) * b.tail - Math.cos(bot.h) * 0.5, bot.z + Math.cos(bot.h) * b.tail + Math.sin(bot.h) * 0.5, bot.h, bot.v, 0.22, dt);
     }
 
-    if (sound.drive({ rpm: me.rpm, redline: CARS[me.kind].redline, gas: input.gas, gear: me.gear, speed: me.speed, slip: me.slip, spin: me.spin, ice, steer: me.steer, offroad, inside: cam === 1, tunnel: under, near: walls })) {
+    if (sound.drive({ off: crew.on, rpm: me.rpm, redline: CARS[me.kind].redline, gas: input.gas, gear: me.gear, speed: me.speed, slip: me.slip, spin: me.spin, ice, steer: me.steer, offroad, inside: cam === 1, tunnel: under, near: walls })) {
       for (const p of pipes) fx.puff(p.x, p.z, me.heading);
       rig.flame();
     }

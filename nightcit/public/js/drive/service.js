@@ -4,17 +4,18 @@ import { CAN, KINDS, cleanCare, hurt, knock, need, price, pull, tankOf, wear } f
 import { STATIONS, venueNear } from './venues.js';
 import { addDent, dentOf } from './dents.js';
 
-const $ = (id) => document.getElementById(id), KEY = 'nightcit-care', SHOW = 3.6; // секунд идёт работа
+const $ = (id) => document.getElementById(id), KEY = 'nightcit-care', SHOW = 3.6; // секунд идёт работа, если показывать нечего
 const TEXT = {
   fuel: { title: 'Бак', act: 'Заправить', done: 'Заправлено' },
   wash: { title: 'Чистота', act: 'Помыть', busy: 'Щётки крутятся…', done: 'Машина блестит' },
   fix: { title: 'Состояние', act: 'Починить', busy: 'Чиним…', done: 'Как новая' },
 };
+const LIVE = { fuel: 'Заправляем', wash: 'Моем', fix: 'Чиним' };
 const some = (v) => (Math.round(v * 10) / 10).toLocaleString('ru-RU');
 const bumps = (n) => `${n} ${n === 1 ? 'вмятина' : n < 5 ? 'вмятины' : 'вмятин'}`;
 
-export function createService({ me, here, coins, send, note, sound, fx, route, racing, bent = () => {} }) {
-  let care, saved = 0, job = null, warned = 1, smoked = 0, seen = '', clinked = 0, shown = '', litres = 0;
+export function createService({ me, here, coins, send, note, sound, fx, route, racing, crew = null, afoot = () => false, bent = () => {} }) {
+  let care, saved = 0, job = null, warned = 1, smoked = 0, seen = '', shown = '', litres = 0;
   try { care = cleanCare(JSON.parse(localStorage.getItem(KEY))); } catch { care = cleanCare(null); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(care)); } catch { /* закрытый режим */ } };
   const station = () => venueNear(STATIONS, here().x, here().z);
@@ -55,6 +56,7 @@ export function createService({ me, here, coins, send, note, sound, fx, route, r
   function order(kind, n, dents = 0) {
     const cost = price(kind, n, me().kind, { dents, out: !station() });
     if (job || racing()) return;
+    if (afoot()) return note('Сначала сядьте в машину', 3000);
     if (Math.abs(me().speed) > 1.5) return note('Сначала остановитесь', 3000);
     if (coins() < cost) return note(`Не хватает ${tg(cost - coins())}. Заработайте в такси, доставке или на дрифте`, 4500);
     job = { kind, n, dents, wait: true, k: 0 };
@@ -68,6 +70,13 @@ export function createService({ me, here, coins, send, note, sound, fx, route, r
     $('service').hidden = false;
     sheet();
   };
+  // строка внизу, пока мастера работают: сколько налили и на сколько тенге
+  function told(kind, k) {
+    const { n, price: sum } = job, text = kind === 'fuel' ? `${(n * tank().litres * k).toFixed(1).replace('.', ',')}\u00a0л · ${tg(sum * k)}` : `${Math.round(k * 100)}\u00a0%`;
+    if ($('serve-info').textContent !== text) $('serve-info').textContent = text;
+    $('serve-bar').style.scale = `${k} 1`;
+  }
+  $('serve-skip').onclick = () => crew?.skip();
   $('service-go').onclick = () => {
     const [, v] = nearest();
     route(v);
@@ -82,7 +91,14 @@ export function createService({ me, here, coins, send, note, sound, fx, route, r
       if (m.error) {
         job = null;
         note(m.error, 4500);
-      } else if (job) Object.assign(job, { wait: false, at: performance.now(), price: m.price, had: { ...care } });
+      } else if (job) {
+        Object.assign(job, { wait: false, at: performance.now(), price: m.price, had: { ...care } });
+        if (crew) {
+          crew.start(job.kind, station());
+          $('service').hidden = true;
+          $('serve-name').textContent = LIVE[job.kind];
+        }
+      }
       sheet();
     },
     // at — куда пришлось (car.struck или то же самое), fit — размеры кузова, thin — столб или дерево
@@ -103,21 +119,12 @@ export function createService({ me, here, coins, send, note, sound, fx, route, r
     frame(dt, t, metres, road) {
       if (!racing()) wear(care, metres, { ...road, car: me().kind });
       if (job && !job.wait) {
-        const k = (job.k = Math.min(1, (performance.now() - job.at) / 1000 / SHOW)), { had, kind } = job, car = me();
+        const k = (job.k = crew ? crew.frame(dt, t) : Math.min(1, (performance.now() - job.at) / 1000 / SHOW)), { had, kind } = job, over = crew ? !crew.on : k === 1;
+        if (crew) told(kind, k);
         if (kind === 'fuel') care.fuel = Math.min(1, had.fuel + job.n * k);
         if (kind === 'fix') care.harm = had.harm * (1 - k);
         if (kind === 'wash') care.dirt = had.dirt * (1 - k);
-        if (kind === 'fix' && (t - clinked > 0.16 || clinked > t)) {
-          clinked = t;
-          sound.work('fix');
-        }
-        if (kind !== 'fix' && t - smoked > 0.12) {
-          smoked = t;
-          const a = Math.random() * 7;
-          if (kind === 'wash') fx.puff(car.x + Math.cos(a) * 1.6, car.z + Math.sin(a) * 1.6, a);
-          sound.work(kind);
-        }
-        if (k === 1) {
+        if (over) {
           if (kind === 'fix') bent((care.dents = []));
           note(kind === 'fuel' ? `${TEXT.fuel.done}: ${some(job.n * tank().litres)} л за ${tg(job.price)}` : TEXT[kind].done, 3000);
           job = null;

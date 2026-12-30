@@ -495,6 +495,15 @@ export function roofOf(kind) {
   return roofs.get(kind);
 }
 
+// где луч из точки (x, y, z) встретит кузов; всё в осях машины, null — мимо
+const beam = { ray: new THREE.Raycaster(), from: new THREE.Vector3(), way: new THREE.Vector3() };
+export function skin(kind, x, y, z, dx, dy, dz) {
+  const kit = kits.get(`${CARS[kind].model}_lo`);
+  kit.updateMatrixWorld(true);
+  beam.ray.set(beam.from.set(x, y, z), beam.way.set(dx, dy, dz));
+  return beam.ray.intersectObject(kit, true)[0]?.point ?? null;
+}
+
 // ---------- тюнинг (tools/build_tuning.py): куда крепить детали, меряем лучами по кузову ----------
 const RIMS = ['', 'rim_tor', 'rim_dish', 'rim_turbo', 'rim_split', 'rim_shanyraq'];
 export const loadTuning = () => load('tuning');

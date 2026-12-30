@@ -4,7 +4,7 @@ import { BANDS, RATE, engineLoop, mix } from './engine.js';
 import { master } from '../volume.js';
 
 export function createSound() {
-  let ctx = null, out, own, town, speech, mouth, main, ears, soft, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, idle = 0, load = 0, flying = 0, shower = null, chirpAt = 0;
+  let ctx = null, out, own, town, speech, mouth, main, ears, soft, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, plant = null, humming = null, idle = 0, load = 0, flying = 0, shower = null, chirpAt = 0;
   const levels = { car: 1, city: 1, voice: 1 }; // громкость: своя машина, город вокруг, голоса
   const records = new Map(); // готовые записи гудков
 
@@ -348,9 +348,19 @@ export function createSound() {
     wiper() { click(520, 0.07, 0.16, 1.4); },
     // работа на станции: бензин булькает, щётки шуршат, гайковёрт стучит
     work(kind) {
-      if (kind === 'fuel') tone(150 + Math.random() * 60, 0.05, 0.1, 'sine', 1.5);
-      if (kind === 'wash') click(1500 + Math.random() * 900, 0.05, 0.14, 0.6);
-      if (kind === 'fix') tone(90, 0.07, 0.05, 'square', 0.8);
+      if (kind === 'fix') click(1900 + Math.random() * 500, 0.16, 0.035, 2.2), tone(120, 0.05, 0.04, 'square', 0.8); // гайковёрт
+      if (kind === 'click') click(2600, 0.2, 0.03, 1.4); // пистолет отщёлкнул: бак полон
+    },
+    // ровный шум работы: насос колонки, вода и щётки, сушка; null — тишина
+    service(kind) {
+      if (!ctx || (!plant && !kind) || kind === humming) return;
+      if (humming === 'fuel') this.work('click');
+      humming = kind;
+      plant ??= [loop(noise(), 'bandpass', 240, 1.4, town), loop(noise(), 'highpass', 1500, 0.4, town)];
+      const at = ctx.currentTime, [low, high] = muted ? [0, 0] : { fuel: [0.5, 0.05], wash: [0.35, 0.2], dry: [0.9, 0.1] }[kind] ?? [0, 0];
+      plant[0].filter.frequency.setTargetAtTime(kind === 'fuel' ? 190 : kind === 'dry' ? 420 : 260, at, 0.1);
+      plant[0].gain.gain.setTargetAtTime(low, at, 0.18);
+      plant[1].gain.gain.setTargetAtTime(high, at, 0.18);
     },
     // трамвай: два тона у дверей, звонок, гул колёс по скорости
     chime() { [784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.12, 0.5, 'sine'), i * 220)); },
