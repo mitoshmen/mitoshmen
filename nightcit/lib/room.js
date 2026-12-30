@@ -4,6 +4,7 @@ import { STATIONS, venueNear } from '../public/js/drive/venues.js';
 import { createJudge } from '../public/js/drive/drift.js';
 import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
 import { ROOM, SPOTS, WEST, buyFlat, cleanFlat, furnish } from '../public/js/flat/rules.js';
+import { cleanSave, cleanSim, deposit, simPrice, transfer } from '../public/js/phone/rules.js';
 import { COLLEGE, FROM as CAMPUS, TILL } from '../public/js/college/plan.js';
 import { HERE, WEST as UNDER, isPlace } from '../public/js/metro/plan.js';
 import { LIMIT as TAU } from '../public/js/tau/plan.js';
@@ -83,10 +84,92 @@ export class Room {
     // квартира: jk −1 — нет; lit — горит ли свет, open — пускают ли гостей. p.at — в чьей квартире сейчас (видно всем)
     Object.defineProperty(p, 'flat', { value: cleanFlat(saved && !twin ? saved.flat : null), writable: true });
     Object.defineProperty(p, 'home', { value: { lit: true, open: false } });
+    // телефон: симка [оператор, номер], вклад [сумма, когда], line — с кем говорит, bans — чёрный список
+    Object.defineProperty(p, 'sim', { value: saved && !twin ? cleanSim(saved.sim) : null, writable: true });
+    if (p.sim && this.byNumber(p.sim[1])) p.sim = null;
+    Object.defineProperty(p, 'save', { value: saved && !twin ? cleanSave(saved.save) : null, writable: true });
+    Object.defineProperty(p, 'line', { value: null, writable: true });
+    Object.defineProperty(p, 'bans', { value: new Set() });
     Object.defineProperty(p, 'moved', { value: 0, writable: true });
     Object.defineProperty(p, 'shots', { value: [], writable: true });
     this.players.set(p.id, p);
     return p;
+  }
+
+  byNumber(number) {
+    return [...this.players.values()].find((p) => p.sim?.[1] === number) ?? null;
+  }
+
+  // симка: op — оператор, number — выбранный номер, без него случайный. Возвращает { price } или { error }
+  buySim(id, { op, number } = {}) {
+    const p = this.players.get(id);
+    if (!p) return { error: 'Сначала войдите в город' };
+    if (number !== undefined && !/^\d{6}$/.test(number)) return { error: 'В номере шесть цифр' };
+    let own = number;
+    while (!own || (!number && this.byNumber(own))) own = String(Math.floor(Math.random() * 1e6)).padStart(6, '0');
+    const sim = cleanSim([op, own]);
+    if (!sim) return { error: 'Такого оператора нет' };
+    if (p.sim?.[1] === own && p.sim[0] === op) return { error: 'Эта симка уже ваша' };
+    const other = this.byNumber(own);
+    if (other && other !== p) return { error: 'Этот номер занят' };
+    const price = simPrice(!p.sim, number);
+    if (p.coins < price) return { error: `Не хватает тенге: нужно ${price} ₸` };
+    p.coins -= price;
+    p.sim = sim;
+    return { price };
+  }
+
+  // перевод по номеру: деньги сразу у получателя. Возвращает { sum, to } или { error }
+  pay(id, { number, sum } = {}) {
+    const p = this.players.get(id), to = this.byNumber(String(number ?? ''));
+    if (!p?.sim) return { error: 'Сначала возьмите симку' };
+    if (!to) return { error: 'Этот номер сейчас не в игре' };
+    if (to === p) return { error: 'Это ваш номер' };
+    const done = transfer(p.coins, sum);
+    if (done.error) return done;
+    if (to.coins + sum > 1_000_000) return { error: 'У получателя полный кошелёк' };
+    p.coins -= sum;
+    to.coins += sum;
+    return { sum, to };
+  }
+
+  // вклад: sum больше нуля — положить, меньше — снять
+  keepSafe(id, sum, now = Date.now()) {
+    const p = this.players.get(id);
+    if (!p) return { error: 'Сначала войдите в город' };
+    const done = deposit(p.save, p.coins, sum, now);
+    if (done.error) return done;
+    if (done.coins > 1_000_000) return { error: 'На карте не больше миллиона' };
+    p.coins = done.coins;
+    p.save = done.save;
+    return done;
+  }
+
+  // звонок: оба с симкой, никто не занят и не в чёрном списке. Возвращает собеседника или { error }
+  ring(id, number) {
+    const p = this.players.get(id), to = this.byNumber(String(number ?? ''));
+    if (!p?.sim) return { error: 'Сначала возьмите симку' };
+    if (!to || to === p || to.bans.has(p.sim[1])) return { error: 'Абонент недоступен' };
+    if (p.line || to.line) return { error: 'Занято' };
+    p.line = { with: to.id, on: false, mine: true };
+    to.line = { with: p.id, on: false };
+    return { to };
+  }
+
+  // взять трубку может только тот, кому звонят
+  pick(id) {
+    const p = this.players.get(id), other = this.players.get(p?.line?.with);
+    if (!p?.line || p.line.mine || p.line.on || other?.line?.with !== id) return null;
+    p.line.on = other.line.on = true;
+    return other;
+  }
+
+  hang(id) {
+    const p = this.players.get(id), other = this.players.get(p?.line?.with);
+    if (!p?.line) return null;
+    p.line = null;
+    if (other?.line?.with === id) other.line = null;
+    return other ?? null;
   }
 
   #taken(plate) {
@@ -309,10 +392,10 @@ export class Room {
     return paid;
   }
 
-  // Голосом можно связаться только с другим гостем, и только находясь в зале
+  // Голосом можно связаться только с другим гостем: оба в зале или говорят по телефону
   canTalk(from, to) {
     const a = this.players.get(from), b = this.players.get(to);
-    return !!a && !!b && a !== b && inHall(a) && inHall(b);
+    return !!a && !!b && a !== b && ((inHall(a) && inHall(b)) || (a.line?.on === true && a.line.with === to && b.line?.with === from));
   }
 
   chat(text) {

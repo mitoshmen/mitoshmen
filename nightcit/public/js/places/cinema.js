@@ -68,7 +68,7 @@ function film(g, w, h, t, air) {
   g.fillRect(0, h - 74, w, 74);
   g.fillStyle = '#ffd479';
   g.font = 'bold 26px Georgia, serif';
-  g.fillText(air?.current ? `● Сейчас: ${air.current.title}` : 'NightCit кино', w / 2, h - 42, w - 30);
+  g.fillText(air?.current ? `● Сейчас: ${air.current.title}` : 'Кинотеатр VIP', w / 2, h - 42, w - 30);
   g.fillStyle = '#fff';
   g.font = '19px system-ui, sans-serif';
   g.fillText(air?.next ? `Следующий сеанс в ${air.next.time} — ${air.next.title}` : 'Сядьте в кресло и нажмите «Смотреть кино»', w / 2, h - 13, w - 30);

@@ -4,6 +4,7 @@ import { buildWorld, colliders, indoorAt, benches, HALL, SPOTS, onRink, CINEMA, 
 import { createGames } from './games/ui.js';
 import { SPOTS as TABLES, tableNear } from './games/spots.js';
 import { createVoice } from './voice.js';
+import { createPhone } from './phone/index.js';
 import { createDaily } from './daily.js';
 import { createFeed } from './feed.js';
 import { chipName, guess } from './drive/settings.js';
@@ -19,6 +20,8 @@ import { createTau } from './tau/index.js';
 import { GATE } from './tau/plan.js';
 import { createFlat } from './flat/index.js';
 import { createCollege } from './college/index.js';
+import { createEventbar } from './places/eventbar.js';
+import { inBar } from './places/eventbar-plan.js';
 import { COLLEGE, FROM as CAMPUS, HIGH } from './college/plan.js';
 import { WEST } from './flat/rules.js';
 import { loadProps } from './props.js';
@@ -280,11 +283,13 @@ const handlers = {
   },
   feed(m) { feed.update(m); },
   order(m) {
-    serve(m.x, m.y, m.z, m.item, m.id === me?.id ? (take) => {
+    const onArrive = m.id === me?.id ? (take) => {
       glass = { item: m.item, take };
       $('sip').hidden = false;
       note('Ваш заказ принесли');
-    } : null);
+    } : null;
+    if (inBar(m.x, m.z)) eventbar.order({ at: new THREE.Vector3(m.x, m.y, m.z), item: m.item, onArrive });
+    else serve(m.x, m.y, m.z, m.item, onArrive);
   },
   posted() {
     note('📸 Момент в ленте!');
@@ -311,6 +316,7 @@ const handlers = {
     if (m.wallet) try { localStorage.setItem('nightcit-wallet', m.wallet); } catch {}
     drive.owned(m.owned);
     drive.money(m.coins, m.plate);
+    phone.coins(m);
   },
   weather(m) { drive.weather(m.now); },
   wreck(m) { drive.wrecked(m); },
@@ -337,6 +343,7 @@ const handlers = {
     else if (m.do === 'call' && !drive.active) log(m.name, 'зовёт в гости. Адрес в «Делах», в разделе «Квартира»');
   },
   note(m) { note(m.text); },
+  phone(m) { phone.answer(m); },
   dance(m) { const a = avatarOf(m.id); if (a) a.danceUntil = now() + 6; },
   shashu(m) { const a = avatarOf(m.id); if (a) shashu(a.root.position.x, a.root.position.z); },
   toi(m) {
@@ -487,7 +494,7 @@ const play = () => {
 };
 $('play').onclick = play;
 const voice = createVoice({ send, note, onChange: (on) => ($('mic').textContent = on ? '🎙 Выключить' : '🎙 Микрофон') });
-$('mic').onclick = () => (voice.on() ? voice.stop() : voice.start(me.id, [...others.values()].filter((o) => inHall(o.p)).map((o) => o.p.id)));
+$('mic').onclick = () => (phone.talking ? note('Сначала закончите разговор по телефону') : voice.on() ? voice.stop() : voice.start(me.id, [...others.values()].filter((o) => inHall(o.p)).map((o) => o.p.id)));
 for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => {
   send({ t: id });
   if (id === 'dance' || id === 'shashu') daily.did(id);
@@ -498,7 +505,7 @@ let serverAhead = 0; // на сколько часы сервера вперед
 const daily = createDaily(note);
 const drive = createDrive({
   renderer, idle: world.rest, send, note, id: () => me?.id,
-  onNear: (venue) => (venue.id === GATE.id ? tau : venue.id === HILL.id ? hill : venue.id === COLLEGE.id ? college : venue.door ? flat : venue.metro !== undefined ? metro : null)?.load().catch(() => {}),
+  onNear: (venue) => (venue.id === GATE.id ? tau : venue.id === HILL.id ? hill : venue.id === COLLEGE.id ? college : venue.id === 'eventbar' ? eventbar : venue.door ? flat : venue.metro !== undefined ? metro : null)?.load().catch(() => {}),
   onEnter: async (venue) => {
     clockShown = 0;
     if (venue.id === GATE.id) {
@@ -556,9 +563,9 @@ const drive = createDrive({
       }
       send({ t: 'flat', do: 'in', of: venue.flat.of });
     }
-    if (venue.id === COLLEGE.id) {
+    if (venue.id === COLLEGE.id || venue.id === 'eventbar') {
       try {
-        await college.enter();
+        await (venue.id === 'eventbar' ? eventbar : college).enter();
       } catch (e) {
         console.error(e);
         note('Дверь не открылась, проверьте интернет');
@@ -590,6 +597,7 @@ const tau = createTau({
 });
 const metro = createMetro({ scene, world, self, send, note, time: () => (Date.now() + serverAhead) / 1000 - 1.75e9, muted: () => drive.muted, exit: () => leave() });
 const college = createCollege({ scene, world, self, note, weak: () => frail });
+const eventbar = createEventbar({ scene, world, weak: () => frail });
 // видно ли другого игрока: он в том же месте, а в метро — на той же станции
 const seen = (p) => !p.drive && (metro.open ? metro.apart(p.at) !== null : p.at === flat.of);
 $('flat-piano').onclick = () => flat.piano();
@@ -623,6 +631,7 @@ function leave(anyway) {
   tau.leave();
   flat.leave();
   college.leave();
+  eventbar.leave();
   $('lesson-open').hidden = true;
   const gate = metro.leave();
   $('hud').hidden = true;
@@ -699,7 +708,17 @@ $('chat').onsubmit = (e) => {
   $('msg').blur();
 };
 
-const typing = () => document.activeElement?.tagName === 'INPUT';
+const typing = () => /^(INPUT|SELECT)$/.test(document.activeElement?.tagName ?? '');
+// телефон: в машине, на улице и в помещениях. O — достать или убрать, R — сразу радио
+const phone = createPhone({ send, note, me: () => me, clock: () => astanaClock(astanaNow()), drive, voice, sound: { order: () => drive.chime() } });
+drive.onSong = () => phone.songEnded();
+$('d-phone').onclick = $('hud-phone').onclick = () => phone.toggle();
+addEventListener('keydown', (e) => {
+  if (!me || e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing()) return;
+  if (e.code === 'KeyO') phone.toggle();
+  else if (e.code === 'KeyR' && drive.active) phone.shown ? phone.close() : phone.open('radio');
+  else if (e.code === 'Escape' && phone.shown) phone.close();
+});
 addEventListener('keydown', (e) => {
   if (e.code === 'Escape') { flat.close(); closeReader(); closeMedia(); games.close(); feed.close(); $('composer').hidden = $('daily-panel').hidden = true; }
   if (feed.isOpen()) return feed.key(e.code);
@@ -892,11 +911,11 @@ function frame() {
     }
     $('sit').hidden = !self.sit && !nearBench();
     $('sit').textContent = self.sit ? 'Встать' : 'Сесть';
-    $('order').hidden = !(Math.abs(self.x - CLUB.x) < CLUB.w / 2 && Math.abs(self.z - CLUB.z) < CLUB.d / 2);
+    $('order').hidden = !inBar(self.x, self.z) && !(Math.abs(self.x - CLUB.x) < CLUB.w / 2 && Math.abs(self.z - CLUB.z) < CLUB.d / 2);
     if ($('order').hidden) $('menu').hidden = true;
     $('toi').hidden = toiOn || !inHall(self);
     $('mic').hidden = !inHall(self);
-    if (voice.on() && !inHall(self)) voice.stop();
+    if (voice.on() && !phone.talking && !inHall(self)) voice.stop();
     $('gift').hidden = !toiOn;
     $('read').hidden = !nearBook();
     $('watch').hidden = !inCinema() && !nearTv();
@@ -964,6 +983,7 @@ function frame() {
   if (hill.active) hill.after();
   flat.frame(dt);
   college.frame(dt, t);
+  eventbar.frame(dt, t, camera);
   metro.frame(dt);
   drunk.apply(camera, t);
   townNight.update(camera, Boolean(avatar));

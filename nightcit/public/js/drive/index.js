@@ -103,7 +103,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, bentAt = -10, scraped = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
   const choice = { kind: 'sorokovka', color: CARS.sorokovka.color };
-  const sound = createSound(), radio = createRadio((st, blocked) => silentStation(st, blocked)), drift = createDrift();
+  const sound = createSound(), radio = createRadio((st, blocked) => silentStation(st, blocked), () => onSong()), drift = createDrift();
   const tuner = createTuner({
     send, note, sound, choice, rig: () => rig, fit: () => FIT[choice.kind], money: () => tenge,
     ready: () => !walk.on && !leaving && Math.abs(me.speed) < 0.6 && !jobs.busy && !police.units.length && !racer?.on,
@@ -917,11 +917,11 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   money(0, plate);
 
   // ---------- радио ----------
-  let stations = [], deaf = 0;
+  let stations = [], deaf = 0, onSong = () => {};
   function showRadio() {
-    press('d-radio', radio.on);
-    $('radio-power').textContent = radio.on ? 'Выключить' : 'Включить';
-    for (const b of $('radio-list').children) b.ariaChecked = String(radio.on && radio.playing === b.dataset.id);
+    const live = radio.on && !radio.track;
+    $('radio-power').textContent = live ? 'Выключить' : 'Включить';
+    for (const b of $('radio-list').children) b.ariaChecked = String(live && radio.playing === b.dataset.id);
     $('d-tune').textContent = radio.on ? `♪ ${radio.title}` : '';
   }
   function listenTo(st) {
@@ -933,6 +933,11 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   }
   // станция замолчала: сами переходим на следующую
   function silentStation(st, blocked) {
+    if (st.track) { // песня с телефона не открылась
+      radio.pause();
+      note(blocked ? 'Нажмите ещё раз: браузер ждёт касания' : `«${st.title}» не открывается`, 3000);
+      return showRadio();
+    }
     if (blocked) {
       radio.toggle(false);
       $('radio-note').textContent = 'Нажмите «Включить» ещё раз: браузер ждёт касания.';
@@ -969,7 +974,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   }
   $('radio-power').onclick = () => {
     deaf = 0;
-    if (radio.on) radio.toggle(false);
+    if (radio.on && !radio.track) radio.toggle(false);
     else {
       const st = stations.find((s) => s.id === settings.station) ?? stations[0];
       if (st) listenTo(st);
@@ -1176,10 +1181,6 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   $('volume-ios').hidden = (() => { const a = new Audio(); a.volume = 0.5; return a.volume === 0.5; })();
   $('d-setup').onclick = () => toggle('setup');
   $('setup-close').onclick = () => toggle('setup', false);
-  $('d-radio').onclick = () => {
-    $('radio').hidden = !toggle('radio');
-    if (!$('radio').hidden) askStations();
-  };
   $('radio-close').onclick = () => toggle('radio', false);
   showSettings();
   // сенсорные руль и педали — только там, где есть палец
@@ -1451,7 +1452,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   const KEYS = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand', KeyB: 'behind', ShiftLeft: 'run', ShiftRight: 'run' };
   const STROLL = ['d-cam', 'd-map', 'd-door', 'd-enter']; // что из клавиш работает пешком
   const GEARS = { Digit1: 'R', Digit2: 'N', Digit3: 'D' };
-  const TAPS = { KeyC: 'd-cam', KeyV: 'd-cam', KeyF: 'd-door', KeyT: 'd-drift', KeyR: 'd-radio', KeyM: 'd-map', KeyQ: 'd-left', KeyE: 'd-right', KeyX: 'd-hazard', KeyL: 'd-lights', KeyP: 'd-mend', Enter: 'd-enter' };
+  const TAPS = { KeyC: 'd-cam', KeyV: 'd-cam', KeyF: 'd-door', KeyT: 'd-drift', KeyM: 'd-map', KeyQ: 'd-left', KeyE: 'd-right', KeyX: 'd-hazard', KeyL: 'd-lights', KeyP: 'd-mend', Enter: 'd-enter' };
   addEventListener('keydown', (e) => {
     if (!active || /^(INPUT|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range') return;
     if (e.code === 'KeyH') return void (e.repeat || walk.on || honk(true));
@@ -2258,6 +2259,16 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     get jobs() { return jobs; },
     get signals() { return signals; },
     get radio() { return radio; },
+    // телефону: песня, станции, лист с жильём, моя машина и ближайшее место с фотографией
+    play(song) {
+      radio.live(song);
+      showRadio();
+    },
+    showRadio, askStations, chime: () => sound.order(),
+    get kind() { return me.kind; },
+    flatsSheet: () => !!homes && (toggle('flats', true), homes.sheet(), true),
+    nearPhoto: () => (city ? places().filter((p) => p.id in PLACES).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0]?.id : null),
+    set onSong(f) { onSong = f; },
     get guide() { return guide; },
     get sergek() { return sergek; },
     get police() { return police; },

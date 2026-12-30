@@ -308,7 +308,7 @@ export function serve(x, y, z, item, onArrive) {
   waiters[y > UP / 2 ? 1 : 0]?.order({ at: new THREE.Vector3(x, y > UP / 2 ? UP : 0, z), item, onArrive });
 }
 
-function waiter(scene, name, look, path, bar) {
+export function waiter(scene, name, look, path, bar, run = (fn) => animated.push(fn)) {
   const lengths = path.slice(1).map((p, i) => p.distanceTo(path[i]));
   const total = lengths.reduce((a, b) => a + b, 0);
   const point = (s, out) => {
@@ -336,7 +336,7 @@ function waiter(scene, name, look, path, bar) {
     root.position.lerp(here, d > step ? step / d : 1);
     return d <= step;
   };
-  animated.push((t, camera) => {
+  run((t, camera) => {
     if (!a) {
       if (!avatarsReady()) return;
       a = makeAvatar(name, look);
@@ -401,5 +401,5 @@ function waiter(scene, name, look, path, bar) {
     a.tray.visible = true;
     if (a.root.visible) animate(a, t, dt, moving, false);
   });
-  return { order: (o) => queue.length < 5 && queue.push(o) };
+  return { order: (o) => queue.length < 5 && queue.push(o), hide: () => a && (a.root.visible = false) };
 }

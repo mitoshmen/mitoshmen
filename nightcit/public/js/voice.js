@@ -3,7 +3,7 @@ const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
 
 export function createVoice({ send, note, onChange }) {
   const peers = new Map(); // id -> { pc, audio, queue }
-  let mic = null, myId = 0;
+  let mic = null, myId = 0, only = 0; // only — разговор по телефону: слышен один собеседник
 
   function drop(id) {
     const p = peers.get(id);
@@ -30,7 +30,7 @@ export function createVoice({ send, note, onChange }) {
   }
 
   async function handle({ from, data }) {
-    if (!mic) return;
+    if (!mic || (only && from !== only)) return;
     if (data.hello) {
       // звонит тот, у кого номер меньше, чтобы не звонили оба сразу
       if (myId < from) {
@@ -62,18 +62,21 @@ export function createVoice({ send, note, onChange }) {
     }
     mic.getTracks().forEach((t) => t.stop());
     mic = null;
+    only = 0;
     onChange(false);
   }
 
-  async function start(id, others) {
+  async function start(id, others, one = 0) {
+    if (mic) stop();
     myId = id;
+    only = one;
     try {
       mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch {
       return note('Микрофон не разрешён');
     }
     onChange(true);
-    note('Микрофон включён: вас слышат гости зала, у которых он тоже включён');
+    if (!one) note('Микрофон включён: вас слышат гости зала, у которых он тоже включён');
     for (const other of others) send({ t: 'rtc', to: other, data: { hello: 1 } });
   }
 

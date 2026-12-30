@@ -68,7 +68,6 @@ body.driving #hud, body.driving #actions { display: none; }
 #drive #nav-foot button { flex: none; min-width: 38px; height: 34px; padding: 0 7px; border: 0; border-radius: 10px; background: #ffffff1c; font-size: 11px; font-weight: 700; } #drive #nav-foot svg { width: 20px; height: 20px; } #drive #nav-voice.quiet { opacity: .5; }
 #d-top { position: absolute; right: var(--r); top: var(--t); display: flex; gap: 6px; }
 #d-top button { width: 42px; height: 42px; border-radius: 13px; } #d-sound[aria-pressed="false"] { opacity: .45; }
-#drive #d-radio[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); }
 /* управление: руль с педалями сделаны в Blender */
 #d-steer { position: absolute; left: var(--l); bottom: var(--d); display: flex; align-items: flex-end; gap: 10px; }
 #d-wheel { width: calc(156px * var(--k)); height: calc(156px * var(--k)); pointer-events: auto; touch-action: none; border-radius: 50%; filter: drop-shadow(0 6px 10px #0009); }
@@ -153,7 +152,7 @@ body.turned :is(#setup, #citymap, #radio, #friends, #apple, #arrest) { left: 50%
 #drive #f-run { position: absolute; right: var(--r); bottom: var(--d); width: calc(84px * var(--k)); height: calc(84px * var(--k)); border-radius: 50%; }
 #drive #d-door { position: absolute; right: var(--r); bottom: calc(var(--d) + 136px * var(--k) + var(--dial)); display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px 0 12px; border-radius: 14px; font-size: 15px; } #drive #d-door svg { width: 24px; height: 24px; } #drive #d-door[hidden] { display: none; }
 body.touch:not(.tall) #drive #d-door { right: calc(var(--r) + var(--dial) + 74px * var(--k)); bottom: calc(var(--d) + 112px * var(--k)); }
-body.afoot :is(#d-steer, #d-strip, #d-gauge, #d-hand, #d-pedals, #d-exit, #d-radio, #d-light) { display: none !important; } body.afoot.touch #f-stick { display: block; } body.afoot.touch #drive #f-run { display: flex; }
+body.afoot :is(#d-steer, #d-strip, #d-gauge, #d-hand, #d-pedals, #d-exit, #d-light) { display: none !important; } body.afoot.touch #f-stick { display: block; } body.afoot.touch #drive #f-run { display: flex; }
 body.afoot #drive #d-door, body.afoot.touch:not(.tall) #drive #d-door { right: var(--r); bottom: calc(var(--d) + 98px * var(--k)); height: 52px; background: var(--amber); color: #1c1204; font-size: 17px; }
 /* работа: кнопка у денег, карточка заказа, строка заказа, реплика пассажира */
 #drive :is(#d-work, #d-care, #d-sky) { gap: 5px; height: 28px; padding: 0 10px 0 8px; border-radius: 9px; font-size: 13px; } #drive :is(#d-work, #d-care, #d-sky) svg { width: 17px; height: 17px; } #drive #d-work[aria-pressed="true"] { color: var(--amber); border-color: var(--amber); } #drive #d-work[hidden] { display: none; }

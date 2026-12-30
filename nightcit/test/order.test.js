@@ -21,3 +21,14 @@ test('бармен перестаёт наливать, вода остаётс�
   assert.equal(order(p, 'water', true, 2000).item, 'water');
   assert.equal(order(p, 'wine', true, 1000 + 31 * 60000).item, 'wine');
 });
+
+test('в Event Bar тоже можно заказать, стулья стоят внутри зала и не в стене', async () => {
+  const { EVENTBAR, SEATS, SOLIDS, barFloor, place } = await import('../public/js/places/eventbar-plan.js');
+  const p = { id: 'e', x: EVENTBAR.x, z: EVENTBAR.z, coins: 100 };
+  assert.equal(order(p, 'tea').item, 'tea');
+  assert.equal(order({ ...p, x: EVENTBAR.x + EVENTBAR.w }, 'tea'), null);
+  for (const s of SEATS) assert.ok(Math.abs(s.x - EVENTBAR.x) < EVENTBAR.w / 2 && Math.abs(s.z - EVENTBAR.z) < EVENTBAR.d / 2);
+  assert.ok(SOLIDS.every(([x1, y1, x2, y2, h]) => x1 < x2 && y1 < y2 && h > 0));
+  assert.equal(barFloor(place(0, 16).x, place(0, 16).z), EVENTBAR.stage);
+  assert.equal(barFloor(place(0, 5).x, place(0, 5).z), 0);
+});

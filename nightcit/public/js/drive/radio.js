@@ -1,5 +1,6 @@
-// Радио в машине: только настоящие станции Казахстана. Список проверяет и отдаёт наш сервер (lib/stations.js), звук идёт прямо от станции.
-export function createRadio(failed = () => {}) {
+// Радио и музыка в машине. Радио: только настоящие станции Казахстана. Список проверяет и отдаёт наш сервер (lib/stations.js), звук идёт прямо от станции.
+// песня с телефона играет тем же проигрывателем: { id, title, url, track: true }, ended — доиграла
+export function createRadio(failed = () => {}, ended = () => {}) {
   let on = false, station = null, stream = null, volume = 0.6, low = 1;
   const loud = () => {
     if (!stream) return;
@@ -9,7 +10,7 @@ export function createRadio(failed = () => {}) {
 
   function silence() {
     if (stream) {
-      stream.onerror = null;
+      stream.onerror = stream.onended = null;
       stream.pause();
       stream.removeAttribute('src'); // иначе браузер продолжает качать поток
       stream.load();
@@ -22,12 +23,26 @@ export function createRadio(failed = () => {}) {
     const mine = (stream = new Audio(station.url)), fail = (e) => mine === stream && e?.name !== 'AbortError' && failed(station, e?.name === 'NotAllowedError');
     loud();
     mine.onerror = fail;
+    mine.onended = () => mine === stream && ended(station);
     mine.play().catch(fail);
   }
 
   return {
     get on() { return on; },
     get playing() { return station?.id; },
+    get track() { return !!station?.track; },
+    get at() { return stream?.duration > 0 ? stream.currentTime / stream.duration : 0; },
+    get paused() { return !on || !stream || stream.paused; },
+    // песню можно остановить на середине
+    pause() {
+      if (stream) stream.pause();
+      on = false;
+    },
+    unpause() {
+      if (!stream) return this.toggle(true);
+      on = true;
+      stream.play().catch(() => {});
+    },
     get title() { return station?.title ?? 'Радио'; },
     // станция: { id, title, url }
     live(next) {

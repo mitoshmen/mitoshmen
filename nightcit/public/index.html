@@ -14,6 +14,7 @@
 <meta name="theme-color" content="#0b0e16">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="drive.css">
+<link rel="stylesheet" href="phone.css">
 <script type="importmap">{ "imports": { "three": "/vendor/build/three.module.js", "three/addons/": "/vendor/examples/jsm/" } }</script>
 </head>
 <body>
@@ -28,7 +29,7 @@
 </form>
 
 <div id="hud" hidden>
-  <div id="top"><span id="coins"></span><span id="online"></span><span id="clock"></span><button id="daily" type="button" aria-label="Задания дня">🔥</button><button id="music" type="button">🎵</button><button id="view" type="button">👁 Вид</button></div>
+  <div id="top"><span id="coins"></span><span id="online"></span><span id="clock"></span><button id="daily" type="button" aria-label="Задания дня">🔥</button><button id="hud-phone" type="button" aria-label="Телефон">📱<em class="ph-count" hidden></em></button><button id="music" type="button">🎵</button><button id="view" type="button">👁 Вид</button></div>
   <div id="tamada" hidden></div>
   <div id="note" hidden></div>
   <div id="metro-line" hidden><b id="metro-name"></b><span id="metro-info"></span><div id="metro-dots"></div></div>
@@ -161,6 +162,7 @@
   <symbol id="i-garage" viewBox="0 0 48 48"><path d="M5 43V19L24 6l19 13v24M13 43V26h22v17M13 32h22M13 38h22"/></symbol>
   <symbol id="i-full" viewBox="0 0 48 48"><path d="M6 17V6h12M30 6h12v11M42 31v11H30M18 42H6V31"/></symbol>
   <symbol id="i-friends" viewBox="0 0 48 48"><path d="M17 23a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM3 41c0-9 6-13 14-13s14 4 14 13M32 8a7.500 7.500 0 0 1 0 14M37 29c5 2 8 6 8 12"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 48 48"><path d="M14 4h20a3 3 0 0 1 3 3v34a3 3 0 0 1-3 3H14a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3ZM20 38h8"/></symbol>
   <symbol id="i-radio" viewBox="0 0 48 48"><path d="M6 17h36v23H6ZM12 17 34 6M16 35a6 6 0 1 0 0-12 6 6 0 0 0 0 12M28 25h8M28 32h8"/></symbol>
   <symbol id="i-drift" viewBox="0 0 48 48"><path d="M17 5h14l4 9v13H13V14ZM13 19h22M15 32c-1 5 5 6 1 12M29 32c-1 5 5 6 1 12"/></symbol>
 </svg>
@@ -177,7 +179,7 @@
     <p id="plate-note" role="status">Обычный номер 100 ₸, красивый (777, 001, AAA) от 500 ₸. Тенге дают за дрифт.</p>
   </details>
   <div id="garage-end"><button id="garage-tune" type="button">Тюнинг</button><button id="garage-go" class="main" type="button">Поехали</button></div>
-  <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, моргнуть G, коробка 1 — R, 2 — N, 3 — D, дрифт F, радио R, камера C, взгляд назад B, сигнал H, карта M. Подходит и геймпад.</p>
+  <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, моргнуть G, коробка 1 — R, 2 — N, 3 — D, дрифт F, телефон O, радио R, камера C, взгляд назад B, сигнал H, карта M. Подходит и геймпад.</p>
 </section>
 <div id="d-newyear" role="status" hidden></div>
 <section id="drive" aria-label="Езда по Алматы" hidden>
@@ -194,7 +196,7 @@
       <div id="nav-foot"><b id="nav-clock"></b><small id="nav-eta"></small><button id="nav-voice" type="button">РУС</button><button id="nav-list" type="button" aria-label="Весь маршрут"><svg><use href="#i-map"/></svg></button><button id="nav-stop" type="button" aria-label="Убрать маршрут">✕</button></div>
     </div>
   </div>
-  <div id="d-top"><button id="d-full" type="button" aria-label="Полный экран" aria-pressed="false"><svg><use href="#i-full"/></svg></button><button id="d-friends" type="button" aria-label="Игроки онлайн"><svg><use href="#i-friends"/></svg><b id="d-count"></b></button><button id="d-cam" type="button" aria-label="Камера"><svg><use href="#i-cam"/></svg></button><button id="d-map" type="button" aria-label="Карта"><svg><use href="#i-map"/></svg></button><button id="d-radio" type="button" aria-label="Радио" aria-pressed="false"><svg><use href="#i-radio"/></svg></button><button id="d-setup" type="button" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button><button id="d-sound" type="button" aria-label="Звук машины" aria-pressed="true"><svg><use href="#i-sound"/></svg></button><button id="d-exit" type="button" aria-label="Гараж: сменить машину"><svg><use href="#i-garage"/></svg></button></div>
+  <div id="d-top"><button id="d-full" type="button" aria-label="Полный экран" aria-pressed="false"><svg><use href="#i-full"/></svg></button><button id="d-friends" type="button" aria-label="Игроки онлайн"><svg><use href="#i-friends"/></svg><b id="d-count"></b></button><button id="d-cam" type="button" aria-label="Камера"><svg><use href="#i-cam"/></svg></button><button id="d-map" type="button" aria-label="Карта"><svg><use href="#i-map"/></svg></button><button id="d-phone" type="button" aria-label="Телефон"><svg><use href="#i-phone"/></svg><em class="ph-count" hidden></em></button><button id="d-setup" type="button" aria-label="Настройки"><svg><use href="#i-gear"/></svg></button><button id="d-sound" type="button" aria-label="Звук машины" aria-pressed="true"><svg><use href="#i-sound"/></svg></button><button id="d-exit" type="button" aria-label="Гараж: сменить машину"><svg><use href="#i-garage"/></svg></button></div>
   <output id="d-score" hidden></output>
   
   <div id="d-steer">
