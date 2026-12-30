@@ -11,6 +11,7 @@ import { COLLEGE, FROM as CAMPUS, TILL } from '../public/js/college/plan.js';
 import { NEAR as HALLS, keep } from '../public/js/halls/plan.js';
 import { HERE, WEST as UNDER, isPlace } from '../public/js/metro/plan.js';
 import { LIMIT as TAU } from '../public/js/tau/plan.js';
+import { bill, clear, cleanCards, cleanPhone, cleanPlans, issue, lend, settle, takePhone, tipOf } from '../public/js/bank.js';
 import { cleanBest } from './race.js';
 import { SNACKS, priceOfSnack } from '../public/js/shop.js';
 import { TOUGH, createShift } from '../public/js/drive/orders.js';
@@ -87,7 +88,7 @@ export class Room {
     Object.defineProperty(p, 'owned', { value: cleanOwned(saved && !twin ? saved.owned : null), writable: true });
     // имущество: купленные машины, остаток кредита, бизнес [маска, когда забирали], бонус [день, серия], до какого времени сыт
     const mine = saved && !twin ? saved : null;
-    for (const [key, value] of Object.entries({ cars: [...(mine?.cars ?? [])], debt: mine?.debt ?? 0, biz: cleanBiz(mine?.biz), day: cleanDay(mine?.day), fed: 0 })) Object.defineProperty(p, key, { value, writable: true });
+    for (const [key, value] of Object.entries({ cars: [...(mine?.cars ?? [])], debt: mine?.debt ?? 0, biz: cleanBiz(mine?.biz), day: cleanDay(mine?.day), fed: 0, cards: cleanCards(mine?.cards), plans: cleanPlans(mine?.plans), phone: cleanPhone(mine?.phone) })) Object.defineProperty(p, key, { value, writable: true });
     Object.defineProperty(p, 'best', { value: cleanBest(saved && !twin ? saved.best : null) }); // рекорды в гонках
     Object.defineProperty(p, 'race', { value: null, writable: true });
     // квартира: jk −1 — нет; lit — горит ли свет, open — пускают ли гостей. p.at — в чьей квартире сейчас (видно всем)
@@ -152,6 +153,16 @@ export class Room {
     p.coins = done.coins;
     p.save = done.save;
     return done;
+  }
+
+  // банк: card — выпустить карту, loan — кредит деньгами, clear — закрыть рассрочку раньше, phone — телефон из магазина
+  bank(id, m = {}) {
+    const p = this.players.get(id);
+    if (!p) return { error: 'Сначала войдите в город' };
+    if (m.do === 'card') return issue(p, m.bank, m.design, String(Math.floor(Math.random() * 1e4)).padStart(4, '0'));
+    if (m.do === 'loan') return lend(p, m.sum);
+    if (m.do === 'clear') return clear(p, m.i);
+    return m.do === 'phone' ? takePhone(p, m.i, m.how) : { error: 'Непонятный запрос' };
   }
 
   // звонок: оба с симкой, никто не занят и не в чёрном списке. Возвращает собеседника или { error }
@@ -262,8 +273,10 @@ export class Room {
   }
   // первый вход за день
   greet(id, now = Date.now()) {
-    const p = this.players.get(id);
-    return p ? greet(p, now) : 0;
+    const p = this.players.get(id), was = p?.day[0];
+    if (!p) return { bonus: 0, paid: 0, late: 0 };
+    const bonus = greet(p, now); // сначала бонус, потом платежи по рассрочке за прошедшие сутки
+    return { bonus, ...bill(p, was ? p.day[0] - was : 0) };
   }
 
   // ---------- квартира ----------
@@ -329,9 +342,7 @@ export class Room {
     const p = this.players.get(id), cost = priceOfSnack(item);
     if (!p || cost === undefined) return { error: 'Такого в продаже нет' };
     if (item === 'doctor') return { price: this.fine(id, cost), why: 'Скорая помощь' };
-    if (p.coins < cost) return { error: `Не хватает тенге: нужно ${tg(cost)}` };
-    p.coins -= cost;
-    return { price: cost, why: SNACKS[item].title };
+    return settle(p, SNACKS[item].title, cost) ?? { price: cost, why: SNACKS[item].title };
   }
 
   // спуститься в метро на станцию i; дальше место меняет сам шаг в вагон и из вагона (move)
@@ -375,7 +386,7 @@ export class Room {
     if (m.cmd === 'pick') return shift.pick(where, now) || null;
     if (m.cmd !== 'done') return null;
     const kind = shift.job?.kind, fed = p.fed > now ? FED : 1;
-    const pay = shift.done(where, m, now, (kind === 'taxi' ? CLASSES[classOf(d.car)].pay : 1) * fed);
+    const pay = shift.done(where, m, now, (kind === 'taxi' ? CLASSES[classOf(d.car)].pay : 1) * fed * (1 + tipOf(p.phone)));
     return pay && { ...pay, fed: fed > 1, bank: earn(p, pay.sum + pay.tips).bank };
   }
 

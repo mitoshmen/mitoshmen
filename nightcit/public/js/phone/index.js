@@ -2,6 +2,8 @@
 // Стоя телефон высокий, лёжа — широкий: слева главное, справа список.
 import { OPERATORS, showNumber } from './rules.js';
 import { createApps } from './apps.js';
+import { createTones } from './tones.js';
+import { PHONES } from '../bank.js';
 
 export function el(tag, props = {}, ...kids) {
   const { style, data, on, ...rest } = props ?? {}, node = Object.assign(document.createElement(tag), rest);
@@ -25,6 +27,7 @@ const PATHS = {
   sim: 'M11 5h18l9 9v29H11ZM18 24h13v12H18ZM24 24v12',
   gear: 'M8 13h20M36 13h4M32 8v10M8 24h4M20 24h20M16 19v10M8 35h18M34 35h6M30 30v10',
   friends: 'M17 23a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM3 41c0-9 6-13 14-13s14 4 14 13M32 8a7.500 7.500 0 0 1 0 14M37 29c5 2 8 6 8 12',
+  cart: 'M5 8h6l5 24h20l5-17H13M19 40a2 2 0 1 0 .1 0M33 40a2 2 0 1 0 .1 0',
   sky: 'M14 37a9 9 0 0 1-.6-18A12 12 0 0 1 36 21.500a8 8 0 0 1-1 15.500Z',
   play: 'M15 8v32l26-16Z', pause: 'M16 8v32M32 8v32', next: 'M10 9v30l22-15ZM38 9v30', prev: 'M38 9v30L16 24ZM10 9v30',
   heart: 'M24 41C10 31 5 24 5 17a9.500 9.500 0 0 1 19-3 9.500 9.500 0 0 1 19 3c0 7-5 14-19 24Z', plus: 'M24 8v32M8 24h32', back: 'M30 7 13 24l17 17', send: 'M6 24 42 7 34 41 23 28Z',
@@ -46,10 +49,10 @@ const read = (key, none) => {
 const write = (key, v) => { try { localStorage.setItem(`nightcit-${key}`, JSON.stringify(v)); } catch { /* память телефона полна */ } };
 
 const HOME = [
-  ['kaspi', 'Каспий', 'bank', '#e4322b', '#b1130f'], ['fridom', 'Фридом', 'leaf', '#35b95a', '#0c7a3a'], ['chat', 'Хат', 'chat', '#21b8a6', '#0b7f78'], ['calls', 'Звонки', 'call', '#5ed16b', '#23973a'],
+  ['kaspi', 'Каспий', 'bank', '#e4322b', '#b1130f'], ['fridom', 'Freedom', 'leaf', '#35b95a', '#0c7a3a'], ['chat', 'Хат', 'chat', '#21b8a6', '#0b7f78'], ['calls', 'Звонки', 'call', '#5ed16b', '#23973a'],
   ['suret', 'Сурет', 'photo', '#ff8a3d', '#d3328f'], ['music', 'Әндер', 'note', '#8b6bff', '#3b2bb8'], ['radio', 'Радио', 'radio', '#ffb53d', '#e0700f'], ['homes', 'Үйлер', 'home', '#4aa8ff', '#1762c9'],
   ['map', 'Карта', 'map', '#6ed3a0', '#268a62'], ['work', 'Дела', 'work', '#c79a62', '#7e5428'], ['sim', 'SIM', 'sim', '#8f9bb0', '#4b566b'], ['sky', 'Погода', 'sky', '#79c3f5', '#3a78bd'],
-  ['friends', 'Игроки', 'friends', '#f27aa0', '#b23263'], ['gear', 'Настройки', 'gear', '#9aa0a8', '#50555d'],
+  ['sulpak', 'Сулпак', 'cart', '#ff7a45', '#d8241f'], ['friends', 'Игроки', 'friends', '#f27aa0', '#b23263'], ['gear', 'Настройки', 'gear', '#9aa0a8', '#50555d'],
 ];
 // эти листы уже есть в игре: телефон открывает их у себя на экране или нажимает их кнопку
 const SHEETS = { radio: 'radio', homes: 'flats' }, BUTTONS = { map: 'd-map', work: 'd-work', sky: 'd-sky', friends: 'd-friends', gear: 'd-setup' };
@@ -57,7 +60,7 @@ const SHEETS = { radio: 'radio', homes: 'flats' }, BUTTONS = { map: 'd-map', wor
 export function createPhone({ send, note, me, clock, drive, voice, sound }) {
   const $ = (id) => document.getElementById(id);
   const state = {
-    me, coins: 0, sim: null, save: null, book: [], posts: null,
+    me, coins: 0, sim: null, save: null, cards: {}, plans: [], phone: [-1, 0], book: [], posts: null,
     chats: read('chats', {}), history: read('history', []), bans: read('bans', []), unread: 0,
     put(key) { write(key, state[key]); },
   };
@@ -69,7 +72,8 @@ export function createPhone({ send, note, me, clock, drive, voice, sound }) {
   const root = el('section', { id: 'phone', ariaLabel: 'Телефон', hidden: true }, el('div', { className: 'ph-body' }, screen), el('button', { type: 'button', className: 'ph-close', ariaLabel: 'Убрать телефон', textContent: '✕', on: close }));
   const call = el('div', { id: 'ph-call', role: 'alert', hidden: true }), toast = el('button', { id: 'ph-toast', type: 'button', hidden: true });
   document.body.append(root, call, toast);
-  const apps = createApps({ state, send, note, el, icon, money, clock, drive, sound, show: (...kids) => view.replaceChildren(...kids), open, ring, refresh });
+  const tones = createTones(() => drive.muted);
+  const apps = createApps({ tones, state, send, note, el, icon, money, clock, drive, sound, show: (...kids) => view.replaceChildren(...kids), open, ring, refresh });
 
   const badge = () => {
     const n = Object.values(state.chats).reduce((sum, c) => sum + (c.fresh ?? 0), 0);
@@ -146,7 +150,7 @@ export function createPhone({ send, note, me, clock, drive, voice, sound }) {
     document.body.classList.remove('phoning');
   }
   function refresh(...ids) {
-    if (!root.hidden && ids.includes(app)) apps.open(app);
+    if (!root.hidden && ids.includes(app) && !apps.busy) apps.open(app);
     badge();
   }
 
@@ -217,6 +221,7 @@ export function createPhone({ send, note, me, clock, drive, voice, sound }) {
       if (!(app === 'chat' && apps.talking === from.number && !root.hidden)) hello(from.name, text, () => open('chat', from.number));
     },
     paid({ from, sum }) {
+      tones.came();
       say(from.number, from.name, `Перевод ${money(sum)}`, false, { sum });
       hello(`${from.name}: +${money(sum)}`, 'Деньги уже на карте', () => open('kaspi'));
     },
@@ -259,10 +264,11 @@ export function createPhone({ send, note, me, clock, drive, voice, sound }) {
       }
       known = m.coins;
       const fresh = !state.sim && m.sim;
-      Object.assign(state, { coins: m.coins, sim: m.sim ?? null, save: m.save ?? null, debt: m.debt ?? 0 });
+      Object.assign(state, { coins: m.coins, sim: m.sim ?? null, save: m.save ?? null, debt: m.debt ?? 0, cards: m.cards ?? {}, plans: m.plans ?? [], phone: m.phone ?? [-1, 0] });
+      root.dataset.phone = PHONES[state.phone[0]]?.id ?? '';
       if (fresh) for (const number of state.bans) send({ t: 'phone', do: 'ban', number });
       if (!root.hidden) bar();
-      refresh('kaspi', 'fridom', 'sim');
+      refresh('kaspi', 'fridom', 'sim', 'sulpak');
     },
     answer(m) {
       if (answers[m.do]) answers[m.do](m);

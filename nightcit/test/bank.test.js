@@ -1,0 +1,62 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Room } from '../lib/room.js';
+import { Wallet } from '../lib/wallet.js';
+import { CASH, PHONES, WAYS, bill, cleanPlans, owes, tipOf } from '../public/js/bank.js';
+
+const rich = () => {
+  const r = new Room(), p = r.join('А');
+  r.buySim(p.id, { op: 0 });
+  p.coins = 100_000;
+  return [r, p];
+};
+test('карта: только с симкой, первая бесплатно, номер не меняется', () => {
+  const r = new Room(), p = r.join('А');
+  assert.ok(r.bank(p.id, { do: 'card', bank: 'kaspi', design: 0 }).error);
+  r.buySim(p.id, { op: 0 });
+  assert.equal(r.bank(p.id, { do: 'card', bank: 'kaspi', design: 0 }).price, 0);
+  const tail = p.cards.kaspi[1];
+  assert.match(tail, /^\d{4}$/);
+  assert.ok(r.bank(p.id, { do: 'card', bank: 'kaspi', design: 0 }).error);
+  assert.ok(r.bank(p.id, { do: 'card', bank: 'kaspi', design: 1 }).price > 0);
+  assert.equal(p.cards.kaspi[1], tail);
+  assert.ok(r.bank(p.id, { do: 'card', bank: 'constructor', design: 0 }).error);
+  assert.ok(r.bank(p.id, { do: 'card', bank: 'kaspi', design: '__proto__' }).error);
+});
+test('рассрочка: без переплаты, лимит, просрочка и досрочно', () => {
+  const [r, p] = rich();
+  assert.ok(r.bank(p.id, { do: 'phone', i: 3, how: 'plan' }).error, 'без карты нельзя');
+  r.bank(p.id, { do: 'card', bank: 'kaspi', design: 0 });
+  assert.equal(r.bank(p.id, { do: 'phone', i: 3, how: 'plan' }).price, PHONES[3].price);
+  assert.equal(p.coins, 100_000);
+  assert.equal(tipOf(p.phone), PHONES[3].tip);
+  assert.ok(r.bank(p.id, { do: 'phone', i: 4, how: 'red' }).price);
+  assert.ok(r.bank(p.id, { do: 'phone', i: 0, how: 'red' }).price);
+  assert.equal(owes(p.plans, 'red'), PHONES[4].price + PHONES[0].price);
+  assert.ok(owes(p.plans, 'red') <= WAYS.red.top);
+  const all = owes(p.plans);
+  assert.deepEqual(bill(p, 400), { paid: all, late: 0 });
+  assert.equal(p.coins, 100_000 - all);
+  assert.equal(p.plans.length, 0);
+  p.plans = [['red', 'x', 300, 3]];
+  p.coins = 0;
+  assert.ok(bill(p, 1).late > 0 && owes(p.plans) > 300);
+  p.coins = 1000;
+  assert.ok(r.bank(p.id, { do: 'clear', i: 0 }).price);
+  assert.ok(r.bank(p.id, { do: 'clear', i: 0 }).error);
+  assert.deepEqual(cleanPlans([['hack', 5, -7, 99], null, 'x']), []);
+});
+test('кредит один, и всё переживает выход', () => {
+  const [r, p] = rich();
+  assert.ok(r.bank(p.id, { do: 'loan', sum: CASH[0] }).error);
+  r.bank(p.id, { do: 'card', bank: 'fridom', design: 1 });
+  assert.equal(r.bank(p.id, { do: 'loan', sum: CASH[0] }).sum, CASH[0]);
+  assert.ok(p.debt > CASH[0]);
+  assert.ok(r.bank(p.id, { do: 'loan', sum: CASH[0] }).error);
+  assert.ok(r.bank(p.id, { do: 'loan', sum: 1e9 }).error);
+  r.bank(p.id, { do: 'phone', i: 1 });
+  p.plans = [['plan', 'Телефон', 500, 5]];
+  const w = new Wallet('ключ'), token = w.save(p), q = new Room().join('А', {}, w.open(token));
+  assert.ok(token.length < 1900);
+  assert.deepEqual([q.cards, q.plans, q.phone, q.debt], [p.cards, p.plans, p.phone, p.debt]);
+});

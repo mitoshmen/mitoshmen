@@ -81,7 +81,7 @@ test('бизнес: касса копится сутки, покупка нов�
 
 test('бонус за вход: раз в день, растёт неделю', () => {
   const r = new Room(), p = r.join('А'), t = 1.7e12, day = 24 * HOUR;
-  assert.deepEqual([0, 0, 1, 2, 9].map((d) => r.greet(p.id, t + d * day)), [BONUS, 0, 2 * BONUS, 3 * BONUS, BONUS]);
+  assert.deepEqual([0, 0, 1, 2, 9].map((d) => r.greet(p.id, t + d * day).bonus), [BONUS, 0, 2 * BONUS, 3 * BONUS, BONUS]);
   for (let d = 10; d < 30; d++) r.greet(p.id, t + d * day);
   assert.equal(p.day[1], 7);
 });

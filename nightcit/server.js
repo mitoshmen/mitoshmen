@@ -100,7 +100,7 @@ const coins = (id, why) => { // why — строка для выписки в т
   if (!sockets.has(id)) return;
   const p = room.players.get(id);
   if (p.account) door.touch(p.account);
-  send(sockets.get(id), { t: 'coins', why, coins: p.coins, sim: p.sim, save: p.save, plate: p.plate, owned: p.owned, cars: p.cars, debt: p.debt, biz: p.biz, fed: p.fed, wallet: p.account ? null : wallet.save(p) });
+  send(sockets.get(id), { t: 'coins', why, coins: p.coins, sim: p.sim, save: p.save, plate: p.plate, owned: p.owned, cars: p.cars, debt: p.debt, biz: p.biz, fed: p.fed, cards: p.cards, plans: p.plans, phone: p.phone, wallet: p.account ? null : wallet.save(p) });
 };
 
 const LIKE = 50; // тенге автору за сердечко
@@ -181,6 +181,10 @@ function phone(me, ws, m, every) {
     const done = room.keepSafe(me.id, m.sum);
     if (!done.error) coins(me.id, m.sum > 0 ? 'На вклад' : 'Со вклада');
     say(done.error ? done : { gain: done.gain });
+  } else if (m.do === 'bank' && every('bank', 500)) {
+    const done = room.bank(me.id, { ...m, do: m.act });
+    if (!done.error) coins(me.id, { card: 'Выпуск карты', loan: 'Кредит', clear: 'Рассрочка закрыта', phone: 'Сулпак' }[m.act]);
+    say({ act: m.act, ...done });
   } else if (m.do === 'ban' && /^\d{6}$/.test(m.number) && me.bans.size < 200) me.bans[m.off ? 'delete' : 'add'](m.number);
   else if (m.do === 'ring' && every('ring', 1500)) {
     const done = room.ring(me.id, m.number);
@@ -244,8 +248,9 @@ wss.on('connection', (ws, req) => {
     send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now(), wrecks: wrecks.all(Date.now(), me.town), weather: weather[me.town].now(), account: me.account > 0 });
     for (const p of room.players.values()) if (p !== me && p.dents.length) send(ws, { t: 'dents', id: p.id, list: p.dents });
     weather[me.town].tick();
-    const bonus = room.greet(me.id);
+    const { bonus, paid, late } = room.greet(me.id);
     coins(me.id, bonus ? 'Бонус за вход' : undefined);
+    if (paid) send(ws, { t: 'note', text: `Рассрочка: списано ${tg(paid)}${late ? `. Не хватило, долг вырос на ${tg(late)}` : ''}` });
     if (bonus) send(ws, { t: 'note', text: `Бонус за вход, день ${me.day[1]}: +${tg(bonus)}. Завтра больше` });
     if (me.flat.jk >= 0) {
       send(ws, { t: 'flat', do: 'mine', own: me.flat.own });

@@ -636,7 +636,7 @@ const metro = createMetro({ scene, world, self, send, note, time: () => (Date.no
 const college = createCollege({ scene, world, self, note, weak: () => frail });
 const eventbar = createEventbar({ scene, world, weak: () => frail, day: () => daylight(astanaNow()) });
 const halls = createHalls({
-  scene, world, self, note, weak: () => frail, day: () => daylight(astanaNow()), bank: (app) => phone.open(app),
+  scene, world, self, note, weak: () => frail, day: () => daylight(astanaNow()), bank: ({ kind, title }) => phone.open(kind === 'freedom' ? 'fridom' : 'kaspi', title === 'Банкомат' || title === 'Биржа' ? undefined : 'card'),
   others: () => [...others.values()].filter((o) => o.a.root.visible).map((o) => o.p),
 });
 // видно ли другого игрока: он в том же месте, а в метро — на той же станции

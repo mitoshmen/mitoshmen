@@ -193,7 +193,7 @@ export function createHalls({ scene, world, self, note, weak, day, others, bank 
   }
   function use(u) {
     if (u.drill) return start(u.drill);
-    bank(u.kind);
+    bank(u);
   }
   function closest() {
     const [p, q] = local(now.h, self.x, self.z);

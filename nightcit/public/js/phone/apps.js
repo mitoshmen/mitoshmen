@@ -1,5 +1,6 @@
 // Приложения телефона: два банка, сообщения, звонки, «Сурет», музыка и симка
-import { DAY, NEW_SIM, OPERATORS, RATE, SEND_MAX, TOP, grown, niceNumber, showNumber, simPrice } from './rules.js';
+import { NEW_SIM, OPERATORS, niceNumber, showNumber, simPrice } from './rules.js';
+import { createBanks } from './banks.js';
 import { SONGS, createShelf } from './songs.js';
 import { embedUrl, parseYouTube } from '../youtube.js';
 import { GROUPS, groupsOf } from '../drive/places.js';
@@ -17,7 +18,7 @@ const ago = (at) => {
 const SHADES = ['#e4574c', '#d98a1f', '#3b9c5a', '#2b8fb8', '#6a5acd', '#b8478a'];
 const shade = (name) => SHADES[[...String(name)].reduce((n, c) => n + c.codePointAt(0), 0) % SHADES.length];
 
-export function createApps({ state, send, note, el, icon, money, clock, drive, sound, show, open, ring }) {
+export function createApps({ state, send, note, el, icon, money, clock, drive, sound, tones, show, open, ring }) {
   const tell = (m) => send({ t: 'phone', ...m });
   const face = (name) => el('i', { className: 'ph-face', textContent: name[0].toUpperCase(), style: { background: shade(name) } });
   const head = (title, ...more) => el('header', { className: 'ph-head' }, el('h2', { textContent: title }), ...more);
@@ -32,44 +33,9 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
     const list = state.book.filter((p) => !state.bans.includes(p.number));
     return list.length ? el('ul', { className: 'ph-list' }, list.map(each)) : el('p', { className: 'ph-hint', textContent: empty });
   };
-  let talking = null, paying = null, bankTab = 'send', writing = null, wait = false;
+  let talking = null, writing = null;
 
-  // ---------- «Каспий»: карта, переводы, выписка ----------
-  function kaspi(to) {
-    if (to) paying = to;
-    const card = el('div', { className: 'ph-card kaspi' }, el('small', { textContent: 'Каспий · карта' }), el('b', { textContent: money(state.coins) }), el('span', { textContent: state.sim ? showNumber(state.sim[1]) : 'без номера' }), el('em', { textContent: state.me()?.name ?? '' }));
-    const tabs = el('div', { className: 'ph-tabs', role: 'tablist' }, [['send', 'Перевод'], ['log', 'Выписка']].map(([id, title]) => el('button', { type: 'button', role: 'tab', textContent: title, ariaSelected: String(bankTab === id), on: () => {
-      bankTab = id;
-      kaspi();
-    } })));
-    halves('kaspi', [head('Каспий'), card, el('p', { className: 'ph-hint', textContent: 'Тенге в игре ненастоящие. Настоящие карты и коды здесь не нужны.' })], [tabs, bankTab === 'log' ? log() : transfer()]);
-  }
-  function log() {
-    if (!state.history.length) return el('p', { className: 'ph-hint', textContent: 'Здесь появятся заработок, покупки и переводы.' });
-    return el('ul', { className: 'ph-list ph-log' }, state.history.map(([why, sum, at]) => el('li', {}, el('div', {}, el('b', { textContent: why }), el('small', { textContent: ago(at) })), el('strong', { className: sum > 0 ? 'plus' : '', textContent: `${sum > 0 ? '+' : '−'}${money(Math.abs(sum))}` }))));
-  }
-  function transfer() {
-    if (!state.sim) return needSim();
-    if (!paying) return [el('h3', { textContent: 'Кому' }), people((p) => el('li', {}, el('button', { type: 'button', on: () => kaspi(p) }, face(p.name), el('div', {}, el('b', { textContent: p.name }), el('small', { textContent: showNumber(p.number) })))))];
-    const sum = number({ placeholder: '0', ariaLabel: 'Сумма', maxLength: 7, className: 'ph-sum' });
-    return el('form', { className: 'ph-form', onsubmit: (e) => {
-      e.preventDefault();
-      if (!wait && digits(sum)) wait = !!tell({ do: 'pay', number: paying.number, sum: digits(sum) });
-    } }, el('button', { type: 'button', className: 'ph-who', on: () => {
-      paying = null;
-      kaspi();
-    } }, face(paying.name), el('div', {}, el('b', { textContent: paying.name }), el('small', { textContent: 'другой получатель' }))), sum,
-    el('div', { className: 'row' }, [1000, 5000, 20000, 100000].map((n) => button(n.toLocaleString('ru-RU'), () => (sum.value = n)))), el('button', { type: 'submit', className: 'main', textContent: 'Перевести' }), el('small', { textContent: `Без комиссии, до ${money(SEND_MAX)} за раз` }));
-  }
-
-  // ---------- «Фридом»: вклад ----------
-  function fridom() {
-    const have = state.save?.[0] ?? 0, gain = grown(state.save, Date.now()), sum = number({ placeholder: 'Сумма', ariaLabel: 'Сумма', maxLength: 9 });
-    const go = (sign) => () => (digits(sum) ? tell({ do: 'save', sum: sign * digits(sum) }) : sum.focus());
-    halves('fridom', [head('Фридом'), el('div', { className: 'ph-card fridom' }, el('small', { textContent: 'Вклад' }), el('b', { textContent: money(have + gain) }), el('span', { textContent: gain ? `набежало +${money(gain)}` : `${String(RATE * 100).replace('.', ',')}% каждый час` }), el('em', { textContent: 'снять можно всегда' }))],
-      [el('h3', { textContent: `На карте ${money(state.coins)}` }), el('div', { className: 'ph-form' }, sum, el('div', { className: 'row' }, button('Всё', () => (sum.value = state.coins)), button('Половину', () => (sum.value = Math.floor(state.coins / 2))), have + gain > 0 && button('Весь вклад', () => (sum.value = have + gain))),
-        button('Положить', go(1), 'main'), button('Снять', go(-1))), state.debt > 0 && el('div', { className: 'ph-form' }, el('h3', { textContent: `Кредит: ${money(state.debt)}` }), el('small', { textContent: 'Четверть любого заработка уходит в банк' }), button('Погасить сейчас', () => send({ t: 'trade', do: 'repay' }))), el('p', { className: 'ph-hint', textContent: `Процент идёт и когда вы не в игре, но не больше чем за ${DAY} ч и не больше чем с ${money(TOP)}. Каждое пополнение или снятие начинает час заново.` })]);
-  }
+  const banks = createBanks({ state, send, tell, note, el, icon, money, tones, open, kit: { head, button, halves, number, digits, needSim, people, face, ago, show } });
 
   // ---------- SIM ----------
   let op = null;
@@ -254,12 +220,12 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
     }).catch(() => {});
   }
 
-  const SCREENS = { kaspi, fridom, sim, chat, calls, suret, music };
+  const SCREENS = { ...banks.screens, sim, chat, calls, suret, music };
   const answers = {
     book({ list }) {
       state.book = list;
       for (const p of list) if (state.chats[p.number]) state.chats[p.number].name = p.name;
-      if (at === 'kaspi' && !paying && bankTab === 'send') kaspi();
+      if (at === 'kaspi') banks.booked();
       else if (at === 'calls') calls();
       else if (at === 'chat' && !talking) chat();
     },
@@ -275,17 +241,11 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
       note(m.error, 2500);
       if (at === 'chat') chat();
     },
-    pay(m) {
-      wait = false;
-      if (m.error) return note(m.error, 3500);
-      state.say(m.number, m.name, `Перевод ${money(m.sum)}`, true, { sum: m.sum });
-      note(`${m.name} получил(а) ${money(m.sum)}`, 3000);
-      paying = null;
-      if (at === 'kaspi') kaspi();
-    },
+    pay: (m) => banks.paid(m, at),
+    bank: (m) => banks.answer(m, at),
     save(m) {
       note(m.error ?? (m.gain ? `Процент: +${money(m.gain)}` : 'Готово'), 3000);
-      if (at === 'fridom') fridom();
+      if (at === 'fridom') banks.screens.fridom();
     },
     posts({ list }) {
       state.posts = list;
@@ -301,6 +261,7 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
   shelf.ready.then(() => at === 'music' && music());
   return {
     get talking() { return talking; },
+    get busy() { return !!banks.making; }, // станок печатает: экран не перерисовываем
     open(id, arg) {
       const fresh = at !== id;
       at = id;
@@ -312,7 +273,7 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
     leave(id) {
       at = null;
       if (id === 'music') tube = null;
-      if (id === 'kaspi') paying = null;
+      banks.leave();
     },
     ended() { step(1); },
     tick(id) {
