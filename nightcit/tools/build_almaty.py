@@ -202,7 +202,13 @@ LANDMARKS = {
     'nurmubarak': (43.21230, 76.91780), 'uyghur': (43.25116, 76.93617), 'german_theatre': (43.30277, 76.95616), 'samal_towers': (43.22998, 76.95545),
     'atakent': (43.22497, 76.90887), 'aerovokzal': (43.26203, 76.93780), 'tienshan': (43.25383, 76.94955), 'ritz': (43.22785, 76.95908),
     'novotel': (43.24220, 76.95833), 'sofia': (43.26962, 76.95870), 'telecom': (43.25107, 76.94473), 'asia_park': (43.24439, 76.83583),
-    'sputnik': (43.21232, 76.84220), 'almaty_mall': (43.20775, 76.85857)}
+    'sputnik': (43.21232, 76.84220), 'almaty_mall': (43.20775, 76.85857),
+    # бизнес-центры, торговые центры и ледовая арена (tools/build_more.py)
+    'park_view': (43.257965, 76.949382), 'aurora': (43.208958, 76.912458), 'sat': (43.236325, 76.909510), 'baykonyr': (43.240671, 76.928020),
+    'ken_dala': (43.252259, 76.956968), 'bnc': (43.230233, 76.933699), 'ablai_plaza': (43.264230, 76.939856), 'globus': (43.240296, 76.905495),
+    'adk': (43.232825, 76.879039), 'grand_park': (43.239035, 76.855764), 'mega_park': (43.264085, 76.928598), 'moskva': (43.227527, 76.864230),
+    'silk_way_city': (43.254735, 76.936896), 'promenade': (43.240180, 76.925256), 'halyk_arena': (43.287226, 76.990194), 'element': (43.235475, 76.935575),
+    'capital': (43.205207, 76.890906), 'teniz': (43.228665, 76.951009)}
 # этих зданий в данных нет: место известно, контур — круг (радиус в метрах)
 ROUND = {'circus': (43.23998, 76.91728, 33), 'monument': (43.23856, 76.94556, 7)}
 marks, outlines = [], {}
@@ -227,7 +233,9 @@ HOMES = {
     'abay130': 'Abay 130', 'gauhartas': 'Гаухартас', 'terra': '"Terra"', 'apple_town': 'ЖК Apple Town', 'kausar': '"Кәусар"', 'eurasia': 'ЖК Евразия', 'stolichny': 'Столичный Центр',
     'afd_plaza': 'AFD Plaza', 'alfarabi27': 'AIFARABI 27', 'central_avenue': 'entral avenue', 'metropole': 'Metropole', 'samal_deluxe': 'Самл де Люкс', 'exclusive_res': 'Exclusive Residence',
     'lumiere': 'Lumière', 'maxima': 'Maxima Residence', 'vostochny': 'Восточный Парк', 'arbat': 'ЖК Арбат', 'bulvar': 'Ботанический Бульвар', 'arai': 'ЖК Арай', 'almatym': 'Almatym',
-    'gorky': 'ЖК Парка Горького', 'dostyk_res': 'Dostyk Residence', 'lake_town': 'Lake Town', 'amanat': 'ЖК Аманат'}
+    'gorky': 'ЖК Парка Горького', 'dostyk_res': 'Dostyk Residence', 'lake_town': 'Lake Town', 'amanat': 'ЖК Аманат',
+    'rams_city': 'RAMS City', 'rams_garden': 'Rams Garden', 'esentai_city': '^Esentai City ТҮК|^Есентай Сити', 'four_you': '^4YOU', 'gagarin_park': '^Гагарин парк', 'shahristan': 'Шаһристан',
+    'manhattan': '^Манхэттен', 'alatau_city': '^Alatau City ТҮК', 'arena_city': 'Arena City', 'exclusive_opera': '^Exclusive Opera', 'nest_grand': 'Nest Grand'}
 # школы отдельными моделями (tools/build_schools.py): берём самый большой дом участка
 SCHOOLS = {
     'rfmsh': 'Республиканская специализированная физико-мат', 'nis': '^Назарбаев Зияткерлік мектебі', 'nis_hbn': 'химия-биология бағытындағы', 'ktl': 'казахско-турецкий лицей', 'haileybury': 'Haileybury',
@@ -408,6 +416,10 @@ def lines(name, keep, reach):
 homes = {}
 for known, parts in complexes.items():
     middle = shapely.unary_union([p for p, _ in parts]).centroid
+    spread = [p.centroid for p, _ in parts]
+    if max(c.distance(middle) for c in spread) > 450:  # кварталы разбросаны: отметка у самого плотного
+        near = max(([c for c in spread if c.distance(a) < 200] for a in spread), key=len)
+        middle = Point(sum(c.x for c in near) / len(near), sum(c.y for c in near) / len(near))
     x, z = round(middle.x, 1), round(middle.y, 1)
     marks.append([known, x, z])
     homes[known] = [[floors, [[round(px - x, 1), round(pz - z, 1)] for px, pz in list(shape.simplify(0.5).exterior.coords)[:-1]]] for shape, floors in parts]

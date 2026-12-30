@@ -225,12 +225,17 @@ export function createCity(data, venues = [...VENUES, ...STATIONS], small = null
       for (const { box, pts } of t.houses) {
         if (x < box[0] || x > box[2] || z < box[1] || z > box[3]) continue;
         let inside = false, near = null;
+        const ways = [];
         for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
           const ax = pts[j], az = pts[j + 1], dx = pts[i] - ax, dz = pts[i + 1] - az;
           if (pts[i + 1] > z !== az > z && x < ((ax - pts[i]) * (z - pts[i + 1])) / (az - pts[i + 1]) + pts[i]) inside = !inside;
           const k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), ox = ax + dx * k - x, oz = az + dz * k - z, depth = Math.hypot(ox, oz);
-          if (!near || depth < near.depth) near = { depth, x: ox / (depth || 1), z: oz / (depth || 1) };
+          const way = { depth, x: ox / (depth || 1), z: oz / (depth || 1) };
+          ways.push(way);
+          if (!near || depth < near.depth) near = way;
         }
+        // стена общая с соседним домом — выходим через другую, иначе дома перекидывали бы машину друг другу
+        if (inside) near = ways.sort((a, b) => a.depth - b.depth).find((w) => !houseAt(x + w.x * (w.depth + 0.05), z + w.z * (w.depth + 0.05))) ?? near;
         if (inside && (!best || near.depth > best.depth)) best = near;
       }
     return best;

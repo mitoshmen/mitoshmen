@@ -176,6 +176,38 @@ def slot_tower(ring, floors, storey=3.1):
     return top
 
 
+def terraces(ring, floors, k, storey=3.4):
+    """«Есентай Сити»: три этажа клинкерного кирпича, у каждой секции лоджия, на крыше террасы с навесами."""
+    brick, trim = (('lm_brown', 'lm_dark'), ('lm_c_b4a690', 'lm_dark'), ('lm_rose', 'lm_dark'))[k % 3]
+    top = 0.5 + floors * storey
+    block(ring, 0, 0.5, 'lm_granite', None, parapet=0, roof=None)
+    block(ring, 0.5, top, brick, 'lm_window', storey, 3.6, 0.44, 0.66, parapet=0.9, roof='lm_snow')
+    long = sorted(walls(ring, 6), key=lambda q: -q.long)[:2]
+    for s in long:
+        n = max(1, round(s.long / 9))
+        for i in range(n):
+            u = s.long * (i + 0.5) / n
+            s.box(trim, u - 1.9, u + 1.9, 0.5, top - 0.2, 0, 0.35)
+            for f in range(floors):
+                z = 0.5 + f * storey
+                s.panel('lm_curtain', u - 1.7, u + 1.7, z + 0.35, z + storey - 0.35, 0.4, random.random())
+    if long:
+        s = long[0]
+        n = max(1, round(s.long / 9))
+        for i in range(n):  # навес на террасе: четыре стойки и рейки
+            u, d = s.long * (i + 0.5) / n, -min(5.5, 0.5 * ring_wide(ring))
+            for a in (-1.7, 1.7):
+                for b in (-1.4, 1.4):
+                    s.box(trim, u + a - 0.07, u + a + 0.07, top, top + 2.5, d + b - 0.07, d + b + 0.07)
+            for q in range(7):
+                s.box(trim, u - 1.9 + q * 0.62, u - 1.8 + q * 0.62, top + 2.5, top + 2.64, d - 1.6, d + 1.6)
+
+
+def ring_wide(ring):
+    s = max(walls(ring), key=lambda q: q.long)
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1]))) / 2 / s.long
+
+
 def mall(ring, floors, wall='lm_grey', accent='lm_white'):
     top = max(2, floors) * 4.6
     block(ring, 0, top, wall, 'lm_curtain', 4.6, 5.2, 0.8, 0.66, ('lm_dark', 0.35), 0.3, cornice=accent, parapet=1)
@@ -214,6 +246,17 @@ LOOKS = {
     'dostyk_res': (8, [dict(wall='lm_sand', accent=W, front='lm_curtain', window='lm_curtain', crown='penthouse', w=0.66, bands=2, every=12)]),
     'lake_town': (14, [dict(wall=W, accent='lm_blue', front='lm_curtain', crown='frame', bands=5), dict(wall='lm_concrete', accent='lm_blue', front='lm_blue', crown='frame', bands=5)]),
     'amanat': (12, [dict(wall=W, accent='lm_turquoise', front='lm_turquoise', crown='arch', every=9)]),
+    'rams_city': (12, [dict(wall='lm_brown', accent=D, front='lm_curtain', crown='plain', w=0.6, every=13, bands=4), dict(wall='lm_sand', accent=D, front='lm_curtain', crown='plain', w=0.6, every=13), dict(wall=G, accent=W, front='lm_curtain', crown='plain', w=0.6, every=13)]),
+    'rams_garden': (12, [dict(wall=W, accent=D, front='lm_curtain', crown='plain', w=0.6, bands=3), dict(wall=D, accent=W, front='lm_curtain', crown='plain', w=0.6, bands=3), dict(wall=G, accent=D, front='lm_curtain', crown='plain', w=0.6, bands=3)]),
+    'esentai_city': (3, 'terraces'),
+    'four_you': (12, [dict(wall=W, accent='lm_brown', front='lm_brown', crown='plain', bands=4, every=12), dict(wall='lm_brown', accent=W, front='lm_curtain', crown='plain', bands=4, every=12), dict(wall=G, accent='lm_yellow', front='lm_yellow', crown='plain', every=12)]),
+    'gagarin_park': (12, [dict(wall='lm_sand', accent='lm_brown', front='lm_curtain', crown='penthouse', bands=4)]),
+    'shahristan': (16, [dict(wall=B, accent='lm_brown', front='lm_curtain', crown='plain', second='lm_sand', every=12)]),
+    'manhattan': (20, [dict(wall=B, accent='lm_red', front='lm_curtain', crown='penthouse', every=9), dict(wall='lm_sand', accent='lm_brown', front='lm_curtain', crown='penthouse', every=9)]),
+    'alatau_city': (12, [dict(wall=W, accent=G, front='lm_curtain', crown='plain', every=14), dict(wall='lm_sand', accent=W, front='lm_curtain', crown='plain', every=14), dict(wall=W, accent='lm_blue', front='lm_blue', crown='plain', every=14)]),
+    'arena_city': (9, [dict(wall=W, accent='lm_blue', front='lm_blue', crown='frame', bands=3)]),
+    'exclusive_opera': (9, [dict(wall='lm_sand', accent='lm_bronze', front='lm_curtain', crown='penthouse', w=0.62, bands=3)]),
+    'nest_grand': (12, [dict(wall='lm_brown', accent='lm_sand', front='lm_curtain', crown='frame', bands=4), dict(wall='lm_sand', accent='lm_brown', front='lm_curtain', crown='frame', bands=4)]),
 }
 assert set(LOOKS) == set(HOMES), set(LOOKS) ^ set(HOMES)
 
@@ -228,6 +271,10 @@ for name, parts in HOMES.items():
     for floors, ring in parts:
         ring = local(ring)
         area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1]))) / 2
+        if looks == 'terraces':
+            terraces(ring, floors or usual, n)
+            n += 1
+            continue
         if (floors or usual) < 5 or (not floors and area > 5000):
             mall(ring, min(floors or 3, 5))
             continue

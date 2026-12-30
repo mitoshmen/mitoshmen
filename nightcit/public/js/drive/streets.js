@@ -15,7 +15,7 @@ import { createLots, createSquares } from './lots.js';
 import { roofed } from './sink.js';
 import { addShape, fuse, dimmed, loadStock, pairOf, plainOf, pulse, shape, stockMaterial, stockMany } from './stock.js';
 import { facadeMaterial, facadeTexture, footMaterial, light, raise } from './houses.js';
-import { HOMES } from './places.js';
+import { HOMES, WIDE } from './places.js';
 import { asphaltMaterial, boreMaterial, paintMaterial } from './asphalt.js';
 import { LINE, STOP, createLines } from './lines.js';
 import { dice } from './style.js';
@@ -176,7 +176,7 @@ float cloud(vec2 p) {
   };
   return (x, z, far) => {
     for (const m of all) {
-      const away = Math.hypot(m.x - x, m.z - z);
+      const away = Math.hypot(m.x - x, m.z - z) - (WIDE[m.name] ?? 0);
       if (m.holder) m.holder.visible = away < far + 160;
       else if (m.state === 'far' && away < far + 420 && performance.now() > m.again) bring(m);
     }
