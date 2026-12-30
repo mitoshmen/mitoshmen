@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent / 'public'
 OUT = ROOT / 'img' / 'cars'
 OUT.mkdir(parents=True, exist_ok=True)
 # колёса: сдвиг вбок, перед, зад, размер, диск (как в public/js/drive/carmodel.js); цвет кузова
-CARS = {'kuzet': (0.8, 1.48, -1.345, 1, 'wheel_steel', 0xf4f6fa), 'qaisar': (0.8, 1.47, -1.42, 1.2, 'wheel_block', 0x2f3a30), 'jorga': (0.8, 1.345, -1.345, 1.05, 'wheel_fork', 0x8e1420),
+CARS = {'tolqyn': (0.826, 1.374, -1.374, 1.12, 'wheel_tolqyn', 0xdfe3e6), 'nar': (0.875, 1.732, -1.732, 1.25, 'wheel_nar', 0x7c1a16), 'qulan': (0.786, 1.391, -1.391, 0.897, 'wheel_qulan', 0x23466e),
+        'qarlygash': (0.761, 1.251, -1.251, 0.888, 'wheel_qarlygash', 0xb8481a), 'kuzet': (0.8, 1.48, -1.345, 1, 'wheel_steel', 0xf4f6fa), 'qaisar': (0.8, 1.47, -1.42, 1.2, 'wheel_block', 0x2f3a30), 'jorga': (0.8, 1.345, -1.345, 1.05, 'wheel_fork', 0x8e1420),
         'naizagai': (0.79, 1.4375, -1.4375, 1.0, 'wheel_aero', 0x3c4a63), 'tarlan': (0.685, 1.36, -1.064, 0.853, 'wheel_steel', 0xd8c9a4), 'arlan': (0.8, 1.48, -1.345, 1, 'wheel_wing', 0xf1f2f4), 'sultan': (0.83, 1.7, -1.47, 1.05, 'wheel_blade', 0x0a0a0c), 'altai': (0.89, 1.72, -1.35, 1.225, 'wheel_mono', 0x0a0a0c),
         'dauyl': (0.845, 1.41, -1.37, 1.02, 'wheel_six', 0x9a9da3), 'barys': (0.8, 1.5, -1.45, 1, 'wheel_sport', 0x183a78),
         'tulpar': (0.84, 1.46, -1.42, 1.12, 'wheel_suv', 0xe9ecf2), 'sunqar': (0.725, 1.38, -1.32, 0.935, 'wheel_classic', 0x8c0f1a),

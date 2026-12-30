@@ -134,6 +134,7 @@ body.at-pool #top, body.at-pool #actions, body.at-pool #stick, body.at-pool #log
 .sheet li { padding: 10px; border-radius: 12px; background: #ffffff14; }
 .sheet li.done { opacity: .6; }
 .sheet p { font-size: 12px; opacity: .7; }
+.sheet p a { color: #ffd27a; }
 .sheet .main { background: #ffc54d; color: #1a1200; font-weight: 700; }
 .sheet [aria-checked="true"] { border: 2px solid #ffc54d; }
 .bar { height: 8px; border-radius: 8px; background: #ffffff1c; overflow: hidden; }

@@ -8,7 +8,7 @@ let asked = false;
 export async function loadRelief() {
   if (asked) return;
   asked = true;
-  for (const name of Object.keys(relief)) new THREE.TextureLoader().loadAsync(`img/almaty/${name}.jpg`).then((map) => {
+  for (const name of ['grain', 'crust']) new THREE.TextureLoader().loadAsync(`img/almaty/${name}.jpg`).then((map) => {
     relief[name].value = Object.assign(map, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
   }, () => { asked = false; });
 }

@@ -26,6 +26,11 @@ export const FIT = {
   tarlan: { cowl: 0.81, x: 0.685, front: 1.36, rear: -1.064, wheel: 0.853, tyre: 'wheel_steel', eye: [0.33, 1.13, 0.08], nose: 2.14, tail: -2.14, lampY: 0.665, lampX: 0.49, backY: 0.73, backX: 0.52, pipe: 0.42 },
   sunqar: { cowl: 0.78, x: 0.725, front: 1.38, rear: -1.32, wheel: 0.935, tyre: 'wheel_classic', eye: [0.35, 1.08, 0.08], nose: 2.3, tail: -2.3, lampY: 0.645, lampX: 0.66, backY: 0.77, backX: 0.66 },
   samal: { cowl: 0.98, x: 0.75, front: 1.25, rear: -1.22, wheel: 0.935, tyre: 'wheel_sport', eye: [0.35, 1.18, 0.1], nose: 2.0, tail: -1.98, lampY: 0.69, lampX: 0.66, backY: 0.93, backX: 0.62 },
+  // из открытых моделей (tools/build_open.py печатает эти числа)
+  tolqyn: { cowl: 1.12, x: 0.826, front: 1.374, rear: -1.374, wheel: 1.12, tyre: 'wheel_tolqyn', eye: [0.36, 1.3, 0.12], nose: 2.38, tail: -2.4, lampY: 0.88, lampX: 0.55, backY: 1.05, backX: 0.6 },
+  nar: { cowl: 1.3, x: 0.875, front: 1.732, rear: -1.732, wheel: 1.25, tyre: 'wheel_nar', eye: [0.44, 1.72, 0.12], nose: 2.76, tail: -2.56, lampY: 1.18, lampX: 0.84, backY: 1.25, backX: 0.94, pipe: 0.7 },
+  qulan: { cowl: 1.08, x: 0.786, front: 1.391, rear: -1.391, wheel: 0.897, tyre: 'wheel_qulan', eye: [0.38, 1.2, 0.16], nose: 2.26, tail: -2.48, lampY: 0.74, lampX: 0.66, backY: 0.95, backX: 0.68, pipe: 0.5 },
+  qarlygash: { cowl: 0.98, x: 0.761, front: 1.251, rear: -1.251, wheel: 0.888, tyre: 'wheel_qarlygash', eye: [0.36, 1.2, 0.06], nose: 2.08, tail: -1.96, lampY: 0.75, lampX: 0.66, backY: 1.0, backX: 0.62, pipe: 0.45 },
   qyran: { cowl: 1.72, x: 0.975, front: 1.486, rear: -1.314, wheel: 1.09, tyre: 'wheel_qyran', eye: [0.38, 0.98, 0.05], nose: 2.42, tail: -1.94, lampY: 0.655, lampX: 0.66, backY: 0.96, backX: 0.5 },
 };
 
@@ -192,7 +197,7 @@ export const loadCar = (kind) => load(kind); // подробная модель 
 export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind].tyre);
 
 // салон: приборы и карта — живые холсты, цвет кожи — как у машины
-const HIDES = { qaisar: 0x2a2522, jorga: 0x232327, naizagai: 0xa8794c, tarlan: 0x7a4a2c, arlan: 0x8a5a34, sultan: 0xa8733f, dauyl: 0x7d1015, altai: 0x17171a, qyran: 0x1b1b1f, barys: 0x1c1c20, tulpar: 0x4a4038, sunqar: 0x3b3b40, samal: 0x2b3038 };
+const HIDES = { tolqyn: 0x24303a, nar: 0x8a5a34, qulan: 0x1d1d20, qarlygash: 0x2a2826, qaisar: 0x2a2522, jorga: 0x232327, naizagai: 0xa8794c, tarlan: 0x7a4a2c, arlan: 0x8a5a34, sultan: 0xa8733f, dauyl: 0x7d1015, altai: 0x17171a, qyran: 0x1b1b1f, barys: 0x1c1c20, tulpar: 0x4a4038, sunqar: 0x3b3b40, samal: 0x2b3038 };
 // салоны: современный и классический баварский (tools/build_cockpit.py, build_cockpit_classic.py)
 const AMBER = { glow_amber: [0xff7426, 2.2], glow_red: [0xff2410, 2.4] };
 export async function makeCockpit(kind, dials, map, radio, mirrors) {

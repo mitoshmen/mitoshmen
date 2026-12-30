@@ -111,7 +111,7 @@ https://nightcit.onrender.com (бесплатный тариф Render: посл�
 - На телефоне можно ехать стоя и лёжа. Если поворот экрана запрещён, включите «Экран: всегда горизонтально» в настройках.
 - Графика «Авто» сама упрощается, когда кадры идут медленно. Настройки хранятся в браузере (`public/js/drive/settings.js`).
 
-Как пересобрать: `tools/build_almaty.py` (карта; метро и трамвай дописывает `tools/build_transit.mjs`, стройки — `tools/build_sites.py`), `tools/build_yard.py` (модели стройки), `tools/render_icon.py` (значок), `tools/render_facades.py` (фасады с картой глубины, снег, асфальт), `tools/render_trees.py` (деревья), `tools/build_props.py`, `tools/build_roadside.py` (вещи на улице, опоры канатки), `tools/build_details.py` (автобус, остановки, мосты, тоннели, кондиционеры), `tools/build_tower.py` (телебашня), `tools/render_surfaces.py` (укатанный снег, стены выемок, мозаика), `tools/build_cars.py` (машины), `tools/landmark_parts.py` (объёмы зданий из открытой карты), `tools/build_icons.py` («Есентай» и «Мега» по фото и точным контурам), `tools/build_true.py` («Нурлы Тау», гостиницы, мечеть, собор, опера, музей и другие по настоящим объёмам), `tools/build_landmarks.py`, `tools/build_places.py`, `tools/build_places2.py` (известные здания), `tools/build_homes.py` (жилые комплексы), `tools/build_schools.py` (школы; общие детали в `landmark_kit.py`, сжатие — `pack_models.mjs --each`), `tools/build_venues.py` (заведения), `tools/build_street.py` (люди, балконы, заборы, детские площадки), `tools/build_cockpit.py` (салон),
+Как пересобрать: `tools/build_almaty.py` (карта; метро и трамвай дописывает `tools/build_transit.mjs`, стройки — `tools/build_sites.py`), `tools/build_open.py` (машины из открытых моделей), `tools/build_yard.py` (модели стройки), `tools/render_icon.py` (значок), `tools/render_facades.py` (фасады с картой глубины, снег, асфальт), `tools/render_trees.py` (деревья), `tools/build_props.py`, `tools/build_roadside.py` (вещи на улице, опоры канатки), `tools/build_details.py` (автобус, остановки, мосты, тоннели, кондиционеры), `tools/build_tower.py` (телебашня), `tools/render_surfaces.py` (укатанный снег, стены выемок, мозаика), `tools/build_cars.py` (машины), `tools/landmark_parts.py` (объёмы зданий из открытой карты), `tools/build_icons.py` («Есентай» и «Мега» по фото и точным контурам), `tools/build_true.py` («Нурлы Тау», гостиницы, мечеть, собор, опера, музей и другие по настоящим объёмам), `tools/build_landmarks.py`, `tools/build_places.py`, `tools/build_places2.py` (известные здания), `tools/build_homes.py` (жилые комплексы), `tools/build_schools.py` (школы; общие детали в `landmark_kit.py`, сжатие — `pack_models.mjs --each`), `tools/build_venues.py` (заведения), `tools/build_street.py` (люди, балконы, заборы, детские площадки), `tools/build_cockpit.py` (салон),
 `tools/pack_models.mjs` (сжатие моделей), затем `tools/build_parked.mjs` (машины на парковках из моделей потока) и `tools/render_cars.py` (картинки гаража).
 
 - **Тенге и дрифт.** Кнопка «Дрифт» (клавиша T) делает заднюю ось скользкой, за занос платят. Угол и скорость сервер считает сам: до 200 ₸ за занос и 600 ₸ в минуту.
@@ -148,6 +148,15 @@ https://nightcit.onrender.com (бесплатный тариф Render: посл�
 - **Кошелёк гостя.** Баланс и номер хранятся в браузере игрока с подписью сервера. Ключ подписи — переменная `WALLET_SECRET`; без неё балансы сбрасываются при каждом перезапуске.
 
 Қыран сделан из модели [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), © 2024 Darmstadt Graphics Group GmbH, Eric Chadwick, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): убраны логотипы и салон, изменены цвета, огни и детализация.
+
+Ещё четыре машины собирает из открытых моделей `tools/build_open.py`. Все модели по лицензии [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), все изменены: убраны надписи и эмблемы, сетка упрощена, материалы, цвета, огни и номера свои.
+
+| В игре | Модель | Автор |
+|---|---|---|
+| Қарлығаш | [Tata Altroz 3D model](https://github.com/anjalafghan/tata-altroz-3d) | anjalafghan |
+| Құлан | [Ford Focus Sedan](https://sketchfab.com/3d-models/ford-focus-sedan-9bc5e9e5edd5487f97d8501a22c3c8b5) | BHP3D |
+| Нар | [American pickup truck](https://sketchfab.com/3d-models/american-pickup-truck-2a3afc6780614a819fb575fee959b3ab) | local.yany |
+| Толқын | [Fisker Ocean 3D model](https://github.com/jdebardi/fisker-ocean-3d-model), на основе [Fisker Ocean (low-poly)](https://sketchfab.com/3d-models/fisker-ocean-low-poly-f506bfe876864c04b68bdfc59070739a) | jdebardi и участники проекта; LagzDesign |
 Подпись «© OpenStreetMap, Overture Maps» на экране обязательна по лицензии данных.
 
 ## Кино по расписанию

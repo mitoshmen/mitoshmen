@@ -3,6 +3,11 @@
 // engine: цилиндры, турбина, насколько громкий выхлоп
 export const CARS = {
   sultan: { title: 'Сұлтан', about: 'представительский седан', cabin: 'classic', model: 'car_sultan', power: 8.8, top: 250, idle: 650, redline: 6600, ratios: [5.2, 3.2, 2.1, 1.7, 1.28, 1, 0.82], final: 3.3, wheelbase: 3.17, color: 0x0a0a0c, engine: { cyl: 8, turbo: 0.3, loud: 0.75 } },
+  // эти четыре сделаны из открытых моделей: tools/build_open.py
+  qulan: { title: 'Құлан', about: 'семейный седан', model: 'car_qulan', power: 5.9, top: 205, idle: 740, redline: 6600, ratios: [3.9, 2.3, 1.5, 1.12, 0.88], final: 4.1, wheelbase: 2.78, color: 0x23466e, engine: { cyl: 4, turbo: 0, loud: 0.72 } },
+  tolqyn: { title: 'Толқын', about: 'электрокроссовер', model: 'car_tolqyn', power: 10.8, top: 205, idle: 0, redline: 16000, ratios: [1], final: 9.6, wheelbase: 2.75, color: 0xdfe3e6, snow: 1.6, engine: { cyl: 8, turbo: 0, loud: 0.5, electric: true, kw: 250 } },
+  nar: { title: 'Нар', about: 'большой пикап', model: 'car_nar', power: 7.3, top: 190, idle: 640, redline: 5800, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 4.0, wheelbase: 3.46, color: 0x7c1a16, snow: 2.3, engine: { cyl: 8, turbo: 0, loud: 1.05 } },
+  qarlygash: { title: 'Қарлығаш', about: 'новый хэтчбек', model: 'car_qarlygash', power: 5.0, top: 180, idle: 780, redline: 6500, ratios: [3.7, 2.1, 1.4, 1.05, 0.85], final: 4.3, wheelbase: 2.5, color: 0xb8481a, engine: { cyl: 4, turbo: 0, loud: 0.62 } },
   arlan: { title: 'Арлан', about: 'городской бизнес-седан', model: 'car_arlan', power: 6.9, top: 215, idle: 700, redline: 6600, ratios: [5.2, 3.0, 1.95, 1.45, 1.22, 1, 0.8], final: 3.6, wheelbase: 2.825, color: 0xf1f2f4, engine: { cyl: 4, turbo: 0, loud: 0.65 } },
   qaisar: { title: 'Қайсар', about: 'квадратный рамный внедорожник', model: 'car_qaisar', power: 7.6, top: 200, idle: 620, redline: 6000, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 4.1, wheelbase: 2.89, color: 0x2f3a30, snow: 2.4, engine: { cyl: 8, turbo: 0.3, loud: 1.05 } },
   jorga: { title: 'Жорға', about: 'городской кроссовер', model: 'car_jorga', power: 5.9, top: 190, idle: 720, redline: 6500, ratios: [4.9, 2.9, 1.9, 1.45, 1.2, 1, 0.82], final: 3.9, wheelbase: 2.69, color: 0x8e1420, snow: 1.6, engine: { cyl: 4, turbo: 0, loud: 0.65 } },
