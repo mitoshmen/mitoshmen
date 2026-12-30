@@ -1,5 +1,5 @@
 """Другие города для tools/build_almaty.py: центр карты, здания отдельными моделями, жилые комплексы.
-Запуск: python tools/build_almaty.py <папка с данными> astana | shymkent. Ключи зданий у городов не совпадают."""
+Запуск: python tools/build_almaty.py <папка с данными> astana | shymkent | taraz | turkistan. Ключи зданий у городов не совпадают."""
 
 TOWNS = {
     'astana': {
@@ -47,5 +47,31 @@ TOWNS = {
             'ramada_shymkent': (42.34612, 69.61175), 'kazan_church': (42.31884, 69.60543), 'press_museum': (42.32884, 69.59253)},
         'ROUND': {'ordabasy_monument': (42.31750, 69.59650, 9)},
         'HOMES': {'tamerlan': 'Tamerlan Residence', 'medina': 'Медина, жилой', 'firkan': 'Фиркан'},
+    },
+    'taraz': {
+        'center': (42.9000, 71.3700),
+        'LANDMARKS': {
+            'karakhan': (42.89874, 71.38503), 'dauitbek': (42.89910, 71.38633), 'akimat_taraz': (42.89719, 71.37986), 'drama_taraz': (42.90145, 71.37974), 'city_akimat': (42.90217, 71.37706),
+            'hotel_zhambyl': (42.90154, 71.37300), 'premier_taraz': (42.90272, 71.38124), 'mart_taraz': (42.90002, 71.38913), 'dosnar': (42.89741, 71.40427), 'sulpak_taraz': (42.90028, 71.32583),
+            'museum_taraz': (42.90076, 71.39461), 'gallery_taraz': (42.90022, 71.39460), 'dostyk_taraz': (42.89841, 71.39214), 'aulie_ata': (42.89817, 71.39043), 'keneskhan': (42.90018, 71.38463),
+            'hibatulla': (42.89993, 71.35331), 'uspenie': (42.90014, 71.35799), 'taraz_arena': (42.88727, 71.31496), 'stadium_taraz': (42.90211, 71.38175), 'taraz_uni': (42.90209, 71.36605),
+            'taraz_uni_b': (42.90238, 71.37336), 'taraz_pedagog': (42.90142, 71.35651), 'balasagun': (42.90011, 71.35130), 'arai_plaza': (42.90082, 71.34605), 'station_taraz': (42.87004, 71.37871),
+            'bus_taraz': (42.92234, 71.41921), 'dk_rail': (42.87284, 71.37764), 'nis_taraz': (42.88136, 71.31920), 'press_taraz': (42.90226, 71.37625), 'dk_taraz': (42.90581, 71.34808)},
+        'ROUND': {'baidibek': (42.90160, 71.37693, 7)},
+        'HOMES': {'atshabar': 'Атшабар'},
+    },
+    'turkistan': {
+        'center': (43.2950, 68.2600),
+        'LANDMARKS': {
+            'yassawi': (43.29771, 68.27094), 'khan_ordasy': (43.29766, 68.26598), 'takia': (43.29288, 68.26605), 'yassawi_mosque': (43.29252, 68.27356), 'azret_museum': (43.29532, 68.27450),
+            'yassawi_museum': (43.29439, 68.27552), 'monsha': (43.29314, 68.27556), 'tourism_uni': (43.29517, 68.27637), 'farab': (43.29501, 68.27742), 'drama_turkistan': (43.29733, 68.27869),
+            'samuruk': (43.29401, 68.27862), 'keruen_saray': (43.29334, 68.27865), 'keruen_arena': (43.29265, 68.28612), 'hampton': (43.29699, 68.27648), 'turkistan_plaza': (43.30046, 68.27821),
+            'amphitheatre': (43.30056, 68.27226), 'khanaka': (43.29981, 68.27481), 'old_museum': (43.29903, 68.27389), 'eurasia_hotel': (43.30136, 68.26804), 'station_turkistan': (43.28590, 68.21320),
+            'yassawi_uni': (43.29015, 68.30176), 'yassawi_campus': (43.29326, 68.29910), 'departments': (43.29749, 68.34048), 'turkistan_arena': (43.26403, 68.34149), 'turan_mall': (43.27214, 68.34718),
+            'ramada_turkistan': (43.27275, 68.34583), 'pupils_turkistan': (43.26754, 68.34529), 'dostyk_turkistan': (43.26895, 68.34511), 'media_turkistan': (43.27600, 68.34790), 'aqualife': (43.31731, 68.30905),
+            'ak_mosque': (43.27600, 68.22013), 'seitmetov': (43.28951, 68.21585), 'square_mosque': (43.29582, 68.28315)},
+        'ROUND': {},
+        'WHOLE': {'Karavan Saray': 'keruen_saray'},
+        'HOMES': {},
     },
 }

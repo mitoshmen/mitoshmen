@@ -9,9 +9,9 @@ export const dice = (x, z, n = 0) => { // постоянное «случайн�
 export const L = { panel: 0, brick: 1, stalin: 2, glass: 3, stone: 4, office: 5, cottage: 6, shops: 7, entrance: 8, lobby: 9, screen: 10, shops2: 11, end: 12, loft: 13, renewed: 14, ribs: 15, dark: 16, clinker: 17, white: 18, school: 19, ribbon: 20, olive: 21, tower: 22, brickhome: 23 };
 
 // старый центр: улицы от Фурманова до Байтурсынова, от Райымбека до Сатпаева
-const centre = { almaty: (x, z) => x > 2700 && x < 5200 && z > -3400 && z < 500, astana: (x, z) => x > -2600 && x < 1800 && z > -5600 && z < -3000, shymkent: (x, z) => Math.abs(x) < 1700 && z > -1700 && z < 2300 }[TOWN];
+const centre = { almaty: (x, z) => x > 2700 && x < 5200 && z > -3400 && z < 500, astana: (x, z) => x > -2600 && x < 1800 && z > -5600 && z < -3000, shymkent: (x, z) => Math.abs(x) < 1700 && z > -1700 && z < 2300, taraz: (x, z) => Math.abs(x) < 2000 && Math.abs(z) < 1100, turkistan: (x, z) => x > -1500 && x < 1500 && Math.abs(z) < 1200 }[TOWN];
 // деловой юг: Аль-Фараби, Тимирязева, Есентай
-const south = { almaty: (x, z) => x > 900 && z > 900, astana: (x, z) => z > -2300, shymkent: () => false }[TOWN]; // в Астане — левый берег
+const south = { almaty: (x, z) => x > 900 && z > 900, astana: (x, z) => z > -2300, shymkent: () => false, taraz: () => false, turkistan: () => false }[TOWN]; // в Астане — левый берег
 const pick = (r, ...list) => { // [доля, стиль]…
   for (const [k, style] of list) if ((r -= k) < 0) return style;
   return list.at(-1)[1];

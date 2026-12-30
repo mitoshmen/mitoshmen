@@ -5,7 +5,7 @@ import random
 
 from kit3d import ball, lathe, tube
 from landmark_kit import OUTLINES, Side, block, bounds, cap, columns, dome, oval, quad, rect
-from town_kit import (TAU, Frame, area, band, bulb, centre, classic, door, drum, estate, even, facing, lift, loft, longest, mall, minaret, need, office,
+from town_kit import (TAU, Frame, area, band, bulb, centre, church, classic, door, drum, estate, even, facing, hall_, lift, loft, longest, mall, minaret, need, office,
                       pyramid_roof, radius, rotunda, scale, shell, skin, spire, tower, up, walls)
 
 
@@ -87,26 +87,7 @@ if need('seitzhan_mosque'):
         minaret(*at(half * u, wide * v), 42, 1.6, 'lm_sand', 'lm_turquoise')
     f.save()
 
-if need('kazan_church'):
-    f = Frame('kazan_church')
-    classic(f.ring, 8, 'lm_white', 'lm_blue', 0, 'lm_window', 8, 4, 0.34, base=False, roof='lm_blue')
-    x0, y0, x1, y1 = bounds(f.ring)
-    x, y = (x0 + x1) / 2, (y0 + y1) / 2
-    r = min(x1 - x0, y1 - y0) / 2
-
-    def onion_(px, py, z, q):
-        lathe('lm_gold', [(q * 0.72, z), (q * 1.02, z + q * 0.55), (q * 1.05, z + q * 0.85), (q * 0.8, z + q * 1.4), (q * 0.3, z + q * 1.95), (0.05, z + q * 2.4)], (px, py, 0), 20)
-        tube('lm_gold', [(px, py, z + q * 2.3), (px, py, z + q * 3.4)], 0.07, 4, 1)
-        tube('lm_gold', [(px - q * 0.32, py, z + q * 3), (px + q * 0.32, py, z + q * 3)], 0.07, 4, 1)
-    drum(x, y, 8, 13, r * 0.42, 'lm_white', 14, trim='lm_blue')
-    onion_(x, y, 13, r * 0.42)
-    for dx in (-1, 1):
-        for dy in (-1, 1):
-            q = (x + dx * r * 0.62, y + dy * r * 0.62)
-            drum(*q, 8, 11, r * 0.17, 'lm_white', 10, trim='lm_blue')
-            onion_(*q, 11, r * 0.17)
-    door(facing(f.ring, 0, -1, 4), 4, 3.6, 3, plate='lm_blue')
-    f.save()
+church('kazan_church')
 
 # ================= культура и спорт =================
 if need('circus_shymkent'):  # круглый, складчатая крыша-шатёр
@@ -160,23 +141,6 @@ if need('stadium_shymkent'):  # чаша подковой, как на карт�
         px, py = x + dx * (x1 - x0) * 0.44, y + dy * (y1 - y0) * 0.49
         tube('lm_steel', [(px, py, 0), (px, py, 38)], 0.5, 6, 1)
         block(rect(px - 3.4, py - 0.6, px + 3.4, py + 0.6), 36, 41, 'lm_warm', None, parapet=0)
-    f.save()
-
-
-def hall_(name, high, wall, trim, words, storey=4.6, sign='lm_sign', cols=8, face=None):
-    """Дворец культуры: колонны вдоль главного фасада."""
-    if not need(name):
-        return
-    f = Frame(name)
-    classic(f.ring, high, wall, trim, 0, 'lm_window', storey, 4, 0.46)
-    s = facing(f.ring, *face, 14) if face else longest(f.ring)
-    m, w = s.long / 2, min(s.long * 0.42, 17)
-    q = Side(s.at(m - w, 0)[:2], s.at(m + w, 0)[:2])
-    q.box('lm_granite', -1, 2 * w + 1, 0, 0.7, 0, 6.6)
-    q.glass(0.6, 2 * w - 0.6, 0.9, high - 2.4, cols, 3, 0.7)
-    q.columns(1, 2 * w - 1, cols, 0.7, high - 1.6, 0.55, 4.6, trim)
-    q.box(trim, -0.6, 2 * w + 0.6, high - 1.6, high + 0.6, 0, 5.6)
-    q.sign(words, sign, w, high - 0.6, 1.5, 5.75, 0.2)
     f.save()
 
 

@@ -25,6 +25,7 @@ mat('lm_marble', (240, 238, 230), 0.45)
 mat('lm_deep', (40, 62, 92), 0.06, 0.4)          # тёмно-синее стекло сферы
 mat('lm_stained', (90, 176, 220), 0.2, 0.1, glow=0.35)  # витраж пирамиды
 mat('lm_bluegrey', (102, 116, 138), 0.55)
+mat('lm_brick', (206, 182, 150), 0.85)          # жжёный кирпич старых мавзолеев
 
 PIECES = {k: v for f in sorted(HERE.glob('parts_*.json')) for k, v in json.loads(f.read_text()).items()}
 TAU = 2 * math.pi
@@ -325,3 +326,123 @@ def shell(name, wall_h, roof_h, side='lm_white', glass='lm_curtain', roof='lm_sn
 def rotunda(f, x, y, r, z0, z1, material='lm_azure', wall='lm_white', high=None):
     drum(x, y, z0, z1, r, wall, max(12, round(r * 1.4)), 'lm_curtain')
     dome(material, x, y, z1, r, high or r * 0.7, 'lm_steel', 36)
+
+
+def hall_(name, high, wall, trim, words, storey=4.6, sign='lm_sign', cols=8, face=None):
+    """Дворец культуры: колонны вдоль главного фасада."""
+    if not need(name):
+        return
+    f = Frame(name)
+    classic(f.ring, high, wall, trim, 0, 'lm_window', storey, 4, 0.46)
+    s = facing(f.ring, *face, 14) if face else longest(f.ring)
+    m, w = s.long / 2, min(s.long * 0.42, 17)
+    q = Side(s.at(m - w, 0)[:2], s.at(m + w, 0)[:2])
+    q.box('lm_granite', -1, 2 * w + 1, 0, 0.7, 0, 6.6)
+    q.glass(0.6, 2 * w - 0.6, 0.9, high - 2.4, cols, 3, 0.7)
+    q.columns(1, 2 * w - 1, cols, 0.7, high - 1.6, 0.55, 4.6, trim)
+    q.box(trim, -0.6, 2 * w + 0.6, high - 1.6, high + 0.6, 0, 5.6)
+    q.sign(words, sign, w, high - 0.6, 1.5, 5.75, 0.2)
+    f.save()
+
+
+def church(name):
+    """Белая церковь: синяя кровля, пять золотых луковиц."""
+    if not need(name):
+        return
+    f = Frame(name)
+    classic(f.ring, 8, 'lm_white', 'lm_blue', 0, 'lm_window', 8, 4, 0.34, base=False, roof='lm_blue')
+    x0, y0, x1, y1 = bounds(f.ring)
+    x, y = (x0 + x1) / 2, (y0 + y1) / 2
+    r = min(x1 - x0, y1 - y0) / 2
+
+    def onion_(px, py, z, q):
+        lathe('lm_gold', [(q * 0.72, z), (q * 1.02, z + q * 0.55), (q * 1.05, z + q * 0.85), (q * 0.8, z + q * 1.4), (q * 0.3, z + q * 1.95), (0.05, z + q * 2.4)], (px, py, 0), 20)
+        tube('lm_gold', [(px, py, z + q * 2.3), (px, py, z + q * 3.4)], 0.07, 4, 1)
+        tube('lm_gold', [(px - q * 0.32, py, z + q * 3), (px + q * 0.32, py, z + q * 3)], 0.07, 4, 1)
+    drum(x, y, 8, 13, r * 0.42, 'lm_white', 14, trim='lm_blue')
+    onion_(x, y, 13, r * 0.42)
+    for dx in (-1, 1):
+        for dy in (-1, 1):
+            q = (x + dx * r * 0.62, y + dy * r * 0.62)
+            drum(*q, 8, 11, r * 0.17, 'lm_white', 10, trim='lm_blue')
+            onion_(*q, 11, r * 0.17)
+    door(facing(f.ring, 0, -1, 4), 4, 3.6, 3, plate='lm_blue')
+    f.save()
+
+
+def grand_mosque_(name, high, r, stone='lm_marble', blue='lm_azure', tall=46, corners=4, face=(0, -1), small=4, at=(0.0, 0.0)):
+    """Большая мечеть: арки по стенам, портал, купол на барабане, минареты по углам."""
+    if not need(name):
+        return
+    f = Frame(name)
+    classic(f.ring, high, stone, 'lm_white', 0, 'lm_window', high, 5, 0.3, base=False)
+    for s in walls(f.ring, 6):
+        n = max(1, round(s.long / 6.5))
+        for k in range(n):
+            s.arch(s.long * (k + 0.5) / n, 0.6, high - 1.6, 3.6, 'lm_white', 'lm_navy', 0.5, 0.45, 0.35)
+    x0, y0, x1, y1 = bounds(f.ring)
+    x, y = (x0 + x1) / 2 + at[0], (y0 + y1) / 2 + at[1]
+    drum(x, y, high, high + r * 0.55, r, stone, max(16, round(r * 1.7)))
+    bulb(blue, x, y, high + r * 0.55, r, r * 1.2, 'lm_white')
+    for i in range(small):
+        a = (i + 0.5) / small * TAU
+        q = (x + r * 1.5 * math.cos(a), y + r * 1.5 * math.sin(a))
+        drum(*q, high, high + r * 0.2, r * 0.26, stone, 12)
+        bulb(blue, *q, high + r * 0.2, r * 0.26, r * 0.34)
+    for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))[:corners]:
+        minaret(x + dx * (x1 - x0) * 0.47, y + dy * (y1 - y0) * 0.47, tall, max(1.2, tall / 32), stone, blue)
+    portal(facing(f.ring, *face, 3), high * 1.45, max(9, high * 0.95), 2.2, stone, blue)
+    f.save()
+
+
+def portal(s, high, wide, out, stone='lm_brick', tile='lm_turquoise', pane='lm_window', at=0.5):
+    """Восточный портал: рама с изразцовой каймой и глубокая стрельчатая арка."""
+    m, w = s.long * at, wide / 2
+    s.box(stone, m - w, m + w, 0, high, 0, out)
+    for k, (material, inset, t) in enumerate(((tile, 0.05, 0.05), ('lm_navy', 0.075, 0.02))):
+        d, e = wide * inset, wide * t
+        s.box(material, m - w + d, m - w + d + e, 0.4, high - d, out, out + 0.1)
+        s.box(material, m + w - d - e, m + w - d, 0.4, high - d, out, out + 0.1)
+        s.box(material, m - w + d, m + w - d, high - d - e, high - d, out, out + 0.1)
+    s.arch(m, 0.2, high * 0.76, wide * 0.56, tile, pane, out + 0.14, wide * 0.035, 0.35)
+    s.box('lm_brown', m - wide * 0.1, m + wide * 0.1, 0.1, high * 0.3, out + 0.1, out + 0.3)
+    for u in (m - w + 0.5, m + w - 0.5):  # башенки по краям
+        x, y, _ = s.at(u, 0, out * 0.5)
+        lathe(stone, [(wide * 0.045, 0), (wide * 0.04, high * 1.06), (wide * 0.055, high * 1.08), (wide * 0.055, high * 1.11)], (x, y, 0), 14)
+        bulb(tile, x, y, high * 1.11, wide * 0.045, wide * 0.07, seg=14)
+
+
+def girih(s, z0, z1, u0=0.0, u1=None, step=2.4, tiles=('lm_navy', 'lm_turquoise', 'lm_white'), o=0.08):
+    """Кирпичный узор: ромбы из изразцов рядами."""
+    u1 = s.long if u1 is None else u1
+    nu, nz = max(1, round((u1 - u0) / step)), max(1, round((z1 - z0) / step))
+    w, h = (u1 - u0) / nu, (z1 - z0) / nz
+    for i in range(nu):
+        for k in range(nz):
+            u, z, q = u0 + (i + 0.5) * w, z0 + (k + 0.5) * h, tiles[(i + k) % 2]
+            quad(q, s.at(u, z - h * 0.46, o), s.at(u + w * 0.46, z, o), s.at(u, z + h * 0.46, o), s.at(u - w * 0.46, z, o))
+            c = tiles[2] if (i + k) % 2 else 'lm_brick'
+            quad(c, s.at(u, z - h * 0.2, o + 0.03), s.at(u + w * 0.2, z, o + 0.03), s.at(u, z + h * 0.2, o + 0.03), s.at(u - w * 0.2, z, o + 0.03))
+
+
+def arcade(ring, high, stone='lm_brick', tile='lm_turquoise', step=5.4, floors=2, roof='lm_snow', light=False):
+    """Торговые ряды в старом стиле: арки внизу, окна сверху, зубцы и кайма."""
+    block(ring, 0, high, stone, None, parapet=0.9, roof=roof)
+    band(ring, tile, high - 1.1, high - 0.6, 0.12)
+    band(ring, 'lm_white', high - 0.2, high + 0.25, 0.3)
+    low = high / floors
+    for s in walls(ring, 3.4):
+        n = max(1, round(s.long / step))
+        for k in range(n):
+            u = s.long * (k + 0.5) / n
+            pane, wide = 'lm_curtain' if k % 3 else 'lm_warm', min(3.6, s.long / n * 0.72)
+            if light:  # для длинных рядов: наличник плоский
+                s.arch(u, 0.2, low - 0.3, wide + 0.5, None, 'lm_white', 0.02, 0.24, 0.35)
+                s.arch(u, 0.2, low - 0.6, wide, None, pane, 0.07, 0.24, 0.35)
+                for f in range(1, floors):
+                    s.panel('lm_white', u - 1.0, u + 1.0, low * f + 0.7, low * (f + 1) - 1.4, 0.05)
+                    s.panel('lm_window', u - 0.75, u + 0.75, low * f + 0.95, low * (f + 1) - 1.65, 0.09, random.random())
+                continue
+            s.arch(u, 0.2, low - 0.5, wide, 'lm_white', pane, 0.14, 0.24, 0.35)
+            for f in range(1, floors):
+                s.arch(u, low * f + 0.8, low * (f + 1) - 1.5, 1.7, 'lm_white', 'lm_window', 0.12, 0.2, 0.35)

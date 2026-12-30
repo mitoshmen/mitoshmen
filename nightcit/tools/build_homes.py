@@ -287,6 +287,8 @@ LOOKS = {
     'medina': (9, [dict(wall=B, accent='lm_turquoise', front='lm_turquoise', crown='plain')]),
     'tamerlan': (9, [dict(wall='lm_sand', accent='lm_brown', front='lm_brown', crown='gable'), dict(wall='lm_yellow', accent=W, front='lm_curtain', crown='gable')]),
     'firkan': (9, [dict(wall=W, accent='lm_blue', front='lm_blue', crown='frame', bands=3)]),
+    # Тараз
+    'atshabar': (8, [dict(wall=B, accent='lm_brown', front='lm_brown', crown='gable')]),
 }
 assert set(LOOKS) == set(HOMES), set(LOOKS) ^ set(HOMES)
 

@@ -218,6 +218,7 @@ LANDMARKS = {
 ROUND = {'circus': (43.23998, 76.91728, 33), 'monument': (43.23856, 76.94556, 7)}
 if OTHER:
     LANDMARKS, ROUND = OTHER['LANDMARKS'], OTHER['ROUND']
+WHOLE = OTHER.get('WHOLE', {}) if OTHER else {}  # название на карте → известное здание из многих корпусов
 marks, outlines = [], {}
 # ---------- жилые комплексы и школы: дома берём внутри участка с таким названием или по названию самого дома ----------
 zones = [(r['names']['primary'], flat(wkb.loads(r['geometry'])), r['class']) for r in pq.read_table(SRC / 'land_use.parquet').to_pylist() if r['names'] and 'Polygon' in wkb.loads(r['geometry']).geom_type]
@@ -290,6 +291,13 @@ for number, (shape, row) in enumerate(zip(houses, info)):
     if shape.area < 70:
         if number not in home_of and not len(special_tree.query(shape, predicate='dwithin', distance=30)):
             rest.append((shape, row, kind_of(shape, row)))
+        continue
+    whole = WHOLE.get((row['names'] or {}).get('primary'))
+    if whole and not shape.contains(spots[whole]):  # комплекс из нескольких корпусов: одна модель, остальные части — для неё же
+        x, z = round(spots[whole].x, 1), round(spots[whole].y, 1)
+        outlines[f'{whole}+{len(outlines)}'] = [[round(px - x, 1), round(pz - z, 1)] for px, pz in list(shape.simplify(0.6).exterior.coords)[:-1]]
+        coords = list(shapely.geometry.polygon.orient(shape.simplify(2), -1).exterior.coords)[:-1]
+        buildings.append([0, pack(coords), 0])
         continue
     known = next((k for k in (spot_names[i] for i in sorted(spot_tree.query(shape, predicate='dwithin', distance=45))) if shape.distance(spots[k]) < (45 if k.startswith('nurly') and shape.area > 5000 else 1) and k not in outlines), None)
     if known:

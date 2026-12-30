@@ -1,6 +1,6 @@
 // Частные дома на продажу: node tools/build_villages.mjs [город] → дописывает их в public/<город>/flats.json
 // Улица: { door, road — середина для маршрута, doors: [[x, z]], roads: [[x, z]], spots: [[x, y, z, нормаль x, z, ширина, высота, этажей]] } — по номеру дома
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createCity } from '../public/js/drive/city.js';
 import { doorOn, frontOf } from '../public/js/drive/plots.js';
 import { SPOTS } from '../public/js/flat/rules.js';
@@ -12,8 +12,10 @@ const PLACE = {
   almaty: { dom_nikolaev: [7200, -4800], dom_prokofiev: [-1600, -800], dom_nurpeisov: [-6400, 2400], dom_sandyktas: [0, 6400], dom_azerbaev: [4800, 2400], dom_olympic: [5600, 5600] },
   astana: { dom_zengir: [1500, -2000], dom_beisekova: [-2600, -6500] },
   shymkent: { dom_tolstoy: [500, 500], dom_tauke: [2500, 2000] },
+  taraz: { dom_koshek: [0, -1500] },
+  turkistan: { dom_abdusattarov: [-2000, -500] },
 }[TOWN];
-const file = new URL(`../public/${TOWN}/flats.json`, import.meta.url), out = JSON.parse(readFileSync(file)), city = createCity(JSON.parse(readFileSync(new URL(`../public/${TOWN}/map.json`, import.meta.url))));
+const file = new URL(`../public/${TOWN}/flats.json`, import.meta.url), out = existsSync(file) ? JSON.parse(readFileSync(file)) : {}, city = createCity(JSON.parse(readFileSync(new URL(`../public/${TOWN}/map.json`, import.meta.url))));
 const round = (v, k = 100) => Math.round(v * k) / k, gap = (x, z) => city.roadAt(x, z).gap;
 for (const [id, [cx, cz]] of Object.entries(PLACE)) {
   const found = [], seen = new Set();

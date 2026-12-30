@@ -57,7 +57,7 @@ test('у каждого известного здания есть отметк�
   }
   for (const id of Object.keys(PLACES)) assert.ok(marks.includes(id) && file(`img/places/${id}.webp`) && groupOf(id), id);
   assert.equal(Object.values(GROUPS).reduce((n, g) => n + Object.keys(g).length, 0), Object.keys(PLACES).length);
-  const all = Object.assign({}, ...['almaty', 'astana', 'shymkent'].flatMap((t) => Object.values(groupsOf(t))));
+  const all = Object.assign({}, ...['almaty', 'astana', 'shymkent', 'taraz', 'turkistan'].flatMap((t) => Object.values(groupsOf(t))));
   for (const id of Object.keys(FAR)) assert.ok(all[id] || file(`models/landmarks/${id}.glb`), id);
 });
 

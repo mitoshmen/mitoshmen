@@ -83,7 +83,7 @@ const LEAN = 0.14; // голова у подголовника: руль и щи
 const VIEWS = ['сзади', 'из салона', 'с капота', 'сверху'];
 const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
   let n = i * 7919 + 13; // номера ботов у всех игроков одинаковые
-  return randomPlate(() => ((n = (n * 48271) % 2147483647) / 2147483647), i % 6 ? SITE.code : { almaty: '05', astana: '03', shymkent: '13' }[TOWN]).text;
+  return randomPlate(() => ((n = (n * 48271) % 2147483647) / 2147483647), i % 6 ? SITE.code : { almaty: '05', astana: '03', shymkent: '13', taraz: '02', turkistan: '17' }[TOWN]).text;
 });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 

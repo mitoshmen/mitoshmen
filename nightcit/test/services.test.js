@@ -6,7 +6,7 @@ import { createCity } from '../public/js/drive/city.js';
 
 const read = (path) => fs.readFileSync(new URL(`../public/${path}`, import.meta.url));
 const glb = read('models/services.glb'), names = new Set(JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12))).nodes.map((n) => n.name));
-const maps = Object.fromEntries(['almaty', 'astana', 'shymkent'].map((t) => [t, JSON.parse(read(`${t}/map.json`))]));
+const maps = Object.fromEntries(['almaty', 'astana', 'shymkent', 'taraz', 'turkistan'].map((t) => [t, JSON.parse(read(`${t}/map.json`))]));
 
 test('у каждого вида обычных зданий есть модель, а у каждого места на карте — вид', () => {
   for (const kind of Object.keys(SERVICES)) assert.ok(names.has(kind), `нет модели ${kind}`);

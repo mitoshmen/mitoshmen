@@ -199,6 +199,12 @@ for kind, lon, lat in BRANCHES:
     best = min(doors, key=lambda s: math.dist(s[:2], p), default=None)
     if best and math.dist(best[:2], p) < 700:
         best[3] = f'shop_{kind}'
+# в городах поменьше открытых точек мало: двери, куда можно зайти, должны быть в каждом — отдаём им лишние рестораны и одежду
+for i, kind in enumerate(('kaspi', 'freedom', 'gym', 'lounge', 'restaurant', 'pharmacy', 'bank', 'electronics', 'cafe')):
+    if TOWN not in ('almaty', 'astana', 'shymkent') and not any(s[3] == f'shop_{kind}' for s in out):
+        known = next((((lon - LON0) * KX, (LAT0 - lat) * KZ) for k, lon, lat in BRANCHES if k == kind), (300.0 * i, 0.0))
+        spare = [s for s in out if s[3] in ('shop_restaurant', 'shop_clothes', 'shop_cafe', 'shop_grocery')]
+        min(spare, key=lambda s: math.dist(s[:2], known))[3] = f'shop_{kind}'
 
 data['services'] = sorted(out, key=lambda s: (s[3], s[0], s[1]))
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))

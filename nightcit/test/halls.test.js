@@ -34,7 +34,7 @@ for (const h of Object.values(HALLS)) test(`зал «${h.title}»`, () => {
     if (who === null) assert.ok(near(x, y, 2.6 / SCALE), `${name}: к тренажёру не подойти`);
   }
   for (const [, , where] of plan.people) assert.ok(Array.isArray(where) || plan.seats[where]);
-  for (const town of ['almaty', 'astana', 'shymkent']) assert.ok(read(`${town}/map.json`).services.some(([, , , k]) => hallOf(k) === h), `${town}: нет двери`);
+  for (const town of ['almaty', 'astana', 'shymkent', 'taraz', 'turkistan']) assert.ok(read(`${town}/map.json`).services.some(([, , , k]) => hallOf(k) === h), `${town}: нет двери`);
   const at = within(h.at[0], 0, h.at[1]);
   assert.deepEqual([at.x, at.z], h.at);
 });

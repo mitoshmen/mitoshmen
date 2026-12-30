@@ -24,7 +24,7 @@ for (const { id, price, house, town } of HOMES) {
   if (!main) { console.log(id, 'нет окон на улицу', stacks.length); continue; }
   // в домах подороже окна к горам, на юг
   // соседние лоджии того же фасада
-  const row = front.filter((p) => p.nx * main.nx + p.nz * main.nz > 0.95 && Math.hypot(p.x - main.x, p.z - main.z) < 70).slice(0, 6), spots = [];
+  const row = front.filter((p) => p.nx * main.nx + p.nz * main.nz > 0.95 && Math.hypot(p.x - main.x, p.z - main.z) < 70).slice(0, main.floors < 9 ? 10 : 6), spots = [];
   for (let k = 0; spots.length < SPOTS && k < 40; k++) for (const p of row) {
     const floor = p.floors - 1 - ((k * 3 + row.indexOf(p) * 2) % Math.max(1, p.floors - 2));
     if (spots.length < SPOTS && floor > 1 && !spots.some((s) => s.p === p && s.floor === floor)) spots.push({ p, floor });
