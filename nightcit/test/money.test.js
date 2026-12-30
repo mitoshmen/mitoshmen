@@ -88,7 +88,7 @@ test('бонус за вход: раз в день, растёт неделю', 
 
 test('имущество переживает выход, старые кошельки пересчитываются', () => {
   const w = new Wallet('ключ'), r = new Room(), p = r.join('А');
-  Object.assign(p, { cars: cleanCars(2 ** 24 - 1), debt: 77, biz: [3, 5000], day: [20000, 4], coins: 1234 });
+  Object.assign(p, { cars: cleanCars(2 ** Object.keys(GARAGE).length - 1), debt: 77, biz: [3, 5000], day: [20000, 4], coins: 1234 });
   assert.equal(cleanCars(packCars(p.cars)).length, Object.keys(GARAGE).length - FREE.length);
   const q = new Room().join('А', {}, w.open(w.save(p)));
   assert.deepEqual([q.cars, q.debt, q.biz, q.day, q.coins], [p.cars, 77, [3, 5000], [20000, 4], 1234]);

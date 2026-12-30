@@ -682,11 +682,15 @@ def finish_car(name, spec, whole, wheel, hubs):
     v = [triangles(o) for o in parts if o.name.split('.')[0] not in INSIDE]
     n = np.cumsum([0] + [len(a) for a, _ in v])
     tree = BVHTree.FromPolygons(np.concatenate([a for a, _ in v]).tolist(), np.concatenate([t + k for (_, t), k in zip(v, n)]).tolist())
+    stand = spec['restyle'](tree) if 'restyle' in spec and spec.get('late') else None
     for back, z in zip((False, True), spec['plates']):
+        if stand:
+            cars.plate_box(stand[back], z, back)
+            continue
         s = 1 if back else -1
         ys = [h[0].y for q in (-0.24, -0.12, 0, 0.12, 0.24) for d in (-0.05, 0, 0.05) if (h := tree.ray_cast(Vector((q, s * 4, z + d)), Vector((0, -s, 0))))[0]]
         cars.plate_box(spec['plate_y'] if s < 0 and 'plate_y' in spec else max(ys, key=lambda y: y * s, default=s * 2), z, back)
-    if 'restyle' in spec:
+    if 'restyle' in spec and not stand:
         spec['restyle'](tree)
     for s, z, wide, tall, material in spec.get('blank', ()):  # на месте знака марки — гладкая накладка
         ys = [h[0].y for q in (-wide * 0.7, 0, wide * 0.7) for d in (-tall * 0.6, 0, tall * 0.6) if (h := tree.ray_cast(Vector((q, s * 4, z + d)), Vector((0, -s, 0))))[0]]

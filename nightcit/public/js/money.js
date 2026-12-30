@@ -14,6 +14,7 @@ export const GARAGE = { // цена, класс. Новые машины доп�
   chetverka: [55_000, 0], dvadtsatka: [75_000, 0], qulan: [90_000, 0], kobalt: [140_000, 0], akcent: [60_000, 0], oktasha: [80_000, 0],
   korolla: [170_000, 1], tseshka: [95_000, 1], onix: [180_000, 1], sorokovka: [150_000, 1], sonat: [260_000, 1], bestik: [290_000, 1], malibu: [230_000, 1], rafik: [360_000, 1],
   eshka: [250_000, 2], semerka: [300_000, 2], ikspyat: [160_000, 1], kruzak: [560_000, 2], altai: [700_000, 2], tulpar: [1_100_000, 2], qaisar: [2_600_000, 2],
+  zhetpis: [270_000, 1], eska: [420_000, 2],
 };
 export const FREE = Object.keys(GARAGE).filter((k) => !GARAGE[k][0]);
 export const BACK = 0.7; // за свою машину автосалон вернёт семьдесят процентов

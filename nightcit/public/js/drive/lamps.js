@@ -14,7 +14,7 @@ export function beat(mine, rest, night) {
   phase(rest, flow.value);
   dark.value = Math.min(1, night * 1.6);
 }
-const LEDS = { malibu: 1, sonat: 1, bestik: 1, altai: 1, tulpar: 1, qaisar: 1 }; // у новых огонёк бежит наружу, у остальных — обычная лампа
+const LEDS = { zhetpis: 1, eska: 1, malibu: 1, sonat: 1, bestik: 1, altai: 1, tulpar: 1, qaisar: 1 }; // у новых огонёк бежит наружу, у остальных — обычная лампа
 const clock = (mine) => (mine ? own : flow);
 
 // стекло поворотника: светится по ходу мигания

@@ -1,119 +1,17 @@
-"""«Сонат»: на кузов одноплатформенного седана (открытая модель, откуда — README) — своя морда и корма. Зовёт build_open.py.
-Старые решётка и фонари нужны только как форма: по ним строится гладкая оболочка, на неё ложатся новые детали."""
+"""«Сонат»: на кузов одноплатформенного седана (открытая модель, откуда — README) — своя морда и корма. Зовёт build_open.py."""
 import math
 
-import bpy
-import numpy as np
-from mathutils import Vector
-
 from build_cars import curve
-from kit3d import PARTS, lathe, mat
-
-mat('old', (90, 90, 90))
-MID, TURN = 0.55, 0.62  # середина бампера плоская, дальше развёртка огибает угол
-
-
-def hull(tree, s):
-    """Оболочка носа (s = −1) или кормы (s = 1): развёртка (u — вдоль бампера, z) → точка; щели и ямы закрыты."""
-    us, zs = np.linspace(0, 1.42, 72), np.linspace(0.12, 1.12, 68)
-    far = np.zeros((len(us), len(zs)))
-
-    def ray(u):
-        a = max(0, u - MID) / TURN
-        return Vector((min(u, MID), s * 1.35, 0)), Vector((math.sin(a), s * math.cos(a), 0))
-    for i, u in enumerate(us):
-        base, way = ray(u)
-        for j, z in enumerate(zs):
-            for k in (1, -1):  # берём обе стороны
-                p, d = Vector((base.x * k, base.y, z)), Vector((way.x * k, way.y, 0))
-                hit = tree.ray_cast(p + d * 4, -d)[0]
-                if hit:
-                    far[i, j] = max(far[i, j], (hit - p).dot(d))
-
-    # мимо колёсной арки и под днищем луч ничего ближнего не находит: берём соседний уровень и соседа к середине
-    for i in range(len(us)):
-        for j in range(len(zs) - 1, -1, -1):
-            if far[i, j] < 0.25:
-                far[i, j] = far[i, j + 1] if j < len(zs) - 1 else far[i - 1, j] if i else 0.5
-            if zs[j] < 0.5:  # низ не заваливается внутрь
-                far[i, j] = max(far[i, j], far[i, j + 1] - 0.007)
-            if i:
-                far[i, j] = min(far[i, j], far[i - 1, j] + 0.04)
-
-    def spread(a, n, pick):
-        b = np.pad(a, n, mode='edge')
-        return pick(np.stack([b[n + di:n + di + a.shape[0], n + dj:n + dj + a.shape[1]] for di in range(-n, n + 1) for dj in range(-n, n + 1) if di * di + dj * dj <= n * n]), 0)
-    shut = np.maximum(far, spread(spread(far, 7, np.max), 7, np.min))
-    for _ in range(3):
-        shut = np.maximum(spread(shut, 1, np.mean), 0)
-
-    def at(u, z, off=0.0):
-        k, a = (1 if u >= 0 else -1), abs(u)
-        i, j = min(len(us) - 1.001, a / us[-1] * (len(us) - 1)), min(len(zs) - 1.001, max(0, (z - zs[0]) / (zs[-1] - zs[0]) * (len(zs) - 1)))
-        m, n, f, g = int(i), int(j), i % 1, j % 1
-        r = (shut[m, n] * (1 - f) + shut[m + 1, n] * f) * (1 - g) + (shut[m, n + 1] * (1 - f) + shut[m + 1, n + 1] * f) * g + off
-        base, way = ray(a)
-        return Vector(((base.x + way.x * r) * k, base.y + way.y * r, z))
-    return at
-
-
-def both(poly):
-    return poly + [(-x, z) for x, z in poly[::-1] if x > 1e-6]
+from face_kit import Skin, bare, both, flip
+from kit3d import lathe
 
 
 def restyle(tree):
-    from build_gelik import band, dense, grow, sheet, soft
-    for o in [o for o in PARTS if o.name.split('.')[0] == 'old']:
-        PARTS.remove(o)
-        bpy.data.objects.remove(o)
+    from build_gelik import band, soft
+    bare()
     for s in (-1, 1):
-        skin = hull(tree, s)
-        out = lambda c, s=s: Vector((c.x * 0.8, s, 0))
-        lay = lambda d: (lambda u, z: skin(u, z, d))
-        middle = lambda ring: sum((skin(*p) for p in ring), Vector()) / len(ring)
-
-        def plate(material, ring, up, edge=None, step=0.05):
-            """Накладка на бампер с торцом."""
-            ring = dense(ring, step)
-            sheet(material, ring, lay(up), out, step=step)
-            c = middle(ring)
-            band(edge or material, [skin(*p, up) for p in ring], [skin(*p, -0.012) for p in ring], lambda p: p - c)
-
-        def rim(material, ring, wide, up):
-            """Окантовка: полоса вокруг контура."""
-            ring = dense(ring, 0.04)
-            big = grow(ring, wide)
-            c = middle(ring)
-            band(material, [skin(*p, up) for p in ring], [skin(*p, up) for p in big], out)
-            band(material, [skin(*p, up) for p in big], [skin(*p, -0.01) for p in big], lambda p: p - c)
-
-        def line(material, points, wide, up, taper=0.0):
-            pts = dense(points, 0.03, False)
-            a, b = [], []
-            for i, p in enumerate(pts):
-                q, r = pts[max(0, i - 1)], pts[min(len(pts) - 1, i + 1)]
-                t = Vector((r[0] - q[0], r[1] - q[1])).normalized()
-                w = wide / 2 * (1 - taper * i / len(pts))
-                a.append(skin(p[0] - t.y * w, p[1] + t.x * w, up))
-                b.append(skin(p[0] + t.y * w, p[1] - t.x * w, up))
-            band(material, a, b, out, False)
-
-        def shell(top, low, holes=()):
-            """Сам бампер: от кромки капота или багажника до низа, по бокам — до колёсной арки."""
-            edge = []
-            for i in range(15):
-                z = low + (top[-1][1] - low) * i / 14
-                arch = 1.418 + math.sqrt(max(0, 0.375 ** 2 - (z - 0.325) ** 2)) if z < 0.7 else 1.45
-                u = 1.41
-                while u > 0.8 and s * skin(u, z).y < arch:
-                    u -= 0.01
-                edge.append((min(u, top[-1][0]), z))
-            ring = both([*top, *edge[::-1], (0, low)])
-            sheet('paint', ring, lay(-0.003), out, holes, step=0.045)
-            row = dense([(-edge[0][0], low), (edge[0][0], low)], 0.05, False)
-            band('plastic', [skin(*p, -0.003) for p in row], [skin(p[0] * 0.96, low + 0.02, -0.4) for p in row], (0, 0, -1), False)
-
-        flip = lambda poly, k: [(k * a, b) for a, b in poly]
+        face = Skin(tree, s)
+        skin, out, plate, rim, line, shell = face.at, face.out, face.plate, face.rim, face.line, face.shell
         if s < 0:
             mouth = soft(both([(0, 0.725), (0.44, 0.725), (0.66, 0.655), (0.7, 0.6), (0.5, 0.31), (0.42, 0.285), (0, 0.285)]), 0.03, 4)
             shell([(0, 0.8), (0.5, 0.79), (0.95, 0.83), (1.2, 0.84)], 0.2, [mouth])
