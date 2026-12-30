@@ -5,7 +5,7 @@ import { createCar, post, rails, slide } from '../public/js/drive/physics.js';
 import { Wrecks } from '../lib/wrecks.js';
 
 const BODY = { x: 0.8, nose: 2.44, tail: -2.44 };
-const drive = (speed, heading = 0) => Object.assign(createCar('semidesyat', 0, 0, heading), { speed, course: heading });
+const drive = (speed, heading = 0) => Object.assign(createCar('sorokovka', 0, 0, heading), { speed, course: heading });
 // едем шагами по 1/60 с, пока не ударимся
 function until(car, act, steps = 240) {
   for (let i = 0; i < steps; i++) {

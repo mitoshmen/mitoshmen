@@ -1,4 +1,4 @@
-"""Значок игры: ночь, горы, огни домов и наша машина. Запуск после build_cars.py: python tools/render_icon.py [semidesyat.glb до упаковки] [папка]"""
+"""Значок игры: ночь, горы, огни домов и наша машина. Запуск после build_cars.py: python tools/render_icon.py [qaisar.glb до упаковки] [папка]"""
 import math
 import random
 import sys
@@ -8,7 +8,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parent.parent / 'public'
-CAR = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / 'models' / 'cars' / 'semidesyat.glb')
+CAR = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / 'models' / 'cars' / 'qaisar.glb')
 OUT = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / 'img'
 random.seed(7)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -78,11 +78,11 @@ def put(name, matrix):
             c.matrix_world = matrix @ home[o.name]
 
 
-put('car_semidesyat', turn)
+put('car_qaisar', turn)
 for side in (-1, 1):
-    for y in (1.48, -1.345):
-        put('wheel_semidesyat', turn @ Matrix.Translation((side * 0.8, -y, 0.352)) @ Matrix.Rotation(0 if side > 0 else math.pi, 4, 'Z'))
-for name in ('car_semidesyat', 'wheel_semidesyat'):
+    for y in (1.443, -1.443):
+        put('wheel_qaisar', turn @ Matrix.Translation((side * 0.815, -y, 0.39)) @ Matrix.Rotation(0 if side > 0 else math.pi, 4, 'Z') @ Matrix.Scale(1.108, 4))
+for name in ('car_qaisar', 'wheel_qaisar'):
     for o in [tops[name], *tops[name].children_recursive]:
         o.hide_render = True
 for m in bpy.data.materials:

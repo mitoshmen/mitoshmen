@@ -77,12 +77,12 @@ test('пассажир обходит машину к своей двери', ()
 
 test('друзья видят, где он гуляет, а ерунду сервер не берёт', () => {
   const r = new Room(), p = r.join({ name: 'А' });
-  r.drive(p.id, { x: 10, z: 20, h: 1, car: 'semidesyat', f: [12, 21, 0.5] });
+  r.drive(p.id, { x: 10, z: 20, h: 1, car: 'sorokovka', f: [12, 21, 0.5] });
   assert.deepEqual(p.drive.f, [12, 21, 0.5]);
   for (const f of [['x', 1, 2], [1, 2], [1e9, NaN, 0], 'f']) {
-    r.drive(p.id, { x: 10, z: 20, h: 1, car: 'semidesyat', f });
+    r.drive(p.id, { x: 10, z: 20, h: 1, car: 'sorokovka', f });
     assert.ok(!p.drive.f || p.drive.f.every((v) => Number.isFinite(v) && Math.abs(v) < 1e5), JSON.stringify(f));
   }
-  r.drive(p.id, { x: 10, z: 20, h: 1, car: 'semidesyat' });
+  r.drive(p.id, { x: 10, z: 20, h: 1, car: 'sorokovka' });
   assert.ok(!p.drive.f);
 });

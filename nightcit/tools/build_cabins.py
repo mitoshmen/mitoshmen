@@ -12,12 +12,13 @@ from mathutils.bvhtree import BVHTree
 
 import build_cars as cars
 import build_open as opened
-from cockpit_kit import CARS as OUT, loft, plane, rim, spoke
-from kit3d import MATS, PARTS, lathe, mat, rbox
+from cockpit_kit import CARS as OUT, ceiling, plane, rim, spoke
+from kit3d import MATS, PARTS, lathe, mat, rbox, tube
 from open_cars import CARS as BODIES
 
 mat('screen_radio', (0, 8, 0), 0.4)
 mat('screen_map', (0, 0, 8), 0.4)
+mat('lining_beige', (166, 143, 114), 0.95)
 for title, rough, metal in (('cab_soft', 0.8, 0), ('cab_skin', 0.52, 0), ('cab_gloss', 0.2, 0), ('cab_metal', 0.3, 0.85)):
     mat(title, (255, 255, 255), rough, metal)
 
@@ -58,15 +59,15 @@ BEIGE, BROWN, WOOD = (0.36, 0.26, 0.17), (0.2, 0.095, 0.04), (0.09, 0.03, 0.012)
 # wheel — центр руля в машине (x, y, z), наклон и радиус (дальше уточняются по самой модели); eye — где глаза относительно руля
 # dials, map, radio — (x, y, z, ширина, высота, наклон) экранов; cap — радиус накладки вместо знака; drop — лишнее: коробки (мин, макс) или имена
 CABINS = {
-    'kobalt': dict(eye=(0.52, 0.36), wheel=(0.297, -0.665, 0.817, 26, 0.165), tone=two(0.8), dials=(0.3, -0.925, 0.79, 0.25, 0.094, 26), radio=(-0.02, -0.818, 0.742, 0.15, 0.03, 24), cap=0.03),
+    'kobalt': dict(eye=(0.52, 0.36), wheel=(0.297, -0.665, 0.817, 26, 0.165), tone=two(0.8), dials=(0.3, -0.925, 0.79, 0.25, 0.094, 26), radio=(-0.02, -0.818, 0.742, 0.15, 0.03, 24), cap=0.03, roof=(-0.52, 0.175), post=((0.425, -0.95, -0.2), (0.39, -0.74, -0.1), (0.355, -0.55, 0.0), (0.33, -0.36, 0.09), (0.31, -0.15, 0.185)), drop=(((-0.6, -1.1, 1.24), (0.6, 1.3, 1.8)),)),
     'matiz': dict(eye=(0.52, 0.375), wheel=(0.345, -0.41, 0.82, 26, 0.17), tone=two(0.84, False), dials=(0.345, -0.64, 0.897, 0.25, 0.094, 4), radio=(0.0, -0.56, 0.66, 0.15, 0.03, 10), fused=True),
-    'onix': dict(stem=0.33, eye=(0.52, 0.39), wheel=(0.371, -0.53, 0.905, 15, 0.165), tone=flat({'primary': grey(0.018), 'onix_90_4': grey(0.3, METAL)}, grey(0.022)), dials=(0.372, -0.725, 0.9, 0.26, 0.0975, 15), map=(0.01, -0.68, 0.86, 0.16, 0.08, 8), back=(-1.0, 0.3, 0.85), roof=0.13, cap=0.034),
+    'onix': dict(stem=0.33, eye=(0.52, 0.39), wheel=(0.371, -0.53, 0.905, 15, 0.165), tone=flat({'primary': grey(0.018), 'onix_90_4': grey(0.3, METAL)}, grey(0.022)), dials=(0.372, -0.725, 0.9, 0.26, 0.0975, 15), map=(0.01, -0.68, 0.86, 0.16, 0.08, 8), back=(-1.0, 0.3, 0.85), roof=(-0.42, 0.24), cap=0.034),
     'korolla': dict(eye=(0.52, 0.37), wheel=(0.393, -0.575, 0.92, 18, 0.18), tone=flat({'main_paint': grey(0.3, METAL), 'M_Steering': ((own(0.6)), SKIN), 'M_dashboard': (own(1.0), SOFT), 'dark_plastic': grey(0.02), 'plastic1': grey(0.015, GLOSS), 'fabric_high': grey(0.32), 'grainy_gray': grey(0.3), 'seat_fabric': grey(0.04, SKIN), 'leather': grey(0.03, SKIN), 'Material.019': ((0.5, 0.01, 0.01), GLOSS)}),
-                    dials=(0.376, -0.862, 0.958, 0.31, 0.116, 12), map=(-0.078, -0.735, 0.852, 0.168, 0.092, 0), roof=0.125, cap=0.036),
+                    dials=(0.376, -0.862, 0.958, 0.31, 0.116, 12), map=(-0.078, -0.735, 0.852, 0.168, 0.092, 0), roof=(-0.46, 0.25), cap=0.036),
     'kruzak': dict(stem=0.33, eye=(0.52, 0.4), wheel=(0.452, -0.56, 1.15, 18, 0.185), tone=flat({'BrownInterior': (BEIGE, SKIN), 'GrayInterior': grey(0.03), 'Black': grey(0.025), 'WhiteInterior': grey(0.35, METAL), 'WoodPanel': (WOOD, GLOSS), 'Metal': grey(0.4, METAL)}), dials=(0.452, -0.845, 1.182, 0.37, 0.139, 27), back=(-1.0, 0.4, 1.22), map=(0.016, -0.695, 1.215, 0.19, 0.1, 6), cap=0.036),
-    'semerka': dict(stem=0.28, eye=(0.52, 0.37), wheel=(0.4, -0.55, 0.92, 20, 0.18), tone=flat({'Leather_1': (BEIGE, SKIN), 'Interior_1': (BEIGE, SOFT), 'Leather_3': grey(0.025, SKIN), 'Leather_2': grey(0.018, SKIN), 'Wood': (WOOD, GLOSS), 'Chrome': grey(0.5, METAL), 'Silver': grey(0.4, METAL), 'LightGray': grey(0.3, METAL)}), dials=(0.4, -0.845, 0.935, 0.4, 0.15, 20), map=(0.026, -0.79, 0.93, 0.2, 0.078, 20), cap=0.026),
+    'semerka': dict(stem=0.28, eye=(0.52, 0.37), wheel=(0.4, -0.55, 0.92, 20, 0.18), tone=flat({'Leather_1': (BEIGE, SKIN), 'Interior_1': (BEIGE, SOFT), 'Leather_3': grey(0.025, SKIN), 'Leather_2': grey(0.018, SKIN), 'Wood': (WOOD, GLOSS), 'Chrome': grey(0.5, METAL), 'Silver': grey(0.4, METAL), 'LightGray': grey(0.3, METAL)}), dials=(0.4, -0.845, 0.935, 0.4, 0.15, 20), map=(0.026, -0.79, 0.93, 0.2, 0.078, 20), cap=0.026, roof=(-0.5, 0.17), lining='lining_beige', post=((0.4, -0.98, -0.25), (0.345, -0.74, -0.14), (0.3, -0.55, -0.05), (0.27, -0.36, 0.04), (0.25, -0.12, 0.19)), drop=(((-0.63, -1.0, 1.27), (0.63, 1.3, 1.9)),)),
     'zhiga': dict(eye=(0.52, 0.375), wheel=(0.327, -0.56, 0.84, 20, 0.18), tone=flat({'Material.039': (own(0.5, 0.05), SKIN), 'INTERIOR': (own(0.3, 0.06), SOFT), 'Door_Plating': (own(0.35, 0.12), SKIN), 'Material': grey(0.3), 'Mirror': (own(0.2, 0.08), SKIN), 'Grill': grey(0.4, METAL)}), dials=(0.31, -0.768, 0.885, 0.42, 0.1575, 20), cap=0.03),
-    'eshka': dict(stem=0.33, side=(0.8, -1.0, 0.3, 0.3, 0.95), eye=(0.52, 0.37), wheel=(0.381, -0.55, 0.875, 24, 0.185), tone=flat({'mat_salon': (own(0.14, 0.05), SOFT), 'mat_leather': (own(0.75), SKIN), 'mat_plastic': grey(0.03), 'mat_rubber': grey(0.02), 'chrome': grey(0.5, METAL), 'mat_body': grey(0.02)}), dials=(0.378, -0.765, 0.948, 0.36, 0.11, 20), map=(0.03, -0.75, 0.965, 0.21, 0.094, 12), back=(-0.95, 0.3, 0.9), drop=[((-0.95, -1.8, 0.8), (0.95, -1.02, 1.4))], roof=0.13, ring=True),
+    'eshka': dict(stem=0.33, side=(0.8, -1.0, 0.3, 0.3, 0.95), eye=(0.52, 0.37), wheel=(0.381, -0.55, 0.875, 24, 0.185), tone=flat({'mat_salon': (own(0.14, 0.05), SOFT), 'mat_leather': (own(0.75), SKIN), 'mat_plastic': grey(0.03), 'mat_rubber': grey(0.02), 'chrome': grey(0.5, METAL), 'mat_body': grey(0.02)}), dials=(0.378, -0.765, 0.948, 0.36, 0.11, 20), map=(0.03, -0.75, 0.965, 0.21, 0.094, 12), back=(-0.95, 0.3, 0.9), drop=[((-0.95, -1.8, 0.8), (0.95, -1.02, 1.4))], roof=(-0.5, 0.27), ring=True),
     'rafik': dict(stem=0.33, eye=(0.52, 0.4), wheel=(0.413, -0.425, 1.045, 20, 0.18), tone=flat({}, grey(0.028)), dials=(0.415, -0.655, 1.155, 0.28, 0.105, 20), map=(0.014, -0.61, 1.125, 0.26, 0.135, 7)),
 }
 
@@ -193,7 +194,7 @@ def build(name, folder, out):
     glass = np.concatenate(panes) if panes else np.zeros((0, 3, 3))
     tree = BVHTree.FromPolygons(solid.reshape(-1, 3).tolist(), np.arange(len(solid) * 3).reshape(-1, 3).tolist())
     window = BVHTree.FromPolygons(glass.reshape(-1, 3).tolist(), np.arange(len(glass) * 3).reshape(-1, 3).tolist())
-    eyes = [Vector(eye + np.array(s)) for s in ((0, 0, 0), (0.05, 0, 0.03), (-0.05, 0, 0.05), (0, 0.04, -0.03))]
+    eyes = [Vector(eye + np.array(s)) for s in ((0, 0, 0), (0.05, 0, 0.03), (-0.05, 0, 0.05), (0, 0.22, -0.01), (0, 0.24, 0.03))]
 
     def seen(p):
         """Видно ли треугольник водителю и не через стекло ли."""
@@ -272,10 +273,11 @@ def build(name, folder, out):
     if 'side' in spec:  # за щелями в двери темно
         x, y0, y1, z0, z1 = spec['side']
         rbox('under', (0.01, y1 - y0, z1 - z0), tuple(np.array([x, (y0 + y1) / 2, (z0 + z1) / 2]) - eye), 0.001, 1)
-    if 'roof' in spec:  # потолок там, где автор его не доделал
-        h, mid = spec['roof'] + more, -eye[0]
-        rows = [[(mid + u * 0.72, y, h + dz + 0.02 * (1 - u * u)) for u in (k / 6 * 2 - 1 for k in range(7))] for y, dz in ((-0.4, 0.012), (-0.42, 0.0), (-0.39, -0.002), (-0.16, 0.05), (0.7, 0.09))]
-        loft('lining', rows[::-1])
+    if 'post' in spec:  # обивка стойки: у модели её верх рваный
+        for m in (lambda x: x, lambda x: -2 * eye[0] - x):  # левая и правая
+            tube(spec.get('lining', 'lining'), [(m(x), y, z) for x, y, z in spec['post']], 0.038, 10, 5)
+    if 'roof' in spec:  # потолок там, где автор его не доделал: (передняя кромка, высота над глазами)
+        ceiling(spec.get('lining', 'lining'), -eye[0], 0.7, *spec['roof'], extras=name in ('kobalt', 'semerka'))
     o = done(f'cockpit_{name}')
     # всё, что стало салоном: рамки окон и панель не должны просвечивать с изнанки
     turn = Matrix.Rotation(-lean, 4, 'X')

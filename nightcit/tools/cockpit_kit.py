@@ -171,7 +171,7 @@ def doors(lining='lining'):
         lathe('button', [(0.075, 0.0), (0.075, 0.008), (0.068, 0.011), (0.0, 0.006)], (x0 - s * 0.012, -0.72, -0.7), 26, rot=(0, -s * math.radians(90), 0))
         lathe('trim_silver', [(0.034, 0.0), (0.034, 0.012), (0.026, 0.016), (0.0, 0.012)], (x0 - s * 0.012, -0.76, -0.3), 22, rot=(0, -s * math.radians(90), 0))
         # стойка: широкая, с обивкой
-        foot, head = Vector((x0 - s * 0.01, -0.99, -0.29)), Vector((x0 - s * 0.16, -0.3, 0.29))
+        foot, head = Vector((x0 - s * 0.01, -0.99, -0.29)), Vector((x0 - s * 0.16, -0.36, 0.175))
         rows = []
         for i in range(9):
             t = i / 8
@@ -179,23 +179,27 @@ def doors(lining='lining'):
             rows.append([p + Vector((s * dx, dy, dz)) for dx, dy, dz in ((0.03, 0.05, 0.0), (0.012, 0.055, 0.008), (-0.022, 0.03, 0.01), (-0.036, -0.02, 0.004), (-0.03, -0.055, -0.004), (0.02, -0.06, -0.01))])
         loft(lining, rows)
         tube('under', [foot + Vector((s * 0.034, 0.05, 0)), foot.lerp(head, 0.5) + Vector((s * 0.034, 0.05, 0.03)), head + Vector((s * 0.034, 0.05, 0))], 0.008, 6, 5)
-        tube(lining, [head, head + Vector((s * 0.02, 0.4, 0.035)), head + Vector((s * 0.02, 0.9, 0.02))], 0.05, 10, 5)
+        tube(lining, [head, head + Vector((s * 0.015, 0.3, 0.06)), head + Vector((s * 0.02, 0.9, 0.075))], 0.05, 10, 5)
 
 
-def ceiling(lining='lining'):
-    """Потолок, козырьки, плафон."""
+def ceiling(lining='lining', mid=MID, half=0.74, front=-0.46, high=0.165, extras=True):
+    """Потолок до самого верха лобового, козырьки, плафон. front — передняя кромка посередине, high — её высота над глазами."""
+    edge = lambda u: front + 0.13 * u * u
     rows = []
-    for i in range(9):
-        y = mix(-0.36, 0.6, i / 8)
-        rows.append([(MID + u * 0.74, y, 0.325 + 0.035 * (1 - u * u) + 0.02 * smooth_step(-0.36, 0.0, y)) for u in (k / 8 * 2 - 1 for k in range(9))])
+    for i in range(12):
+        t = i / 11
+        rows.append([(mid + u * half, mix(edge(u), 0.6, t ** 1.25), high + 0.012 + 0.03 * (1 - u * u) * min(1, t * 3) + 0.075 * smooth_step(0, 0.5, t)) for u in (k / 8 * 2 - 1 for k in range(9))])
     loft(lining, rows)
-    tube(lining, [(MID - 0.74, -0.33, 0.315), (MID, -0.385, 0.345), (MID + 0.74, -0.33, 0.315)], 0.03, 10, 8)
-    for x in (0.0, -0.76):
-        rbox(lining, (0.38, 0.15, 0.018), (x, -0.24, 0.318), 0.008, 3, rot=(-0.06, 0, 0))
-    rbox(lining, (0.17, 0.2, 0.03), (MID, -0.26, 0.335), 0.014, 3)
+    tube(lining, [(mid + u * half, edge(u), high + 0.012) for u in (k / 8 * 2 - 1 for k in range(9))], 0.02, 10, 3)
+    if not extras:
+        return
+    for x in (0.02, 2 * mid - 0.02):
+        rbox(lining, (0.36, 0.15, 0.016), (x, front + 0.15, high + 0.017), 0.007, 3, rot=(0.12, 0, 0))
+        rbox('trim_silver', (0.05, 0.004, 0.004), (x, front + 0.076, high + 0.008), 0.001)
+    rbox(lining, (0.17, 0.2, 0.03), (mid, front + 0.2, high + 0.055), 0.014, 3)
     for k in range(4):
-        rbox('button', (0.022, 0.03, 0.008), (MID + (k - 1.5) * 0.03, -0.25, 0.319), 0.003, 2)
-    rbox('mark', (0.05, 0.04, 0.006), (MID, -0.19, 0.32), 0.003, 2)
+        rbox('button', (0.022, 0.03, 0.008), (mid + (k - 1.5) * 0.03, front + 0.19, high + 0.038), 0.003, 2)
+    rbox('mark', (0.05, 0.04, 0.006), (mid, front + 0.26, high + 0.04), 0.003, 2)
 
 
 def floor():

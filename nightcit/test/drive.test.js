@@ -38,7 +38,7 @@ test('тормоз останавливает; если держать даль�
 });
 
 test('рычаг: в R газ везёт назад, а тормоз тормозит; в N мотор крутится, машина катится', () => {
-  const car = createCar('semidesyat');
+  const car = createCar('malibu');
   assert.equal(shift(car, 'R'), null);
   run(car, { gas: 1 }, 6);
   assert.ok(kmh(car) < -25 && kmh(car) > -45, `назад ${kmh(car)}`);
@@ -52,7 +52,7 @@ test('рычаг: в R газ везёт назад, а тормоз тормо�
   assert.equal(shift(car, 'N'), null);
   run(car, { gas: 1 }, 2);
   assert.ok(car.speed < fast && car.speed > fast - 3, `накат ${fast} → ${car.speed}`);
-  assert.ok(car.rpm > CARS.semidesyat.redline * 0.8, `обороты ${car.rpm}`);
+  assert.ok(car.rpm > CARS.malibu.redline * 0.8, `обороты ${car.rpm}`);
   shift(car, 'D');
   run(car, { gas: 1 }, 1.5);
   assert.ok(car.speed > fast - 2 && car.gear > 1);
@@ -60,7 +60,7 @@ test('рычаг: в R газ везёт назад, а тормоз тормо�
 
 test('автомат на спокойном ходу переключается раньше, чем под полным газом', () => {
   const at = (gas) => {
-    const car = createCar('semidesyat');
+    const car = createCar('malibu');
     for (let i = 0; i < 900 && car.speed < 15; i++) step(car, { gas }, 1 / 60);
     return car.gear;
   };
@@ -147,11 +147,11 @@ test('по снегу вне дороги быстро не разогнатьс
 
 test('зимняя дорога: тормозной путь длиннее, в повороте сносит, но машина слушается', () => {
   const run = (ice) => {
-    const c = createCar('semidesyat', 0, 0, 0);
+    const c = createCar('malibu', 0, 0, 0);
     while (c.speed < 50 / 3.6) step(c, { gas: 1 }, 1 / 60, { ice });
     const from = c.z;
     while (c.speed > 0.3) step(c, { brake: 1 }, 1 / 60, { ice });
-    const stop = c.z - from, turn = createCar('semidesyat', 0, 0, 0);
+    const stop = c.z - from, turn = createCar('malibu', 0, 0, 0);
     let slip = 0;
     for (let i = 0; i < 300; i++) {
       step(turn, { gas: 0.6, steer: i > 90 ? 1 : 0 }, 1 / 60, { ice });

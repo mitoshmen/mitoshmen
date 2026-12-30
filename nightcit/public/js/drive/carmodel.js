@@ -15,15 +15,10 @@ import { DROP, GLASS as SHADES, RAINBOW, SLOTS, STOCK } from './tuning.js';
 
 export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32, HIGH = 64; // огни одним числом: так они уходят по сети
 export const FIT = {
-  kuzet: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_steel', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, pipe: 0.6 },
-  // свои кузова: tools/build_sedans.py, build_cars.py
-  poltinnik: { cowl: 0.98, x: 0.79, front: 1.43, rear: -1.345, wheel: 1, tyre: 'wheel_poltinnik', eye: [0.37, 1.18, 0.08], nose: 2.42, tail: -2.41, lampY: 0.7, pipe: 0.62 },
-  pyatpyat: { cowl: 0.98, x: 0.79, front: 1.43, rear: -1.345, wheel: 1, tyre: 'wheel_pyatpyat', eye: [0.37, 1.18, 0.08], nose: 2.42, tail: -2.41, lampY: 0.7, pipe: 0.6 },
-  semidesyat: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_semidesyat', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, pipe: 0.6 },
-  sempyat: { cowl: 1.0, x: 0.8, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_sempyat', eye: [0.37, 1.15, 0.08], nose: 2.44, tail: -2.44, lampY: 0.68, pipe: 0.6 },
-  vosmidesyat: { cowl: 1.0, x: 0.805, front: 1.48, rear: -1.345, wheel: 1, tyre: 'wheel_vosmidesyat', eye: [0.37, 1.15, 0.08], nose: 2.47, tail: -2.45, lampY: 0.7, pipe: 0.66 },
+  kuzet: { cowl: 1.06, x: 0.703, front: 1.281, rear: -1.281, wheel: 0.865, tyre: 'wheel_oktasha', eye: [0.35, 1.13, 0.12], nose: 2.25, tail: -2.34, lampY: 0.65, pipe: 0.45 },
+  // свои кузова: tools/build_gelik.py, build_cars.py
   tulpar: { cowl: 0.98, x: 0.84, front: 1.46, rear: -1.42, wheel: 1.12, tyre: 'wheel_suv', eye: [0.4, 1.55, 0.1], nose: 2.42, tail: -2.42, lampY: 0.92 },
-  qaisar: { cowl: 0.88, x: 0.8, front: 1.47, rear: -1.42, wheel: 1.2, tyre: 'wheel_block', eye: [0.39, 1.6, 0.02], nose: 2.4, tail: -2.46, lampY: 0.99, pipe: 0.92 },
+  qaisar: { cowl: 0.85, x: 0.815, front: 1.443, rear: -1.443, wheel: 1.108, tyre: 'wheel_qaisar', eye: [0.38, 1.6, 0], nose: 2.29, tail: -2.55, lampY: 0.91, pipe: 0.95 },
   altai: { cowl: 1.38, x: 0.89, front: 1.72, rear: -1.35, wheel: 1.225, tyre: 'wheel_mono', eye: [0.41, 1.62, 0], nose: 2.69, tail: -2.69, lampY: 1.04, pipe: 0.66 },
   // из открытых моделей: tools/build_open.py печатает эти числа
   qulan: { cowl: 1.08, x: 0.786, front: 1.391, rear: -1.391, wheel: 0.897, tyre: 'wheel_qulan', eye: [0.38, 1.2, 0.16], nose: 2.26, tail: -2.48, lampY: 0.74, pipe: 0.5 },
@@ -207,7 +202,7 @@ function load(file, melted = false) {
   return asked.get(file);
 }
 // Простые модели для потока лежат по одной на машину. Сначала скачиваются самые частые, остальные — когда машина уже едет.
-const OFTEN = ['semidesyat', 'sorokovka', 'kobalt', 'korolla', 'kruzak', 'zhiga', 'nexia', 'eshka'], light = (kind) => `${CARS[kind].model}_lo`;
+const OFTEN = ['sorokovka', 'oktasha', 'kobalt', 'korolla', 'kruzak', 'zhiga', 'nexia', 'eshka'], light = (kind) => `${CARS[kind].model}_lo`;
 export const loadFlow = (kind) => load(`flow/${kind}`, true);
 export const loadCars = () => Promise.all([load('patrol', true), ...OFTEN.map(loadFlow)]);
 export async function loadRest(pause) {
@@ -225,7 +220,7 @@ export const loadCar = (kind, simple = false) => Promise.all([loadFlow(kind), si
 export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind].tyre);
 
 // салон: приборы и карта — живые холсты, цвет кожи — как у машины
-const HIDES = { qulan: 0x2b2b30, qaisar: 0x2a2522, altai: 0x17171a, tulpar: 0x6b4a34, malibu: 0x232327, ikspyat: 0x8a6a48, dvadtsatka: 0x6a675f, nexia: 0x55585c, akcent: 0x4a4d52, sorokovka: 0x80786c, poltinnik: 0x1e1e22, pyatpyat: 0xa08a6a, semidesyat: 0x8a5a34, sempyat: 0x7d1015, vosmidesyat: 0x25252a, oktasha: 0x2c2f35, chetverka: 0x3a3a3f };
+const HIDES = { qulan: 0x2b2b30, qaisar: 0x2a2522, altai: 0x17171a, tulpar: 0x6b4a34, malibu: 0x8a5a34, ikspyat: 0x8a6a48, dvadtsatka: 0x6a675f, nexia: 0x55585c, akcent: 0x4a4d52, sorokovka: 0x80786c, oktasha: 0x2c2f35, chetverka: 0x3a3a3f };
 const AMBER = { glow_amber: [0xff7426, 2.2], glow_red: [0xff2410, 2.4] };
 // у салонов из открытых моделей цвет лежит в вершинах: и своя подсветка берётся оттуда же
 const dayInside = { value: 1 }; // ночью салон темнее, чтобы светились приборы

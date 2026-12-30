@@ -9,7 +9,7 @@ await Promise.all([MeshoptDecoder.ready, MeshoptSimplifier.ready]);
 const [, , from = 'public/models/cars', to = 'public/models/parked.glb'] = process.argv;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 // модель, сдвиг колёс вбок, перед, зад и размер колеса — как FIT в public/js/drive/carmodel.js
-const CARS = { parked_a: ['semidesyat', 0.8, 1.48, -1.345, 1], parked_b: ['kruzak', 0.773, 1.408, -1.408, 1.107], parked_c: ['kobalt', 0.728, 1.358, -1.358, 0.913], parked_d: ['sorokovka', 0.774, 1.377, -1.377, 1.047], parked_e: ['zhiga', 0.696, 1.214, -1.214, 0.81], parked_f: ['rafik', 0.78, 1.344, -1.344, 1.059] };
+const CARS = { parked_a: ['korolla', 0.76, 1.354, -1.354, 0.935], parked_b: ['kruzak', 0.773, 1.408, -1.408, 1.107], parked_c: ['kobalt', 0.728, 1.358, -1.358, 0.913], parked_d: ['sorokovka', 0.774, 1.377, -1.377, 1.047], parked_e: ['zhiga', 0.696, 1.214, -1.214, 0.81], parked_f: ['rafik', 0.78, 1.344, -1.344, 1.059] };
 const kits = new Map();
 for (const file of ['patrol', ...Object.values(CARS).map(([car]) => `flow/${car}`)]) for (const n of (await io.read(`${from}/${file}.glb`)).getRoot().getDefaultScene().listChildren()) kits.set(n.getName(), n);
 const kit = (name) => kits.get(name);

@@ -71,6 +71,7 @@ import { COLORS } from './tuning.js';
 const $ = (id) => document.getElementById(id);
 const STREETS = ['Әл-Фараби даңғылы', 'Төле би көшесі', 'Рысқұлов даңғылы', 'Розыбакиев көшесі', 'Абай даңғылы', 'Достық даңғылы', 'Саин көшесі', 'Райымбек даңғылы', 'Назарбаев даңғылы', 'Сейфуллин даңғылы', 'Жандосов көшесі', 'Тимирязев көшесі'];
 const LOW = 0.045; // панель чуть ниже глаз, чем в модели: над ней виден капот
+const LEAN = 0.22; // голова у подголовника: руль и щиток видны целиком, а не из-под носа
 const VIEWS = ['сзади', 'из салона', 'с капота', 'сверху'];
 const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
   let n = i * 7919 + 13; // номера ботов у всех игроков одинаковые
@@ -101,7 +102,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   let hudAt = 0, eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
   let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, bentAt = -10, scraped = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
-  const choice = { kind: 'semidesyat', color: CARS.semidesyat.color };
+  const choice = { kind: 'sorokovka', color: CARS.sorokovka.color };
   const sound = createSound(), radio = createRadio((st, blocked) => silentStation(st, blocked)), drift = createDrift();
   const tuner = createTuner({
     send, note, sound, choice, rig: () => rig, fit: () => FIT[choice.kind], money: () => tenge,
@@ -583,7 +584,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   async function warm() {
     const late = new Promise((ok) => setTimeout(ok, 8000));
     // машина из потока и автобус со всеми огнями: их материалы понадобятся через секунду
-    const guests = [makeCar(standIn('semidesyat'), 0xffffff, { pooled: true }), makeBus(0x1f9d4a, 1)], walker = self();
+    const guests = [makeCar(standIn('sorokovka'), 0xffffff, { pooled: true }), makeBus(0x1f9d4a, 1)], walker = self();
     try {
       tyres ??= createWheels(scene);
       for (const { root, lights: shine } of guests) {
@@ -1083,7 +1084,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   const pick = (box, button) => { for (const x of box.children) x.ariaChecked = String(x === button); };
   $('garage-cars').replaceChildren(...Object.entries(CARS).map(([kind, car]) => {
     const b = Object.assign(document.createElement('button'), { type: 'button', role: 'radio' });
-    b.append(Object.assign(document.createElement('img'), { src: `img/cars/${kind}.png`, alt: '', width: 320, height: 165 }), Object.assign(document.createElement('b'), { textContent: car.title.replace('мидесят', 'ми\u00adдесят') }));
+    b.append(Object.assign(document.createElement('img'), { src: `img/cars/${kind}.png`, alt: '', width: 320, height: 165 }), Object.assign(document.createElement('b'), { textContent: car.title }));
     b.onclick = () => {
       Object.assign(choice, { kind, color: tuner.hue(kind, car.color) });
       $('garage-about').textContent = `${car.title}: ${car.about}, до ${car.top} км/ч`;
@@ -1102,7 +1103,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     };
     return b;
   }));
-  $('garage-cars').children[Math.max(0, Object.keys(CARS).indexOf(tuner.last ?? 'semidesyat'))].click();
+  $('garage-cars').children[Math.max(0, Object.keys(CARS).indexOf(tuner.last ?? 'sorokovka'))].click();
   $('garage-go').onclick = start;
   $('garage-close').onclick = () => ($('garage').hidden = true);
 
@@ -2125,7 +2126,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       camera.position.set(me.x - Math.sin(angle) * reel + cos * sx, me.y + lift + sy, me.z - Math.cos(angle) * reel - sin * sx);
       camera.lookAt(target.set(me.x + Math.sin(chase) * lead, me.y + (camera.aspect < 1 ? 0 : -0.1) + eyes * 2.2 + cheer * lead * (camera.aspect < 1 ? 0.32 : 0.42) + Math.min(1, Math.abs(around)) * 0.5 - Math.min(0, pitch) * 26, me.z + Math.cos(chase) * lead));
     } else {
-      const [ex, ey, ez] = cam === 1 ? [fitted.eye[0], fitted.eye[1] + RISE, fitted.eye[2]] : [0, fitted.lampY + 0.66, Math.max(fitted.nose - 1.75, fitted.cowl + 0.05)];
+      const [ex, ey, ez] = cam === 1 ? [fitted.eye[0], fitted.eye[1] + RISE - 0.01, fitted.eye[2] - LEAN] : [0, fitted.lampY + 0.66, Math.max(fitted.nose - 1.75, fitted.cowl + 0.05)];
       if (!grabbed && performance.now() > orbitTill) {
         orbit -= orbit * Math.min(1, dt * 4);
         pitch -= pitch * Math.min(1, dt * 4);
@@ -2134,9 +2135,9 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       // лёжа взгляд чуть правее: водитель сидит слева, так видны оба зеркала
       const turn = me.heading + (behind ? Math.PI : orbit - (cam === 1 && wide ? 0.085 : 0)), shake = Math.sin(t * 37) * Math.min(1, Math.abs(me.speed) / 30) * (offroad ? 0.012 : 0.0015);
       camera.position.set(me.x + ex * cos + ez * sin, me.y + ey + shake, me.z - ex * sin + ez * cos);
-      camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, me.y + ey + Math.sin(climb) * 30 - (cam === 1 ? 4.6 : 1.8) - pitch * 26, camera.position.z + Math.cos(turn) * 30));
+      camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, me.y + ey + Math.sin(climb) * 30 - (cam === 1 ? 5.4 : 1.8) - pitch * 26, camera.position.z + Math.cos(turn) * 30));
       if (cam === 1) {
-        camera.fov = wide ? 73 : 86;
+        camera.fov = wide ? Math.min(60, 2 * Math.atan(1.11 / camera.aspect) * 180 / Math.PI) : 82; // вширь не больше 96°: иначе руль и стойки тянет по краям
         mirrors.arrange(!wide);
       }
     }
