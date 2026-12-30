@@ -1,16 +1,21 @@
 {
- "music": [
-  {
-   "title": "Құрманғазы «Адай», ансамбль «Мұрагер»",
-   "id": "B6ln1zIZBSQ"
-  },
-  {
-   "title": "Құрманғазы «Адай», Танат Саденов",
-   "id": "4S7ZURnQHBc"
-  },
-  {
-   "title": "«Қара жорға дүбірле» (той)",
-   "id": "Y6kIUpTcBSQ"
-  }
- ]
+  "music": [
+    {"title": "Киелі мекен", "artist": "Димаш Құдайберген", "id": "FgGFGBRjLA4"},
+    {"title": "Ғашықтық", "artist": "Димаш Құдайберген", "id": "TsMrsOPQq60"},
+    {"title": "Тау ішінде", "artist": "Димаш Құдайберген", "id": "lQSHvgZ3-uc"},
+    {"title": "Дайдидау", "artist": "Димаш Құдайберген", "id": "YEryJpRQ3E4"},
+    {"title": "Чина", "artist": "Ирина Кайратовна", "id": "xx2TOKid4SA"},
+    {"title": "Мен емес", "artist": "Ninety One", "id": "L43JtW9OwRs"},
+    {"title": "Бәрі біледі", "artist": "Ninety One", "id": "P-F88_oGn30"},
+    {"title": "Ah!Yah!Mah!", "artist": "Ninety One", "id": "TXndlL4XPE4"},
+    {"title": "Why’m", "artist": "Ninety One", "id": "7gkYqg9reFY"},
+    {"title": "Ауырмайды жүрек", "artist": "Қайрат Нұртас", "id": "OKYZAambb88"},
+    {"title": "Қазақ қыздары", "artist": "Қайрат Нұртас, Төреғали Төреәлі", "id": "49XvNyLxZ7A"},
+    {"title": "Алыстама", "artist": "Ғалымжан Молданазар", "id": "JWgFSLGTPF8"},
+    {"title": "Той жыры", "artist": "Дос-Мұқасан", "id": "Tt3Vyeeb6e4"},
+    {"title": "Құрманғазы «Сарыарқа»", "artist": "Танымал домбырашылар", "id": "X2eSmF9gxtQ"},
+    {"title": "Құрманғазы «Адай»", "artist": "ансамбль «Мұрагер»", "id": "B6ln1zIZBSQ"},
+    {"title": "Құрманғазы «Адай»", "artist": "Танат Саденов", "id": "4S7ZURnQHBc"},
+    {"title": "«Қара жорға дүбірле»", "artist": "той", "id": "Y6kIUpTcBSQ"}
+  ]
 }

@@ -41,3 +41,9 @@ test('молчащие станции в игру не попадают, пор�
   const list = await createStations({ get, check: async (s) => s.id !== 'Б', log() {} })();
   assert.deepEqual(list.map((s) => s.id), ['А', 'В']);
 });
+
+test('станции с казахской музыкой идут первыми', async () => {
+  const { homeFirst } = await import('../lib/stations.js');
+  const names = ['Europa Plus', 'Қазақ радиосы', 'Love Radio', 'Gakku FM', 'Radio Shalqar'];
+  assert.deepEqual(homeFirst(names.map((title) => ({ title, about: '' }))).map((s) => s.title), ['Қазақ радиосы', 'Gakku FM', 'Radio Shalqar', 'Europa Plus', 'Love Radio']);
+});

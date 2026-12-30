@@ -18,5 +18,6 @@ export function parseYouTube(text) {
   return /^[\w-]{5,64}$/.test(list ?? '') ? { list } : null;
 }
 
-export const embedUrl = ({ id, list }) =>
-  `https://www.youtube.com/embed/${id ? `${id}?` : `videoseries?list=${list}&`}autoplay=1&playsinline=1&rel=0`;
+// next — что играть дальше само, список номеров
+export const embedUrl = ({ id, list }, next = []) =>
+  `https://www.youtube.com/embed/${id ? `${id}?` : `videoseries?list=${list}&`}autoplay=1&playsinline=1&rel=0${id && next.length ? `&playlist=${next.join(',')}` : ''}`;

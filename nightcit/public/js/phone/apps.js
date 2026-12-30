@@ -161,7 +161,7 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
 
   // ---------- «Әндер»: музыка ----------
   const shelf = createShelf();
-  let tab = 'ours', songs = [], tube = null, tubes = [];
+  let tab = 'tube', songs = [], tube = null, tubes = [];
   const queue = () => (tab === 'mine' ? shelf.songs : SONGS);
   const radio = () => drive.radio;
   function playSong(song, list = queue()) {
@@ -174,9 +174,13 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
     const at = songs.findIndex((s) => s.id === radio().playing);
     if (songs.length) playSong(songs[(at + way + songs.length) % songs.length], songs);
   }
+  const after = (id) => { // за клипом идут следующие из списка
+    const at = tubes.findIndex((v) => v.id === id), ids = tubes.map((v) => v.id);
+    return at < 0 ? [] : [...ids.slice(at + 1), ...ids.slice(0, at)];
+  };
   function music() {
     const on = radio().track ? radio() : null, now = on && [...SONGS, ...shelf.songs].find((s) => s.id === on.playing), quiet = !on || on.paused;
-    const left = tube ? [el('div', { className: 'ph-tube' }, el('iframe', { src: embedUrl(tube), allow: 'autoplay; encrypted-media; picture-in-picture', allowFullscreen: true, title: tube.title })), el('p', { className: 'ph-hint', textContent: 'Видео с YouTube играет, пока открыт этот экран.' })]
+    const left = tube ? [el('div', { className: 'ph-tube' }, el('iframe', { src: embedUrl(tube, after(tube.id)), allow: 'autoplay; encrypted-media; picture-in-picture', allowFullscreen: true, title: tube.title })), el('p', { className: 'ph-hint', textContent: 'Клип с YouTube играет, пока открыт этот экран. За рулём слушайте радио или «Мои» песни.' })]
       : [el('div', { className: 'ph-cover', style: { '--h': now?.hue ?? 255 } }, icon('note')), el('b', { className: 'ph-song', textContent: now?.title ?? 'Выберите песню' }), el('small', { textContent: now?.artist ?? 'играет и в машине, когда телефон убран' }), el('div', { className: 'ph-time' }, el('i', { style: { width: `${(on?.at ?? 0) * 100}%` } })),
         el('div', { className: 'ph-keys' }, el('button', { type: 'button', ariaLabel: 'Предыдущая', on: () => step(-1) }, icon('prev', true)), el('button', { type: 'button', className: 'big', ariaLabel: quiet ? 'Играть' : 'Пауза', on: () => {
           if (!now) return playSong(queue()[0] ?? SONGS[0]);
@@ -185,14 +189,14 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
           drive.showRadio();
           music();
         } }, icon(quiet ? 'play' : 'pause', quiet)), el('button', { type: 'button', ariaLabel: 'Следующая', on: () => step(1) }, icon('next', true)))];
-    const tabs = el('div', { className: 'ph-tabs', role: 'tablist' }, [['ours', 'Әндер'], ['mine', 'Мои'], ['tube', 'YouTube']].map(([id, title]) => el('button', { type: 'button', role: 'tab', textContent: title, ariaSelected: String(tab === id), on: () => {
+    const tabs = el('div', { className: 'ph-tabs', role: 'tablist' }, [['tube', 'Хиттер'], ['ours', 'Биттер'], ['mine', 'Мои']].map(([id, title]) => el('button', { type: 'button', role: 'tab', textContent: title, ariaSelected: String(tab === id), on: () => {
       tab = id;
       music();
     } })), button('Радио ›', () => open('radio')));
     const row = (song, on, active, drop) => el('li', {}, el('button', { type: 'button', ariaPressed: String(active), on }, active && icon('note'), el('div', {}, el('b', { textContent: song.title }), el('small', { textContent: song.artist }))), drop && el('button', { type: 'button', className: 'ph-drop', ariaLabel: `Убрать «${song.title}»`, textContent: '✕', on: drop }));
     let list;
     if (tab === 'tube') {
-      const link = el('input', { placeholder: 'Ссылка на YouTube', autocomplete: 'off', ariaLabel: 'Ссылка на YouTube' });
+      const link = el('input', { placeholder: 'Своя ссылка на YouTube', autocomplete: 'off', ariaLabel: 'Ссылка на YouTube' });
       list = [el('form', { className: 'ph-write', onsubmit: (e) => {
         e.preventDefault();
         const found = parseYouTube(link.value.trim());
@@ -200,7 +204,7 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
         tube = { ...found, title: 'Видео по ссылке', artist: 'YouTube' };
         radio().pause();
         music();
-      } }, link, el('button', { type: 'submit', ariaLabel: 'Включить' }, icon('play', true))), el('ul', { className: 'ph-list' }, tubes.map((v) => row({ title: v.title, artist: 'YouTube' }, () => {
+      } }, link, el('button', { type: 'submit', ariaLabel: 'Включить' }, icon('play', true))), el('ul', { className: 'ph-list' }, tubes.map((v) => row({ title: v.title, artist: v.artist }, () => {
         tube = v;
         radio().pause();
         music();

@@ -4,6 +4,10 @@ const HOSTS = ['de1', 'de2', 'fi1', 'nl1', 'at1'].map((h) => `https://${h}.api.r
 const QUERY = '/json/stations/search?countrycode=KZ&hidebroken=true&order=clickcount&reverse=true&limit=150';
 const HOUR = 3600e3;
 
+// станции с казахской музыкой — в начале списка, порядок остальных не меняется
+const NATIVE = /қаз|qaz|kazak|казак|казах|шал[қк]ар|shal[qk]ar|ж[ұу]лдыз|z?h?uldyz|gakku|дала|dala|той|toi|домбыра|dombyra|нұр|nur\b|тәңір|tengri|айтыс|әуен|[әғқңөұүһі]/i;
+export const homeFirst = (list) => [...list.filter((s) => NATIVE.test(`${s.title} ${s.about}`)), ...list.filter((s) => !NATIVE.test(`${s.title} ${s.about}`))];
+
 const text = (s, max) => String(s ?? '').replace(/[<>\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 // в браузере играют только прямые потоки по https; повторы одной станции убираем
@@ -50,7 +54,7 @@ export function createStations({ get = fetch, check = plays, now = Date.now, log
         const found = res.ok ? pick(await res.json()) : [];
         if (!found.length) continue;
         const got = await sift(found, check);
-        if (got.length) list = got;
+        if (got.length) list = homeFirst(got);
         fresh = now() + HOUR;
         log(`радио: звучат ${got.length} из ${found.length} станций, ${host}`);
         return;

@@ -60,7 +60,7 @@ export async function openMedia(next) {
     return;
   }
   lists ??= await (await fetch('library/media.json')).json();
-  $('media-list').replaceChildren(...lists.music.map((item) => button(item.title, () => play(item))));
+  $('media-list').replaceChildren(...lists.music.map((item) => button([item.artist, item.title].filter(Boolean).join(' — '), () => play(item))));
 }
 
 export function closeMedia() {
