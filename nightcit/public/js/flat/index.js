@@ -4,18 +4,20 @@ import { tg } from '../money.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { grain } from '../kit.js';
 import { reflections } from '../props.js';
 import { EMPTY, HOMES, ROOM, SLOTS, classOfHome, owns, priceOf } from './rules.js';
 import { DOOR, EYES, SCALE, busy, layout, nearThing, place } from './plan.js';
 import { master } from '../volume.js';
+import { TONES, openings, shine, surface } from './surface.js';
 
 const $ = (id) => document.getElementById(id);
 const SHINY = /^(steel|steel_black|gold|chrome|gloss_white|lacquer|marble|marble_black|marble_vein|water|glass|glass_smoke|leather|leather_dark|screen|apple|tea)$/;
 const FLOORS = ['laminate', 'oak', 'concrete', 'marble'], TILE = [2.4, 1.2, 3, 1.2]; // сколько метров на картинку
+// части public/img/flat/photos.webp: слева, снизу, ширина, высота
+const PHOTOS = [[0, 0.5, 0.5, 0.5], [0, 0, 0.5, 0.5], [0.5, 0, 0.25, 1], [0.75, 0.5, 0.25, 0.5], [0.75, 0, 0.25, 0.5]];
 const LAMP = /^glow_(warm|white|led)$/;
 // как сдаёт застройщик: [обои или краска, пол, его цвет], насколько ниже висит свет
-const FINISH = [[0xf0e6cf, 0, 0xc9a878], [0xf0f2f6, 0, 0xd8c8b4], [0xcfd3da, 1, 0xa8968a], [0xe9edf6, 3, 0xffffff], [0xf2ecdf, 1, 0xffffff], [0xf3f0e6, 3, 0xf6eedc]], LOWER = [-0.3, 0, 0, 0, 0, 0];
+const FINISH = [[0xefe6d6, 0, 0xc4ae94], [0xf0efec, 0, 0xd6ccc0], [0xd3d2d0, 1, 0xb0a498], [0xe9edf6, 3, 0xffffff], [0xf2ecdf, 1, 0xdcd0c4], [0xf3f0e6, 3, 0xf6eedc]], LOWER = [-0.3, 0, 0, 0, 0, 0];
 export const ROOMS = [ROOM.x - ROOM.w / 2, ROOM.z - ROOM.d / 2, ROOM.x + ROOM.w / 2, ROOM.z + ROOM.d / 2];
 
 export function createFlat({ scene, camera, world, self, send, note, wallet, refit }) {
@@ -45,17 +47,21 @@ export function createFlat({ scene, camera, world, self, send, note, wallet, ref
       glows.push({ out, lamp: LAMP.test(m.name), full: { glow_fire: 1.25, glow_screen: 0.9 }[m.name] ?? 1.15 });
     } else if (m.name === 'screen_tv') {
       out = tv = new THREE.MeshBasicMaterial({ map: texture('../start.webp', false) });
+    } else if (m.name.startsWith('photo_')) {
+      out = new THREE.MeshLambertMaterial({ map: texture('photos.webp', false) });
     } else if (SHINY.test(m.name)) {
       out = m.clone();
-      Object.assign(out, { envMap: reflections, envMapIntensity: m.name.startsWith('glass') ? 0.22 : 0.75, vertexColors: true });
+      Object.assign(out, { envMap: reflections, envMapIntensity: m.name.startsWith('glass') ? 0.22 : /white|^marble/.test(m.name) ? 0.4 : 0.75, vertexColors: true });
+      if (TONES[m.name]) out.color.setHex(TONES[m.name]);
       shiny.push({ out, full: out.envMapIntensity });
       if (/^(steel|gold|chrome)/.test(m.name)) out.roughness = Math.max(out.roughness, 0.24);
       if (m.transparent) Object.assign(out, { depthWrite: false, side: THREE.DoubleSide });
     } else {
       out = new THREE.MeshLambertMaterial({ color: m.color, vertexColors: true, side: THREE.DoubleSide, transparent: m.transparent, opacity: m.opacity, depthWrite: !m.transparent });
+      if (TONES[m.name]) out.color.setHex(TONES[m.name]);
       if (m.name === 'wall') wall = out;
       else if (m.name === 'floor') floor = out;
-      else if (!m.transparent) grain(out);
+      if (!m.transparent) surface(out, m.name);
     }
     out.name = m.name;
     looks.set(m.name, out);
@@ -66,6 +72,16 @@ export function createFlat({ scene, camera, world, self, send, note, wallet, ref
     geo.computeBoundingBox();
     const { min, max } = geo.boundingBox, { position } = geo.attributes, uv = new Float32Array(position.count * 2);
     for (let i = 0; i < position.count; i++) uv.set([(position.getZ(i) - min.z) / (max.z - min.z), (position.getY(i) - min.y) / (max.y - min.y)], i * 2);
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
+  // снимок в раме: своя часть общей картинки; ширина — вдоль стены
+  function framed(geo, [left, low, wide, high]) {
+    geo.computeBoundingBox();
+    const { min, max } = geo.boundingBox, { position, normal } = geo.attributes, side = Math.abs(normal.getX(0)) > 0.5, uv = new Float32Array(position.count * 2);
+    for (let i = 0; i < position.count; i++) {
+      const u = side ? (position.getZ(i) - min.z) / (max.z - min.z) : (position.getX(i) - min.x) / (max.x - min.x), back = side ? normal.getX(0) > 0 : normal.getZ(0) < 0;
+      uv.set([left + wide * (back ? 1 - u : u), low + (high * (position.getY(i) - min.y)) / (max.y - min.y)], i * 2);
+    }
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   }
   // развёртка пола и стен по месту: пол сверху, стены — вдоль себя и вверх
@@ -160,7 +176,9 @@ void main() {
       inner.add(node);
       node.traverse((o) => {
         if (!o.isMesh) return;
+        const photo = o.material.name.match(/^photo_(\d)/)?.[1];
         o.material = look(o.material);
+        if (photo) framed(o.geometry, PHOTOS[photo]);
         if (/^(wall|floor|screen_tv)$/.test(o.material.name)) unwrap(o);
         if (o.material.transparent) o.renderOrder = 2;
       });
@@ -184,8 +202,10 @@ void main() {
     for (const node of shown) node.visible = false;
     shown = set.map((item, slot) => kit.get(`${SLOTS[slot].id}_${item}`)).filter(Boolean);
     for (const node of shown) node.visible = true;
-    shown.push(kit.get(`shell_${cls}`));
-    shown.at(-1).visible = true;
+    for (const part of ['shell', 'trim']) {
+      shown.push(kit.get(`${part}_${cls}`));
+      shown.at(-1).visible = true;
+    }
     const hung = kit.get(`lamp_${set[7]}`);
     hung.position.y = (hung.userData.y ??= hung.position.y) + LOWER[cls];
     plan = layout(set, cls);
@@ -199,6 +219,7 @@ void main() {
     floor.map.rotation = ground === 1 ? Math.PI / 4 : 0;
     floor.color.setHex(set[11] ? 0xffffff : tone);
     wall.needsUpdate = floor.needsUpdate = true;
+    openings(cls, ground);
   }
   // сильнее ламп мебель днём освещает окно: общий свет города внутри приглушён
   function light() {
@@ -207,6 +228,7 @@ void main() {
     for (const s of shiny) s.out.envMapIntensity = s.full * (0.12 + 0.3 * day + 0.6 * glow); // в темноте лак не светится
     world.dim((0.62 + 0.34 * day) * (0.42 + 0.58 * glow), 0.12);
     pane.uniforms.day.value = day;
+    shine(day, glow);
     pane.snow.color.setRGB(0.05 + 0.6 * day, 0.055 + 0.64 * day, 0.1 + 0.68 * day);
     pane.lid.color.setRGB(0.02 + 0.3 * day, 0.03 + 0.5 * day, 0.1 + 0.85 * day);
   }

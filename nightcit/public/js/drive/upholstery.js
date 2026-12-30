@@ -3,7 +3,7 @@ import * as THREE from 'three';
 
 const SIDE = 256;
 // карта: r, g — наклон поверхности, b — высота (в ямках темнее)
-function sheet(height) {
+export function sheet(height) {
   const h = new Float32Array(SIDE * SIDE), data = new Uint8Array(SIDE * SIDE * 4), at = (x, y) => h[((y + SIDE) % SIDE) * SIDE + ((x + SIDE) % SIDE)];
   height(h);
   for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
@@ -18,7 +18,7 @@ function sheet(height) {
   return t;
 }
 // кожа и мягкий пластик: ячейки неправильной формы с бороздками между ними
-function grain(cells, seed) {
+export function grain(cells, seed) {
   return (h) => {
     let s = seed;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), size = SIDE / cells, px = [], py = [];
@@ -36,7 +36,7 @@ function grain(cells, seed) {
     }
   };
 }
-const weave = (h) => {
+export const weave = (h) => {
   for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) {
     const u = x / 8, v = y / 8, over = (Math.floor(u) + Math.floor(v)) % 2;
     h[y * SIDE + x] = 0.35 + 0.65 * Math.abs(Math.sin((over ? u : v) * Math.PI)) * (0.7 + 0.3 * Math.abs(Math.sin((over ? v : u) * Math.PI)));

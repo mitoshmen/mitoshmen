@@ -1076,6 +1076,18 @@ def chair(kind):
                 rod('gold', (a * 0.21, b * 0.2, 0), (a * 0.15, b * 0.14, 0.4), 0.011)
 
 
+def setting(ring):
+    """Прибор: тарелка с бортом и цветным ободком, вилка, нож, салфетка."""
+    lathe('white', [(0.075, 0.003), (0.122, 0.014), (0.126, 0.018), (0.08, 0.009)], (0, 0, 0), 28)
+    lathe(ring, [(0.119, 0.0186), (0.124, 0.0188), (0.119, 0.0195)], (0, 0, 0), 28, caps=False)
+    rbox('steel', (0.014, 0.1, 0.003), (0.155, -0.045, 0.005), 0.001, 2)
+    rbox('steel', (0.018, 0.11, 0.002), (0.155, 0.06, 0.005), 0.001, 2)
+    rbox('steel', (0.012, 0.13, 0.003), (-0.16, -0.03, 0.007), 0.001, 2)
+    for k in (-1, 0, 1):
+        rbox('steel', (0.0035, 0.055, 0.002), (-0.16 + k * 0.006, 0.06, 0.007), 0.0008)
+    rbox(ring, (0.055, 0.17, 0.004), (-0.16, 0, 0.003), 0.001)
+
+
 def table(kind):
     x, y = 2.2, -0.6
     if kind == 1:
@@ -1087,7 +1099,9 @@ def table(kind):
             with place(x + a, y + b, t):
                 chair(1)
         for a, b in ((-0.4, -0.2), (0.4, -0.2), (-0.4, 0.2), (0.4, 0.2)):
-            lathe('gloss_white', [(0.06, 0), (0.12, 0.012), (0.122, 0.016), (0.06, 0.006)], (x + a, y + b, 0.758), 24)
+            with place(x + a, y + b, 0 if b < 0 else 180, 0.758):
+                rbox('linen', (0.42, 0.3, 0.003), (0, 0, 0.0015), 0.001)
+                setting('clay')
         vase(x, y, 0.758, 'terracotta', 0.2)
     elif kind == 2:
         lathe('marble', [(0.62, 0.72), (0.65, 0.73), (0.65, 0.745), (0.635, 0.755)], (x, y, 0), 48)
@@ -1101,7 +1115,8 @@ def table(kind):
             with place(x + math.cos(a) * 0.82, y + math.sin(a) * 0.82, math.degrees(a) - 90):
                 chair(2)
             px, py = x + math.cos(a) * 0.42, y + math.sin(a) * 0.42
-            lathe('gloss_white', [(0.06, 0), (0.125, 0.012), (0.128, 0.016), (0.06, 0.006)], (px, py, 0.756), 26)
+            with place(px, py, math.degrees(a) + 90, 0.756):
+                setting('grey_dark')
             lathe('glass', [(0.03, 0), (0.004, 0.006), (0.004, 0.08), (0.036, 0.12), (0.032, 0.19)], (x + math.cos(a + 0.45) * 0.42, y + math.sin(a + 0.45) * 0.42, 0.756), 14)
         vase(x, y, 0.756, 'gloss_white', 0.26, 7)
     else:  # дастархан: низкий стол, көрпе вокруг, самовар и баурсаки
@@ -1425,14 +1440,8 @@ def plants(kind):
 # ---------- на восточную стену у стола, середина y −1 ----------
 def decor(kind):
     with place(W - 0.005, -1.0, -90):  # лицом на запад
-        if kind == 1:  # горы на закате: слои
-            rbox('oak_dark', (1.5, 0.035, 0.95), (0, -0.018, 1.62), 0.006, 2)
-            rbox('sky_a', (1.42, 0.006, 0.87), (0, -0.036, 1.62), 0.001)
-            rbox('sky_b', (1.42, 0.006, 0.3), (0, -0.037, 1.9), 0.001)
-            ball('felt_cream', 0.09, (0.3, -0.04, 1.78), (1, 0.04, 1), 3)
-            for j, (m, base, amp) in enumerate((('snow', 1.68, 0.2), ('hill_a', 1.58, 0.17), ('hill_b', 1.46, 0.12), ('hill_c', 1.34, 0.08))):
-                top = [(-0.71 + i * 1.42 / 14, base + amp * (abs(math.sin(i * 1.7 + j * 2.2)) * 0.7 + (i * 0.37 % 1) * 0.3)) for i in range(15)]
-                sheet(m, [(-0.71, -0.043 - j * 0.004, 1.185)] + [(0.71, -0.043 - j * 0.004, 1.185)] + [(a, -0.043 - j * 0.004, z) for a, z in top[::-1]], False)
+        if kind == 1:  # большой снимок ночного города с подсветкой
+            photo(1, 0, 0, 0, 1.62, 1.6, 0.86, 'steel_black', 0.06, lamp=True)
         elif kind == 2:  # домбыра на панели с орнаментом
             rbox('walnut', (1.5, 0.03, 1.5), (0, -0.015, 1.55), 0.01, 2)
             for line in horns(1.34, 12):
@@ -1476,6 +1485,126 @@ def decor(kind):
 soft_light = dict(rays=26, reach=0.9, floor=0.0, strength=0.7)
 only = set(sys.argv[2:])
 DRAFT = 'DRAFT' in os.environ  # без запечённых теней: быстро посмотреть форму
+# ---------- декор стен и пола по классам: чтобы не было голых углов ----------
+def photo(cell, x, y, turn, z, wide, high, edge='steel_black', mat_=0.05, lamp=False):
+    """Снимок города в раме с паспарту; картинку на место кладёт игра (public/img/flat/photos.webp, вид photo_<часть>)."""
+    with place(x, y, turn):
+        for s in (-1, 1):
+            rbox(edge, (0.022, 0.03, high + 0.022), (s * wide / 2, -0.015, z), 0.004, 2)
+            rbox(edge, (wide + 0.022, 0.03, 0.022), (0, -0.015, z + s * high / 2), 0.004, 2)
+        rbox('snow', (wide, 0.01, high), (0, -0.008, z), 0.001)
+        a, b = wide / 2 - mat_, high / 2 - mat_
+        sheet(f'photo_{cell}', [(-a, -0.0145, z - b), (a, -0.0145, z - b), (a, -0.0145, z + b), (-a, -0.0145, z + b)], False)
+        if lamp:
+            tube('gold', [(0, -0.01, z + high / 2 + 0.05), (0, -0.1, z + high / 2 + 0.1), (0, -0.16, z + high / 2 + 0.06)], 0.007, 8)
+            rod('gold', (-0.14, -0.16, z + high / 2 + 0.05), (0.14, -0.16, z + high / 2 + 0.05), 0.016, 12)
+            rod('glow_warm', (-0.12, -0.16, z + high / 2 + 0.038), (0.12, -0.16, z + high / 2 + 0.038), 0.009, 8)
+
+
+def moulding(x, y, turn, z0, z1, wide, material='white', w=0.028):
+    """Рамка из лепнины на стене."""
+    with place(x, y, turn):
+        for s in (-1, 1):
+            rbox(material, (w, 0.018, z1 - z0), (s * (wide - w) / 2, -0.008, (z0 + z1) / 2), 0.006, 2)
+        for z in (z0 + w / 2, z1 - w / 2):
+            rbox(material, (wide, 0.018, w), (0, -0.008, z), 0.006, 2)
+
+
+def sconce(x, y, turn, z, metal='gold'):
+    with place(x, y, turn):
+        lathe(metal, [(0.05, 0), (0.05, 0.012), (0.02, 0.02)], (0, 0, z), 20, rot=(math.pi / 2, 0, 0))
+        tube(metal, [(0, -0.01, z), (0, -0.09, z), (0, -0.1, z + 0.04)], 0.008, 8)
+        lamp_shade('linen', 0.065, 0.045, 0.13, (0, -0.1, z + 0.03))
+
+
+def runner(x, y, wide, long, ground, edge, tassel=True, sign=None):
+    rbox(ground, (wide, long, 0.012), (x, y, 0.007), 0.004)
+    for s in (-1, 1):
+        rbox(edge, (0.05, long - 0.16, 0.003), (x + s * (wide / 2 - 0.12), y, 0.0138), 0.001)
+        rbox(edge, (wide - 0.19, 0.05, 0.003), (x, y + s * (long / 2 - 0.12), 0.0138), 0.001)
+        if tassel:
+            for i in range(round(long / 0.05)):
+                rbox('fluff', (0.055, 0.012, 0.004), (x + s * (wide / 2 + 0.025), y - long / 2 + 0.03 + i * 0.05, 0.004), 0.001)
+    if sign:
+        for k in (-1, 0, 1):
+            for line in horns(0.62, 9):
+                ribbon(sign, [(p + k * 0.68, q) for p, q in line], 0.04, 0.0142, 0.001, lambda p, q, h: (x + p, y + q - 0.31, h), (0, 0, 1))
+
+
+def console(x, y, turn, top, legs, long=1.1):
+    with place(x, y, turn):
+        rbox(top, (long, 0.3, 0.03), (0, -0.16, 0.8), 0.008, 2)
+        rbox(top, (long - 0.08, 0.26, 0.02), (0, -0.16, 0.22), 0.006, 2)
+        for s in (-1, 1):
+            for v in (-0.29, -0.03):
+                rbox(legs, (0.022, 0.022, 0.79), (s * (long / 2 - 0.03), v, 0.395), 0.003)
+        lathe('white', [(0.05, 0), (0.09, 0.06), (0.095, 0.12), (0.05, 0.2), (0.022, 0.24), (0.022, 0.27)], (-long / 2 + 0.2, -0.16, 0.815), 22, )
+        lamp_shade('linen', 0.15, 0.1, 0.2, (-long / 2 + 0.2, -0.16, 1.08))
+        for i, (m, w) in enumerate((('book_c', 0.26), ('book_b', 0.23), ('clay', 0.2))):
+            rbox(m, (w, 0.18, 0.03), (0.12, -0.16, 0.832 + i * 0.031), 0.004, 2)
+        ball('gold', 0.045, (0.12, -0.16, 0.95), sub=3)
+        vase(long / 2 - 0.16, -0.16, 0.815, 'black', 0.2, 6)
+        for s in (-0.27, 0.12):
+            soft('basket', (0.34, 0.24, 0.22), (s, -0.16, 0.34), 7, 4)
+
+
+def trim(cls):
+    west, east, south, part = -W + 0.002, W - 0.002, -D + 0.002, -2.138
+    narrow = (-2.66, -1.498, 180)  # простенок у гардероба, лицом к окну
+    if cls == 0:
+        photo(0, part, 1.32, 90, 1.62, 1.1, 0.6, 'oak')
+        console(part + 0.002, 1.32, 90, 'oak', 'steel_black')
+        photo(3, west, 1.45, 90, 1.62, 0.46, 0.46, 'oak', 0.04)
+        photo(4, west, 2.05, 90, 1.62, 0.46, 0.46, 'oak', 0.04)
+        photo(2, *narrow, 1.55, 0.42, 0.78, 'oak', 0.04)
+        runner(-0.75, -0.55, 2.3, 1.35, 'linen', 'grey')
+    elif cls == 1:
+        photo(0, west, 1.75, 90, 1.95, 1.5, 0.8, 'steel_black')
+        for y, w in ((-0.25, 0.95), (1.75, 2.7), (3.65, 0.85)):
+            moulding(west, y, 90, 0.35 if w < 1 else 1.4, 2.6, w)
+        for y in (-3.05, 0.35):
+            moulding(east, y, -90, 0.35, 2.6, 0.8)
+        moulding(1.15, south, 180, 0.35, 0.9, 0.95)
+        photo(2, *narrow, 1.55, 0.5, 0.95, 'steel_black')
+        runner(-0.75, -0.55, 2.3, 1.45, 'sand', 'linen')
+        for x in (-1.78, -0.82):
+            sconce(x, south, 180, 1.85, 'steel_black')
+    elif cls == 2:
+        photo(2, *narrow, 1.55, 0.5, 0.95, 'steel_black', lamp=True)
+        runner(-0.7, -0.55, 2.4, 1.5, 'grey', 'grey_dark', False)
+        for x in (-1.78, -0.82):
+            sconce(x, south, 180, 1.85)
+        for i in range(12):
+            rbox('walnut', (0.045, 0.03, H - 0.16), (0.68 + i * 0.086, -D + 0.016, (H - 0.16) / 2), 0.004)
+    elif cls == 3:
+        photo(2, *narrow, 1.55, 0.5, 0.95, 'gold', lamp=True)
+        runner(-0.7, -0.55, 2.4, 1.5, 'snow', 'sand', False)
+        for x in (-1.78, -0.82):
+            sconce(x, south, 180, 1.85)
+        for y in (0.35,):
+            moulding(east, y, -90, 0.3, 2.65, 0.8, 'gold', 0.012)
+    elif cls == 4:
+        photo(0, west, 1.75, 90, 1.9, 1.5, 0.8, 'oak_dark')
+        photo(3, *narrow, 1.75, 0.46, 0.46, 'oak_dark', 0.04)
+        photo(4, *narrow, 1.22, 0.46, 0.46, 'oak_dark', 0.04)
+        runner(-0.75, -0.55, 2.4, 1.4, 'felt_red', 'felt_cream', True, 'felt_cream')
+        for x in (-1.78, -0.82):
+            sconce(x, south, 180, 1.85, 'steel_black')
+        for x, y, h in ((-1.55, 2.3, 0.42), (-1.62, 2.5, 0.3)):  # дрова у камина
+            for k in range(6):
+                rod('oak_dark', (x - 0.3, y + (k % 3) * 0.11, 0.06 + (k // 3) * 0.1), (x + 0.05, y + (k % 3) * 0.11, 0.06 + (k // 3) * 0.1), 0.05, 9)
+            break
+    else:
+        photo(2, *narrow, 1.55, 0.5, 0.95, 'gold', lamp=True)
+        for y in (0.35,):
+            moulding(east, y, -90, 0.35, 2.75, 0.85, 'gold', 0.018)
+            sconce(east, y, -90, 1.8)
+
+
+for i in range(5):
+    mat(f'photo_{i}', (150 + i * 9, 140, 130 - i * 8), 0.5)
+
+
 def make(name, fn, *args, **light):
     if only and name not in only:
         return
@@ -1487,6 +1616,7 @@ def make(name, fn, *args, **light):
 make('room', room, reach=1.3, strength=0.55, floor=None)
 for i in range(6):
     make(f'shell_{i}', shell, i, reach=1.1, strength=0.5, floor=None, rays=8 if i == 4 else 14)
+    make(f'trim_{i}', trim, i, reach=0.6, strength=0.45, floor=None, rays=14)
 for i in (1, 2, 3):
     make(f'sofa_{i}', sofa, i)
     make(f'tv_{i}', tv, i)
