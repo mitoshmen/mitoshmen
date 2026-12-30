@@ -22,19 +22,35 @@ test('газ разгоняет, коробка переключает пере�
   assert.ok(car.z > 100 && Math.abs(car.x) < 1e-6);
 });
 
-test('тормоз останавливает; если держать дальше, рычаг сам переходит в R, газ — снова вперёд', () => {
+test('тормоз только останавливает: сколько ни держи, назад машина не едет; назад — R и газ', () => {
   const car = run(createCar('tulpar'), { gas: 1 }, 4);
   let t = 0;
   for (; car.speed > 0 && t < 5; t += 1 / 60) step(car, { brake: 1 }, 1 / 60);
   assert.ok(t < 2.5, `тормозил ${t} с`);
-  run(car, { brake: 1 }, 0.3);
-  assert.ok(Math.abs(car.speed) < 0.5 && lever(car) === 'D', 'коротким нажатием назад не поедем');
-  run(car, { brake: 1 }, 0.9);
-  assert.ok(car.speed < -1 && car.gear === -1 && lever(car) === 'R', `через 1,2 с ${car.speed}`);
-  run(car, { brake: 1 }, 5);
-  assert.ok(kmh(car) > -45);
+  const { z } = car;
+  run(car, { brake: 1 }, 8);
+  assert.ok(car.speed === 0 && car.z === z && lever(car) === 'D', `${car.speed}`);
+  assert.equal(shift(car, 'R'), null);
+  run(car, { brake: 1 }, 2);
+  assert.equal(car.speed, 0, 'и в R тормоз держит');
+  run(car, { gas: 1 }, 2);
+  assert.ok(car.speed < -1 && car.gear === -1);
+  run(car, { brake: 1 }, 2);
+  assert.equal(car.speed, 0);
+  shift(car, 'D');
   run(car, { gas: 1 }, 1.5);
   assert.ok(car.speed > 1 && car.gear > 0);
+});
+
+test('машины набирают сотню и упираются в потолок, как по паспорту', () => {
+  for (const [kind, { sprint, top }] of Object.entries(CARS)) {
+    const car = createCar(kind);
+    let t = 0;
+    for (; kmh(car) < 100 && t < 40; t += 1 / 60) step(car, { gas: 1 }, 1 / 60);
+    assert.ok(Math.abs(t - sprint) < 0.3, `${kind}: ${t.toFixed(1)} с вместо ${sprint}`);
+    run(car, { gas: 1 }, 90);
+    assert.ok(kmh(car) <= top + 0.5 && kmh(car) > top - 12, `${kind}: ${kmh(car).toFixed(0)} км/ч вместо ${top}`);
+  }
 });
 
 test('рычаг: в R газ везёт назад, а тормоз тормозит; в N мотор крутится, машина катится', () => {
@@ -154,7 +170,8 @@ test('внедорожник идёт по целине и в гору, седа
   assert.ok(go('sorokovka', { grade: 0.4 }).speed <= 0.5, 'в гору седан не едет');
   const car = go('sorokovka', { deep: 1 });
   assert.ok(car.dug > 0.6 && car.speed < 1);
-  run(car, { brake: 1 }, 4, { offroad: true, deep: 1, ice: 0.8 });
+  shift(car, 'R');
+  run(car, { gas: 1 }, 4, { offroad: true, deep: 1, ice: 0.8 });
   assert.ok(car.dug < 0.2 && car.speed < -1.5, 'назад выезжает');
 });
 

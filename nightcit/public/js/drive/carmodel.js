@@ -1,4 +1,6 @@
 // Машина на экране: кузов из Blender, колёса, фары, поворотники, номер и тень
+import { createDriver } from './driver.js';
+import { dayInside, upholster } from './upholstery.js';
 import * as THREE from 'three';
 import { crumple, dimCards } from './crumple.js';
 import { CRACK } from './glass.js';
@@ -225,41 +227,68 @@ export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind]
 // салон: приборы и карта — живые холсты, цвет кожи — как у машины
 const HIDES = { qulan: 0x2b2b30, qaisar: 0x2a2522, altai: 0x17171a, tulpar: 0x6b4a34, malibu: 0x8a5a34, bestik: 0x2a1416, ikspyat: 0x8a6a48, dvadtsatka: 0x6a675f, nexia: 0x55585c, akcent: 0x4a4d52, sorokovka: 0x80786c, oktasha: 0x2c2f35, chetverka: 0x3a3a3f };
 const AMBER = { glow_amber: [0xff7426, 2.2], glow_red: [0xff2410, 2.4] };
-// у салонов из открытых моделей цвет лежит в вершинах: и своя подсветка берётся оттуда же
-const dayInside = { value: 1 }; // ночью салон темнее, чтобы светились приборы
-function selfLit(source) {
-  const k = `${source.name}:lit`;
-  if (!cache.has(k)) {
-    const m = Object.assign(source.clone(), { side: THREE.DoubleSide, forceSinglePass: true });
-    m.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = (diffuseColor.rgb * 0.6 + 0.009) * dayInside;').replace('void main() {', 'uniform float dayInside;\nvoid main() {'); shader.uniforms.dayInside = dayInside; };
-    m.customProgramCacheKey = () => 'cab';
-    cache.set(k, m);
+// Деталь салона готовится один раз: сжатые координаты → метры, по ним ложится рисунок обивки.
+// empty — убрать обрезки кресла там, где сидит сам водитель: они торчали бы перед глазами
+function settled(name, empty = false) {
+  const kit = kits.get(name);
+  if (kit.userData.settled) return kit.clone();
+  const p = new THREE.Vector3(), turn = new THREE.Matrix3(), meshes = [];
+  kit.updateMatrixWorld(true);
+  kit.traverse((o) => o.isMesh && meshes.push(o));
+  for (const o of meshes) {
+    const { position, normal } = o.geometry.attributes, n = position.count, at = new Float32Array(n * 3), way = new Float32Array(n * 3), inside = new Uint8Array(n);
+    turn.getNormalMatrix(o.matrixWorld);
+    for (let i = 0; i < n; i++) {
+      p.fromBufferAttribute(position, i).applyMatrix4(o.matrixWorld).toArray(at, i * 3);
+      inside[i] = Math.abs(p.x) < 0.31 && p.y < 0.1 && (p.z < 0 ? p.y > -0.8 && p.z > -1.05 : p.z < 0.33 && p.y > -0.6);
+      p.fromBufferAttribute(normal, i).applyMatrix3(turn).normalize().toArray(way, i * 3);
+    }
+    o.geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
+    o.geometry.setAttribute('normal', new THREE.BufferAttribute(way, 3));
+    if (empty && !/^(screen_|seat$)/.test(o.material.name)) {
+      const idx = o.geometry.index.array, keep = [];
+      for (let i = 0; i < idx.length; i += 3) if (!inside[idx[i]] && !inside[idx[i + 1]] && !inside[idx[i + 2]]) keep.push(idx[i], idx[i + 1], idx[i + 2]);
+      if (keep.length < idx.length) o.geometry.setIndex(keep);
+    }
+    o.geometry.computeBoundingBox();
+    o.geometry.computeBoundingSphere();
   }
-  return cache.get(k);
+  kit.traverse((o) => {
+    o.position.set(0, 0, 0);
+    o.quaternion.identity();
+    o.scale.setScalar(1);
+  });
+  kit.userData.settled = true;
+  return kit.clone();
 }
-export async function makeCockpit(kind, dials, map, radio, mirrors) {
-  const { cabin } = CARS[kind], { drop, tilt: lean, tree: hung } = CABINS[cabin], classic = cabin === 'classic', name = { modern: 'cockpit' }[cabin] ?? `cockpit_${cabin}`, lights = [];
-  await Promise.all([load(`cabins/${cabin}`), load('cabins/mirrors')]);
+export async function makeCockpit(kind, { dials, media, radio, phone }, mirrors, tints) {
+  const { cabin } = CARS[kind], { drop, tilt: lean, tree: hung, phone: hold } = CABINS[cabin], classic = cabin === 'classic', name = { modern: 'cockpit' }[cabin] ?? `cockpit_${cabin}`, lights = [];
+  await Promise.all([load(`cabins/${cabin}`), load('cabins/mirrors'), load('cabins/driver')]);
   const root = new THREE.Group(), wheel = new THREE.Group(), tilt = new THREE.Group();
-  root.add(kits.get(name).clone());
-  wheel.add(kits.get(name.replace('cockpit', 'steering')).clone());
+  root.add(settled(name, true));
+  wheel.add(settled(name.replace('cockpit', 'steering')));
   tilt.position.set(0, -drop, 0.52);
   tilt.rotation.x = -lean;
   root.add(tilt.add(wheel));
+  const driver = createDriver({ kit: (n) => settled(n), root, tilt, steering: wheel, ...tints });
+  // телефон в держателе справа от руля, экраном к водителю
+  const mount = new THREE.Group().add(settled('phone'));
+  mount.position.set(...(hold ?? [-0.285, -0.235, 0.6]));
+  mount.lookAt(0, 0, 0);
+  mount.rotateY(Math.PI);
+  root.add(mount);
+  const looks = new Map(); // одна отделка на всё, что ею обтянуто
   root.traverse((o) => {
     if (!o.isMesh) return;
     const { name } = o.material;
-    if (name === 'seat') o.material = Object.assign(o.material.clone(), { color: new THREE.Color(HIDES[kind] ?? 0x222226) });
-    if (/^cab_/.test(name)) o.material = selfLit(o.material);
-    else if (o.material.emissive && o.material.color.g < 0.4 && !/^screen_/.test(name)) { // мягкая подсветка: ночью салон не должен пропадать
-      o.material = o.material.clone();
-      o.material.emissive.copy(o.material.color);
-      o.material.emissiveIntensity = classic ? 0.16 : 0.8;
-    }
-    if (classic && /^(dash_|lining_black|button|piano|under)/.test(name)) { // пластик почти чёрный
-      o.material = o.material.clone();
-      o.material.color.multiplyScalar(0.5);
-    }
+    if (looks.has(name)) return void (o.material = looks.get(name));
+    if (AMBER[name] || /^screen_/.test(name) || !o.material.emissive || o.userData.person) return dressUp(o, name);
+    const m = Object.assign(o.material.clone(), /^cab_/.test(name) ? { side: THREE.DoubleSide, forceSinglePass: true } : {});
+    if (name === 'seat') m.color.set(HIDES[kind] ?? 0x222226);
+    if (classic && /^(dash_|lining_black|button|piano|under)/.test(name)) m.color.multiplyScalar(0.5); // пластик почти чёрный
+    looks.set(name, (o.material = upholster(m, name)));
+  });
+  function dressUp(o, name) {
     if (AMBER[name]) {
       o.material = o.material.clone();
       o.material.emissive.set(AMBER[name][0]);
@@ -267,8 +296,9 @@ export async function makeCockpit(kind, dials, map, radio, mirrors) {
     }
     if (name === 'screen_dash') o.material = new THREE.MeshBasicMaterial({ map: dials, toneMapped: false });
     if (name === 'screen_radio') o.material = new THREE.MeshBasicMaterial({ map: radio, toneMapped: false });
-    if (name === 'screen_map') o.material = new THREE.MeshBasicMaterial({ map, toneMapped: false });
-  });
+    if (name === 'screen_map') o.material = new THREE.MeshBasicMaterial({ map: media, toneMapped: false });
+    if (name === 'screen_phone') o.material = new THREE.MeshBasicMaterial({ map: phone, toneMapped: false });
+  }
   mirrors.hang(root, { left: kits.get('mirror_left').clone(), right: kits.get('mirror_right').clone(), mid: kits.get('mirror_mid').clone() });
   // ёлочка качается: x — вперёд-назад, z — вбок
   const tree = hung ? new THREE.Group().add(kits.get('freshener').clone()) : null, sway = { x: 0, z: 0, vx: 0, vz: 0 };
@@ -277,7 +307,7 @@ export async function makeCockpit(kind, dials, map, radio, mirrors) {
     mirrors.pin(tree);
   }
   return {
-    root, wheel,
+    root, wheel, driver,
     // lit — горит подсветка; ahead, aside — ускорение машины в м/с²
     live(dt, lit, ahead = 0, aside = 0) {
       for (const [m, power] of lights) m.emissiveIntensity = lit ? power : 0;

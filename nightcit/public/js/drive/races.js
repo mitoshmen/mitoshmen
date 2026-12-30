@@ -5,10 +5,10 @@ export const RACES = {
   ring: { title: 'Круг по Аль-Фараби', text: '4,4 км: Аль-Фараби, Розыбакиева, Ходжанова, Жарокова', prize: 6_000, limit: 420 },
   drift: { title: 'Дрифт вокруг квартала', text: 'Кто наберёт больше очков за круг по центру', prize: 3_500, limit: 150, points: true },
 };
-export const RIVALS = [ // боты на свободные места: от спокойного до быстрого
-  { name: 'Бот Серік', kind: 'nexia', color: 0x8c1020, power: 5, top: 42, grip: 3.6, points: [500, 1100] },
-  { name: 'Бот Әлия', kind: 'tseshka', color: 0xe9ecf2, power: 7, top: 52, grip: 4.4, points: [1000, 2000] },
-  { name: 'Бот Тимур', kind: 'semerka', color: 0x1d4fa8, power: 9.6, top: 60, grip: 5.4, points: [1800, 3200] },
+export const RIVALS = [ // боты на свободные места: от спокойного до быстрого; power и top — как у настоящей машины (physics.js)
+  { name: 'Бот Серік', kind: 'nexia', color: 0x8c1020, power: 2.4, top: 47, grip: 3.6, points: [500, 1100] },
+  { name: 'Бот Әлия', kind: 'tseshka', color: 0xe9ecf2, power: 3.2, top: 62, grip: 4.4, points: [1000, 2000] },
+  { name: 'Бот Тимур', kind: 'semerka', color: 0x1d4fa8, power: 5.4, top: 69, grip: 5.4, points: [1800, 3200] },
 ];
 // под каким именем рекорд лежит в кошельке: трассы в городах разные
 export const bestKey = (id, town = 'almaty') => (town === 'almaty' ? id : `${id}-${town}`);

@@ -65,6 +65,9 @@ function paint(look, part, material) {
   return null;
 }
 
+// руки водителя в салоне: кожа и рукав того же цвета, что на улице
+export const armTints = (look) => ({ skin: SKIN[look.skin] ?? SKIN[0], cloth: paint(look, '', look.outfit === 2 ? 'cloth' : 'puff').getHex() });
+
 // street — для улиц Алматы: рост как у людей рядом с машинами, зимняя одежда; warm — тепло, пуховик и шапка не нужны
 export function makeAvatar(name, look, { street = false, warm = false } = {}) {
   const source = models[look.g] ?? models[0];

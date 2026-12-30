@@ -1,5 +1,5 @@
 // Полиция: что считается нарушением, кто его видел, погоня, поиск, перекрытие улицы и остановка. Без графики, проверяется в Node.
-import { createCar, patrolOf, slide, step } from './physics.js';
+import { createCar, patrolOf, shift, slide, step } from './physics.js';
 
 export const DEEDS = { speed: 'Превышение скорости', drift: 'Дрифт в городе', red: 'Проезд на красный', crash: 'Авария', ram: 'Таран патруля', wanted: 'Машина в розыске', flee: 'Неподчинение патрулю' };
 export const STARS = 5;
@@ -156,7 +156,7 @@ export function createPolice(city, random = Math.random) {
       cap = Math.min(plan(i, u, 20 + (u.speed * u.speed) / (2 * STOP)), Math.max(pace, goal?.v ?? 0, 14) + 7 + Math.min(12, u.far * 0.05));
       if (mode === 'search') cap = i >= stop && Math.hypot(goal.x - u.x, goal.z - u.z) < 10 ? 0 : Math.min(cap, 16);
     }
-    const input = { gas: 0, brake: 0, steer: 0, fine: true, quick: true };
+    const input = { gas: 0, brake: 0, steer: 0, fine: true };
     if (goal && !u.out) {
       let err = wrap(Math.atan2(goal.x - u.x, goal.z - u.z) - u.heading);
       // чужую машину впереди объезжаем с той стороны, где свободнее
@@ -172,7 +172,7 @@ export function createPolice(city, random = Math.random) {
       u.stuck = Math.abs(u.speed) < 0.9 && want > 3 ? u.stuck + dt : 0;
       if (u.stuck > 1.2) [u.reverse, u.stuck] = [1.3, 0];
       u.reverse = Math.max(0, u.reverse - dt);
-      if (u.reverse) Object.assign(input, { brake: 1, steer: clamp(err * 2, -1, 1) });
+      if (u.reverse) Object.assign(input, { gas: 1, steer: clamp(err * 2, -1, 1) });
       else {
         input.steer = clamp(-err * 2.2, -1, 1);
         // газ и тормоз плавные: ровно столько, сколько не хватает до нужной скорости
@@ -181,6 +181,7 @@ export function createPolice(city, random = Math.random) {
         else if (need < -1.2) input.brake = Math.min(u.far < 11 ? 0.8 : 0.55, -need * 0.08);
       }
     } else input.brake = u.speed > 0.3 ? 0.6 : 0;
+    shift(u, u.reverse && !u.out ? 'R' : 'D');
     if (!input.gas && !u.reverse && Math.abs(u.speed) <= 0.35) [input.brake, u.speed] = [0, 0];
     for (let left = Math.min(dt, 0.1); left > 1e-4; left -= 1 / 30) step(u, input, Math.min(left, 1 / 30), { weak: u.far > 90 ? 1.25 : 1, offroad: !u.block && Math.abs(u.y) < 0.4 && city.roadAt(u.x, u.z).gap > 2.5 && !city.paved(u.x, u.z) }); // и патрульный седан в поле вязнет
     if (u.y > -2) {
@@ -278,7 +279,7 @@ export function createPolice(city, random = Math.random) {
           events.push({ type: 'lost' });
         }
         // остановился, патруль рядом — приехали
-        const caught = pace < 1.3 && units.some((u) => u.far < 11 && !u.out);
+        const caught = pace < 1.3 && units.some((u) => u.far < 11 && !u.out && Math.abs((u.y ?? 0) - (me.y ?? 0)) < 5);
         hold = caught ? hold + dt : Math.max(0, hold - dt * 2);
         if (hold > 1.7) {
           finish('stopped', time);

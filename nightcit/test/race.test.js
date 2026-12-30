@@ -49,7 +49,7 @@ test('бот: с места, без рывков, быстрый быстрее,
       assert.equal(p.at(-5).v, 0);
       for (let s = 0; s < p.finish / 1000 + 30; s += 0.1) {
         const now = p.at(s);
-        assert.ok(Math.hypot(now.x - last.x, now.z - last.z) < 7.5 && now.v < 61);
+        assert.ok(Math.hypot(now.x - last.x, now.z - last.z) < 8 && now.v < 70);
         last = now;
       }
       assert.ok(last.v < 1, 'после финиша останавливается');

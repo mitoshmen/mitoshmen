@@ -8,7 +8,7 @@ import { SERVICES, nearest } from './services.js';
 import { TOWN, TOWNS } from './towns.js';
 
 const $ = (id) => document.getElementById(id);
-const ARROWS = { left: 'M30 40V22H14M20 13l-9 9 9 9', right: 'M18 40V22h16M28 13l9 9-9 9', back: 'M32 40V20a9 9 0 0 0-18 0v14M7 27l7 8 7-8', straight: 'M24 41V9M14 18 24 8l10 10', arrive: 'M24 42S38 28 38 18a14 14 0 1 0-28 0c0 10 14 24 14 24ZM24 22a4 4 0 1 0 0-8 4 4 0 0 0 0 8' };
+export const ARROWS = { left: 'M30 40V22H14M20 13l-9 9 9 9', right: 'M18 40V22h16M28 13l9 9-9 9', back: 'M32 40V20a9 9 0 0 0-18 0v14M7 27l7 8 7-8', straight: 'M24 41V9M14 18 24 8l10 10', arrive: 'M24 42S38 28 38 18a14 14 0 1 0-28 0c0 10 14 24 14 24ZM24 22a4 4 0 1 0 0-8 4 4 0 0 0 0 8' };
 
 const HEAT = ['#2f8bff', '#ffb01c', '#ff3d32'];
 const DO = { left: 'Налево', right: 'Направо', back: 'Разворот', straight: 'Прямо', arrive: 'Вы на месте' };
@@ -229,12 +229,13 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
       heavy = null;
     }
   }
-  let drawn = '';
+  let drawn = '', hint = null; // hint — то же самое для телефона в салоне
   function show(step, next, away, left) {
     const name = city.names[step.road.name] ?? '', use = away < 420 ? lanes(step) : [], then = next && next.s - step.s < 180 ? next : null, rest = (route.time * left) / route.len;
     $('nav-left').textContent = meters(away);
     $('nav-clock').textContent = clock(rest);
     $('nav-eta').textContent = `${lasts(Math.max(1, Math.round(rest / 60)))} · ${meters(left)}`;
+    hint = { kind: step.kind, away: meters(away), name: step.kind === 'arrive' ? target.title : name || DO[step.kind], clock: clock(rest), left: `${lasts(Math.max(1, Math.round(rest / 60)))} · ${meters(left)}` };
     $('nav-dot').style.left = `${Math.min(100, (at.s / route.len) * 100)}%`;
     const key = `${step.s}:${use.length}:${then?.s}`;
     if (key === drawn) return;
@@ -514,5 +515,6 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
     get route() { return route; },
     get from() { return at.i; },
     get target() { return target; },
+    get hint() { return route ? hint : null; },
   };
 }

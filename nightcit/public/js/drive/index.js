@@ -38,9 +38,10 @@ import { sheen } from './shine.js';
 import { light as town0 } from './houses.js';
 import { createDash } from './dash.js';
 import { CABINS } from './cabins.js';
+import { createMedia, createPhone } from './phone.js';
 import { lacquer } from './lacquer.js';
 import { air } from './season.js';
-import { createClimate } from './climate.js';
+import { createClimate, degrees } from './climate.js';
 import { slippery } from '../weather.js';
 import { dressTrees, slimTrees } from './trees.js';
 import { createGlass } from './glass.js';
@@ -62,7 +63,7 @@ import { COLLEGE } from '../college/plan.js';
 import { HILL } from '../koktobe/plan.js';
 import { GATE } from '../tau/plan.js';
 import { createSign } from '../tau/sign.js';
-import { BAG, avatarsReady, makeAvatar, stride, wear } from '../avatar.js';
+import { BAG, armTints, avatarsReady, makeAvatar, stride, wear } from '../avatar.js';
 import { REACH, createWalk, doors, nearCar } from './walk.js';
 import { createJobs } from './jobs.js';
 import { createTuner } from './tuner.js';
@@ -98,7 +99,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   let wreck = null;
   const residents = { list: [], own: null }; // кто где живёт: приходит раньше, чем загрузится город
   let homes = null, service = null;
-  let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, cabinLive, headlights, view2d, guide, sergek, people, pressed = 0;
+  let city = null, signals, streets, traffic, sky, fx, me, rig, cockpit, wheelView, driver, cabinLive, headlights, view2d, guide, sergek, people, pressed = 0;
   let police = null, patrols = null, voice = null, lean = 0, walls = 0, above = 0, lampMap, gateSign = null, sky2 = null, party = null, gust = 0.6, clockNow = 0;
   let rails = null, ride = null; // трамвай и поездка в нём: { n — номер трамвая, at — место, want — просит выйти }
   const walk = createWalk(), here = () => (walk.on ? walk.body : me); // где сам игрок: в машине или пешком
@@ -130,9 +131,9 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   const hours = (time) => realHours(time) + shift;
   const hour = () => hours(seconds()) % 24;
   const dashCanvas = $('dash'), dash = createDash(dashCanvas);
-  const mapCanvas = Object.assign(document.createElement('canvas'), { width: 512, height: 228 });
+  const phone = createPhone(() => view2d), media = createMedia(); // телефон в держателе и штатный экран
   const live = (canvas) => Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace, flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, anisotropy: 4 });
-  const dialsTexture = live(dash.inside), mapTexture = live(mapCanvas), radioTexture = live(dash.radio.canvas);
+  const dialsTexture = live(dash.inside), phoneTexture = live(phone.canvas), mediaTexture = live(media.canvas), radioTexture = live(dash.radio.canvas);
   let dialsWide = 0;
   let thrift = 0; // на сколько ступеней облегчили выбранную вручную графику
   const eased = new Map();
@@ -313,14 +314,15 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       if (service) dress(service.care.dents, false);
       view(cam);
     };
-    cockpit = wheelView = cabinLive = null;
+    cockpit = wheelView = cabinLive = driver = null;
     put(!simple && hasCar(kind));
     sound.motor(tuner.voiced(CARS[kind]));
     try {
-      const [, made] = await Promise.all([rig.full ? null : loadCar(kind, simple), makeCockpit(kind, dialsTexture, mapTexture, radioTexture, mirrors)]);
+      const [, made] = await Promise.all([rig.full ? null : loadCar(kind, simple), makeCockpit(kind, { dials: dialsTexture, media: mediaTexture, radio: radioTexture, phone: phoneTexture }, mirrors, armTints(who().look))]);
       if (mine !== pressed) return;
       cockpit = made.root;
       wheelView = made.wheel;
+      driver = made.driver;
       cabinLive = made.live;
       cockpit.position.set(...FIT[kind].eye);
       cockpit.position.y += RISE - LOW;
@@ -368,7 +370,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     streets.update(me.x, me.z, Math.round(quality().see), quality().rich, true);
   }
   function putCar(spot) {
-    Object.assign(me, { y: 0 }, spot, { speed: 0, gear: 1, box: 'D', byBrake: false, steer: 0, course: spot.heading, slip: 0 });
+    Object.assign(me, { y: 0 }, spot, { speed: 0, gear: 1, box: 'D', steer: 0, course: spot.heading, slip: 0 });
     fx.break();
     if (!spot.y) me.y = city.decks.at(me.x, me.z, 0, me.heading);
   }
@@ -452,7 +454,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     const fitted = FIT[me.kind];
     const spot = doors(me, fitted).find((p) => !city.blocked(p.x, p.z) && !(barrier(p.x, p.z, me.y)?.depth > 0) && !posts(p.x, p.z, me.y).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + 0.3));
     if (!spot) return note('Здесь дверь не открыть, отъедьте немного');
-    Object.assign(me, { speed: 0, gear: 1, box: 'D', byBrake: false, rpm: CARS[me.kind].idle, slip: 0, spin: 0, steer: 0 });
+    Object.assign(me, { speed: 0, gear: 1, box: 'D', rpm: CARS[me.kind].idle, slip: 0, spin: 0, steer: 0 });
     walk.leave(me, spot, me.y);
     signal = 0;
     hazard = city.roadAt(me.x, me.z, null, me.y).gap < 0 && !city.paved(me.x, me.z); // бросили на дороге — мигает аварийка
@@ -1338,7 +1340,6 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   function showBox() {
     const now = lever(me);
     if (now === boxShown) return;
-    if (boxShown && me.byBrake) sound.shift();
     boxShown = now;
     for (const b of knobs) b.ariaChecked = String(b.dataset.gear === now);
   }
@@ -1837,6 +1838,14 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   let chase = null;
   // осмотр: тянем пальцем или мышью по экрану, на ходу камера сама возвращается
   let orbit = 0, pitch = 0, orbitTill = 0, grabbed = null;
+  // в салоне голова поворачивается почти до заднего стекла, вверх до люка и вниз до сидений и держится дольше
+  function glance(right, down) {
+    const seat = cam === 1 && !walk.on;
+    orbit = wrap(orbit - right);
+    if (seat) orbit = Math.max(-2.7, Math.min(2.7, orbit));
+    pitch = Math.max(seat ? -0.75 : -0.35, Math.min(seat ? 0.95 : 0.9, pitch + down));
+    orbitTill = performance.now() + (seat ? 4000 : 1500);
+  }
   renderer.domElement.addEventListener('pointerdown', (e) => {
     if (active) grabbed = { id: e.pointerId, x: e.clientX, y: e.clientY };
   });
@@ -1848,10 +1857,8 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       walk.turn(dx * 0.006, dy * 0.0045, clockNow);
       return void Object.assign(grabbed, { x: e.clientX, y: e.clientY });
     }
-    orbit = wrap(orbit - dx * 0.007);
-    pitch = Math.max(-0.35, Math.min(0.9, pitch + dy * 0.004));
     Object.assign(grabbed, { x: e.clientX, y: e.clientY });
-    orbitTill = performance.now() + 1500;
+    glance(dx * (cam === 1 ? 0.0052 : 0.007), dy * 0.004);
   });
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => {
     if (grabbed?.id === e.pointerId) grabbed = null;
@@ -2015,7 +2022,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     for (let left = dt; left > 1e-4; left -= 1 / 60) step(me, input, Math.min(left, 1 / 60), { offroad: wild, deep, grade, ice, ...service.pull });
     // забуксовал: один раз подсказать, что делать
     bogged = wild && me.dug > 0.6 && Math.abs(me.speed) < 1.6 ? bogged + dt : 0;
-    if (bogged > 0.6 && t - stuckAt > 25) stuckAt = t, note(hill.ground(me.x, me.z) > 2 ? 'Седан в гору не едет: нужен внедорожник. Сдайте назад' : 'Забуксовали! Сдайте назад или отпустите газ и трогайтесь мягче', 5000);
+    if (bogged > 0.6 && t - stuckAt > 25) stuckAt = t, note(hill.ground(me.x, me.z) > 2 ? 'Седан в гору не едет: нужен внедорожник. Включите R и сдайте назад' : 'Забуксовали! Включите R и газ или отпустите газ и трогайтесь мягче', 5000);
     const fitted = FIT[me.kind];
     // телефон: когда руль отпущен, машина сама выравнивается вдоль улицы, если и так едет почти прямо
     if (!steer && !input.hand && document.body.classList.contains('touch') && road.segment && road.gap < 0 && Math.abs(me.speed) > 7 && Math.abs(me.slip) < 0.1) {
@@ -2124,7 +2131,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     }
     if (!$('d-score').hidden && performance.now() > scored) $('d-score').hidden = true;
     const lit = lampsOn ?? night > 0.3, high = beaming();
-    const braking = me.byBrake ? input.gas && me.speed < -0.3 : input.brake && Math.abs(me.speed) > 0.05;
+    const braking = input.brake && Math.abs(me.speed) > 0.05;
     const mask = (hazard ? LEFT | RIGHT : signal) | (lit ? HEAD : 0) | (braking || input.hand ? BRAKE : 0) | (me.gear < 0 ? BACK : 0) | (honking ? HORN : 0) | (high ? HIGH : 0);
     showBox();
 
@@ -2140,16 +2147,14 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     headlights.intensity = high ? (90 + night * 130) * rig.sight : lit ? (30 + night * 60) * rig.sight : 0;
     headlights.distance = high ? 130 : 80;
     if (wheelView) wheelView.rotation.z = me.steer * 2.2;
+    if (cam === 1) driver?.update(dt, me.steer * 2.2);
     fx.beam(me.x + Math.sin(me.heading) * fitted.nose, me.y, me.z + Math.cos(me.heading) * fitted.nose, me.heading, lit ? night : 0);
     town1(dt, t, q, others);
 
     const behind = held.has('behind'), rush = Math.min(1, Math.abs(me.speed) / 45);
     camera.fov = (camera.aspect < 1 ? 78 : 56) + rush * 17;
     jolt *= Math.exp(-dt * 6);
-    if (stick?.look) {
-      orbit = wrap(orbit - stick.look * dt * 3);
-      orbitTill = performance.now() + 700;
-    }
+    if (stick?.look || stick?.tilt) glance(stick.look * dt * 3, stick.tilt * dt * 1.6);
     if (tuner.open) tuner.view(camera, target, me, orbit, pitch, dt);
     else if (cam === 0 || cam === 3) {
       // на разгоне камера отстаёт, на торможении догоняет; в заносе смотрит туда, куда едем, а не куда нос
@@ -2179,7 +2184,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       camera.lookAt(target.set(me.x + Math.sin(chase) * lead, me.y + Math.sin(climb) * lead * 1.4 + (camera.aspect < 1 ? 0 : -0.1) + eyes * 2.2 + cheer * lead * (camera.aspect < 1 ? 0.32 : 0.42) + Math.min(1, Math.abs(around)) * 0.5 - Math.min(0, pitch) * 26, me.z + Math.cos(chase) * lead));
     } else {
       const [ex, ey, ez] = cam === 1 ? [fitted.eye[0], fitted.eye[1] + RISE - 0.01, fitted.eye[2] - LEAN] : [0, fitted.lampY + 0.66, Math.max(fitted.nose - 1.75, fitted.cowl + 0.05)];
-      if (!grabbed && performance.now() > orbitTill) {
+      if (!grabbed && performance.now() > orbitTill && Math.abs(me.speed) > 1) { // стоим — смотрим сколько хотим
         orbit -= orbit * Math.min(1, dt * 4);
         pitch -= pitch * Math.min(1, dt * 4);
       }
@@ -2187,7 +2192,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       // лёжа взгляд чуть правее: водитель сидит слева, так видны оба зеркала
       const turn = me.heading + (behind ? Math.PI : orbit - (cam === 1 && wide ? 0.085 : 0)), shake = Math.sin(t * 37) * Math.min(1, Math.abs(me.speed) / 30) * (offroad ? 0.012 : 0.0015);
       camera.position.set(me.x + ex * cos + ez * sin, me.y + ey + shake, me.z - ex * sin + ez * cos);
-      camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, me.y + ey + Math.sin(climb) * 30 - (cam === 1 ? 5.4 : 1.8) - pitch * 26, camera.position.z + Math.cos(turn) * 30));
+      camera.lookAt(target.set(camera.position.x + Math.sin(turn) * 30, me.y + ey + Math.sin(climb) * 30 - 30 * Math.tan((cam === 1 ? 0.178 : 0.06) + pitch), camera.position.z + Math.cos(turn) * 30));
       if (cam === 1) {
         camera.fov = wide ? Math.min(60, 2 * Math.atan(1.11 / camera.aspect) * 180 / Math.PI) : 82; // вширь не больше 96°: иначе руль и стойки тянет по краям
         mirrors.arrange(!wide);
@@ -2242,8 +2247,9 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       if (eye) $('d-eye').lastElementChild.textContent = `${Math.round(eye.left / 10) * 10} м`;
       const near = aroundMe(me, me.heading);
       if (cam === 1) {
-        view2d.draw(mapCanvas, { ...near, span: 420, low: 0.68, size: 15 });
-        mapTexture.needsUpdate = true;
+        phone.draw(near, guide.hint, { clock: astanaClock(now()), fast: Math.round(Math.abs(me.speed) * 3.6), limit, day: night < 0.5 });
+        phoneTexture.needsUpdate = true;
+        if (media.draw(radio.on ? radio.title : 'Радио выключено', astanaClock(now()), degrees(climate.temp), night > 0.4)) mediaTexture.needsUpdate = true;
       }
       if (!$('minimap').hidden) view2d.draw($('minimap'), { ...near, span: 380, low: 0.62, size: 15 });
     }

@@ -5,7 +5,7 @@ import { town } from './towns.js';
 
 const $ = (id) => document.getElementById(id);
 const ICON = { clear: 'i-sun', clouds: 'i-cloud', fog: 'i-fog', rain: 'i-rain', storm: 'i-storm', snow: 'i-snow', sleet: 'i-sleet', blizzard: 'i-snow' };
-const degrees = (t) => `${t > 0 ? '+' : t < 0 ? '−' : ''}${Math.abs(t)}°`;
+export const degrees = (t) => `${t > 0 ? '+' : t < 0 ? '−' : ''}${Math.abs(t)}°`;
 
 export function createClimate({ settings, now, thunder }) {
   let heard = null, wish = null, sky = null, flash = 0, next = 6, shown = '', moving = true, turned = null;

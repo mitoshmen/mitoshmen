@@ -68,7 +68,7 @@ export function createComfort() {
         say ??= word;
       };
       if (hit > 0.15) bad(0.5 + hit, 'crash');
-      if (accel < -11.5 && speed > 3) bad(dt * 0.9, 'brake');
+      if (accel < -8.5 && speed > 3) bad(dt * 0.9, 'brake');
       if (Math.abs(slip) > 0.3 && speed > 6) bad(dt * 0.45, 'fast');
       if (over > 35) bad(dt * 0.12, 'fast');
       c.calm += dt;
