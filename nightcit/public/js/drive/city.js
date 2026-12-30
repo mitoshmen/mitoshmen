@@ -266,7 +266,7 @@ export function createCity(data, venues = [...VENUES, ...STATIONS], small = null
   for (const [x, z, face, kind] of data.services ?? []) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
     const k = `${Math.floor(x / 40) + i},${Math.floor(z / 40) + j}`;
     if (!doors.has(k)) doors.set(k, []);
-    doors.get(k).push([x, z, Math.sin(face), Math.cos(face), kind.startsWith('svc_') ? 5.6 : 2.6, kind.startsWith('svc_') ? 11 : 6]);
+    doors.get(k).push([x, z, Math.sin(face), Math.cos(face), kind.startsWith('svc_') ? 5.6 : 3.6, kind.startsWith('svc_') ? 11 : 6]);
   }
   const entrance = (x, z) => !!doors.get(`${Math.floor(x / 40)},${Math.floor(z / 40)}`)?.some(([a, b, s, c, half, deep]) => {
     const out = (x - a) * s + (z - b) * c;

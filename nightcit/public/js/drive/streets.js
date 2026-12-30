@@ -1016,8 +1016,9 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     const meshes = {};
     const entries = (doors.get(`${t.i},${t.j}`) ?? []).filter(([, , , kind], i) => rich > 0.3 || kind.startsWith('svc_') || i % 2 === 0);
     if (entries.length) { // все входы квартала рисуются одним куском
-      const mesh = many(bake(entries.map(([x, z, face, kind]) => [kind, x - ox, z - oz, face])), stockMaterial, [[ox, oz, 0, 1]]);
-      Object.assign(mesh.userData, { reach: 330, casts: false });
+      const list = entries.map(([x, z, face, kind]) => [kind, x - ox, z - oz, face]), plain = bake(list, true), mesh = many(plain, stockMaterial, [[ox, oz, 0, 1]]);
+      // вблизи видно всё, что стоит в зале; вдали и на слабых телефонах — только крупное
+      Object.assign(mesh.userData, { reach: 330, casts: false, own: true, ...(rich > 0.3 && { near: bake(list), plain, close: 75 }) });
       mesh.castShadow = false;
       yield;
     }
@@ -1196,6 +1197,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     group.traverse((o) => {
       if (o.isInstancedMesh) {
         if (o.customDepthMaterial) o.geometry.dispose();
+        if (o.userData.own) for (const geo of [o.geometry, o.userData.near, o.userData.plain]) geo?.dispose(); // входы собраны для этого квартала
         o.dispose();
       } else if (o.isMesh && own.has(o.material)) o.geometry.dispose();
       else if (o.isLineSegments) o.geometry.dispose();
@@ -1217,7 +1219,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
           if (o.userData.casts) o.castShadow = away < 64; // дальше карта теней не достаёт
           if (o.userData.reach) o.visible = away < o.userData.reach * (0.45 + rich * 0.55);
           if (o.userData.merry) o.visible = !!light.festive.value; // выбрали лето — гирлянд нет
-          if (o.userData.plain) o.geometry = away < 30 && rich > 0.3 ? o.userData.near : o.userData.plain;
+          if (o.userData.plain) o.geometry = away < (o.userData.close ?? 30) && rich > 0.3 ? o.userData.near : o.userData.plain;
           if (hidden.size && hidden.has(o)) o.visible = false;
         }
       }

@@ -2,6 +2,7 @@
 // так сотни деревьев, лавок и балконов рисуются за один вызов.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import { festive, now } from '../astana.js';
 import { relief } from './relief.js';
@@ -207,7 +208,7 @@ function lined(geo) {
 export async function loadStock() {
   if (shapes.size) return;
   await MeshoptSimplifier.ready;
-  for (const { scene } of await Promise.all(['street', 'yard', 'parked', 'roadside', 'services', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().loadAsync(`models/${name}.glb`))))
+  for (const { scene } of await Promise.all(['street', 'yard', 'parked', 'roadside', 'services', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/${name}.glb`))))
     for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
   shapes.set('fence_sheet', lined(shapes.get('fence_sheet')));
 }
@@ -215,10 +216,10 @@ export const addShape = (name, geometry) => shapes.set(name, geometry);
 export const shape = (name) => shapes.get(name);
 
 // несколько вещей на одном месте навсегда: [имя, x, z, поворот, размер, цвет, высота] → одна геометрия
-export function bake(list) {
+export function bake(list, far = false) {
   const spot = new THREE.Object3D(), tint = new THREE.Color();
   return mergeGeometries(list.map(([name, x, z, r = 0, k = 1, color = null, y = 0]) => {
-    const geo = nearOf(name).clone(), { color: paint, extra } = geo.attributes;
+    const geo = ((far && shapes.get(`${name}_far`)) || nearOf(name)).clone(), { color: paint, extra } = geo.attributes;
     spot.position.set(x, y, z);
     spot.rotation.y = r;
     spot.scale.setScalar(k);
