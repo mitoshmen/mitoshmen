@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { astanaClock, daylight, eve, festive, now, toNewYear } from '../astana.js';
 import { prop } from '../props.js';
 import { label } from '../kit.js';
-import { CARS, ability, createCar, post, rails as rails_, slide, step, lever, shift as moveLever, snowdrift } from './physics.js';
+import { CARS, ability, createCar, isPatrol, post, rails as rails_, slide, step, lever, shift as moveLever, snowdrift } from './physics.js';
 import { createFriends } from './friends.js';
 import { autoFull, canFull, goFull, hintOnce, isApp, isFull, release, switchFull } from '../screen.js';
 import { blindSpot, createMirrors } from './mirrors.js';
@@ -232,7 +232,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     if (lens.on) {
       for (const { bot } of cars.values()) add(bot.bus ? BUSBOX : bot.kind, bot.x, bot.z, bot.h, bot.v);
       for (const { car, v } of drivers.values()) add(car.kind, car.root.position.x, car.root.position.z, car.root.rotation.y, v ?? 0);
-      for (const u of police.units) add('kuzet', u.x, u.z, u.heading, u.speed);
+      for (const u of police.units) add(u.kind, u.x, u.z, u.heading, u.speed);
       list.sort((a, b) => a[7] - b[7]);
       if (!walk.on) {
         list.length = Math.min(list.length, 5);
@@ -1750,7 +1750,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   let nagAt = 0;
   function chased(dt, t) {
     squad.length = 0;
-    for (const { bot } of cars.values()) if (bot.kind === 'kuzet') squad.push(bot);
+    for (const { bot } of cars.values()) if (isPatrol(bot.kind)) squad.push(bot);
     const most = { tiny: 1, low: 2 }[settings.quality === 'auto' ? level : settings.quality] ?? 3;
     const events = police.update(dt, t, me, { limit, patrols: squad, bots: [...cars.values()].map((c) => c.bot), most, on: settings.police === 'on' });
     for (const e of events) {
@@ -1882,7 +1882,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     const closeTo = (o, r = 14) => Math.hypot(o.x - p.x, o.z - p.z) < r, solid = [{ x: me.x, z: me.z, y: me.y, heading: me.heading, box: box(me.kind) }];
     for (const { bot } of cars.values()) if (closeTo(bot)) solid.push({ x: bot.x, z: bot.z, y: bot.y, h: bot.h, box: bot.bus ? BUSBOX : box(bot.kind) });
     for (const { car } of drivers.values()) if (closeTo(car.root.position)) solid.push({ x: car.root.position.x, z: car.root.position.z, y: car.root.position.y, h: car.root.rotation.y, box: box(car.kind) });
-    for (const u of police.units) if (closeTo(u)) solid.push({ x: u.x, z: u.z, y: u.y, h: u.heading, box: box('kuzet') });
+    for (const u of police.units) if (closeTo(u)) solid.push({ x: u.x, z: u.z, y: u.y, h: u.heading, box: box(u.kind) });
     if (rails && !ride) for (const { bodies } of rails.trams) for (const b of bodies) if (closeTo(b)) solid.push({ ...b, y: 0, box: TRAMBOX });
     const done = ride ? roll(dt) : walk.update(Math.min(dt, 0.1), t, input, me, FIT[me.kind], { push: barrier, posts: posts(p.x, p.z, p.y), cars: solid, floor });
     if (done === 'in') {

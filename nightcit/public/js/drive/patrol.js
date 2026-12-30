@@ -1,7 +1,7 @@
 // Патрульные машины на экране: кузов из Blender, маячки и цветной отсвет на снегу. Свои преследователи и те, что гонятся за другими игроками.
 import * as THREE from 'three';
 import { BRAKE, HEAD, makeCar } from './carmodel.js';
-import { CARS } from './physics.js';
+import { CARS, patrolOf } from './physics.js';
 import { glowTexture } from './streets.js';
 
 const TINT = { red: 0xff2010, blue: 0x2048ff };
@@ -12,7 +12,7 @@ export function createPatrols(scene, city) {
   const kit = { red: [light(TINT.red), light(TINT.red, true)], blue: [light(TINT.blue), light(TINT.blue, true)] }, pool = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
   function make(id) {
-    const car = makeCar('kuzet', CARS.kuzet.color, { plate: `0${(id.length * 7 + id.charCodeAt(id.length - 1)) % 90 + 10} KZT 02`, pooled: true });
+    const car = makeCar(patrolOf(id), CARS.kuzet.color, { plate: `0${(id.length * 7 + id.charCodeAt(id.length - 1)) % 90 + 10} KZT 02`, pooled: true });
     car.root.rotation.order = 'YXZ';
     const flare = new THREE.Sprite(kit.red[0]), spill = new THREE.Mesh(pool, kit.red[1]);
     flare.position.set(0, 1.56, -0.3);

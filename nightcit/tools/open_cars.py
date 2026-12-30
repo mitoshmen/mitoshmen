@@ -7,6 +7,7 @@ import math
 from mathutils import Matrix
 
 import kruzak_face
+import sonat_face
 
 R90, R180, RX = Matrix.Rotation(math.pi / 2, 4, 'Z'), Matrix.Rotation(math.pi, 4, 'Z'), Matrix.Rotation(-math.pi / 2, 4, 'X')
 L90 = Matrix.Rotation(-math.pi / 2, 4, 'Z')
@@ -71,6 +72,19 @@ CARS = {
         'primary': 'paint', 'instance_0.0': low(0.34, 'under', 'cabin'), 'onix_90_8.0': 'car_glass', 'wheel.013': 'rim', 'wheel.009': 'rim', 'wheel.005': 'rim', 'wheel.1': 'rim', 'wheel.010': 'tyre', 'wheel.014': 'tyre',
         'wheel.2': 'tyre', 'wheel.006': 'tyre', 'glass': 'lens', 'onix_90_4.0': 'satin', 'onix_90_1.0': 'headlight', 'onix_90_1.2': 'satin', 'group_1.1': 'chrome', 'onix_90_1.3': turn, 'onix_90_2.0': 'plastic', 'wheel.': 'rim_dark',
         'group_5.0': None, 'frontbump': None, 'right_rear_light': 'taillight', 'right_front_light': 'headlight', 'group_6.0': 'cabin', 'onix_90_21.1': 'headlight', 'onix_90_4.1': None, 'material_0': None, 'instance_2.2': None}),
+    'bestik': dict(cap=0.05, badges=[F(0, 0.72, 0.12, 0.84), B(0, 0.98, 0.14, 1.06)], file='optima/optima.glb', length=4.905, turn=Matrix(), plates=(0.42, 0.55), names={
+        **{f'o{i}.': m for m, ids in {
+            'paint': '34 36 42 80 112 120', 'gloss': '26 38 70 72 74 76 78 104 122 130', 'plastic': '84 94 96 114', 'under': '28', 'chrome': '40 30 32 124 118 116', 'satin': '92 98 102',
+            'car_glass': '134 136 138 140 142 144 146 148 150 152', 'lens': '44 46', 'headlight': '100', 'taillight': '56 58 60 62 64 66 68 106', 'reverse_light': '50 54',
+            'rim': '4 18', 'tyre': '16 24', 'rim_dark': '6 20', 'disc': '8 22', 'cabin': '160'}.items() for i in ids.split()},
+        'o48.': turn, 'o52.': turn, 'o126.': turn, 'o128.': turn, 'o132.': turn,
+        **{f'o{i}.': None for i in (10, 12, 14, 82, 86, 88, 90, 108, 110, 154, 158)}}),
+    'sonat': dict(cap=0.05, badges=[F(0, 0.72, 0.12, 0.84), B(0, 0.98, 0.14, 1.06)], file='optima/optima.glb', length=4.905, turn=Matrix(), plates=(0.468, 0.56), restyle=sonat_face.restyle, alloy=(5, 0.17, 0.021, 0.262), names={
+        **{f'o{i}.': m for m, ids in {
+            'paint': '34 36 42 120', 'gloss': '26 70 72 74 76 78 104 122 130', 'under': '28', 'chrome': '40 30 32 124 118 92', 'satin': '102',
+            'car_glass': '134 136 138 140 142 144 146 148 150 152', 'old': '44 46 48 50 52 54 56 58 60 62 64 66 68 80 112 114 116 84 94 96 98 100 106', 'tyre': '16 24', 'rim': '4 18', 'cabin': '160'}.items() for i in ids.split()},
+        'o38.': lambda o, c, t: 'paint' if c.y < 1.0 else 'gloss', 'o126.': turn, 'o128.': turn, 'o132.': turn,
+        **{f'o{i}.': None for i in (6, 8, 10, 12, 14, 20, 22, 82, 86, 88, 90, 108, 110, 154, 158)}}),
     'malibu': dict(cap=0.045, badges=[F(0, 0.5, 0.13, 0.65), B(0, 0.84, 0.13, 0.96), B(0.25, 0.9, 0.62, 0.99), ((0.8, -1.6, 0.6), (1.1, -0.3, 0.95))], zones=[('chrome satin', B(0.58, 0.7, 0.85, 0.92), 'turn'), ('chrome satin', B(0.3, 0.7, 0.58, 0.9), 'reverse_light')], file='malibu/scene.gltf', length=4.933, turn=Matrix(), plates=(0.45, 0.62), names={
         'malibu_blackmetal': low(0.4, 'under', 'gloss'), 'malibuleather': 'cabin', 'malibupaint': 'paint', 'malibuglass': 'car_glass', 'malibutyre': 'tyre', 'white': 'rim', 'malibuchrome': 'chrome', 'malibured': 'taillight',
         'tled': 'taillight', 'material': 'headlight', 'malibu_rim': 'satin', 'malibuorange': turn}),

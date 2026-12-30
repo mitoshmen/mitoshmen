@@ -11,6 +11,8 @@ export const CARS = {
   kobalt: { title: 'Кобальт', about: 'рабочая лошадка, 1.5', cabin: 'kobalt', model: 'car_kobalt', power: 4.7, top: 170, idle: 780, redline: 6300, ratios: [3.7, 2.1, 1.4, 1.05, 0.85], final: 4.3, wheelbase: 2.62, color: 0xf1f2f4, engine: { cyl: 4, turbo: 0, loud: 0.68 } },
   onix: { title: 'Оникс', about: 'новый турбоседан', cabin: 'onix', model: 'car_onix', power: 5.4, top: 190, idle: 760, redline: 6200, ratios: [5.2, 3.0, 1.95, 1.45, 1.22, 1, 0.8], final: 4.0, wheelbase: 2.6, color: 0x1b3560, engine: { cyl: 4, turbo: 0.4, loud: 0.62 } },
   malibu: { title: 'Малибу', about: 'большой турбоседан', cabin: 'semdesyat', model: 'car_malibu', power: 7.2, top: 230, idle: 700, redline: 6300, ratios: [5.2, 3.0, 1.95, 1.45, 1.22, 1, 0.8], final: 3.6, wheelbase: 2.83, color: 0x15161c, engine: { cyl: 4, turbo: 0.6, loud: 0.68 } },
+  sonat: { title: 'Соната', about: 'корейский седан, на таких ездит патруль', cabin: 'modern', model: 'car_sonat', power: 6.9, top: 225, idle: 700, redline: 6500, ratios: [4.7, 3.0, 2.0, 1.5, 1.2, 0.95], final: 3.6, wheelbase: 2.84, color: 0xf1f2f4, engine: { cyl: 4, turbo: 0.3, loud: 0.66 } },
+  bestik: { title: 'К5', about: 'спортивный корейский седан', cabin: 'modern', model: 'car_bestik', power: 7.4, top: 235, idle: 700, redline: 6500, ratios: [4.7, 3.0, 2.0, 1.5, 1.2, 0.95], final: 3.6, wheelbase: 2.84, color: 0x7d1a22, engine: { cyl: 4, turbo: 0.6, loud: 0.7 } },
   nexia: { title: 'Нексия', about: 'простой седан из Асаки', cabin: 'retro', model: 'car_nexia', power: 4.4, top: 175, idle: 800, redline: 6200, ratios: [3.7, 2.1, 1.4, 1.05, 0.85], final: 4.2, wheelbase: 2.52, color: 0xe9ecf2, engine: { cyl: 4, turbo: 0, loud: 0.8 } },
   matiz: { title: 'Матиз', about: 'маленький и юркий', cabin: 'matiz', model: 'car_matiz', power: 3.7, top: 144, idle: 850, redline: 6000, ratios: [3.7, 2.1, 1.4, 1.05, 0.85], final: 4.6, wheelbase: 2.34, color: 0xc7a21c, engine: { cyl: 4, turbo: 0, loud: 0.75 } },
   akcent: { title: 'Акцент', about: 'такси всех времён', cabin: 'retro', model: 'car_akcent', power: 4.7, top: 180, idle: 780, redline: 6200, ratios: [3.7, 2.1, 1.4, 1.05, 0.85], final: 4.2, wheelbase: 2.44, color: 0x8b929e, engine: { cyl: 4, turbo: 0, loud: 0.72 } },
@@ -26,13 +28,16 @@ export const CARS = {
   altai: { title: 'Эскала', about: 'большой внедорожник, V8', cabin: 'modern', model: 'car_altai', power: 7.4, top: 215, idle: 620, redline: 5900, ratios: [4.7, 3.0, 2.1, 1.6, 1.25, 1], final: 3.9, wheelbase: 3.07, color: 0x0a0a0c, engine: { cyl: 8, turbo: 0, loud: 0.95 } },
 };
 // служебная машина патруля: в гараже и у игроков её нет, поэтому в общий список она не попадает
-Object.defineProperty(CARS, 'kuzet', { value: { title: 'Күзет', cabin: 'modern', model: 'car_kuzet', power: 10.5, top: 240, idle: 750, redline: 6800, ratios: [4.7, 3.0, 2.0, 1.5, 1.2, 0.95], final: 3.7, wheelbase: 2.825, color: 0xf4f6fa, engine: { cyl: 6, turbo: 0.5, loud: 0.9 } } });
+Object.defineProperty(CARS, 'kuzet', { value: { title: 'Күзет', cabin: 'modern', model: 'car_kuzet', power: 10.5, top: 240, idle: 750, redline: 6800, ratios: [4.7, 3.0, 2.0, 1.5, 1.2, 0.95], final: 3.7, wheelbase: 2.836, color: 0xf4f6fa, engine: { cyl: 6, turbo: 0.5, loud: 0.9 } } });
+// вторая патрульная — на кузове К5; какая досталась, видно по номеру машины
+Object.defineProperty(CARS, 'kuzetk', { value: { ...CARS.kuzet, model: 'car_kuzetk' } });
+export const patrolOf = (id) => (String(id).charCodeAt(String(id).length - 1) % 2 ? 'kuzet' : 'kuzetk'), isPatrol = (kind) => kind === 'kuzet' || kind === 'kuzetk';
 // каких машин больше нет: кто сидел в старой, пересаживается в похожую
 export const HEIRS = { sultan: 'semerka', arlan: 'sorokovka', tolqyn: 'rafik', nar: 'kruzak', qarlygash: 'onix', jorga: 'rafik', naizagai: 'malibu', tarlan: 'zhiga', dauyl: 'malibu', barys: 'eshka', sunqar: 'dvadtsatka', samal: 'matiz', qyran: 'semerka', poltinnik: 'sorokovka', pyatpyat: 'sorokovka', semidesyat: 'sorokovka', sempyat: 'malibu', vosmidesyat: 'malibu' };
 export const isCar = (kind) => Object.prototype.propertyIsEnumerable.call(CARS, kind);
 const WHEEL = 0.36;
 // проходимость, 0…1: рамные внедорожники едут по снегу, полям и горам, кроссоверы — потихоньку, седаны ползут и буксуют
-const OFF = { kruzak: 1, tulpar: 1, qaisar: 1, altai: 0.85, ikspyat: 0.75, rafik: 0.6, zhiga: 0.28, matiz: 0.1, semerka: 0.08, eshka: 0.1, tseshka: 0.1, kuzet: 0.3 };
+const OFF = { kruzak: 1, tulpar: 1, qaisar: 1, altai: 0.85, ikspyat: 0.75, rafik: 0.6, zhiga: 0.28, matiz: 0.1, semerka: 0.08, eshka: 0.1, tseshka: 0.1, kuzet: 0.3, kuzetk: 0.3 };
 export const offOf = (kind) => OFF[kind] ?? 0.15;
 export const ability = (kind) => (offOf(kind) > 0.8 ? 'Полный привод: поле, снег и горы' : offOf(kind) > 0.5 ? 'Кроссовер: снег и просёлок' : 'Для асфальта: вне дороги буксует');
 // где на целине снег глубже: 0 — наст, 1 — сугроб

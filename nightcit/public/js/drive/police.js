@@ -1,5 +1,5 @@
 // Полиция: что считается нарушением, кто его видел, погоня, поиск, перекрытие улицы и остановка. Без графики, проверяется в Node.
-import { createCar, slide, step } from './physics.js';
+import { createCar, patrolOf, slide, step } from './physics.js';
 
 export const DEEDS = { speed: 'Превышение скорости', drift: 'Дрифт в городе', red: 'Проезд на красный', crash: 'Авария', ram: 'Таран патруля', wanted: 'Машина в розыске', flee: 'Неподчинение патрулю' };
 export const STARS = 5;
@@ -36,7 +36,7 @@ export function createPolice(city, random = Math.random) {
     if (Math.floor(heat) > stars) events.push({ type: 'stars', n: (stars = Math.floor(heat)) });
   };
   const join = (x, z, heading, y = 0, speed = 0) => {
-    const u = Object.assign(createCar('kuzet', x, z, heading), { id: `p${nextId++}`, y, speed, at: -1, seen: false, stuck: 0, reverse: 0, far: Math.hypot(x, z), climb: 0, hurt: 0, out: 0, lost: 0 });
+    const id = `p${nextId++}`, u = Object.assign(createCar(patrolOf(id), x, z, heading), { id, y, speed, at: -1, seen: false, stuck: 0, reverse: 0, far: Math.hypot(x, z), climb: 0, hurt: 0, out: 0, lost: 0 });
     u.at = closest(u);
     units.push(u);
     return u;

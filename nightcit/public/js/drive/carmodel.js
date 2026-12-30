@@ -15,7 +15,10 @@ import { DROP, GLASS as SHADES, RAINBOW, SLOTS, STOCK } from './tuning.js';
 
 export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32, HIGH = 64; // огни одним числом: так они уходят по сети
 export const FIT = {
-  kuzet: { cowl: 1.06, x: 0.703, front: 1.281, rear: -1.281, wheel: 0.865, tyre: 'wheel_oktasha', eye: [0.35, 1.13, 0.12], nose: 2.25, tail: -2.34, lampY: 0.65, pipe: 0.45 },
+  kuzet: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_oktasha', eye: [0.37, 1.14, 0.12], nose: 2.42, tail: -2.5, lampY: 0.77, pipe: 0.55 },
+  kuzetk: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_oktasha', eye: [0.37, 1.14, 0.12], nose: 2.42, tail: -2.5, lampY: 0.75, pipe: 0.6 },
+  sonat: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_sonat', eye: [0.37, 1.14, 0.12], nose: 2.4, tail: -2.49, lampY: 0.77, pipe: 0.55 },
+  bestik: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_bestik', eye: [0.37, 1.14, 0.12], nose: 2.42, tail: -2.5, lampY: 0.75, pipe: 0.6 },
   // свои кузова: tools/build_gelik.py, build_trehsotka.py, build_cars.py
   tulpar: { cowl: 1.06, x: 0.815, front: 1.425, rear: -1.425, wheel: 1.14, tyre: 'wheel_tulpar', eye: [0.4, 1.53, 0.02], nose: 2.42, tail: -2.6, lampY: 0.99, pipe: 0.62 },
   qaisar: { cowl: 0.85, x: 0.815, front: 1.443, rear: -1.443, wheel: 1.108, tyre: 'wheel_qaisar', eye: [0.38, 1.6, 0], nose: 2.29, tail: -2.55, lampY: 0.91, pipe: 0.95 },
@@ -220,7 +223,7 @@ export const loadCar = (kind, simple = false) => Promise.all([loadFlow(kind), si
 export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind].tyre);
 
 // салон: приборы и карта — живые холсты, цвет кожи — как у машины
-const HIDES = { qulan: 0x2b2b30, qaisar: 0x2a2522, altai: 0x17171a, tulpar: 0x6b4a34, malibu: 0x8a5a34, ikspyat: 0x8a6a48, dvadtsatka: 0x6a675f, nexia: 0x55585c, akcent: 0x4a4d52, sorokovka: 0x80786c, oktasha: 0x2c2f35, chetverka: 0x3a3a3f };
+const HIDES = { qulan: 0x2b2b30, qaisar: 0x2a2522, altai: 0x17171a, tulpar: 0x6b4a34, malibu: 0x8a5a34, bestik: 0x2a1416, ikspyat: 0x8a6a48, dvadtsatka: 0x6a675f, nexia: 0x55585c, akcent: 0x4a4d52, sorokovka: 0x80786c, oktasha: 0x2c2f35, chetverka: 0x3a3a3f };
 const AMBER = { glow_amber: [0xff7426, 2.2], glow_red: [0xff2410, 2.4] };
 // у салонов из открытых моделей цвет лежит в вершинах: и своя подсветка берётся оттуда же
 const dayInside = { value: 1 }; // ночью салон темнее, чтобы светились приборы

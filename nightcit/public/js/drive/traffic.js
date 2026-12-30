@@ -1,11 +1,12 @@
 // Машины-боты. Место каждой считается из общего времени сервера, поэтому все игроки видят один и тот же поток.
+import { patrolOf } from './physics.js';
 import { LANE } from './city.js';
 import { busy, piled, share } from './jams.js';
 
 const PACE = [16.5, 13.5, 11], SPACING = [95, 120, 190], DENSE = [13, 17, 60];
 const CRAWL = 0.62; // на сколько падает скорость, когда улица забита полностью
 // чаще те, кого в Алматы больше
-export const FLEET = ['sorokovka', 'kobalt', 'korolla', 'nexia', 'kruzak', 'oktasha', 'akcent', 'zhiga', 'rafik', 'onix', 'malibu', 'eshka', 'dvadtsatka', 'tulpar', 'kobalt', 'qulan', 'sorokovka', 'matiz', 'chetverka', 'korolla', 'ikspyat', 'nexia', 'qaisar', 'semerka', 'akcent', 'tseshka', 'kruzak', 'kobalt', 'malibu', 'rafik', 'altai'];
+export const FLEET = ['sorokovka', 'kobalt', 'korolla', 'nexia', 'kruzak', 'oktasha', 'akcent', 'zhiga', 'rafik', 'onix', 'malibu', 'sonat', 'eshka', 'dvadtsatka', 'tulpar', 'kobalt', 'qulan', 'sorokovka', 'matiz', 'chetverka', 'korolla', 'ikspyat', 'nexia', 'qaisar', 'semerka', 'akcent', 'tseshka', 'bestik', 'kruzak', 'kobalt', 'malibu', 'rafik', 'altai'];
 export const PAINTS = [0xe9ecf2, 0x15161c, 0x8b929e, 0x7a0f18, 0x1b3560, 0xd8d2c2, 0x2f5d4a, 0x5b2333];
 
 const REACT = 1.1, SLIDE = 0.34; // поворотник до перестроения, секунды; полос в секунду
@@ -211,7 +212,7 @@ export function createTraffic(city, clock, signals = null, hours = (time) => tim
         const mix = route.id * 13 + n * 7, { x: x0, z: z0 } = spot;
         route.stops ??= signals ? signals.along(route.pts, route.at) : [];
         const bus = route.level < 2 && mix % 9 === 4 && (route.halts ??= halts(route, placed())).length > 0, patrol = !bus && route.level < 3 && mix % 19 === 6;
-        near.set(id, { id, s: 0, stops: route.stops, blocked: false, order: route.id * 1000 + n, route, n, x0, z0, lane: bus ? null : lane, slide: null, room: route.lanes, think: chance(route.id, n, 3) * 3, turn: 0, bus, served: -1, dwell: 0, kind: bus ? 'bus' : patrol ? 'kuzet' : FLEET[mix % FLEET.length], color: bus ? BUSES[mix % BUSES.length] : patrol ? PATROL : PAINTS[(mix * 5 + n) % PAINTS.length], v: route.pace, delay: 0, stuck: 0, free: 0, hazard: 0, signal: 0, brake: false, x: null });
+        near.set(id, { id, s: 0, stops: route.stops, blocked: false, order: route.id * 1000 + n, route, n, x0, z0, lane: bus ? null : lane, slide: null, room: route.lanes, think: chance(route.id, n, 3) * 3, turn: 0, bus, served: -1, dwell: 0, kind: bus ? 'bus' : patrol ? patrolOf(n) : FLEET[mix % FLEET.length], color: bus ? BUSES[mix % BUSES.length] : patrol ? PATROL : PAINTS[(mix * 5 + n) % PAINTS.length], v: route.pace, delay: 0, stuck: 0, free: 0, hazard: 0, signal: 0, brake: false, x: null });
       }
       keep.add(id);
     }
