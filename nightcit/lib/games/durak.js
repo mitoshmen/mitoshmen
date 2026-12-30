@@ -127,7 +127,11 @@ export function view(s, seat) {
 export function bot(s, seat) {
   const hand = s.hands[seat];
   const cost = (c) => c.r + (c.s === s.trump ? 20 : 0);
-  const pick = (fits) => hand.map((c, i) => [c, i]).filter(([c]) => fits(c)).sort((a, b) => cost(a[0]) - cost(b[0]))[0];
+  const pick = (fits) => {
+    const list = hand.map((c, i) => [c, i]).filter(([c]) => fits(c)).sort((a, b) => cost(a[0]) - cost(b[0]));
+    // без колоды всегда одинаковый выбор может гонять одни и те же карты по кругу без конца
+    return !s.deck.length && Math.random() < 0.1 ? list[Math.floor(Math.random() * list.length)] : list[0];
+  };
   if (seat === s.defender) {
     const target = s.pairs.find((p) => !p.d);
     const found = pick((c) => beats(s, target.a, c));
