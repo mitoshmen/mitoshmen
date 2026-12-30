@@ -103,7 +103,7 @@ def door(w=1.7, tall=2.45, frame='dark'):
         rbox(frame, (0.05, 0.06, tall), (s * 0.03, -0.03, tall / 2), 0.004)
     rbox(frame, (w + 0.07, 0.12, 0.07), (0, -0.03, tall), 0.004)
     plane('glass', (w / 2, -0.03, 0.02), (-w, 0, 0), (0, 0, tall))
-    plane('glow_street', (w / 2 + 0.1, -0.4, 0), (-w - 0.2, 0, 0), (0, 0, tall + 0.1))
+    plane('screen_view', (w / 2 + 0.7, -0.45, 0), (-w - 1.4, 0, 0), (0, 0, tall + 0.1))
     rbox('mat', (w - 0.1, 0.9, 0.012), (0, 0.55, 0.006), 0.003)
 
 
@@ -118,7 +118,7 @@ def window(side, at_, wide, z0, z1, frame='dark', parts=3):
     for z in (z0, z1):
         rbox(frame, (wide + 0.07, 0.14, 0.07), (0, 0.04, z), 0.004)
     plane('glass', (-wide / 2, 0.05, z0), (wide, 0, 0), (0, 0, z1 - z0))
-    plane('screen_view', (-wide / 2, 0.45, z0 - 0.1), (wide, 0, 0), (0, 0, z1 - z0 + 0.2))
+    plane('screen_view', (-wide / 2 - 0.9, 0.45, z0 - 0.1), (wide + 1.8, 0, 0), (0, 0, z1 - z0 + 0.2))
     for o in h.PARTS[n:] + h.PLANES[p:]:
         o.data.transform(m)
 
@@ -673,38 +673,54 @@ def lit_ceiling(rows, long, H, power, color=(255, 246, 236)):
         strip(x, y, H - 0.06, long, 0.14, power, color, turn)
 
 
+def baffles(m, H, depth, step=0.42, skip=()):
+    """Реечный потолок: тонкие доски поперёк зала, между ними светильники."""
+    w = PLAN['size'][0]
+    y = 0.5
+    while y < depth - 0.3:
+        if not any(a < y < b for a, b in skip):
+            rbox(m, (w - 0.5, 0.045, 0.2), (0, y, H - 0.13), 0.002)
+        y += step
+
+
 def kaspi():
     h.fresh('kaspi', (14, 12), 3.5)
     bank_basics()
-    for n, c in (('red', (226, 34, 32)), ('red_d', (178, 22, 24)), ('coral', (240, 92, 78))):
+    for n, c in (('red', (176, 34, 32)), ('red_d', (138, 26, 26)), ('coral', (196, 60, 52)), ('fog', (214, 214, 212)), ('sand', (188, 176, 160))):
         mat(n, c)
-    mat('glow_red', (255, 52, 44), 'glow', glow=2.5)
+    mat('glow_red', (255, 70, 58), 'glow', glow=1.6)
     for n, g in (('screen_work', 0.8), ('screen_atm', 1.0), ('screen_queue', 1.0), ('screen_qr', 0.8), ('screen_ad', 1.0)):
         mat(n, (250, 240, 240), 'screen', glow=g)
     tiled('floor', 'textures-ceramic', 'terrazzo_tiles', 2.4, (1.32, 1.36, 1.42), 1.25, grey=0.85, flat=0.38)
     tiled('oak_t', 'textures-wood-3', 'silver_oak_veneer_01', 1.5, (1.05, 0.96, 0.84), 1.05)
     tiled('slats', 'textures-wood-3', 'synthetic_wood', 0.9, (1.0, 1.0, 0.95), 1.35, grey=0.35)
-    h.furniture(('Ottoman_01', 'furniture', 900, tone((0.6, 0.03, 0.028))), ('coffee_table_round_01', 'furniture', 900), ('ceramic_vase_02', 'decor-and-art', 400), ('modern_ceiling_lamp_01', 'lighting', 700, tone((0.62, 0.035, 0.03))))
+    h.furniture(('Ottoman_01', 'furniture', 900, tone((0.42, 0.035, 0.03))), ('coffee_table_round_01', 'furniture', 900), ('ceramic_vase_02', 'decor-and-art', 400), ('modern_ceiling_lamp_01', 'lighting', 700, tone((0.8, 0.79, 0.77))))
     W, D, H = 7, 12, 3.5
-    h.room('floor', dict(s='white', n='red', w='white', e='white'), 'ceiling', [('s', 0.6, 5.4, 0.12, 2.9), ('s', 6.15, 7.85, 0, 2.45), ('s', 8.6, 13.4, 0.12, 2.9)], 'grey')
+    h.room('floor', dict(s='white', n='oak_t', w='white', e='white'), 'ceiling', [('s', 0.6, 5.4, 0.12, 2.9), ('s', 6.15, 7.85, 0, 2.45), ('s', 8.6, 13.4, 0.12, 2.9)], 'grey')
     door(frame='white')
     window('s', 0.6, 4.8, 0.12, 2.9, 'white', 3)
     window('s', 8.6, 4.8, 0.12, 2.9, 'white', 3)
     # красная стена с названием и экран очереди
     plane('slats', (-W, D - 0.05, 0), (3.6, 0, 0), (0, 0, H))
     plane('slats', (W - 3.6, D - 0.05, 0), (3.6, 0, 0), (0, 0, H))
-    words('Каспий', 0.78, (0, D - 0.05, 2.45), 'white', depth=0.03)
-    rbox('glow_red', (6.8, 0.03, 0.03), (0, D - 0.06, 0.32), 0.002)
-    strip(0, D - 0.9, H - 0.1, 6.4, 0.2, 60, to=(0, D, 1.8))
-    lit_ceiling([(x, y, 90) for x in (-5, -2.5, 0, 2.5, 5) for y in (3.2, 8.0)], 3.4, H, 33)
+    rbox('white', (6.4, 0.08, 2.3), (0, D - 0.05, 1.95), 0.02)
+    words('Каспий', 0.8, (0, D - 0.13, 2.1), 'red', depth=0.05)
+    rbox('glow_lamp', (6.4, 0.03, 0.03), (0, D - 0.1, 0.78), 0.002)
+    rbox('fog', (6.4, 0.42, 0.44), (0, D - 0.25, 0.22), 0.02)  # тумба с зеленью под вывеской
+    for i in range(13):
+        plant(-2.9 + i * 0.48, D - 0.25, 0.85, 'fog', 26, 0.2)
+    baffles('oak_t', H, 11.4)
+    strip(0, D - 0.9, H - 0.26, 6.4, 0.2, 50, to=(0, D, 1.8))
+    lit_ceiling([(x, y, 90) for x in (-5, -2.5, 0, 2.5, 5) for y in (3.2, 8.0)], 3.4, H - 0.24, 36)
     # банкоматы и терминалы у западной стены
-    rbox('red', (0.12, 6.0, 2.7), (-W + 0.06, 3.9, 1.35), 0.01)
+    rbox('fog', (0.12, 6.0, 2.7), (-W + 0.06, 3.9, 1.35), 0.01)
+    rbox('red', (0.13, 6.0, 0.36), (-W + 0.07, 3.9, 2.5), 0.01)
     with at(-W + 0.13, 3.9, 90):
-        words('Банкоматы', 0.24, (0, 0, 2.38), 'white', depth=0.01)
+        words('Банкоматы', 0.22, (0, -0.02, 2.5), 'white', depth=0.01)
     for i in range(4):
         atm(-W + 0.45, 1.6 + i * 1.5, 90, 'red', 'Каспий')
         if i < 3:
-            rbox('white', (0.75, 0.04, 1.7), (-W + 0.42, 2.35 + i * 1.5, 0.95), 0.01)
+            rbox('oak', (0.75, 0.04, 1.7), (-W + 0.42, 2.35 + i * 1.5, 0.95), 0.01)
     use('kaspi', -W + 1.35, 3.85, 2.6, 'Банкомат')
     # постамат
     with at(-W + 0.36, 9.3, 90):
@@ -724,15 +740,16 @@ def kaspi():
         with at(x, y):
             rbox('white', (1.5, 0.74, 0.045), (0, 0, 0.735), 0.02, 2)
             for s in (-1, 1):
-                rbox('red', (0.05, 0.66, 0.71), (s * 0.68, 0, 0.36), 0.008)
-            rbox('oak', (1.3, 0.02, 0.36), (0, -0.2, 0.53), 0.004)
+                rbox('oak', (0.05, 0.66, 0.71), (s * 0.68, 0, 0.36), 0.008)
+            rbox('white', (1.3, 0.02, 0.36), (0, -0.2, 0.53), 0.004)
+            rbox('red', (1.3, 0.024, 0.03), (0, -0.2, 0.36), 0.002)
             laptop(0.05, 0.05, 0.758, 180)
             rbox('paper', (0.21, 0.29, 0.006), (-0.45, -0.1, 0.761), 0.001, rot=(0, 0, 0.2))
             rbox('red', (0.12, 0.16, 0.012), (0.52, -0.16, 0.766), 0.003, rot=(0, 0, -0.3))
         around(x, y, 1.5, 0.74, 0.76)
         soft_chair(x, y + 0.72, 0, 'dark')
-        soft_chair(x - 0.36, y - 0.78, 180, 'red')
-        soft_chair(x + 0.36, y - 0.78, 180, 'red')
+        soft_chair(x - 0.36, y - 0.78, 180, 'sand' if i % 2 else 'fog', 'oak')
+        soft_chair(x + 0.36, y - 0.78, 180, 'sand' if i % 2 else 'fog', 'oak')
         seat(x - 0.36, y - 0.78, 180)
         seat(x + 0.36, y - 0.78, 180)
         put('modern_ceiling_lamp_01', x, y, 0, H - 1.1, tall=1.1)
@@ -741,7 +758,7 @@ def kaspi():
             words(str(i + 1), 0.2, (0, -0.215, 0.53), 'red', depth=0.004)
         use('kaspi', x, y - 0.9, 1.2, 'Консультант')
     # очередь: экран и аппарат с талонами
-    with at(0.2, 7.75, 0):
+    with at(-3.7, 8.0, 0):
         rod('steel', (-0.8, 0, 2.75), (-0.8, 0, H), 0.014)
         rod('steel', (0.8, 0, 2.75), (0.8, 0, H), 0.014)
         rbox('black', (2.2, 0.07, 0.8), (0, 0, 2.4), 0.01)
@@ -753,10 +770,11 @@ def kaspi():
     around(-2.4, 2.2, 0.45, 0.35, 1.1)
     # зона ожидания
     with at(W - 0.55, 3.6, -90):
-        rbox('white', (4.4, 0.7, 0.3), (0, 0, 0.17), 0.02)
+        rbox('oak', (4.4, 0.7, 0.3), (0, 0, 0.17), 0.02)
+        rbox('oak_t', (5.6, 0.04, 2.9), (0, 0.5, 1.45), 0.004)
         for k in range(5):
-            rbox('red', (0.86, 0.7, 0.16), (-1.76 + k * 0.88, -0.02, 0.4), 0.06, 2)
-            rbox('red', (0.86, 0.18, 0.5), (-1.76 + k * 0.88, 0.3, 0.7), 0.06, 2)
+            rbox('red' if k == 2 else 'fog', (0.86, 0.7, 0.16), (-1.76 + k * 0.88, -0.02, 0.4), 0.06, 2)
+            rbox('red' if k == 2 else 'fog', (0.86, 0.18, 0.5), (-1.76 + k * 0.88, 0.3, 0.7), 0.06, 2)
     solid(W - 0.95, 1.4, W, 5.8, 0.9)
     for k in range(5):
         seat(W - 0.7, 1.84 + k * 0.88, -90, 0.02)
@@ -786,12 +804,12 @@ def kaspi():
     around(5.9, 10, 0.95, 0.95, 0.76)
     laptop(5.9, 10.1, 0.76, 180)
     soft_chair(5.9, 10.95, 0, 'dark')
-    soft_chair(5.9, 9.05, 180, 'red')
+    soft_chair(5.9, 9.05, 180, 'fog', 'oak')
     plant(-W + 0.6, 0.65, 1.8)
     plant(W - 0.6, 0.65, 1.9)
     plant(4.2, 11.4, 1.7)
     plant(-4.4, 11.4, 1.8)
-    for name, spot, sit, face in (('Консультант Аружан', [-2.6, 10.12], True, look(1, 1, 1, 0, 0, 0xd02a28)), ('Консультант Нұрлан', [0.2, 10.12], True, look(0, 1, 0, 0, 1, 0xd02a28)), ('Консультант Мадина', [3.0, 6.92], True, look(1, 1, 2, 0, 1, 0xd02a28)), ('Менеджер Ерлан', [-1.6, 2.6], False, look(0, 1, 1, 0, 1, 0xd02a28))):
+    for name, spot, sit, face in (('Консультант Аружан', [-2.6, 10.12], True, look(1, 1, 1, 0, 0, 0x8c2826)), ('Консультант Нұрлан', [0.2, 10.12], True, look(0, 1, 0, 0, 1, 0x8c2826)), ('Консультант Мадина', [3.0, 6.92], True, look(1, 1, 2, 0, 1, 0x8c2826)), ('Менеджер Ерлан', [-1.6, 2.6], False, look(0, 1, 1, 0, 1, 0x8c2826))):
         person(name, face, spot, 0, sit)
     person('Клиент', look(0, 0, 2, 0, 1, 0x2c4a6e), 0, 0, True)
     person('Клиентка', look(1, 0, 0, 1, 0, 0x3a8a6a), 8, 0, True)
@@ -804,17 +822,17 @@ def kaspi():
 def freedom():
     h.fresh('freedom', (14, 12), 3.6)
     bank_basics()
-    for n, c in (('green', (72, 172, 74)), ('green_d', (24, 74, 48)), ('moss', (62, 112, 48)), ('moss_b', (92, 140, 60)), ('moss_c', (40, 84, 42)), ('graphite', (52, 56, 60)), ('stone', (206, 206, 204))):
+    for n, c in (('green', (52, 128, 66)), ('green_d', (24, 62, 44)), ('olive', (92, 104, 78)), ('cream', (222, 214, 200)), ('moss', (62, 112, 48)), ('moss_b', (92, 140, 60)), ('moss_c', (40, 84, 42)), ('graphite', (52, 56, 60)), ('stone', (206, 206, 204))):
         mat(n, c)
     mat('glow_green', (110, 236, 110), 'glow', glow=2.4)
     for n, g in (('screen_work', 0.7), ('screen_atm', 0.9), ('screen_ticker', 1.2), ('screen_chart', 1.0), ('screen_board', 1.0), ('screen_ad', 1.0)):
         mat(n, (200, 250, 214), 'screen', glow=g)
     tiled('floor', 'textures-stone', 'granite_tile', 2.6, (1.7, 1.72, 1.74), 1.25, flat=0.8)
     tiled('walnut', 'textures-wood-3', 'walnut_veneer_02', 1.6, (0.95, 0.86, 0.76), 0.95)
-    tiled('slats', 'textures-wood-3', 'synthetic_wood', 0.9, (0.75, 0.68, 0.6), 0.7)
+    tiled('slats', 'textures-wood-3', 'synthetic_wood', 0.9, (0.95, 0.84, 0.72), 1.0)
     h.furniture(('mid_century_lounge_chair', 'furniture', 1900), ('coffee_table_round_01', 'furniture', 900), ('ceramic_vase_02', 'decor-and-art', 400), ('modern_arm_chair_01', 'furniture', 1500))
     W, D, H = 7, 12, 3.6
-    h.room('floor', dict(s='white', n='green_d', w='white', e='white'), 'ceiling', [('s', 0.6, 5.4, 0.12, 2.9), ('s', 6.15, 7.85, 0, 2.45), ('s', 8.6, 13.4, 0.12, 2.9)], 'graphite')
+    h.room('floor', dict(s='white', n='green_d', w='cream', e='walnut'), 'ceiling', [('s', 0.6, 5.4, 0.12, 2.9), ('s', 6.15, 7.85, 0, 2.45), ('s', 8.6, 13.4, 0.12, 2.9)], 'graphite')
     door(frame='graphite')
     window('s', 0.6, 4.8, 0.12, 2.9, 'graphite', 3)
     window('s', 8.6, 4.8, 0.12, 2.9, 'graphite', 3)
@@ -828,14 +846,15 @@ def freedom():
     rbox('black', (6.9, 0.04, 0.42), (0, D - 0.02, 3.03), 0.006)
     for s in (-1, 1):
         plane('slats', (min(s * 3.6, s * W), D - 0.04, 0), (3.4, 0, 0), (0, 0, H))
-    strip(0, D - 1.1, H - 0.1, 6.4, 0.2, 90, to=(0, D, 1.7))
-    lit_ceiling([(x, y, 90) for x in (-5.2, 5.2) for y in (3.4, 8.2)], 4.0, H, 60)
+    strip(0, D - 1.1, H - 0.26, 6.4, 0.2, 110, to=(0, D, 1.7))
+    lit_ceiling([(x, y, 90) for x in (-5.2, 5.2) for y in (3.4, 8.2)], 4.0, H - 0.24, 95)
+    baffles('slats', H, 11.0, 0.46, ((2.8, 6.4),))
     # кольца света
     for x, y, r in ((0, 4.6, 1.5), (0, 4.6, 0.85)):
         lathe('glow_lamp', [(r, 0), (r + 0.06, 0), (r + 0.06, 0.05), (r, 0.05), (r, 0)], (x, y, 2.85 if r > 1 else 3.05), 56, caps=False)
         for a in (0.5, 2.6, 4.7):
             rod('steel', (x + math.cos(a) * r, y + math.sin(a) * r, 2.9 if r > 1 else 3.1), (x + math.cos(a) * r, y + math.sin(a) * r, H), 0.003, 4)
-    lamp(0, 4.6, 2.8, 130, 3, (255, 248, 238))
+    lamp(0, 4.6, 2.8, 190, 3, (255, 248, 238))
     # стойка дугой
     c = (0, 11.6)
     for m, z0, z1, r in (('white', 0.1, 1.02, 2.55), ('graphite', 0, 0.1, 2.48)):
@@ -866,15 +885,16 @@ def freedom():
     around(W - 1.9, 8.6, 0.6, 3.4, 1.0)
     for u in (-1, 0, 1):
         with at(W - 2.65, 8.6 + u):
-            table_top('green', 0, 0, 0.69, 0.18, 0.06, 20)
+            table_top('olive', 0, 0, 0.69, 0.18, 0.06, 20)
             rod('steel', (0, 0, 0), (0, 0, 0.7), 0.022)
             table_top('steel', 0, 0, 0, 0.19, 0.015, 20)
         seat(W - 2.65, 8.6 + u, 90, 0.24)
     use('freedom', W - 2.9, 8.6, 1.7, 'Биржа')
     # банкоматы
-    rbox('green', (0.1, 4.0, 2.6), (-W + 0.05, 9.4, 1.3), 0.01)
+    rbox('graphite', (0.1, 4.0, 2.6), (-W + 0.05, 9.4, 1.3), 0.01)
+    rbox('glow_green', (0.12, 4.0, 0.03), (-W + 0.07, 9.4, 2.08), 0.002)
     for i in range(3):
-        atm(-W + 0.45, 8.1 + i * 1.3, 90, 'green', 'Freedom')
+        atm(-W + 0.45, 8.1 + i * 1.3, 90, 'cream', 'Freedom', 'green')
     with at(-W + 0.11, 9.4, 90):
         words('Банкоматы', 0.22, (0, 0, 2.3), 'white', depth=0.01)
     use('freedom', -W + 1.35, 9.4, 2, 'Банкомат')
@@ -903,15 +923,15 @@ def freedom():
         around(x, y, 1.6, 0.78, 0.76)
         soft_chair(x, y + 0.75, 0, 'graphite')
         for s in (-0.38, 0.38):
-            soft_chair(x + s, y - 0.8, 180, 'green')
+            soft_chair(x + s, y - 0.8, 180, 'olive', 'oak')
             seat(x + s, y - 0.8, 180)
         use('freedom', x, y - 0.9, 1.2, 'Менеджер')
     for x, y, t in ((-W + 0.6, 0.65, 2.0), (W - 0.6, 0.65, 2.0), (W - 0.6, 11.4, 1.9), (-W + 0.6, 6.6, 2.0), (-3.3, 11.4, 1.7), (3.4, 11.4, 1.7)):
         plant(x, y, t)
-    person('Менеджер Данияр', look(0, 1, 0, 0, 1, 0x2a6a44), [-0.75, 10.35])
-    person('Менеджер Әсел', look(1, 1, 1, 0, 0, 0x2a6a44), [0.75, 10.35])
-    person('Менеджер Самал', look(1, 1, 2, 0, 1, 0x2a6a44), [3.6, 2.95], 0, True)
-    person('Менеджер Арман', look(0, 1, 1, 0, 1, 0x2a6a44), [3.6, 5.65], 0, True)
+    person('Менеджер Данияр', look(0, 1, 0, 0, 1, 0x23503a), [-0.75, 10.35])
+    person('Менеджер Әсел', look(1, 1, 1, 0, 0, 0x23503a), [0.75, 10.35])
+    person('Менеджер Самал', look(1, 1, 2, 0, 1, 0x23503a), [3.6, 2.95], 0, True)
+    person('Менеджер Арман', look(0, 1, 1, 0, 1, 0x23503a), [3.6, 5.65], 0, True)
     person('Трейдер', look(0, 0, 2, 0, 1, 0x35506e), 1, 0, True)
     person('Клиентка', look(1, 1, 0, 1, 0, 0xd8b25a), 3, 0, True)
     person('Клиент', look(0, 1, 0, 1, 2, 0x4a4e58), 6, 0, True)

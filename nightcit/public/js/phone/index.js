@@ -1,5 +1,7 @@
 // Телефон в игре: корпус, домашний экран, звонки и уведомления. Сами приложения — apps.js, правила и цены — rules.js.
 // Стоя телефон высокий, лёжа — широкий: слева главное, справа список.
+import { loadAds } from '../ads.js';
+import { TOWN } from '../drive/towns.js';
 import { OPERATORS, showNumber } from './rules.js';
 import { createApps } from './apps.js';
 import { createTones } from './tones.js';
@@ -53,7 +55,7 @@ const HOME = [
   ['kaspi', 'Каспий', 'bank', '#e4322b', '#b1130f'], ['fridom', 'Freedom', 'leaf', '#35b95a', '#0c7a3a'], ['chat', 'Хат', 'chat', '#21b8a6', '#0b7f78'], ['calls', 'Звонки', 'call', '#5ed16b', '#23973a'],
   ['suret', 'Сурет', 'photo', '#ff8a3d', '#d3328f'], ['music', 'Әндер', 'note', '#8b6bff', '#3b2bb8'], ['radio', 'Радио', 'radio', '#ffb53d', '#e0700f'], ['homes', 'Үйлер', 'home', '#4aa8ff', '#1762c9'],
   ['map', 'Карта', 'map', '#6ed3a0', '#268a62'], ['work', 'Дела', 'work', '#c79a62', '#7e5428'], ['sim', 'SIM', 'sim', '#8f9bb0', '#4b566b'], ['sky', 'Погода', 'sky', '#79c3f5', '#3a78bd'],
-  ['kiim', 'Киім', 'coat', '#8a4bd6', '#c2334d'], ['sulpak', 'Сулпак', 'cart', '#ff7a45', '#d8241f'], ['friends', 'Игроки', 'friends', '#f27aa0', '#b23263'], ['gear', 'Настройки', 'gear', '#9aa0a8', '#50555d'],
+  ['kiim', 'Киім', 'coat', '#8a4bd6', '#c2334d'], ['sulpak', 'Сулпак', 'cart', '#ff7a45', '#d8241f'], ['friends', 'Игроки', 'friends', '#f27aa0', '#b23263'], ['ads', 'Акции', 'heart', '#ffb02e', '#e0560f'], ['gear', 'Настройки', 'gear', '#9aa0a8', '#50555d'],
 ];
 // эти листы уже есть в игре: телефон открывает их у себя на экране или нажимает их кнопку
 const SHEETS = { radio: 'radio', homes: 'flats' }, BUTTONS = { map: 'd-map', work: 'd-work', sky: 'd-sky', friends: 'd-friends', gear: 'd-setup' };
@@ -61,7 +63,7 @@ const SHEETS = { radio: 'radio', homes: 'flats' }, BUTTONS = { map: 'd-map', wor
 export function createPhone({ send, note, me, clock, drive, voice, sound }) {
   const $ = (id) => document.getElementById(id);
   const state = {
-    me, coins: 0, sim: null, save: null, cards: {}, plans: [], phone: [-1, 0], wear: 0, book: [], posts: null,
+    me, coins: 0, sim: null, save: null, cards: {}, plans: [], phone: [-1, 0], wear: 0, ads: { paid: [], contact: '' }, book: [], posts: null,
     chats: read('chats', {}), history: read('history', []), bans: read('bans', []), unread: 0,
     put(key) { write(key, state[key]); },
   };
@@ -89,7 +91,7 @@ export function createPhone({ send, note, me, clock, drive, voice, sound }) {
   }
   function desk() {
     const big = el('div', { className: 'ph-clock' }, el('b', { textContent: clock() }), el('span', { textContent: new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Almaty' }) }));
-    const grid = el('div', { className: 'ph-grid' }, HOME.map(([id, title, pic, a, b]) => el('button', { type: 'button', on: () => open(id) },
+    const grid = el('div', { className: 'ph-grid' }, HOME.filter(([id]) => id !== 'ads' || state.ads.paid.length || state.ads.contact).map(([id, title, pic, a, b]) => el('button', { type: 'button', on: () => open(id) },
       el('i', { style: { '--a': a, '--b': b } }, icon(pic), id === 'chat' && el('em', { className: 'ph-count', hidden: true })), el('span', { textContent: title }))));
     view.replaceChildren(el('div', { className: 'ph-desk' }, big, grid));
     badge();
@@ -250,6 +252,7 @@ export function createPhone({ send, note, me, clock, drive, voice, sound }) {
     },
   };
 
+  loadAds(TOWN).then((all) => (state.ads = all));
   badge();
   return {
     open, close,

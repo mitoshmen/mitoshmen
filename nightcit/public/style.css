@@ -32,7 +32,7 @@ h1 { font-size: 30px; letter-spacing: 1px; text-align: center; } h1 b { color: #
 #log b { color: #ffc54d; }
 #actions { position: fixed; right: 10px; bottom: calc(66px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
 #chat { position: fixed; left: 10px; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; gap: 8px; }
-#chat input { flex: 1; }
+#chat input { flex: 1; min-width: 0; }
 #stick { position: fixed; left: 18px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 120px; height: 120px; border-radius: 50%;
   background: #ffffff1c; border: 1px solid #ffffff40; touch-action: none; }
 #stick i { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: #ffffffaa; }
@@ -41,9 +41,9 @@ h1 { font-size: 30px; letter-spacing: 1px; text-align: center; } h1 b { color: #
   #chat { right: auto; width: 380px; }
   #log { bottom: 70px; }
 }
-@media (max-height: 500px) {
+@media (max-height: 560px) {
   #actions { flex-direction: row; }
-  #chat { left: 160px; right: 10px; }
+  #chat { left: 50%; right: auto; translate: -50% 0; width: min(44vw, 340px); }
   #log { bottom: 140px; left: 150px; width: 260px; }
 }
 #read { background: #14506b; }

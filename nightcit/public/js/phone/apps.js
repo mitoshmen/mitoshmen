@@ -224,7 +224,14 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
     }).catch(() => {});
   }
 
-  const SCREENS = { ...banks.screens, sim, chat, calls, suret, music };
+  // ---------- «Акции»: рекламодатели города ----------
+  function ads() {
+    const { paid, contact } = state.ads;
+    show(el('div', { className: 'ph-app one' }, head('Акции'), el('div', { className: 'bk-shop' }, paid.map((a) => el('article', {}, a.image && el('img', { src: a.image, alt: '', loading: 'lazy' }), el('b', { textContent: a.title }), el('small', { textContent: a.text }),
+      a.link && button('Открыть', () => window.open(a.link, '_blank', 'noopener'), 'main')))), contact && el('p', { className: 'ph-hint', textContent: `Реклама в игре: ${contact}` })));
+  }
+
+  const SCREENS = { ads, ...banks.screens, sim, chat, calls, suret, music };
   const answers = {
     book({ list }) {
       state.book = list;

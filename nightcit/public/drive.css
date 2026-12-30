@@ -189,7 +189,7 @@ body.tall #tune { left: 8px; right: 8px; top: auto; width: auto; height: 46%; } 
 #drive #d-enter[hidden] { display: none; }
 #d-enter span { font-weight: 700; } #d-enter b { font-size: 14px; font-weight: 600; } #d-enter small { font-size: 12px; opacity: .9; }
 body.tall #drive #d-enter { bottom: 50%; } @media (max-width: 860px) { body.touch:not(.tall) #drive #d-enter { left: 44%; } }
-#drive:has(#d-gauge.inside) #d-enter { bottom: 60%; } /* в салоне не закрываем приборы */
+#drive:has(#d-gauge.inside) #d-enter { bottom: 60%; } @media (max-height: 500px) { body.touch:not(.tall) #drive:has(#d-gauge.inside) #d-enter { left: 66%; bottom: 56%; } } /* в салоне не закрываем приборы */
 #garage-foot { position: sticky; bottom: -14px; z-index: 1; display: grid; gap: 6px; margin: 0 -14px -14px; padding: 8px 14px 14px; background: #10151f; }
 #map-places .venue { box-shadow: 0 0 0 2px #ff6ec7 inset; }
 /* первый выбор машины: ещё не на улице */

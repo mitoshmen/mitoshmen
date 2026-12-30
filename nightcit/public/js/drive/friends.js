@@ -51,7 +51,7 @@ export function createFriends({ me, players, plate, cars, note, jump, route, sea
     async invite() {
       const url = inviteLink(location.origin, plate());
       try {
-        if (navigator.share) return await navigator.share({ title: 'NightCit', text: `Катаемся ${town.round}, заходи ко мне`, url });
+        if (navigator.share) return await navigator.share({ title: 'QALA', text: `Катаемся ${town.round}, заходи ко мне`, url });
         await navigator.clipboard.writeText(url);
         note('Ссылка скопирована, отправьте её другу');
       } catch (e) {

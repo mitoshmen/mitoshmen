@@ -1,7 +1,7 @@
 {
-  "name": "NightCit",
-  "short_name": "NightCit",
-  "description": "Ночной Алматы онлайн: машины, друзья, той, клуб и парк",
+  "name": "QALA",
+  "short_name": "QALA",
+  "description": "Алматы, Астана, Шымкент, Тараз и Туркестан онлайн: машины, друзья, той и работа",
   "lang": "ru",
   "start_url": "/",
   "scope": "/",

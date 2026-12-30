@@ -25,10 +25,10 @@ import { loadTrees, plant } from './trees.js';
 import { AIR, LAWN, air, seasonal } from './season.js';
 import { TILT, loadRelief, relief } from './relief.js';
 import { furnish, wireMaterial, wires } from './yards.js';
+import { billboards, loadAds } from '../ads.js';
+import { TOWN } from './towns.js';
 
 export { light };
-// что рекламируют щиты: места, которые есть в самой игре
-const ADS = [['EVENT BAR', 'Живая сцена каждый вечер', '#141a3a', '#ff4fa3'], ['МҰЗ АЙДЫНЫ', 'Каток в парке, до полуночи', '#0d4f7a', '#d8f4ff'], ['ТОЙХАНА', 'Той — у нас', '#6a1420', '#ffd98a'], ['КИНО', 'Сеансы каждый вечер', '#17171c', '#ffc23a'], ['КІТАПХАНА', 'Абайды оқы', '#12402f', '#f1e6c4']];
 
 async function tiled(name) {
   const t = await new THREE.TextureLoader().loadAsync(`img/almaty/${name}.jpg`);
@@ -260,7 +260,8 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     addShape(name, geo);
   }
   const paving = seasonal(untile(new THREE.MeshLambertMaterial({ map: snowMap, color: 0xb4b0aa }), 0.5), 'dry'), curb = new THREE.MeshLambertMaterial({ color: 0x9a9ca0 }), wallMaterial = new THREE.MeshLambertMaterial({ map: panelMap, color: 0xc9c6c0, side: THREE.DoubleSide }), ditch = new THREE.MeshLambertMaterial({ color: 0x3a3e46 });
-  const ads = ADS.map(([big, small, back, ink]) => {
+  const painted = new Map();
+  const paintAd = ({ title: big, text: small, back, ink, image }) => {
     const canvas = Object.assign(document.createElement('canvas'), { width: 512, height: 256 }), g = canvas.getContext('2d');
     const fade = g.createLinearGradient(0, 0, 512, 256);
     fade.addColorStop(0, back);
@@ -283,7 +284,15 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     g.fillText(small, 36, 172, 440);
     const map = new THREE.CanvasTexture(canvas);
     map.colorSpace = THREE.SRGBColorSpace;
+    if (image) new THREE.ImageLoader().load(image, (picture) => { // картинка рекламодателя поверх надписи
+      g.drawImage(picture, 0, 0, 512, 256);
+      map.needsUpdate = true;
+    });
     return new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.2 });
+  };
+  const ads = billboards(await loadAds(TOWN)).map((ad) => {
+    if (!painted.has(ad)) painted.set(ad, paintAd(ad));
+    return painted.get(ad);
   });
   const adGeo = new THREE.PlaneGeometry(6, 3);
 
@@ -459,7 +468,12 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     const inTile = (x, z) => x >= ox && x < ox + TILE && z >= oz && z < oz + TILE;
     const taken = new Set(), halts = [...city.around(ox + 1, oz + 1)].flatMap(([, q]) => q.stops);
     // порода одна на всю улицу или квартал: карагачи, тополя, берёзы; в парках ели и сосны
+    // рекламные щиты: на проспектах раз в квартал; перед лицом щита деревья не растут
+    const adSpot = (s) => (s.level < 2 && Math.floor(s.s0 / 90) % 3 === 1 && s.len > 40 ? [s.ax + s.ux * s.len * 0.3 - s.uz * (s.width / 2 + 4.6), s.az + s.uz * s.len * 0.3 + s.ux * (s.width / 2 + 4.6)] : null);
+    const open = t.roads.flatMap((s) => { const p = adSpot(s); return p ? [[...p, s.ux, s.uz]] : []; });
+    const hides = (x, z) => open.some(([px, pz, ux, uz]) => { const f = (px - x) * ux + (pz - z) * uz, o = Math.abs((x - px) * uz - (z - pz) * ux); return f > -2 && f < 38 && o < 5; });
     const tree = (x, z, scale = 1, kind = null) => {
+      if (open.length && hides(x, z)) return;
       const n = dice(x, z, 7), row = dice(Math.floor(x / 120), Math.floor(z / 120), 12);
       kind ??= n < 0.14 ? 'spruce' : n < 0.2 ? 'silver' : row < 0.42 ? (n < 0.65 ? 'elm' : 'ash') : row < 0.62 ? 'poplar' : row < 0.78 ? 'birch' : n < 0.6 ? 'ash' : 'elm';
       const spot = `${Math.round(x / 2.4)},${Math.round(z / 2.4)}`;
@@ -738,13 +752,12 @@ export async function createStreets(scene, city, signals, plain = false, ready =
               halts.every((q) => Math.hypot(q.x - x, q.z - z) > 13) && put('snow_drift', x, z, ry + Math.PI / 2, 0.6 + dice(x, z, 2) * 0.4);
             }
         // киоски и рекламные щиты
-        const at0 = Math.floor(s.s0 / 90);
         if (rich > 0.3 && len > 40 && level > 0) {
           const [x, z] = at(len * 0.6, sidewalk(w) + 3.4);
           if (dice(x, z, 3) < 0.3 && free(x, z, 3) && [[2, 2], [-2, 2], [2, -2], [-2, -2]].every(([a, b]) => !city.blocked(x + a, z + b))) put('kiosk', x, z, ry + Math.PI / 2);
         }
-        if (level < 2 && at0 % 3 === 1 && len > 40) {
-          const [x, z] = at(len * 0.3, w / 2 + 4.6), r = ry + Math.PI; // лицом к тем, кто едет навстречу
+        if (adSpot(s)) {
+          const [x, z] = adSpot(s), r = ry + Math.PI; // лицом к тем, кто едет навстречу
           if (free(x, z, 3)) {
             put('billboard', x, z, r);
             const board = new THREE.Mesh(adGeo, ads[Math.floor(dice(x, z, 5) * ads.length)]);

@@ -27,7 +27,7 @@ export function pick(list) {
 export async function plays({ url }, get = fetch) {
   const stop = new AbortController(), late = setTimeout(() => stop.abort(), 7000);
   try {
-    const res = await get(url, { headers: { 'user-agent': 'NightCit/1.0' }, signal: stop.signal });
+    const res = await get(url, { headers: { 'user-agent': 'Qala/1.0' }, signal: stop.signal });
     if (!res.ok || !/^(audio\/|application\/(ogg|octet-stream))/i.test(res.headers.get('content-type') ?? '')) return false;
     const { value } = await res.body.getReader().read();
     return value?.length > 0;
@@ -50,7 +50,7 @@ export function createStations({ get = fetch, check = plays, now = Date.now, log
   async function ask() {
     for (const host of HOSTS) {
       try {
-        const res = await get(host + QUERY, { headers: { 'user-agent': 'NightCit/1.0' }, signal: AbortSignal.timeout(6000) });
+        const res = await get(host + QUERY, { headers: { 'user-agent': 'Qala/1.0' }, signal: AbortSignal.timeout(6000) });
         const found = res.ok ? pick(await res.json()) : [];
         if (!found.length) continue;
         const got = await sift(found, check);

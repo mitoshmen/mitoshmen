@@ -161,7 +161,8 @@ export function createRacer({ scene, city, send, note, sound, me, players, own, 
   $('call-no').onclick = closed;
   $('race-quit').onclick = () => quit('Вы сошли с гонки');
   $('race-again').onclick = () => {
-    const { id } = race ?? again;
+    const { id } = race ?? again ?? {};
+    if (!id) return;
     clear();
     enter({ do: 'call', id });
   };

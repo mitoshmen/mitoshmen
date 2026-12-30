@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>NightCit</title>
+<title>QALA — город онлайн</title>
+<meta name="description" content="Алматы, Астана, Шымкент, Тараз и Туркестан онлайн: машины, друзья, той и работа">
 <link rel="manifest" href="app.webmanifest">
 <link rel="icon" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="NightCit">
+<meta name="apple-mobile-web-app-title" content="QALA">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0b0e16">
 <link rel="stylesheet" href="style.css">
@@ -22,7 +23,7 @@
 <canvas id="c"></canvas>
 
 <form id="start">
-  <h1>Night<b>Cit</b></h1>
+  <h1>QA<b>LA</b></h1>
   <div class="account-line" hidden><span></span><button type="button">Войти</button></div>
   <input id="name" maxlength="16" placeholder="Ваше имя" autocomplete="nickname">
   <div class="row" id="towns" role="radiogroup" aria-label="Город"></div>
@@ -58,11 +59,11 @@
     <button id="hall-rob" type="button" hidden>🦹 Ограбить</button>
     <button id="metro-step" type="button" hidden></button>
     <button id="metro-out" type="button" hidden>⬆ Выйти в город</button>
-    <button id="garage-open" type="button">🚗 К машине</button>
-    <button id="feed-open" type="button">▶ Лента</button>
-    <button id="snap" type="button">📸 Момент</button>
-    <button id="dance" type="button">💃 Танец</button>
-    <button id="shashu" type="button">✨ Шашу</button>
+    <button id="garage-open" type="button" aria-label="К машине">🚗<span> К машине</span></button>
+    <button id="feed-open" type="button" aria-label="Лента">▶<span> Лента</span></button>
+    <button id="snap" type="button" aria-label="Момент">📸<span> Момент</span></button>
+    <button id="dance" type="button" aria-label="Танец">💃<span> Танец</span></button>
+    <button id="shashu" type="button" aria-label="Шашу">✨<span> Шашу</span></button>
   </div>
   <form id="chat"><input id="msg" maxlength="120" placeholder="Сообщение…" autocomplete="off"><button>➤</button></form>
 </div>
@@ -394,7 +395,7 @@
 </section>
 <section id="apple" class="sheet" aria-label="Полный экран на iPhone" hidden>
   <header><h2>Полный экран на iPhone</h2><button id="apple-close" type="button" aria-label="Закрыть">✕</button></header>
-  <ol><li>Откройте игру в Safari и нажмите «Поделиться» (квадрат со стрелкой вверх).</li><li>Выберите «На экран „Домой“», потом «Добавить».</li><li>Запускайте NightCit со значка: полос браузера не будет.</li></ol>
+  <ol><li>Откройте игру в Safari и нажмите «Поделиться» (квадрат со стрелкой вверх).</li><li>Выберите «На экран „Домой“», потом «Добавить».</li><li>Запускайте QALA со значка: полос браузера не будет.</li></ol>
   <p>В игре со значка кошелёк свой, тенге из Safari туда не переходят.</p>
 </section>
 <section id="radio" class="sheet" aria-label="Радио" hidden>

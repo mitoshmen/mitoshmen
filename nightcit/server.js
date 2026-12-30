@@ -459,7 +459,7 @@ setInterval(() => sockets.size && broadcast({ t: 'state', players: [...room.play
 
 const port = Number(process.env.PORT) || 3000;
 http.listen(port, () => {
-  console.log(`NightCit: http://localhost:${port}`);
+  console.log(`QALA: http://localhost:${port}`);
   stations().catch(() => {}); // список радио готов до первого слушателя
 });
 
