@@ -39,6 +39,7 @@ mat('glow_gold', (255, 214, 130), 0.5)
 mat('glow_warm', (255, 206, 141), 0.6)
 mat('glow_cross', (70, 230, 140), 0.5)
 mat('glow_blue', (90, 150, 255), 0.5)
+mat('glow_leaf', (128, 236, 120), 0.5)
 mat('glow_red', (255, 60, 50), 0.5)
 mat('glow_pink', (255, 120, 190), 0.5)
 
@@ -865,6 +866,39 @@ def bank():
     office('stone', 'blue', 'БАНК', back='dim_cream', extra=atm)
 
 
+def branch(clad, band, body, ink, back, tint, seat):
+    """отделение банка с улицы: сплошное стекло, стойка с менеджерами, очередь на экране, банкоматы"""
+    front(clad, band, body, ink, back, 'white', door=0, sill=0.16, trim='graphite')
+    for x in (-1.65, 1.65):
+        rbox('white', (1.15, 0.5, 0.06), (x, -0.7, 0.92), 0.02)
+        rbox(tint, (1.05, 0.06, 0.72), (x, -0.9, 0.54), 0.02)
+        b('dark', x - 0.2, x + 0.2, -0.62, -0.59, 1.0, 1.26, '')
+        for e in (-0.3, 0.3):
+            rbox(seat, (0.42, 0.4, 0.08), (x + e, -1.12, 0.6), 0.03)
+            rbox(seat, (0.42, 0.06, 0.4), (x + e, -1.3, 0.84), 0.03)
+        lathe(tint, [(0.2, 2.2), (0.17, 2.36), (0.05, 2.46)], (x, -0.7, 0), 14, caps=False)
+        b('dark', x - 0.006, x + 0.006, -0.706, -0.694, 2.44, 2.92, 'bdu')
+        ball('glow_warm', 0.07, (x, -0.7, 2.24), (1, 1, 1), 1)
+    b(tint, -2.3, 2.3, -0.1, -0.05, 0.17, 2.6, 'b')
+    b('dark', -0.46, 0.46, -0.16, -0.1, 1.55, 2.12, '')
+    b('dim_screen' if tint == 'dim_blue' else 'dim_goods', -0.42, 0.42, -0.165, -0.16, 1.59, 2.08, 'b')
+    for k in range(3):
+        b(tint, -0.34, 0.34 - 0.2 * (k % 2), -0.17, -0.165, 1.7 + k * 0.12, 1.75 + k * 0.12, 'b')
+    for x in (-2.1, 2.1):  # банкоматы у входа
+        rbox(tint, (0.5, 0.34, 1.6), (x, -D - 0.2, 0.94), 0.04)
+        b('dim_screen', x - 0.17, x + 0.17, -D - 0.385, -D - 0.37, 1.2, 1.46, 'b')
+        b('steel', x - 0.18, x + 0.18, -D - 0.44, -D - 0.37, 0.98, 1.02, '')
+        b('dark', x - 0.13, x + 0.13, -D - 0.385, -D - 0.37, 0.72, 0.84, 'b')
+
+
+def kaspi():
+    branch('white', 'red', 'КАСПИЙ', 'glow_word', 'dim_goods', 'dim_red', 'dim_red')
+
+
+def freedom():
+    branch('graphite', 'graphite', 'Freedom', 'glow_leaf', 'dim_cool', 'dim_green', 'dim_goods')
+
+
 def paper():
     for i in range(9):  # жалюзи и папки
         b('cream', -2.3 + i * 0.14, -2.21 + i * 0.14, -D + 0.18, -D + 0.2, 1.75, 2.88, '')
@@ -957,7 +991,7 @@ def furniture():
     pendants((-1.2,), -0.6, 2.45, 'dim_sun')
 
 
-for name, make in dict(pharmacy=pharmacy, dentist=dentist, lab=lab, bank=bank, cafe=cafe, coffee=coffee, restaurant=restaurant, fastfood=fastfood, lounge=lounge, karaoke=karaoke, beauty=beauty, gym=gym, grocery=grocery,
+for name, make in dict(pharmacy=pharmacy, dentist=dentist, lab=lab, bank=bank, kaspi=kaspi, freedom=freedom, cafe=cafe, coffee=coffee, restaurant=restaurant, fastfood=fastfood, lounge=lounge, karaoke=karaoke, beauty=beauty, gym=gym, grocery=grocery,
                        clothes=clothes, flowers=flowers, electronics=electronics, hardware=hardware, books=books, parts=parts, courses=courses, notary=notary, laundry=laundry, vet=vet, games=games, furniture=furniture).items():
     make()
     bpy.context.view_layer.update()

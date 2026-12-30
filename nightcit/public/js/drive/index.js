@@ -1,4 +1,5 @@
 // Режим езды по Алматы: своя сцена, машина, камеры, приборы, карта, боты и другие водители
+import { hallOf } from '../halls/plan.js';
 import { tg } from '../money.js';
 import * as THREE from 'three';
 import { astanaClock, daylight, eve, festive, now, toNewYear } from '../astana.js';
@@ -847,12 +848,23 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     const [, x, z] = city.data.marks.find((m) => m[0] === COLLEGE.mark) ?? [], [a, b] = COLLEGE.porch;
     return Math.hypot(here().x - x - a, here().z - z - b) < (walk.on ? 26 : 45) ? COLLEGE : null;
   }
+  // двери на первых этажах, за которыми есть зал: лаунж-бар, мейрамхана, банки, фитнес
+  let doors = null;
+  function hallDoor(p) {
+    doors ??= city.data.services.flatMap(([x, z, face, kind]) => (hallOf(kind) ? [[x, z, Math.sin(face), Math.cos(face), hallOf(kind)]] : []));
+    let best = null, far = walk.on ? 5 : 15;
+    for (const [x, z, s, c, hall] of doors) {
+      const dx = p.x - x, dz = p.z - z, out = dx * s + dz * c, away = Math.hypot(dx, dz);
+      if (away < far && out > 0) [best, far] = [hall, away];
+    }
+    return best;
+  }
   function approach(t) {
     if (t - asked < 0.25) return;
     asked = t;
     const p = here();
     if (ride) near = seatInfo();
-    else near = (walk.on && rails?.waiting(p, seconds())) || (walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? (walk.on ? null : venueNear(PUMPS, p.x, p.z)) ?? rails?.gateAt(p, walk.on, seconds()) ?? cableStation() ?? campus() ?? (Math.hypot(p.x - GATE.x, p.z - GATE.z) < GATE.r ? GATE : null) ?? homes.doorAt(p, walk.on) : null);
+    else near = (walk.on && rails?.waiting(p, seconds())) || (walk.on || Math.abs(me.speed) < 4 ? venueNear(VENUES, p.x, p.z) ?? (walk.on ? null : venueNear(PUMPS, p.x, p.z)) ?? rails?.gateAt(p, walk.on, seconds()) ?? cableStation() ?? campus() ?? (walk.on || Math.abs(me.speed) < 1 ? hallDoor(p) : null) ?? (Math.hypot(p.x - GATE.x, p.z - GATE.z) < GATE.r ? GATE : null) ?? homes.doorAt(p, walk.on) : null);
     if (near?.venue && walk.on) { // пешком — только у самых дверей
       const [a, b] = localOf(near, p.x, p.z);
       if (Math.abs(a) > 9 || b > near.d / 2 + 7) near = null;

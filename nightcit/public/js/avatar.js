@@ -111,7 +111,7 @@ export function makeAvatar(name, look, { street = false, warm = false } = {}) {
   const pick = (names) => names.flatMap((n) => ['l', 'r'].map((side) => rig.getObjectByName(`${n}_${side}`))).filter(Boolean);
   const skates = pick(['skate_boot', 'skate_trim', 'skate_sole', 'skate_blade']);
   const shoes = pick(['shoes']);
-  return { root, rig, mixer, actions, skates, shoes, skating: false, current: 'idle', danceUntil: 0 };
+  return { root, rig, mixer, actions, woman: look.g === 1, skates, shoes, skating: false, current: 'idle', danceUntil: 0 };
 }
 
 export function animate(a, t, dt, moving, sitting, skating = false) {

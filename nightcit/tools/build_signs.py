@@ -1,6 +1,6 @@
 """Обычные здания: где стоят больницы, ЦОН, полиция, пожарные части, банки, аптеки, кафе. Дописывает services в public/<город>/map.json.
 Учреждения — по названиям зданий и участкам OpenStreetMap, двери на первых этажах — по рубрикам и точкам Overture places (CDLA-Permissive 2.0, Apache 2.0).
-Названия и марки заведений не берём, только рубрику. Модели — tools/build_services.py. Нужны numpy, pyarrow, shapely.
+Названия и марки заведений не берём, только рубрику; исключение — отделения Каспи и Freedom (tools/banks.json). Модели — tools/build_services.py. Нужны numpy, pyarrow, shapely.
 Запуск: python tools/build_signs.py <папка с building.parquet, land_use.parquet> <place.parquet> [город]"""
 import collections
 import json
@@ -191,6 +191,14 @@ for kind in ORDER:
         if best:
             put(f'shop_{kind}', *best[1:], 2.4)
             n += 1
+
+# отделения двух банков, куда можно зайти: какие двери банков ими станут — tools/banks.json (настоящие точки на карте)
+BRANCHES = json.loads((Path(__file__).parent / 'banks.json').read_text())[TOWN]
+for kind, lon, lat in BRANCHES:
+    p, doors = ((lon - LON0) * KX, (LAT0 - lat) * KZ), [s for s in out if s[3] == 'shop_bank']
+    best = min(doors, key=lambda s: math.dist(s[:2], p), default=None)
+    if best and math.dist(best[:2], p) < 700:
+        best[3] = f'shop_{kind}'
 
 data['services'] = sorted(out, key=lambda s: (s[3], s[0], s[1]))
 OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')))

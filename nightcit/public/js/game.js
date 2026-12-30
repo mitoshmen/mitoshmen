@@ -14,6 +14,8 @@ import { createDrive } from './drive/index.js';
 import { autoFull } from './screen.js';
 import { createDrunk } from './drunk.js';
 import { createTownNight } from './townnight.js';
+import { createHalls } from './halls/index.js';
+import { serves } from './halls/plan.js';
 import { VENUES, inRoom } from './drive/venues.js';
 import { createHill } from './koktobe/index.js';
 import { HILL, X0 } from './koktobe/plan.js';
@@ -304,7 +306,8 @@ const handlers = {
       $('sip').textContent = MENU[m.item].fed ? 'Поесть' : 'Выпить';
       note('Ваш заказ принесли');
     } : null;
-    if (inBar(m.x, m.z)) eventbar.order({ at: new THREE.Vector3(m.x, m.y, m.z), item: m.item, onArrive });
+    if (halls.open) halls.order({ at: new THREE.Vector3(m.x, m.y, m.z), item: m.item, onArrive });
+    else if (inBar(m.x, m.z)) eventbar.order({ at: new THREE.Vector3(m.x, m.y, m.z), item: m.item, onArrive });
     else serve(m.x, m.y, m.z, m.item, onArrive);
   },
   posted() {
@@ -439,7 +442,7 @@ $('start').onsubmit = (e) => {
 // --- управление ---
 const inHall = (p) => Math.abs(p.x - HALL.x) <= HALL.w / 2 && Math.abs(p.z - HALL.z) <= HALL.d / 2;
 const seatDistance = (b) => Math.hypot(b.x - self.x, b.z - self.z);
-const nearBench = () => (flat.open ? flat.seats : metro.open ? metro.seats : college.open ? college.seats : benches).filter((b) => seatDistance(b) < 2.2 && Math.abs((b.y ?? self.y) - self.y) < 1.5).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
+const nearBench = () => (flat.open ? flat.seats : metro.open ? metro.seats : college.open ? college.seats : halls.open ? halls.seats : benches).filter((b) => seatDistance(b) < 2.2 && Math.abs((b.y ?? self.y) - self.y) < 1.5).sort((a, b) => seatDistance(a) - seatDistance(b))[0];
 const toggleView = () => (first = !first);
 let satFrom = null;
 let viewBefore = null; // каким был вид до кинокресла
@@ -523,7 +526,7 @@ let serverAhead = 0; // на сколько часы сервера вперед
 const daily = createDaily(note);
 const drive = createDrive({
   renderer, gait, idle: world.rest, send, note, id: () => me?.id,
-  onNear: (venue) => (venue.id === GATE.id ? tau : venue.id === HILL.id ? hill : venue.id === COLLEGE.id ? college : venue.id === 'eventbar' ? eventbar : venue.door ? flat : venue.metro !== undefined ? metro : null)?.load().catch(() => {}),
+  onNear: (venue) => (venue.hall ? { load: () => halls.load(venue.hall) } : venue.id === GATE.id ? tau : venue.id === HILL.id ? hill : venue.id === COLLEGE.id ? college : venue.id === 'eventbar' ? eventbar : venue.door ? flat : venue.metro !== undefined ? metro : null)?.load().catch(() => {}),
   onEnter: async (venue) => {
     clockShown = 0;
     if (venue.id === GATE.id) {
@@ -581,6 +584,19 @@ const drive = createDrive({
       }
       send({ t: 'flat', do: 'in', of: venue.flat.of });
     }
+    if (venue.hall) {
+      $('flat-load').hidden = false;
+      $('flat-where').textContent = venue.title;
+      try {
+        await halls.enter(venue.hall);
+      } catch (e) {
+        console.error(e);
+        note('Дверь не открылась, проверьте интернет');
+        return drive.back();
+      } finally {
+        $('flat-load').hidden = true;
+      }
+    }
     if (venue.id === COLLEGE.id || venue.id === 'eventbar') {
       try {
         await (venue.id === 'eventbar' ? eventbar : college).enter();
@@ -616,6 +632,10 @@ const tau = createTau({
 const metro = createMetro({ scene, world, self, send, note, time: () => (Date.now() + serverAhead) / 1000 - 1.75e9, muted: () => drive.muted, few: () => frail, exit: () => leave() });
 const college = createCollege({ scene, world, self, note, weak: () => frail });
 const eventbar = createEventbar({ scene, world, weak: () => frail, day: () => daylight(astanaNow()) });
+const halls = createHalls({
+  scene, world, self, note, weak: () => frail, day: () => daylight(astanaNow()), bank: (app) => phone.open(app),
+  others: () => [...others.values()].filter((o) => o.a.root.visible).map((o) => o.p),
+});
 // видно ли другого игрока: он в том же месте, а в метро — на той же станции
 const seen = (p) => !p.drive && (metro.open ? metro.apart(p.at) !== null : p.at === flat.of);
 $('flat-piano').onclick = () => flat.piano();
@@ -651,6 +671,7 @@ function leave(anyway) {
   flat.leave();
   college.leave();
   eventbar.leave();
+  halls.leave();
   $('lesson-open').hidden = true;
   const gate = metro.leave();
   $('hud').hidden = true;
@@ -815,8 +836,8 @@ for (const t of ['pointerup', 'pointercancel'])
   });
 
 const onHill = (x) => x > X0 - 300 && hill.ready;
-const floorUnder = (x, z, y) => metro.open ? metro.floorAt(x, z) : x < WEST ? 0 : (onHill(x) ? hill.floorAt(x, z, y) : floorAt(x, z, y));
-const blocked = (x, z, y = 0) => metro.open ? metro.blocked(x, z) : college.open && x > CAMPUS ? college.blocked(x, z, y) : x < WEST ? flat.blocked(x, z, y) : onHill(x) ? hill.blocked(x, z, y) :
+const floorUnder = (x, z, y) => metro.open ? metro.floorAt(x, z) : halls.open || x < WEST ? 0 : (onHill(x) ? hill.floorAt(x, z, y) : floorAt(x, z, y));
+const blocked = (x, z, y = 0) => metro.open ? metro.blocked(x, z) : halls.open ? halls.blocked(x, z, y) : college.open && x > CAMPUS ? college.blocked(x, z, y) : x < WEST ? flat.blocked(x, z, y) : onHill(x) ? hill.blocked(x, z, y) :
   x < -60 || x > 105 || Math.abs(z) > 60 ||
   colliders.some((c) => y < c.h && y >= c.base - 1 && x > c.x1 - 0.45 && x < c.x2 + 0.45 && z > c.z1 - 0.45 && z < c.z2 + 0.45);
 
@@ -900,6 +921,7 @@ function frame(at) {
       speed.x = wantX;
       speed.z = wantZ;
     }
+    if (halls.training) speed.x = speed.z = 0; // на тренажёре стоят на месте
     const dx = speed.x * dt, dz = speed.z * dt;
     if (!blocked(self.x + dx, self.z, self.y)) self.x += dx;
     else speed.x = 0;
@@ -912,7 +934,7 @@ function frame(at) {
     avatar.root.position.set(self.x, self.y, self.z);
     avatar.root.rotation.y = self.ry;
     avatar.root.visible = !first;
-    animate(avatar, t, dt, moving, self.sit, skating);
+    if (!halls.training) animate(avatar, t, dt, moving, self.sit, skating);
     if (skating && moving) {
       skateFx(avatar, Math.hypot(speed.x, speed.z), self.ry, dt);
       daily.did('skate');
@@ -927,10 +949,10 @@ function frame(at) {
       head.y += 0.3;
       // не даём камере уйти в стену или под землю
       let dist = 0.5;
-      const far = metro.open ? metro.far : flat.open || college.open ? 4.2 : onRink(self.x, self.z) ? 4.4 : 8; // на льду камера ближе, чтобы видеть коньки
+      const far = metro.open ? metro.far : flat.open || college.open || halls.open ? 4.2 : onRink(self.x, self.z) ? 4.4 : 8; // на льду камера ближе, чтобы видеть коньки
       for (let d = 0.5; d <= far; d += 0.25) {
         const x = head.x - dir.x * d, y = head.y - dir.y * d, z = head.z - dir.z * d;
-        if (metro.open ? metro.solid(x, z, y) : onHill(x) ? hill.solid(x, z, y) : y < 0.3 || blocked(x, z, y) || y > (flat.open ? flat.ceiling : college.open ? HIGH : ceilingAt(x, z, self.y))) break;
+        if (metro.open ? metro.solid(x, z, y) : onHill(x) ? hill.solid(x, z, y) : y < 0.3 || blocked(x, z, y) || y > (flat.open ? flat.ceiling : college.open ? HIGH : halls.open ? halls.ceiling : ceilingAt(x, z, self.y))) break;
         if (inside && inside.id !== 'park' && !inRoom(inside.room, { x, z }, -0.4) && inRoom(inside.room, self)) break; // не за дверь
         dist = d;
       }
@@ -944,7 +966,7 @@ function frame(at) {
     }
     $('sit').hidden = !self.sit && !nearBench();
     $('sit').textContent = self.sit ? 'Встать' : 'Сесть';
-    $('order').hidden = !inBar(self.x, self.z) && !(Math.abs(self.x - CLUB.x) < CLUB.w / 2 && Math.abs(self.z - CLUB.z) < CLUB.d / 2);
+    $('order').hidden = !serves(self.x, self.z) && !inBar(self.x, self.z) && !(Math.abs(self.x - CLUB.x) < CLUB.w / 2 && Math.abs(self.z - CLUB.z) < CLUB.d / 2);
     if ($('order').hidden) $('menu').hidden = true;
     $('toi').hidden = toiOn || !inHall(self);
     $('mic').hidden = !inHall(self);
@@ -1017,6 +1039,7 @@ function frame(at) {
   flat.frame(dt);
   college.frame(dt, t);
   eventbar.frame(dt, t, camera);
+  halls.frame(dt, t, camera, avatar);
   metro.frame(dt);
   drunk.apply(camera, t);
   townNight.update(camera, Boolean(avatar));

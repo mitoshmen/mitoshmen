@@ -1,5 +1,6 @@
 // Улицы Алматы: асфальт, арыки, тротуары, дома с фасадами из Blender, деревья, парки, фонари, машины во дворах.
 // Куски по 200 м строятся на ходу вокруг машины.
+import { hallOf } from '../halls/plan.js';
 import * as THREE from 'three';
 import { BEND, keyOf } from './wreck.js';
 import { festive, now } from '../astana.js';
@@ -1015,7 +1016,7 @@ export async function createStreets(scene, city, signals, plain = false, ready =
       return mesh;
     };
     const meshes = {};
-    const entries = (doors.get(`${t.i},${t.j}`) ?? []).filter(([, , , kind], i) => rich > 0.3 || kind.startsWith('svc_') || i % 2 === 0);
+    const entries = (doors.get(`${t.i},${t.j}`) ?? []).filter(([, , , kind], i) => rich > 0.3 || kind.startsWith('svc_') || hallOf(kind) || i % 2 === 0);
     if (entries.length) { // все входы квартала рисуются одним куском
       const list = entries.map(([x, z, face, kind]) => [kind, x - ox, z - oz, face]), plain = bake(list, true), mesh = many(plain, stockMaterial, [[ox, oz, 0, 1]]);
       // вблизи видно всё, что стоит в зале; вдали и на слабых телефонах — только крупное

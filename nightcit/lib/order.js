@@ -1,12 +1,13 @@
-// Заказ у официанта в клубе и в Event Bar. Крепкое — только тем, кто подтвердил, что ему есть 18.
+// Заказ у официанта в клубе, в Event Bar, в лаунж-баре и мейрамхане. Крепкое — только тем, кто подтвердил, что ему есть 18.
 import { MENU } from '../public/js/money.js';
 import { CLUB } from '../public/js/places/club-plan.js';
+import { serves } from '../public/js/halls/plan.js';
 import { inBar } from '../public/js/places/eventbar-plan.js';
 
 export const BAR_LIMIT = 9; // суммарная крепость за полчаса, дальше бармен наливает только воду
 
 export function order(p, item, adult = false, time = Date.now()) {
-  const inside = inBar(p.x, p.z) || (Math.abs(p.x - CLUB.x) < CLUB.w / 2 && Math.abs(p.z - CLUB.z) < CLUB.d / 2);
+  const inside = serves(p.x, p.z) || inBar(p.x, p.z) || (Math.abs(p.x - CLUB.x) < CLUB.w / 2 && Math.abs(p.z - CLUB.z) < CLUB.d / 2);
   if (!inside || !Object.hasOwn(MENU, item)) return null;
   const { price, strength = 0, fed = 0 } = MENU[item];
   if (p.coins < price) return null;
