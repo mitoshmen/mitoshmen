@@ -13,7 +13,7 @@ src, out, mode, *rest = sys.argv[1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 sc = bpy.context.scene
-sc.render.engine, sc.cycles.samples, sc.cycles.use_denoising = 'CYCLES', 24, True
+sc.render.engine, sc.cycles.samples, sc.cycles.use_denoising = 'CYCLES', 20, True
 sc.view_settings.view_transform = 'AgX'
 world = sc.world = bpy.data.worlds.new('w')
 world.use_nodes = True
@@ -49,7 +49,8 @@ def light(kind, at, power, size=1.0, color=(1, 0.86, 0.68), rot=(0, 0, 0)):
 
 if mode == 'view':
     kit, at, to, name = rest
-    show = {'room', *(f'{s}_{n}' for s, n in zip(SLOTS, kit.split(',')))}
+    cls, _, kit = kit.rpartition(':')  # «3:1,2,…» — отделка класса 3
+    show = {'room', f'shell_{cls or 1}', *(f'{s}_{n}' for s, n in zip(SLOTS, kit.split(',')))}
     for n, o in things.items():
         o.hide_render = n not in show
     back.inputs[0].default_value = (0.05, 0.08, 0.2, 1)

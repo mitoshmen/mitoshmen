@@ -1,5 +1,6 @@
 // Медеу и Шымбулак: своя сцена с настоящим рельефом. Каток, лестница на плотину, канатки, лыжи и доска.
 // Рельеф и карта — tools/build_tau.py, модели — tools/build_tau_models.py, правила и физика — plan.js.
+import { tg } from '../money.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -279,7 +280,7 @@ export function createTau({ renderer, send, note, keys, stick, view, me, others,
   function answer(m) {
     if (m.tops) tops = m.tops;
     if (m.best) best = m.best;
-    if (active && m.do === 'done') result(COURSES[m.id], `${MEDALS[m.medal]}: ${clock(m.ms / 1000)}`, `+${m.prize} ₸${m.record ? ', ваш рекорд' : ''}${m.place ? `, ${m.place}-е место сегодня` : ''}`);
+    if (active && m.do === 'done') result(COURSES[m.id], `${MEDALS[m.medal]}: ${clock(m.ms / 1000)}`, `+${tg(m.prize)}${m.record ? ', ваш рекорд' : ''}${m.place ? `, ${m.place}-е место сегодня` : ''}`);
     if (active && m.do === 'out') note('Забег не засчитан', 3000);
     if (spots) fillList();
   }

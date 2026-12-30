@@ -1,4 +1,5 @@
 // Режим езды по Алматы: своя сцена, машина, камеры, приборы, карта, боты и другие водители
+import { tg } from '../money.js';
 import * as THREE from 'three';
 import { astanaClock, daylight, eve, festive, now, toNewYear } from '../astana.js';
 import { prop } from '../props.js';
@@ -65,6 +66,7 @@ import { BAG, avatarsReady, makeAvatar, stride, wear } from '../avatar.js';
 import { REACH, createWalk, doors, nearCar } from './walk.js';
 import { createJobs } from './jobs.js';
 import { createTuner } from './tuner.js';
+import { createMarket } from './market.js';
 import { createRacer } from './racer.js';
 import { COLORS } from './tuning.js';
 
@@ -102,7 +104,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   let hudAt = 0, eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
   let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, bentAt = -10, scraped = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
-  const choice = { kind: 'sorokovka', color: CARS.sorokovka.color };
+  const choice = { kind: 'nexia', color: CARS.nexia.color };
   const sound = createSound(), radio = createRadio((st, blocked) => silentStation(st, blocked), () => onSong()), drift = createDrift();
   const tuner = createTuner({
     send, note, sound, choice, rig: () => rig, fit: () => FIT[choice.kind], money: () => tenge,
@@ -518,7 +520,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     document.body.classList.add('onrail');
     sound.door();
     sound.chime();
-    note(who()?.coins >= FARE ? `Проезд ${FARE} ₸. Осматривайтесь, кнопка камеры меняет вид` : 'Сегодня везём бесплатно', 3500);
+    note(who()?.coins >= FARE ? `Проезд ${tg(FARE)}. Осматривайтесь, кнопка камеры меняет вид` : 'Сегодня везём бесплатно', 3500);
   }
   function askStop() {
     ride.want = !ride.want;
@@ -707,7 +709,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
         });
       }
       jobs ??= createJobs({
-        scene, city, car: () => me, fit: () => FIT[me.kind], here, walking: () => walk.on, man: self, floor, guide, send, note, sound, voice, paid, limit: () => limit, warm: () => climate.warm,
+        scene, city, car: () => me, fit: () => FIT[me.kind], hill, own: () => market.mine(me.kind), here, walking: () => walk.on, man: self, floor, guide, who, send, note, sound, voice, paid, limit: () => limit, warm: () => climate.warm,
       });
       service ??= createService({
         me: () => me, here, coins: () => who()?.coins ?? 0, electric: () => !!CARS[me.kind].engine.electric, send, note, sound, fx, racing: () => !!racer?.on,
@@ -719,7 +721,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
         },
       });
       homes ??= createHomes({
-        scene, send, note, sound, own: id, coins: () => who()?.coins ?? 0, enter: exit, go: (x, z) => teleport(x, z, null, 4),
+        scene, who, send, note, sound, own: id, coins: () => who()?.coins ?? 0, enter: exit, go: (x, z) => teleport(x, z, null, 4),
         ready: () => active && !leaving && !jobs.busy && !police.units.length && !racer.on,
         close: () => toggle('flats', false),
         open: (jk, n) => {
@@ -858,7 +860,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     jobs.stop();
     drift.drop();
     send({ t: 'drive', off: true });
-    for (const id of ['drive', 'citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats', 'service']) $(id).hidden = true;
+    for (const id of ['drive', 'citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats', 'biz', 'service']) $(id).hidden = true;
     document.body.classList.remove('driving', 'turned', 'tall', 'cabin', 'afoot', 'onrail');
     release(); // полный экран остаётся, а повернуть телефон в заведении можно
     (lens.drop(), lacquer.on(false));
@@ -879,33 +881,34 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       rig?.plate(plate);
     }
     drawPlate($('plate-now'), plate);
-    $('d-money').textContent = $('garage-money').textContent = `${tenge} ₸`;
+    $('d-money').textContent = $('garage-money').textContent = `${tg(tenge)}`;
     price();
+    market.refresh();
   }
   const paid = (sum) => {
     const box = $('d-score');
     box.hidden = false;
     box.className = 'paid';
-    box.textContent = `+${sum} ₸`;
+    box.textContent = `+${tg(sum)}`;
     scored = performance.now() + 1800;
     sound.coins();
   };
   const fined = ({ sum, paid: taken = sum, why, again = 1, list = [], full, early }) => {
-    const short = taken < sum ? `, списали ${taken} ₸: больше нет` : '';
-    if (why === 'speed') $('ticket-sum').textContent = sum ? `Штраф ${sum} ₸${again > 1 ? ` (нарушение ${again}-е, дороже)` : ''}${short}` : 'Предупреждение';
+    const short = taken < sum ? `, списали ${tg(taken)}: больше нет` : '';
+    if (why === 'speed') $('ticket-sum').textContent = sum ? `Штраф ${tg(sum)}${again > 1 ? ` (нарушение ${again}-е, дороже)` : ''}${short}` : 'Предупреждение';
     else if (why === 'police') {
       $('arrest-list').replaceChildren(...list.map((d) => {
         const li = document.createElement('li');
-        li.append(Object.assign(document.createElement('span'), { textContent: DEEDS[d.why] }), Object.assign(document.createElement('b'), { textContent: `${d.sum} ₸` }));
+        li.append(Object.assign(document.createElement('span'), { textContent: DEEDS[d.why] }), Object.assign(document.createElement('b'), { textContent: `${tg(d.sum)}` }));
         return li;
       }));
-      $('arrest-sum').textContent = early ? `Остановились сразу — половина: ${sum} ₸ вместо ${full} ₸${short}` : `Всего: ${sum} ₸${short}`;
-    } else if (sum) note(`📸 Проезд на красный: штраф ${sum} ₸`);
+      $('arrest-sum').textContent = early ? `Остановились сразу — половина: ${tg(sum)} вместо ${tg(full)}${short}` : `Всего: ${tg(sum)}${short}`;
+    } else if (sum) note(`📸 Проезд на красный: штраф ${tg(sum)}`);
   };
   const wanted = () => parsePlate(`${$('plate-digits').value} ${$('plate-letters').value} ${$('plate-region').value}`);
   function price() {
     const p = wanted(), cost = p && platePrice(p);
-    $('plate-take').textContent = p ? `Взять за ${cost} ₸` : 'Введите 3 цифры и 3 буквы';
+    $('plate-take').textContent = p ? `Взять за ${tg(cost)}` : 'Введите 3 цифры и 3 буквы';
     $('plate-take').disabled = !p || cost > tenge || p.text === plate;
     $('plate-random').disabled = tenge < CHANGE;
     drawPlate($('plate-new'), p?.text ?? `${$('plate-digits').value.padEnd(3, '·')} ${$('plate-letters').value.toUpperCase().padEnd(3, '·')} ${$('plate-region').value}`);
@@ -922,16 +925,15 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   };
   $('plate-region').onchange = price;
   $('plate-take').onclick = () => send({ t: 'plate', text: wanted().text });
-  $('plate-random').textContent = `Случайный за ${CHANGE} ₸`;
+  $('plate-random').textContent = `Случайный за ${tg(CHANGE)}`;
   $('plate-random').onclick = () => send({ t: 'plate', region: $('plate-region').value });
   const plated = (m) => {
-    $('plate-note').textContent = m.error ?? `Готово: ${m.plate}, списано ${m.price} ₸`;
+    $('plate-note').textContent = m.error ?? `Готово: ${m.plate}, списано ${tg(m.price)}`;
     if (m.error) return;
     sound.coins();
     if (police?.wanted) note('Новый номер: патруль вас больше не ищет');
     police?.forget();
   };
-  money(0, plate);
 
   // ---------- радио ----------
   let stations = [], deaf = 0, onSong = () => {};
@@ -1003,7 +1005,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   const toggle = (id, open) => {
     const panel = $(id), show = open ?? panel.hidden;
     if (show) tuner.close();
-    for (const other of ['citymap', 'setup', 'radio', 'friends', 'work', 'races', 'flats', 'service', 'weather']) $(other).hidden = other !== id || !show;
+    for (const other of ['citymap', 'setup', 'radio', 'friends', 'work', 'races', 'flats', 'biz', 'service', 'weather']) $(other).hidden = other !== id || !show;
     return show;
   };
   const pump = (v) => ({ id: v.id, img: 'azs', title: v.title, group: 'Заправки', ...spotOf(v, 0, 20) });
@@ -1027,13 +1029,15 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   };
   $('work-race').onclick = () => toggle('races') && racer.sheet();
   $('work-flat').onclick = () => toggle('flats') && homes.sheet();
+  $('work-biz').onclick = () => toggle('biz') && market.sheet();
+  $('biz-close').onclick = () => toggle('biz', false);
   $('flats-close').onclick = () => toggle('flats', false);
   $('d-care').onclick = () => toggle('service') && service.sheet();
   $('service-close').onclick = () => toggle('service', false);
   $('races-close').onclick = () => toggle('races', false);
   $('garage-tune').onclick = () => start().then(() => active && setTimeout(tuner.show, 300));
   $('work-close').onclick = () => toggle('work', false);
-  $('work').addEventListener('click', (e) => e.target.closest('#work-taxi, #work-food') && toggle('work', false));
+  $('work').addEventListener('click', (e) => e.target.closest('#work-taxi, #work-food, #work-tour') && toggle('work', false));
 
   // ---------- друзья и полный экран ----------
   const everyone = others;
@@ -1103,14 +1107,25 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
   };
 
   // ---------- гараж ----------
+  const market = createMarket({
+    who, send, note, sound, choice, start,
+    look: () => $('garage-cars').querySelector(`[data-kind="${choice.kind}"]`)?.scrollIntoView({ block: 'nearest' }),
+    home: () => { // машину вернули в салон: пересаживаемся на свою
+      const own = $('garage-cars').querySelector('[data-own="true"]');
+      own.click();
+      start().then(() => ($('garage').hidden = false));
+    },
+  });
   const pick = (box, button) => { for (const x of box.children) x.ariaChecked = String(x === button); };
-  $('garage-cars').replaceChildren(...Object.entries(CARS).map(([kind, car]) => {
-    const b = Object.assign(document.createElement('button'), { type: 'button', role: 'radio' });
-    b.append(Object.assign(document.createElement('img'), { src: `img/cars/${kind}.png`, alt: '', width: 320, height: 165 }), Object.assign(document.createElement('b'), { textContent: car.title }));
+  $('garage-cars').replaceChildren(...market.order().map((kind) => {
+    const car = CARS[kind], b = Object.assign(document.createElement('button'), { type: 'button', role: 'radio' });
+    b.dataset.kind = kind;
+    b.append(Object.assign(document.createElement('img'), { src: `img/cars/${kind}.png`, alt: '', width: 320, height: 165 }), Object.assign(document.createElement('b'), { textContent: car.title }), document.createElement('small'));
     b.onclick = () => {
       Object.assign(choice, { kind, color: tuner.hue(kind, car.color) });
       $('garage-about').textContent = `${car.title}: ${car.about}, до ${car.top} км/ч. ${ability(choice.kind)}`;
       pick($('garage-cars'), b);
+      market.garage();
       pick($('garage-colors'), [...$('garage-colors').children].find((c) => c.dataset.color === `#${choice.color.toString(16).padStart(6, '0')}`));
     };
     return b;
@@ -1125,8 +1140,8 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     };
     return b;
   }));
-  $('garage-cars').children[Math.max(0, Object.keys(CARS).indexOf(tuner.last ?? 'sorokovka'))].click();
-  $('garage-go').onclick = start;
+  $('garage-cars').querySelector(`[data-kind="${CARS[tuner.last] ? tuner.last : 'nexia'}"]`).click();
+  money(0, plate);
   $('garage-close').onclick = () => ($('garage').hidden = true);
 
   // ---------- настройки ----------
@@ -1784,7 +1799,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
         $('arrest-say').textContent = e.early ? 'Спасибо, что остановились. Вот протокол.' : 'Приехали. Документы, пожалуйста. Вот протокол.';
         $('arrest-list').replaceChildren();
         $('arrest-sum').textContent = 'Считаем…';
-        for (const id of ['citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats', 'service']) $(id).hidden = true;
+        for (const id of ['citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats', 'biz', 'service']) $(id).hidden = true;
         $('arrest').hidden = false;
         voice.shout('police-hello', 0.9);
         send({ t: 'police', deeds: e.deeds, early: e.early });
@@ -1859,6 +1874,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     people.update(dt, p.x, p.z, Math.round(q.people * (0.25 + 0.75 * busy(hour()))));
     showOthers(dt, blink);
     sign(rig, jobs.on === 'taxi');
+    market.frame(me.kind, !walk.on && !leaving && !jobs.busy && !police.units.length && !racer.on);
     if (!racer.on) jobs.update(dt, t, { accel: lastAccel, hit: jolt });
   }
   // четыре раза в секунду: светофоры, метки, столбы камер
@@ -1956,7 +1972,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     if (t - sent <= 0.1) return;
     sent = t;
     const cm = (v) => Math.round(v * 100) / 100, p = walk.body;
-    send({ t: 'drive', x: me.x, z: me.z, h: me.heading, car: me.kind, color: choice.color, l: mask, ...(tuner.shown && { u: tuner.shown }), ...(jobs.on && { j: jobs.code }), d: settings.drift === 'on' && !walk.on && !racer.on ? 1 : 0, ...(walk.on && { f: [cm(p.x), cm(p.z), cm(p.heading)] }), ...(police.units.length && { cops: police.units.slice(0, 3).map((u) => [cm(u.x), cm(u.z), Math.round(u.heading * 1000) / 1000]) }) });
+    send({ t: 'drive', x: me.x, z: me.z, h: me.heading, car: me.kind, color: choice.color, l: mask, ...(tuner.shown && { u: tuner.shown }), ...(jobs.on && { j: jobs.code || undefined }), d: settings.drift === 'on' && !walk.on && !racer.on ? 1 : 0, ...(walk.on && { f: [cm(p.x), cm(p.z), cm(p.heading)] }), ...(police.units.length && { cops: police.units.slice(0, 3).map((u) => [cm(u.x), cm(u.z), Math.round(u.heading * 1000) / 1000]) }) });
   }
 
   const target = new THREE.Vector3();
@@ -2091,7 +2107,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
       if (drift.points > 30) {
         $('d-score').hidden = false;
         $('d-score').className = '';
-        $('d-score').textContent = `Дрифт ${Math.round(Math.abs(me.slip) * 57)}° · ${drift.tenge} ₸`;
+        $('d-score').textContent = `Дрифт ${Math.round(Math.abs(me.slip) * 57)}° · ${tg(drift.tenge)}`;
         scored = performance.now() + 700;
       }
     }
@@ -2265,7 +2281,7 @@ export function createDrive({ renderer, idle = () => {}, send, note, onEnter, on
     teleport,
     visit,
     frame,
-    money, paid, plated, fined, job: (m) => jobs?.answer(m), tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m),
+    money, paid, plated, fined, job: (m) => jobs?.answer(m), traded: (m) => market.answer(m), tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m),
     serviced: (m) => service?.answer(m),
     weather: (m) => m && climate.heard(m),
     wrecked: ({ t, ...m }) => (wreck ? wreck.put(m, m.ago ?? 0) : broken.push(m)),

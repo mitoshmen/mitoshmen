@@ -11,14 +11,14 @@ test('чем выше скорость, тем выше штраф; повтор
   const room = new Room(), p = room.join('А');
   assert.equal(room.speeding(p.id, 30).sum, 0, 'пешехода не штрафуем');
   p.drive = {};
-  p.coins = 5000;
+  p.coins = 50000;
   const sums = [12, 20, 30, 40, 60, 80, 100, 160].map((over, i) => room.speeding(p.id, over, i * 11 * 60000).sum);
-  assert.deepEqual(sums, [5, 10, 25, 45, 100, 180, 280, 300]);
-  assert.equal(p.coins, 5000 - sums.reduce((a, b) => a + b));
+  assert.deepEqual(sums, [250, 500, 1250, 2250, 5000, 9000, 14000, 15000]);
+  assert.equal(p.coins, 50000 - sums.reduce((a, b) => a + b));
   const now = 1e9;
-  assert.deepEqual([0, 1, 2, 3].map((k) => room.speeding(p.id, 40, now + k * 60000).sum), [45, 70, 90, 90]);
+  assert.deepEqual([0, 1, 2, 3].map((k) => room.speeding(p.id, 40, now + k * 60000).sum), [2250, 3400, 4500, 4500]);
   p.coins = 3;
-  assert.deepEqual(room.speeding(p.id, 99, now + 1e8), { sum: 270, paid: 3, again: 1 });
+  assert.deepEqual(room.speeding(p.id, 99, now + 1e8), { sum: 13500, paid: 3, again: 1 });
   assert.equal(p.coins, 0);
   for (const bad of [NaN, 'x', -5, undefined]) assert.equal(room.speeding(p.id, bad).sum, 0);
 });
@@ -27,11 +27,11 @@ test('протокол патруля: сумма за каждое наруше
   const room = new Room(), p = room.join('А');
   assert.equal(room.police(p.id, { deeds: [{ why: 'drift', n: 1 }] }), null, 'пешехода не штрафуем');
   p.drive = {};
-  p.coins = 1000;
+  p.coins = 20000;
   const bill = room.police(p.id, { deeds: [{ why: 'speed', n: 2, over: 40 }, { why: 'drift', n: 99 }, { why: 'drift', n: 1 }, { why: 'constructor', n: 1 }, null] });
-  assert.deepEqual(bill.list, [{ why: 'speed', sum: 90 }, { why: 'drift', sum: 120 }]);
-  assert.deepEqual([bill.sum, bill.paid, p.coins], [210, 210, 790]);
-  assert.equal(room.police(p.id, { deeds: [{ why: 'red', n: 1 }], early: true }).sum, 10);
+  assert.deepEqual(bill.list, [{ why: 'speed', sum: 4500 }, { why: 'drift', sum: 6000 }]);
+  assert.deepEqual([bill.sum, bill.paid, p.coins], [10500, 10500, 9500]);
+  assert.equal(room.police(p.id, { deeds: [{ why: 'red', n: 1 }], early: true }).sum, 750);
   for (const bad of [undefined, {}, { deeds: 'x' }, { deeds: [] }]) assert.equal(room.police(p.id, bad), null);
 });
 

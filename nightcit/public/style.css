@@ -194,7 +194,8 @@ button.card svg, #game button.pc svg, .stack svg { display: block; width: 100%; 
 .stack { display: block; width: 62px; height: 93px; filter: drop-shadow(3px 3px 0 #c9bfa8) drop-shadow(3px 3px 0 #8d8470); }
 
 #veil { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 35%, #3a0a52 100%); }
-#menu { max-height: 82vh; overflow-y: auto; }
+#menu { width: min(94vw, 720px); max-height: 82vh; overflow-y: auto; } #menu-money { color: #ffd98a; font-weight: 700; margin-right: 8px; }
+.dishes { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; } .dishes button { display: grid; gap: 1px; align-content: start; padding: 0 0 8px; overflow: hidden; text-align: left; font-size: 14px; line-height: 1.2; } .dishes img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; margin-bottom: 5px; } .dishes :is(b, small) { margin: 0 9px; } .dishes small { color: #ffd98a; font-size: 13px; }
 .adult { display: flex; gap: 8px; align-items: center; margin: 4px 0; }
 #menu [data-adult]:disabled { opacity: .4; }
 

@@ -49,7 +49,7 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
   function transfer() {
     if (!state.sim) return needSim();
     if (!paying) return [el('h3', { textContent: 'Кому' }), people((p) => el('li', {}, el('button', { type: 'button', on: () => kaspi(p) }, face(p.name), el('div', {}, el('b', { textContent: p.name }), el('small', { textContent: showNumber(p.number) })))))];
-    const sum = number({ placeholder: '0', ariaLabel: 'Сумма', maxLength: 6, className: 'ph-sum' });
+    const sum = number({ placeholder: '0', ariaLabel: 'Сумма', maxLength: 7, className: 'ph-sum' });
     return el('form', { className: 'ph-form', onsubmit: (e) => {
       e.preventDefault();
       if (!wait && digits(sum)) wait = !!tell({ do: 'pay', number: paying.number, sum: digits(sum) });
@@ -57,16 +57,16 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
       paying = null;
       kaspi();
     } }, face(paying.name), el('div', {}, el('b', { textContent: paying.name }), el('small', { textContent: 'другой получатель' }))), sum,
-    el('div', { className: 'row' }, [50, 100, 500, 1000].map((n) => button(String(n), () => (sum.value = n)))), el('button', { type: 'submit', className: 'main', textContent: 'Перевести' }), el('small', { textContent: `Без комиссии, до ${money(SEND_MAX)} за раз` }));
+    el('div', { className: 'row' }, [1000, 5000, 20000, 100000].map((n) => button(n.toLocaleString('ru-RU'), () => (sum.value = n)))), el('button', { type: 'submit', className: 'main', textContent: 'Перевести' }), el('small', { textContent: `Без комиссии, до ${money(SEND_MAX)} за раз` }));
   }
 
   // ---------- «Фридом»: вклад ----------
   function fridom() {
-    const have = state.save?.[0] ?? 0, gain = grown(state.save, Date.now()), sum = number({ placeholder: 'Сумма', ariaLabel: 'Сумма', maxLength: 7 });
+    const have = state.save?.[0] ?? 0, gain = grown(state.save, Date.now()), sum = number({ placeholder: 'Сумма', ariaLabel: 'Сумма', maxLength: 9 });
     const go = (sign) => () => (digits(sum) ? tell({ do: 'save', sum: sign * digits(sum) }) : sum.focus());
-    halves('fridom', [head('Фридом'), el('div', { className: 'ph-card fridom' }, el('small', { textContent: 'Вклад' }), el('b', { textContent: money(have + gain) }), el('span', { textContent: gain ? `набежало +${money(gain)}` : `${RATE * 100}% каждый час` }), el('em', { textContent: 'снять можно всегда' }))],
+    halves('fridom', [head('Фридом'), el('div', { className: 'ph-card fridom' }, el('small', { textContent: 'Вклад' }), el('b', { textContent: money(have + gain) }), el('span', { textContent: gain ? `набежало +${money(gain)}` : `${String(RATE * 100).replace('.', ',')}% каждый час` }), el('em', { textContent: 'снять можно всегда' }))],
       [el('h3', { textContent: `На карте ${money(state.coins)}` }), el('div', { className: 'ph-form' }, sum, el('div', { className: 'row' }, button('Всё', () => (sum.value = state.coins)), button('Половину', () => (sum.value = Math.floor(state.coins / 2))), have + gain > 0 && button('Весь вклад', () => (sum.value = have + gain))),
-        button('Положить', go(1), 'main'), button('Снять', go(-1))), el('p', { className: 'ph-hint', textContent: `Процент идёт и когда вы не в игре, но не больше чем за ${DAY} ч и не больше чем с ${money(TOP)}. Каждое пополнение или снятие начинает час заново.` })]);
+        button('Положить', go(1), 'main'), button('Снять', go(-1))), state.debt > 0 && el('div', { className: 'ph-form' }, el('h3', { textContent: `Кредит: ${money(state.debt)}` }), el('small', { textContent: 'Четверть любого заработка уходит в банк' }), button('Погасить сейчас', () => send({ t: 'trade', do: 'repay' }))), el('p', { className: 'ph-hint', textContent: `Процент идёт и когда вы не в игре, но не больше чем за ${DAY} ч и не больше чем с ${money(TOP)}. Каждое пополнение или снятие начинает час заново.` })]);
   }
 
   // ---------- SIM ----------

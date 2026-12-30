@@ -1,7 +1,7 @@
 // Двухэтажный клуб: внизу танцпол, диджей и бар, наверху VIP-балкон. Снаружи мансардная крыша.
 import * as THREE from 'three';
 import { add, animated, benches, box, boxGeo, brickWall, canvasTexture, collide, door, lamp as glow, merge, shadow, sign, solid } from '../kit.js';
-import { prop } from '../props.js';
+import { prop, hasProp, loadFood } from '../props.js';
 import { animate, avatarsReady, makeAvatar } from '../avatar.js';
 import { CLUB, DEPTH, HEIGHT as H, STAIR, UP } from './club-plan.js';
 
@@ -302,7 +302,9 @@ function staff(scene, name, look, px, pz, ry, dancing) {
 }
 
 // Официант ходит по залу; получив заказ, берёт напиток у бара, несёт гостю на подносе и отдаёт
+const stand = new THREE.MeshLambertMaterial({ color: 0x4a2f20 });
 const GLASS = { lemonade: 'glass_long', cocktail: 'glass_long', water: 'glass_long', tea: 'cup_tea', wine: 'glass_wine', night: 'glass_cocktail', strong: 'glass_strong' };
+const dish = (item) => GLASS[item] ?? (loadFood(), hasProp(`food_${item}`) ? `food_${item}` : 'cup_tea'); // блюда — models/food.glb
 let waiters = [];
 export function serve(x, y, z, item, onArrive) {
   waiters[y > UP / 2 ? 1 : 0]?.order({ at: new THREE.Vector3(x, y > UP / 2 ? UP : 0, z), item, onArrive });
@@ -375,7 +377,7 @@ export function waiter(scene, name, look, path, bar, run = (fn) => animated.push
       }
     } else if (job.stage === 'pour') {
       if (t > job.until) {
-        carried = prop(a.tray, GLASS[job.item] ?? 'glass_long', 0, 0.012, 0, 0, 1.25);
+        carried = prop(a.tray, dish(job.item), 0, 0.012, 0, 0, 1.25);
         job.stage = 'lane';
       }
     } else if (job.stage === 'guest') {
@@ -391,7 +393,14 @@ export function waiter(scene, name, look, path, bar, run = (fn) => animated.push
       if (t > job.until) {
         if (carried) a.tray.remove(carried);
         carried = null;
-        const node = prop(scene, GLASS[job.item] ?? 'glass_long', job.at.x + 0.35, job.at.y + 0.9, job.at.z + 0.35, 0, 1.5);
+        // еду ставят на столик-поднос, напиток подают в руку
+        const food = !GLASS[job.item], node = new THREE.Group();
+        if (food) {
+          for (const [r1, r2, h, y] of [[0.34, 0.34, 0.03, 0.8], [0.025, 0.025, 0.8, 0.4], [0.2, 0.22, 0.03, 0.015]]) add(node, new THREE.CylinderGeometry(r1, r2, h, 24), stand, 0, y, 0);
+          prop(node, dish(job.item), 0, 0.82, 0, 0, 1.25);
+        } else prop(node, dish(job.item), 0, 0.9, 0, 0, 1.5);
+        node.position.set(job.at.x + (food ? 0.6 : 0.35), job.at.y, job.at.z + (food ? 0.6 : 0.35));
+        scene.add(node);
         drinks.push({ node, until: t + 25 });
         job.onArrive?.(() => scene.remove(node));
         job.stage = 'back';

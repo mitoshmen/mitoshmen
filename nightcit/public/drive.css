@@ -1,8 +1,8 @@
 /* Езда по Алматы. Цвета: ночной асфальт, янтарь дорожных фонарей */
 #icons { position: absolute; width: 0; height: 0; }
 body.driving #hud, body.driving #actions { display: none; }
-#drive, #garage, #setup, #citymap, #radio, #friends, #work, #races, #flats, #service, #weather, #apple, #arrest { --glass: #10151fb8; --amber: #ffb347; }
-#garage, #citymap, #setup, #radio, #friends, #work, #races, #flats, #service, #weather, #apple, #arrest { z-index: 5; background: #10151ff2; }
+#drive, #garage, #setup, #citymap, #radio, #friends, #work, #races, #flats, #biz, #service, #weather, #apple, #arrest { --glass: #10151fb8; --amber: #ffb347; }
+#garage, #citymap, #setup, #radio, #friends, #work, #races, #flats, #biz, #service, #weather, #apple, #arrest { z-index: 5; background: #10151ff2; }
 #garage { width: min(94vw, 720px); }
 #garage-cars { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 6px; }
 #garage-cars button { display: grid; justify-items: center; gap: 0; min-width: 0; padding: 5px 5px 7px; background: linear-gradient(#36425a, #1a2130); }
@@ -188,7 +188,7 @@ body.tall #tune { left: 8px; right: 8px; top: auto; width: auto; height: 46%; } 
 #d-enter span { font-weight: 700; } #d-enter b { font-size: 14px; font-weight: 600; } #d-enter small { font-size: 12px; opacity: .9; }
 body.tall #drive #d-enter { bottom: 50%; } @media (max-width: 860px) { body.touch:not(.tall) #drive #d-enter { left: 44%; } }
 #drive:has(#d-gauge.inside) #d-enter { bottom: 60%; } /* в салоне не закрываем приборы */
-#garage-go { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 10px #10151f, 0 20px 0 10px #10151f; }
+#garage-foot { position: sticky; bottom: -14px; z-index: 1; display: grid; gap: 6px; margin: 0 -14px -14px; padding: 8px 14px 14px; background: #10151f; }
 #map-places .venue { box-shadow: 0 0 0 2px #ff6ec7 inset; }
 /* первый выбор машины: ещё не на улице */
 body.picking #c, body.picking #hud, body.picking #garage-close { visibility: hidden; }
@@ -210,12 +210,17 @@ body.driving #log { left: calc(max(12px, env(safe-area-inset-left)) + 110px); to
 body.driving.tall #log { left: 14px; top: calc(max(10px, env(safe-area-inset-top)) + 122px); width: 66vw; }
 body.driving.turned #log { display: none; }
 /* квартира */
-#flats { width: min(94vw, 820px); } #flats-money { color: #ffd98a; font-variant-numeric: tabular-nums; font-weight: 700; margin-right: 8px; }
+#flats { top: auto; bottom: 0; width: 100vw; max-height: 100dvh; padding: 10px max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); border-radius: 20px 20px 0 0; gap: 8px; } #flats-money { color: #ffd98a; font-variant-numeric: tabular-nums; font-weight: 700; margin-right: 8px; }
 #flats .main { background: var(--amber); color: #1c1204; font-weight: 700; } #flats button { min-height: 42px; border-radius: 11px; } #flats button:disabled { opacity: .55; } #flats .row { display: flex; gap: 7px; align-items: center; } #flats .row > * { flex: 1; min-width: 0; }
 #flats-mine { display: grid; grid-template-columns: 132px 1fr; gap: 9px 12px; align-items: center; padding: 10px; border-radius: 14px; background: #ffb34722; } #flats-mine[hidden], #flats-guests[hidden] { display: none; } #flats-mine img { width: 100%; height: auto; border-radius: 10px; } #flats-mine > div:nth-child(2) { display: grid; gap: 3px; } #flats-mine .row { grid-column: 1 / -1; } #flats-mine b { font-size: 17px; } #flats-mine span { font-size: 14px; } #flats-mine small { font-size: 12.5px; opacity: .8; }
 #flats-guests { display: grid; gap: 6px; padding: 10px; border-radius: 14px; background: #ffffff12; } #flats-guests h3 { margin: 0; font-size: 15px; } #flats-guests .row button { flex: none; padding: 0 18px; }
-#flats-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #flats-tabs button { min-height: 42px; background: #ffffff12; border: 0; } #flats-tabs [aria-pressed="true"] { background: var(--amber); color: #1c1204; font-weight: 700; }
-#flats-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(212px, 1fr)); gap: 10px; } #flats-list article { display: grid; gap: 6px; align-content: start; padding-bottom: 9px; border-radius: 14px; overflow: hidden; background: #ffffff12; } #flats-list article > :not(img) { margin: 0 9px; } #flats-list img { width: 100%; height: auto; aspect-ratio: 16 / 8; object-fit: cover; } #flats-list b { font-size: 16px; } #flats-list small { font-size: 13px; opacity: .85; } #flats-list .row button { font-size: 14px; padding: 0 6px; }
+#flats-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; } #flats-tabs button { flex: none; padding: 0 14px; min-height: 38px; background: #ffffff12; border: 0; } #flats-tabs [aria-pressed="true"] { background: var(--amber); color: #1c1204; font-weight: 700; }
+#flats-list { display: flex; gap: 10px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding-bottom: 4px; } #flats-list article { position: relative; flex: 0 0 min(232px, 70vw); scroll-snap-align: start; display: grid; gap: 5px; align-content: start; padding-bottom: 9px; border-radius: 14px; overflow: hidden; background: #ffffff12; } #flats-list article > :not(img, i) { margin: 0 9px; } #flats-list img { width: 100%; height: auto; aspect-ratio: 16 / 7; object-fit: cover; } #flats-list b { font-size: 15px; line-height: 1.2; min-height: 2.4em; } #flats-list strong { font-size: 19px; color: #ffd98a; } #flats-list small { font-size: 12.5px; opacity: .85; } #flats-list button { font-size: 14px; padding: 0 6px; } #flats-list article button[hidden] { display: none; }
+#flats-list i { position: absolute; left: 8px; top: 8px; padding: 3px 9px; border-radius: 8px; background: #10151fd9; font: 600 12px/1.3 inherit; font-style: normal; }
+@media (max-height: 460px) { #flats { padding-top: 6px; } #flats-list img { aspect-ratio: 16 / 5; } #flats-list article { flex-basis: 218px; } #flats-list b { min-height: 0; font-size: 14px; } #flats button { min-height: 34px; } #flats-list small, #flats-mine img { display: none; } #flats-mine { grid-template-columns: 1fr auto; padding: 7px 10px; } #flats-mine .row { grid-column: auto; } }
+#biz { width: min(94vw, 760px); } #biz .main { background: var(--amber); color: #1c1204; font-weight: 700; } #biz button { min-height: 42px; border-radius: 11px; } #biz button:disabled { opacity: .55; } #biz-money { color: #ffd98a; font-weight: 700; margin-right: 8px; } #biz-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; } #biz-list article { display: grid; gap: 6px; padding-bottom: 9px; border-radius: 14px; overflow: hidden; background: #ffffff12; } #biz-list article > :not(img) { margin: 0 9px; } #biz-list img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; } #biz-list small { font-size: 13px; opacity: .85; line-height: 1.3; min-height: 2.6em; }
+:is(#biz-cash, #biz-debt):not([hidden]) { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; background: #ffb34722; } :is(#biz-cash, #biz-debt) div { flex: 1; display: grid; } :is(#biz-cash, #biz-debt) b { font-size: 19px; } :is(#biz-cash, #biz-debt) small { font-size: 12.5px; opacity: .85; } #biz-debt { background: #ffffff12 !important; }
+#garage-cars small { font-size: 12px; opacity: .85; color: #ffd98a; } #garage-cars [data-own="true"] small { color: #7fe0a0; } #garage-class { margin: 0; font-size: 13px; } #garage-shop:not([hidden]) { display: contents; } #garage-end { flex-wrap: wrap; } #garage-end button { padding: 0 14px; min-height: 46px; } #garage-end .main { flex: 1 1 190px; }
 /* заправка, мойка, СТО */
 #d-care[data-low="true"] { color: #ff6b5e; border-color: #ff6b5e; } #care-fuel { font-variant-numeric: tabular-nums; }
 #service { width: min(94vw, 440px); } #service-money { color: #ffd98a; font-weight: 700; margin-right: 8px; } #service-at { display: flex; align-items: center; gap: 10px; font-size: 14px; } #service-at span { flex: 1; } #service button { min-height: 44px; border-radius: 11px; } #service-go { padding: 0 16px; }

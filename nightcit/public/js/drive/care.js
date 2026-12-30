@@ -4,9 +4,9 @@ import { cleanDents } from './dents.js';
 const RANGE = 24000, DUST = 16000; // метров на полном баке; метров по чистому асфальту до грязной машины
 export const FRESH = { fuel: 0.8, dirt: 0.12, harm: 0 };
 // полный бак и мойка самой грязной машины; ремонт бесплатный и делается где угодно
-export const PRICES = { fuel: 60, wash: 25, fix: 0 };
+export const PRICES = { fuel: 6_000, wash: 2_000, fix: 0 };
 export const KINDS = Object.keys(PRICES);
-export const price = (kind, amount, electric = false) => PRICES[kind] && Math.max(1, Math.ceil(PRICES[kind] * amount * (kind === 'fuel' && electric ? 0.4 : 1) - 1e-9));
+export const price = (kind, amount, electric = false) => PRICES[kind] && Math.max(10, Math.ceil((PRICES[kind] * amount * (kind === 'fuel' && electric ? 0.4 : 1)) / 10 - 1e-9) * 10);
 
 const unit = (v, or) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : or);
 export const cleanCare = (v) => ({ fuel: unit(v?.fuel, FRESH.fuel), dirt: unit(v?.dirt, FRESH.dirt), harm: unit(v?.harm, FRESH.harm), dents: cleanDents(v?.dents) });

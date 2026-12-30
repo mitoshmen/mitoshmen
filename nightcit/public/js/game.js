@@ -1,3 +1,4 @@
+import { MENU, tg } from './money.js';
 import * as THREE from 'three';
 import './grade.js';
 import { buildWorld, colliders, indoorAt, benches, HALL, SPOTS, onRink, CINEMA, floorAt, ceilingAt, poolTable, CLUB, serve } from './world.js';
@@ -24,7 +25,7 @@ import { createEventbar } from './places/eventbar.js';
 import { inBar } from './places/eventbar-plan.js';
 import { COLLEGE, FROM as CAMPUS, HIGH } from './college/plan.js';
 import { WEST } from './flat/rules.js';
-import { loadProps } from './props.js';
+import { loadProps, loadFood } from './props.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { openMedia, closeMedia, watching } from './media.js';
 import { astanaClock, now as astanaNow } from './astana.js';
@@ -274,10 +275,10 @@ const handlers = {
     scene.add(avatar.root);
     m.players.filter((p) => p.id !== me.id).forEach(addOther);
     toiOn = m.toi;
-    if (back) return void ($('coins').textContent = `${me.coins} ₸`);
+    if (back) return void ($('coins').textContent = `${tg(me.coins)}`);
     $('start').hidden = true;
     daily.begin();
-    $('coins').textContent = `${me.coins} ₸`;
+    $('coins').textContent = `${tg(me.coins)}`;
     // игра начинается с выбора машины, дальше улицы Алматы
     document.body.classList.add('picking');
     drive.open();
@@ -287,6 +288,7 @@ const handlers = {
     const onArrive = m.id === me?.id ? (take) => {
       glass = { item: m.item, take };
       $('sip').hidden = false;
+      $('sip').textContent = MENU[m.item].fed ? 'Поесть' : 'Выпить';
       note('Ваш заказ принесли');
     } : null;
     if (inBar(m.x, m.z)) eventbar.order({ at: new THREE.Vector3(m.x, m.y, m.z), item: m.item, onArrive });
@@ -312,8 +314,8 @@ const handlers = {
   },
   chat(m) { log(m.name, m.text); },
   coins(m) {
-    Object.assign(me, { coins: m.coins, plate: m.plate });
-    $('coins').textContent = `${m.coins} ₸`;
+    Object.assign(me, { coins: m.coins, plate: m.plate, cars: m.cars, debt: m.debt, biz: m.biz, fed: m.fed });
+    $('coins').textContent = `${tg(m.coins)}`;
     if (m.wallet) try { localStorage.setItem('nightcit-wallet', m.wallet); } catch {}
     drive.owned(m.owned);
     drive.money(m.coins, m.plate);
@@ -327,6 +329,7 @@ const handlers = {
   fine(m) { drive.fined(m); },
   job(m) { drive.job(m); },
   tune(m) { drive.tuned(m); },
+  trade(m) { drive.traded(m); },
   service(m) { drive.serviced(m); },
   race(m) { drive.race(m); },
   slope(m) { tau.answer(m); },
@@ -605,6 +608,7 @@ $('flat-piano').onclick = () => flat.piano();
 const drunk = createDrunk(canvas, note);
 let glass = null; // напиток, который принесли
 $('sip').onclick = () => {
+  if (MENU[glass.item].fed) note(`Вкусно! Сытость ещё ${Math.max(1, Math.round((me.fed - Date.now()) / 60000))} мин: заказы на 10% дороже`, 4500);
   drunk.drink(glass.item);
   glass.take();
   glass = null;
@@ -683,12 +687,25 @@ function momentCamera(t, dt) {
   camera.position.set(moment.x + Math.sin(angle) * dist, head + 0.6, moment.z + Math.cos(angle) * dist);
   camera.lookAt(moment.x, head - 0.35, moment.z);
 }
-$('order').onclick = () => ($('menu').hidden = !$('menu').hidden);
-$('menu-close').onclick = () => ($('menu').hidden = true);
-for (const b of $('menu').querySelectorAll('[data-item]')) b.onclick = () => {
-  send({ t: 'order', item: b.dataset.item, adult: $('adult').checked });
-  $('menu').hidden = true;
+for (const [item, { name, price, fed, strength }] of Object.entries(MENU)) {
+  const b = Object.assign(document.createElement('button'), { type: 'button', disabled: strength > 0 }), add = (tag, props) => b.append(Object.assign(document.createElement(tag), props));
+  add('img', { src: `img/menu/${item}.webp`, alt: '', loading: 'lazy', width: 240, height: 180 });
+  add('b', { textContent: name });
+  add('small', { textContent: price ? `${tg(price)}${fed ? ` · ${fed} мин` : ''}` : 'бесплатно' });
+  if (strength > 0) b.dataset.adult = '';
+  b.onclick = () => {
+    if ((me?.coins ?? 0) < price) return note(`Не хватает ${tg(price - me.coins)}`, 3000);
+    send({ t: 'order', item, adult: $('adult').checked });
+    $('menu').hidden = true;
+  };
+  $(fed ? 'menu-food' : strength > 0 ? 'menu-bar' : 'menu-soft').append(b);
+}
+$('order').onclick = () => {
+  $('menu').hidden = !$('menu').hidden;
+  loadFood();
+  $('menu-money').textContent = tg(me?.coins ?? 0);
 };
+$('menu-close').onclick = () => ($('menu').hidden = true);
 $('snap').onclick = () => ($('composer').hidden = false);
 $('composer-close').onclick = () => ($('composer').hidden = true);
 let pose = 'dance';

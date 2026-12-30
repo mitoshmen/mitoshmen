@@ -1,15 +1,16 @@
-import { CARS, isCar } from '../public/js/drive/physics.js';
+import { FED, LIMIT, START, buyBiz, buyCar, classOf, CLASSES, cleanBiz, cleanDay, collect, earn, greet, ownsCar, repay, sellCar, tg } from '../public/js/money.js';
+import { CARS, isCar, offOf } from '../public/js/drive/physics.js';
 import { KINDS, price } from '../public/js/drive/care.js';
 import { STATIONS, venueNear } from '../public/js/drive/venues.js';
 import { createJudge } from '../public/js/drive/drift.js';
 import { buy, cleanOwned, fitted } from '../public/js/drive/tuning.js';
-import { HOMES, ROOM, SPOTS, WEST, buyFlat, cleanFlat, furnish } from '../public/js/flat/rules.js';
+import { HOMES, ROOM, SPOTS, WEST, cleanFlat, furnish, moveIn } from '../public/js/flat/rules.js';
 import { cleanSave, cleanSim, deposit, simPrice, transfer } from '../public/js/phone/rules.js';
 import { COLLEGE, FROM as CAMPUS, TILL } from '../public/js/college/plan.js';
 import { HERE, WEST as UNDER, isPlace } from '../public/js/metro/plan.js';
 import { LIMIT as TAU } from '../public/js/tau/plan.js';
 import { cleanBest } from './race.js';
-import { createShift } from '../public/js/drive/orders.js';
+import { TOUGH, createShift } from '../public/js/drive/orders.js';
 import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/plates.js';
 // Состояние города и правила. Сервер доверяет только этому модулю.
 export const BOUND = 60;
@@ -17,15 +18,15 @@ export const EAST = 105; // на востоке большой парк
 // парк на Көк-Төбе стоит в стороне от городских помещений: x1, x2, z1, z2, верх (смотровая телебашни)
 export const HILL = { from: 300, x1: 420, x2: 660, z1: -230, z2: 200, low: -90, high: 170 };
 export const HALL = { x: 0, z: -30, w: 26, d: 20 };
-export const START_COINS = 100;
-export const GIFT = 10;
-export const FARE = 5; // проезд
-export const RED_LIGHT = 10; // штраф за красный свет
-// штраф за скорость растёт не ровно, а всё круче: +20 — 10 ₸, +40 — 45 ₸, +60 — 100 ₸, +100 — 280 ₸
-export const speedPrice = (over) => Math.min(300, Math.max(5, Math.round((over * over) / 180) * 5));
+export const START_COINS = START;
+export const GIFT = 1_000;
+export const FARE = 120; // проезд
+export const RED_LIGHT = 1_500; // штраф за красный свет
+// штраф за скорость растёт не ровно, а всё круче: +20 — 500 ₸, +40 — 2 250 ₸, +60 — 5 000 ₸, +100 — 14 000 ₸
+export const speedPrice = (over) => Math.min(15_000, Math.max(250, Math.round((over * over) / 180) * 250));
 const AGAIN = 10 * 60000; // нарушил снова за десять минут — дороже в полтора раза, в третий раз и дальше — вдвое
 // протокол патруля: тенге за каждое нарушение
-const POLICE = { drift: 40, red: 20, crash: 30, ram: 80, wanted: 30, flee: 60 };
+const POLICE = { drift: 2_000, red: 1_500, crash: 2_000, ram: 5_000, wanted: 2_000, flee: 4_000 };
 
 // Сколько вариантов у каждой настройки; порядок совпадает с public/js/avatar.js
 export const LOOK = { g: 2, outfit: 3, hair: 3, hairColor: 5, skin: 4 };
@@ -79,6 +80,9 @@ export class Room {
     Object.defineProperty(p, 'judge', { value: createJudge() });
     Object.defineProperty(p, 'shift', { value: createShift() });
     Object.defineProperty(p, 'owned', { value: cleanOwned(saved && !twin ? saved.owned : null), writable: true });
+    // имущество: купленные машины, остаток кредита, бизнес [маска, когда забирали], бонус [день, серия], до какого времени сыт
+    const mine = saved && !twin ? saved : null;
+    for (const [key, value] of Object.entries({ cars: [...(mine?.cars ?? [])], debt: mine?.debt ?? 0, biz: cleanBiz(mine?.biz), day: cleanDay(mine?.day), fed: 0 })) Object.defineProperty(p, key, { value, writable: true });
     Object.defineProperty(p, 'best', { value: cleanBest(saved && !twin ? saved.best : null) }); // рекорды в гонках
     Object.defineProperty(p, 'race', { value: null, writable: true });
     // квартира: jk −1 — нет; lit — горит ли свет, open — пускают ли гостей. p.at — в чьей квартире сейчас (видно всем)
@@ -113,7 +117,7 @@ export class Room {
     const other = this.byNumber(own);
     if (other && other !== p) return { error: 'Этот номер занят' };
     const price = simPrice(!p.sim, number);
-    if (p.coins < price) return { error: `Не хватает тенге: нужно ${price} ₸` };
+    if (p.coins < price) return { error: `Не хватает тенге: нужно ${tg(price)}` };
     p.coins -= price;
     p.sim = sim;
     return { price };
@@ -127,7 +131,7 @@ export class Room {
     if (to === p) return { error: 'Это ваш номер' };
     const done = transfer(p.coins, sum);
     if (done.error) return done;
-    if (to.coins + sum > 1_000_000) return { error: 'У получателя полный кошелёк' };
+    if (to.coins + sum > LIMIT) return { error: 'У получателя полный кошелёк' };
     p.coins -= sum;
     to.coins += sum;
     return { sum, to };
@@ -139,7 +143,7 @@ export class Room {
     if (!p) return { error: 'Сначала войдите в город' };
     const done = deposit(p.save, p.coins, sum, now);
     if (done.error) return done;
-    if (done.coins > 1_000_000) return { error: 'На карте не больше миллиона' };
+    if (done.coins > LIMIT) return { error: 'Столько на карту не положить' };
     p.coins = done.coins;
     p.save = done.save;
     return done;
@@ -192,7 +196,7 @@ export class Room {
     if (own.text === p.plate) return { error: 'Этот номер уже ваш' };
     if (this.#taken(own.text)) return { error: 'Этот номер уже занят' };
     const price = text ? platePrice(own) : CHANGE;
-    if (p.coins < price) return { error: `Не хватает тенге: нужно ${price} ₸` };
+    if (p.coins < price) return { error: `Не хватает тенге: нужно ${tg(price)}` };
     p.coins -= price;
     p.plate = own.text;
     return { price };
@@ -212,7 +216,7 @@ export class Room {
     if (!p?.drive || !Number.isFinite(over) || over <= 0) return { sum: 0, paid: 0, again: 0 };
     p.shots = (p.shots ?? []).filter((t) => now - t < AGAIN).slice(-9);
     p.shots.push(now);
-    const again = p.shots.length, sum = Math.round((speedPrice(over) * (again > 2 ? 2 : again > 1 ? 1.5 : 1)) / 5) * 5;
+    const again = p.shots.length, sum = Math.round((speedPrice(over) * (again > 2 ? 2 : again > 1 ? 1.5 : 1)) / 50) * 50;
     return { sum, paid: this.fine(id, sum), again };
   }
 
@@ -241,6 +245,22 @@ export class Room {
     return { price: done.price };
   }
 
+  // автосалон, кредит и бизнес: m.do — buy, sell, repay, biz, cash. Возвращает { price } или { sum } или { error }
+  trade(id, m = {}, now = Date.now()) {
+    const p = this.players.get(id);
+    if (!p) return { error: 'Сначала войдите в город' };
+    if (m.do === 'buy') return buyCar(p, m.kind, m.credit);
+    if (m.do === 'sell') return sellCar(p, m.kind);
+    if (m.do === 'repay') return repay(p, m.sum);
+    if (m.do === 'biz') return buyBiz(p, m.i, now);
+    return m.do === 'cash' ? collect(p, now) : { error: 'Непонятный запрос' };
+  }
+  // первый вход за день
+  greet(id, now = Date.now()) {
+    const p = this.players.get(id);
+    return p ? greet(p, now) : 0;
+  }
+
   // ---------- квартира ----------
   // кто где живёт: одинаково для всех, рассылается только при переменах
   homes() {
@@ -254,11 +274,7 @@ export class Room {
     if (m.do === 'buy') {
       const busy = new Set([...this.players.values()].filter((q) => q !== p && q.flat.jk === m.jk).map((q) => q.flat.n));
       const free = Array.from({ length: SPOTS }, (_, n) => n).filter((n) => !busy.has(n));
-      const done = buyFlat(p.flat, p.coins, m.jk, HOMES[m.jk]?.house && free.includes(m.n) ? m.n : free[Math.floor(Math.random() * free.length)] ?? 0); // частный дом выбирают сами
-      if (done.error) return done;
-      p.coins = Math.min(1_000_000, p.coins - done.price); // переезд в дом попроще возвращает разницу
-      p.flat = done.flat;
-      return { price: done.price };
+      return moveIn(p, m.jk, HOMES[m.jk]?.house && free.includes(m.n) ? m.n : free[Math.floor(Math.random() * free.length)] ?? 0, m.credit); // частный дом выбирают сами
     }
     if (m.do === 'item') {
       const done = furnish(p.flat, p.coins, m.slot, m.item);
@@ -297,7 +313,7 @@ export class Room {
     if (!p?.drive || !venueNear(STATIONS, p.drive.x, p.drive.z)) return { error: 'Подъезжайте к заправке' };
     if (!KINDS.includes(m.do) || !(m.n > 0 && m.n <= 1)) return { error: 'Такой услуги нет' };
     const cost = price(m.do, m.n, CARS[p.drive.car]?.engine.electric);
-    if (p.coins < cost) return { error: `Не хватает тенге: нужно ${cost} ₸` };
+    if (p.coins < cost) return { error: `Не хватает тенге: нужно ${tg(cost)}` };
     p.coins -= cost;
     return { price: cost };
   }
@@ -336,15 +352,15 @@ export class Room {
     if (!p?.drive) return null;
     const { drive: d, shift } = p, foot = d.f && [d.f[0], d.f[1]];
     if (m.cmd === 'drop') return shift.drop(), true;
-    if (m.cmd === 'take') return shift.take(m, now) || null;
+    // на чужой машине с тест-драйва не работают, в горы берут только внедорожник
+    if (m.cmd === 'take') return (ownsCar(p.cars, d.car) && (m.kind !== 'tour' || offOf(d.car) >= TOUGH) && shift.take(m, now)) || null;
     // таксист в машине, курьер подходит пешком
     const where = shift.job?.kind === 'food' ? foot : foot ? null : [d.x, d.z];
     if (m.cmd === 'pick') return shift.pick(where, now) || null;
     if (m.cmd !== 'done') return null;
-    const pay = shift.done(where, m, now);
-    if (!pay) return null;
-    p.coins += pay.sum + pay.tips;
-    return pay;
+    const kind = shift.job?.kind, fed = p.fed > now ? FED : 1;
+    const pay = shift.done(where, m, now, (kind === 'taxi' ? CLASSES[classOf(d.car)].pay : 1) * fed);
+    return pay && { ...pay, fed: fed > 1, bank: earn(p, pay.sum + pay.tips).bank };
   }
 
   leave(id) {
@@ -387,8 +403,8 @@ export class Room {
     // кто за ним гонится: другие игроки тоже видят погоню
     if (Array.isArray(cops) && cops.length) p.drive.cops = cops.slice(0, 3).filter((c) => Array.isArray(c) && [0, 1, 2].every((i) => Number.isFinite(c[i])) && Math.hypot(c[0] - x, c[1] - z) < 400).map((c) => [limit(c[0]), limit(c[1]), c[2]]);
     if (p.race) this.races.moved(p, was, p.drive, gone, now);
-    const paid = p.judge(p.drive, d === 1 && !p.drive.f, now);
-    p.coins += paid;
+    const paid = p.judge(p.drive, d === 1 && !p.drive.f && ownsCar(p.cars, car), now);
+    if (paid) earn(p, paid);
     return paid;
   }
 

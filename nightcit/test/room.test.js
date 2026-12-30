@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Room, HALL } from '../lib/room.js';
+import { GIFT, HALL, Room, START_COINS } from '../lib/room.js';
 
 test('join чистит имя и даёт тенге', () => {
   const r = new Room();
   const p = r.join('  <b>Айгерім</b>   очень-очень длинное имя  ');
   assert.ok(p.name.length <= 16);
-  assert.equal(p.coins, 100);
+  assert.equal(p.coins, START_COINS);
 });
 
 test('внешность проверяется по списку', () => {
@@ -56,7 +56,7 @@ test('подарок переводит тенге хозяину тоя', () =>
   r.startToi(host.id);
   assert.equal(r.gift(host.id), false);
   assert.equal(r.gift(guest.id), true);
-  assert.deepEqual([guest.coins, host.coins], [90, 110]);
+  assert.deepEqual([guest.coins, host.coins], [START_COINS - GIFT, START_COINS + GIFT]);
   guest.coins = 5;
   assert.equal(r.gift(guest.id), false);
 });

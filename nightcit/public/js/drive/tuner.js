@@ -1,4 +1,5 @@
 // Экран тюнинга: машина стоит на улице, камера ходит вокруг, деталь сначала примеряют, потом покупают
+import { tg } from '../money.js';
 import { HEIRS } from './physics.js';
 import { COLORS, RAINBOW, SLOTS, STOCK, cleanOwned, fitted, owns, priceOf } from './tuning.js';
 
@@ -44,7 +45,7 @@ export function createTuner({ send, note, rig, fit, choice, money, ready, sound,
       }
       if (slot) {
         b.append(title);
-        if (i) b.append(Object.assign(document.createElement('small'), { textContent: mine ? 'Ваше' : `${price} ₸`, className: mine ? 'mine' : '' }));
+        if (i) b.append(Object.assign(document.createElement('small'), { textContent: mine ? 'Ваше' : `${tg(price)}`, className: mine ? 'mine' : '' }));
       } else b.ariaLabel = `Цвет ${i + 1}`;
       b.onclick = () => (slot ? tryOn(i) : paintIt(title));
       return b;
@@ -53,9 +54,9 @@ export function createTuner({ send, note, rig, fit, choice, money, ready, sound,
   }
   function foot() {
     const slot = SLOTS[tab], item = slot ? trial[tab] : 0, mine = !slot || owns(owned, tab, item);
-    $('tune-money').textContent = `${money()} ₸`;
+    $('tune-money').textContent = `${tg(money())}`;
     $('tune-buy').hidden = mine;
-    if (!mine) $('tune-buy').textContent = wait ? 'Покупаем…' : `Купить «${slot.items[item][0]}» за ${priceOf(tab, item)} ₸`;
+    if (!mine) $('tune-buy').textContent = wait ? 'Покупаем…' : `Купить «${slot.items[item][0]}» за ${tg(priceOf(tab, item))}`;
   }
   function tabs() {
     $('tune-tabs').replaceChildren(...TABS.map((id, i) => {
@@ -106,7 +107,7 @@ export function createTuner({ send, note, rig, fit, choice, money, ready, sound,
   $('tune-buy').onclick = () => {
     if (wait) return;
     const price = priceOf(tab, trial[tab]);
-    if (money() < price) return note(`Не хватает ${price - money()} ₸. Заработайте в такси, доставке или на дрифте`, 4500);
+    if (money() < price) return note(`Не хватает ${tg(price - money())}. Заработайте в такси, доставке или на дрифте`, 4500);
     wait = true;
     foot();
     send({ t: 'tune', slot: tab, item: trial[tab] });

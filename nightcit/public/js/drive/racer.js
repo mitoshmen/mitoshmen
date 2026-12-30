@@ -1,3 +1,4 @@
+import { tg } from '../money.js';
 import * as THREE from 'three';
 import { shape, stockMaterial, stockMany } from './stock.js';
 import { createDrift } from './drift.js';
@@ -178,7 +179,7 @@ export function createRacer({ scene, city, send, note, sound, me, players, own, 
       for (const row of tops[id] ?? []) list.append(el('li', { className: row.me ? 'me' : '' }, el('span', { textContent: row.name }), el('b', { textContent: showScore(id, row.score) })));
       const b = el('button', { type: 'button', textContent: 'На старт' });
       b.onclick = () => enter({ do: 'call', id });
-      return el('div', {}, el('b', { textContent: r.title }), el('small', { textContent: `${r.text}. Приз до ${r.prize} ₸` }), list.children.length ? list : el('p', { textContent: 'Рекордов пока нет, поставьте первый' }), el('small', { className: 'own', textContent: best[id] ? `Ваш лучший: ${showScore(id, best[id])}` : '' }), b);
+      return el('div', {}, el('b', { textContent: r.title }), el('small', { textContent: `${r.text}. Приз до ${tg(r.prize)}` }), list.children.length ? list : el('p', { textContent: 'Рекордов пока нет, поставьте первый' }), el('small', { className: 'own', textContent: best[id] ? `Ваш лучший: ${showScore(id, best[id])}` : '' }), b);
     }));
   }
   function rows(list) {
@@ -192,7 +193,7 @@ export function createRacer({ scene, city, send, note, sound, me, players, own, 
     $('d-race').hidden = $('d-start').hidden = true;
     $('race-place').textContent = `${place}-е место`;
     $('race-score').textContent = `${RACES[race.id].title}: ${showScore(race.id, score)}${first ? '. Рекорд города!' : record ? '. Ваш новый рекорд!' : ''}`;
-    $('race-prize').textContent = `+${sum} ₸`;
+    $('race-prize').textContent = `+${tg(sum)}`;
     $('race-end').hidden = false;
     best[race.id] = record ? score : best[race.id];
     sound.coins();

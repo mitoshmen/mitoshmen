@@ -1,5 +1,5 @@
 // Очки и тенге за дрифт. Один и тот же расчёт у игрока (на экране) и на сервере (он и платит).
-export const RATE = 10, MOST = 200, MINUTE = 600; // очков за тенге; потолок за один занос и за минуту
+export const RATE = 2.5, MOST = 800, MINUTE = 800; // очков за тенге; потолок за один занос и за минуту: дрифт не выгоднее работы
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function createDrift() {

@@ -164,7 +164,7 @@ export const COURSES = {
   downhill: { title: 'Спуск с перевала', text: '⏱ Скоростной спуск', gear: SKI, runs: ['talgar', 'asiada', 'professor'], every: 130, swing: 7, wide: 20, gold: 170, silver: 210, bronze: 300, least: 95 },
 };
 export const MISS = 3; // секунды за пропущенные ворота
-export const PRIZE = { gold: 60, silver: 35, bronze: 20, none: 8 };
+export const PRIZE = { gold: 3_000, silver: 1_800, bronze: 1_000, none: 300 };
 export const medal = (id, time) => { const c = COURSES[id]; return time <= c.gold ? 'gold' : time <= c.silver ? 'silver' : time <= c.bronze ? 'bronze' : 'none'; };
 
 export function runLine(plan, ids) {

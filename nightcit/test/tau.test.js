@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BOARD, COURSES, LIFTS, LIMIT, RINK, SKI, createCable, createCourse, createRelief, createWalls, crossed, glide, inStadium, lane, medal, onRink, rampsOf, rider, settle, spotsOf, treeHit } from '../public/js/tau/plan.js';
-import { Room, within } from '../lib/room.js';
+import { BOARD, COURSES, LIFTS, LIMIT, PRIZE, RINK, SKI, createCable, createCourse, createRelief, createWalls, crossed, glide, inStadium, lane, medal, onRink, rampsOf, rider, settle, spotsOf, treeHit } from '../public/js/tau/plan.js';
+import { Room, START_COINS, within } from '../lib/room.js';
 import { Slopes } from '../lib/slopes.js';
 import { cleanBest } from '../lib/race.js';
 
@@ -139,8 +139,8 @@ test('сервер засчитывает честный слалом и пла�
   const { track } = ride('slalom', 1), { p, ok, slopes, done } = race('slalom', track);
   assert.ok(ok);
   assert.equal(done.medal, 'gold');
-  assert.equal(done.prize, 60);
-  assert.equal(p.coins, 160);
+  assert.equal(done.prize, PRIZE.gold);
+  assert.equal(p.coins, START_COINS + PRIZE.gold);
   assert.equal(done.place, 1);
   assert.equal(p.best.slalom, done.ms);
   assert.equal(cleanBest(p.best).slalom, done.ms, 'рекорд хранится в кошельке');

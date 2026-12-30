@@ -1,4 +1,5 @@
 // Заправка, мойка и СТО: состояние своей машины, значок на экране и лист с услугами
+import { tg } from '../money.js';
 import { KINDS, cleanCare, hurt, knock, need, price, pull, wear } from './care.js';
 import { STATIONS, venueNear } from './venues.js';
 import { addDent, dentOf } from './dents.js';
@@ -21,7 +22,7 @@ export function createService({ me, here, coins, electric, send, note, sound, fx
     const at = station(), [far, best] = nearest();
     $('service-where').textContent = at ? at.title : `Ближайшая: ${best.title}, ${far < 1000 ? `${Math.round(far / 10) * 10}\u00a0м` : `${(far / 1000).toFixed(1).replace('.', ',')}\u00a0км`}`;
     $('service-go').hidden = !!at;
-    $('service-money').textContent = `${coins()} ₸`;
+    $('service-money').textContent = `${tg(coins())}`;
     for (const kind of KINDS) {
       const row = $(`service-${kind}`), left = need(care, kind), cost = price(kind, left, electric()), button = row.querySelector('button'), busy = job?.kind === kind;
       const title = kind === 'fuel' && electric() ? 'Заряд' : TEXT[kind].title;
@@ -35,7 +36,7 @@ export function createService({ me, here, coins, electric, send, note, sound, fx
         continue;
       }
       button.disabled = !at || !!job || left < 0.02;
-      button.textContent = busy ? (kind === 'fuel' && electric() ? 'Заряжаем…' : TEXT[kind].busy) : left < 0.02 ? 'Порядок' : `${kind === 'fuel' && electric() ? 'Зарядить' : TEXT[kind].act} · ${cost}\u00a0₸`;
+      button.textContent = busy ? (kind === 'fuel' && electric() ? 'Заряжаем…' : TEXT[kind].busy) : left < 0.02 ? 'Порядок' : `${kind === 'fuel' && electric() ? 'Зарядить' : TEXT[kind].act} · ${tg(cost)}`;
     }
   }
   // ремонт бесплатный, где угодно и на ходу: педали не отнимаем
@@ -48,7 +49,7 @@ export function createService({ me, here, coins, electric, send, note, sound, fx
   for (const kind of KINDS.filter((k) => k !== 'fix')) $(`service-${kind}`).querySelector('button').onclick = () => {
     const left = need(care, kind), cost = price(kind, left, electric());
     if (job) return;
-    if (coins() < cost) return note(`Не хватает ${cost - coins()} ₸. Заработайте в такси, доставке или на дрифте`, 4500);
+    if (coins() < cost) return note(`Не хватает ${tg(cost - coins())}. Заработайте в такси, доставке или на дрифте`, 4500);
     job = { kind, wait: true, from: 0 };
     send({ t: 'service', do: kind, n: left, electric: electric() });
     sheet();

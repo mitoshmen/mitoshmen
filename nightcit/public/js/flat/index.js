@@ -1,21 +1,25 @@
 // Квартира изнутри: комната из Blender, мебель хозяина, настоящий вид из окна, свет и примерка вещей.
 // Модель — tools/build_flat.py, правила и цены — rules.js, расстановка — plan.js, виды из окон сняты в самой игре.
+import { tg } from '../money.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { grain } from '../kit.js';
 import { reflections } from '../props.js';
-import { EMPTY, HOMES, ROOM, SLOTS, owns, priceOf } from './rules.js';
+import { EMPTY, HOMES, ROOM, SLOTS, classOfHome, owns, priceOf } from './rules.js';
 import { DOOR, EYES, SCALE, busy, layout, nearThing, place } from './plan.js';
 import { master } from '../volume.js';
 
 const $ = (id) => document.getElementById(id);
-const SHINY = /^(steel|steel_black|gold|chrome|gloss_white|lacquer|marble|marble_black|glass|glass_smoke|leather|leather_dark|screen|apple|tea)$/;
+const SHINY = /^(steel|steel_black|gold|chrome|gloss_white|lacquer|marble|marble_black|marble_vein|water|glass|glass_smoke|leather|leather_dark|screen|apple|tea)$/;
 const FLOORS = ['laminate', 'oak', 'concrete', 'marble'], TILE = [2.4, 1.2, 3, 1.2]; // сколько метров на картинку
 const LAMP = /^glow_(warm|white|led)$/;
+// как сдаёт застройщик: [обои или краска, пол, его цвет], насколько ниже висит свет
+const FINISH = [[0xf0e6cf, 0, 0xc9a878], [0xf0f2f6, 0, 0xd8c8b4], [0xcfd3da, 1, 0xa8968a], [0xe9edf6, 3, 0xffffff], [0xf2ecdf, 1, 0xffffff], [0xf3f0e6, 3, 0xf6eedc]], LOWER = [-0.3, 0, 0, 0, 0, 0];
 export const ROOMS = [ROOM.x - ROOM.w / 2, ROOM.z - ROOM.d / 2, ROOM.x + ROOM.w / 2, ROOM.z + ROOM.d / 2];
 
 export function createFlat({ scene, camera, world, self, send, note, wallet, refit }) {
+  let cls = 1;
   const root = new THREE.Group(), looks = new Map(), glows = [], shiny = [], kit = new Map(), images = new Map(), lights = [];
   root.position.set(ROOM.x, 0, ROOM.z);
   root.visible = false;
@@ -104,6 +108,9 @@ void main() {
     const lid = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(Math.PI / 2), (pane.lid = new THREE.MeshBasicMaterial({ fog: false, side: THREE.DoubleSide })));
     lid.position.y = 2 + high / 2;
     root.add(lid);
+    const snow = new THREE.Mesh(new THREE.PlaneGeometry(400, 40).rotateX(-Math.PI / 2), (pane.snow = new THREE.MeshBasicMaterial({ fog: false })));
+    snow.position.set(0, 2 - high / 2, -28);
+    root.add(snow);
   }
   function outlook(id) {
     for (const [key, name] of [['sun', 'day'], ['moon', 'night']]) {
@@ -177,16 +184,20 @@ void main() {
     for (const node of shown) node.visible = false;
     shown = set.map((item, slot) => kit.get(`${SLOTS[slot].id}_${item}`)).filter(Boolean);
     for (const node of shown) node.visible = true;
-    plan = layout(set);
+    shown.push(kit.get(`shell_${cls}`));
+    shown.at(-1).visible = true;
+    const hung = kit.get(`lamp_${set[7]}`);
+    hung.position.y = (hung.userData.y ??= hung.position.y) + LOWER[cls];
+    plan = layout(set, cls);
     shadows();
-    const paint = set[10], ground = set[11];
+    const paint = set[10], [plain, base, tone] = FINISH[cls], ground = set[11] || base;
     wall.map = texture(paint === 4 ? 'brick.jpg' : 'plaster.jpg');
     wall.map.repeat.setScalar(paint === 4 ? 1 / 1.6 : 1 / 2);
-    wall.color.setHex(paint === 4 ? 0xffffff : SLOTS[10].items[paint][2] ?? 0xf2efe8);
+    wall.color.setHex(paint === 4 ? 0xffffff : SLOTS[10].items[paint][2] ?? plain);
     floor.map = texture(`${FLOORS[ground]}.jpg`);
     floor.map.repeat.setScalar(1 / TILE[ground]);
     floor.map.rotation = ground === 1 ? Math.PI / 4 : 0;
-    floor.color.setHex(ground === 0 ? 0xd8c8b4 : 0xffffff);
+    floor.color.setHex(set[11] ? 0xffffff : tone);
     wall.needsUpdate = floor.needsUpdate = true;
   }
   // сильнее ламп мебель днём освещает окно: общий свет города внутри приглушён
@@ -196,6 +207,7 @@ void main() {
     for (const s of shiny) s.out.envMapIntensity = s.full * (0.12 + 0.3 * day + 0.6 * glow); // в темноте лак не светится
     world.dim((0.62 + 0.34 * day) * (0.42 + 0.58 * glow), 0.12);
     pane.uniforms.day.value = day;
+    pane.snow.color.setRGB(0.05 + 0.6 * day, 0.055 + 0.64 * day, 0.1 + 0.68 * day);
     pane.lid.color.setRGB(0.02 + 0.3 * day, 0.03 + 0.5 * day, 0.1 + 0.85 * day);
   }
 
@@ -207,6 +219,7 @@ void main() {
     lit = flat.lit;
     glow = lit ? 1 : 0;
     outlook(HOMES[flat.jk].id);
+    cls = classOfHome(flat.jk);
     furnish(flat.set);
     if (!open) {
       open = true;
@@ -293,7 +306,7 @@ void main() {
         b.append(dot);
       }
       b.append(title);
-      if (i) b.append(Object.assign(document.createElement('small'), { textContent: mine ? 'Ваше' : `${price} ₸`, className: mine ? 'mine' : '' }));
+      if (i) b.append(Object.assign(document.createElement('small'), { textContent: mine ? 'Ваше' : `${tg(price)}`, className: mine ? 'mine' : '' }));
       b.onclick = () => {
         trial[tab] = i;
         furnish(trial);
@@ -306,16 +319,16 @@ void main() {
   }
   function foot() {
     const item = trial[tab], mine = owns(host.own, tab, item);
-    $('fit-money').textContent = `${wallet()} ₸`;
+    $('fit-money').textContent = `${tg(wallet())}`;
     $('fit-buy').hidden = mine;
-    if (!mine) $('fit-buy').textContent = wait ? 'Покупаем…' : `Купить «${SLOTS[tab].items[item][0]}» за ${priceOf(tab, item)} ₸`;
+    if (!mine) $('fit-buy').textContent = wait ? 'Покупаем…' : `Купить «${SLOTS[tab].items[item][0]}» за ${tg(priceOf(tab, item))}`;
   }
   $('flat-fit').onclick = () => fitting(true);
   $('fit-close').onclick = () => fitting(false);
   $('fit-buy').onclick = () => {
     if (wait) return;
     const price = priceOf(tab, trial[tab]);
-    if (wallet() < price) return note(`Не хватает ${price - wallet()} ₸. Заработайте в такси, доставке или на гонках`, 4500);
+    if (wallet() < price) return note(`Не хватает ${tg(price - wallet())}. Заработайте в такси, доставке или на гонках`, 4500);
     wait = true;
     foot();
     send({ t: 'flat', do: 'item', slot: tab, item: trial[tab] });
@@ -403,7 +416,7 @@ void main() {
         light();
       }
       const t = performance.now() / 1000, fire = glows.find((g) => g.out.name === 'glow_fire');
-      if (fire && set[1] === 3) fire.out.emissiveIntensity = 1.05 + Math.sin(t * 11) * 0.12 + Math.sin(t * 17.3) * 0.1;
+      if (fire) fire.out.emissiveIntensity = 1.05 + Math.sin(t * 11) * 0.12 + Math.sin(t * 17.3) * 0.1;
       if (tv && set[1]) { // отсветы фильма
         const s = Math.sin(t * 0.9) * Math.sin(t * 2.3 + 1);
         tv.color.setScalar(0.92 + s * 0.14);

@@ -5,7 +5,7 @@ import { createCity } from '../public/js/drive/city.js';
 import { createSignals, CYCLE } from '../public/js/drive/signals.js';
 import { createTraffic, pointOn } from '../public/js/drive/traffic.js';
 import { createDrift, createJudge, MOST } from '../public/js/drive/drift.js';
-import { parsePlate, platePrice, randomPlate, CHOSEN, FINE, RARE } from '../public/js/drive/plates.js';
+import { parsePlate, platePrice, randomPlate, CHANGE, CHOSEN, FINE, RARE } from '../public/js/drive/plates.js';
 import { CARS, createCar, step } from '../public/js/drive/physics.js';
 import { Room, START_COINS } from '../lib/room.js';
 import { Wallet } from '../lib/wallet.js';
@@ -109,7 +109,7 @@ test('номера: вид, цена, чужой не взять', () => {
   assert.equal(a.coins, START_COINS - CHOSEN);
   assert.ok(room.plate(b.id, { text: '123 ABC 02' }).error);
   assert.ok(room.plate(a.id, { text: '777 AAA 02' }).error);
-  assert.equal(room.plate(b.id, { region: '17' }).price, 20);
+  assert.equal(room.plate(b.id, { region: '17' }).price, CHANGE);
   assert.match(b.plate, / 17$/);
 });
 

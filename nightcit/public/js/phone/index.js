@@ -220,7 +220,7 @@ export function createPhone({ send, note, me, clock, drive, voice, sound }) {
       say(from.number, from.name, `Перевод ${money(sum)}`, false, { sum });
       hello(`${from.name}: +${money(sum)}`, 'Деньги уже на карте', () => open('kaspi'));
     },
-    liked({ name }) { hello(name, 'понравилось ваше фото: +2 ₸', () => open('suret')); },
+    liked({ name }) { hello(name, 'понравилось ваше фото: +50 ₸', () => open('suret')); },
     ringing({ from }) {
       line = { ...from, on: false };
       drawCall();
@@ -259,7 +259,7 @@ export function createPhone({ send, note, me, clock, drive, voice, sound }) {
       }
       known = m.coins;
       const fresh = !state.sim && m.sim;
-      Object.assign(state, { coins: m.coins, sim: m.sim ?? null, save: m.save ?? null });
+      Object.assign(state, { coins: m.coins, sim: m.sim ?? null, save: m.save ?? null, debt: m.debt ?? 0 });
       if (fresh) for (const number of state.bans) send({ t: 'phone', do: 'ban', number });
       if (!root.hidden) bar();
       refresh('kaspi', 'fridom', 'sim');

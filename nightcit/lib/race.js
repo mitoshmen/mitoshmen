@@ -1,3 +1,4 @@
+import { earn } from '../public/js/money.js';
 import { createDrift } from '../public/js/drive/drift.js';
 import { COURSES } from '../public/js/tau/plan.js';
 import { RACES, RIVALS, SEATS, better, createPace, createRun, createTrack, prize } from '../public/js/drive/races.js';
@@ -149,7 +150,7 @@ export class Races {
     r.score = points ? Math.max(1, Math.round(r.points)) : r.ms;
     const rows = this.#rows(race), place = rows.findIndex((v) => v.id === p.id) + 1;
     r.prize = prize(id, place, r.score);
-    p.coins += r.prize;
+    earn(p, r.prize);
     const old = p.best[id], record = old === undefined || better(id, r.score, old);
     if (record) p.best[id] = r.score;
     this.paid(p.id); // кошелёк с новым рекордом; после этого у игрока точно есть номер кошелька

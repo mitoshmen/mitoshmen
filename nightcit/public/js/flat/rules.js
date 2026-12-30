@@ -1,30 +1,38 @@
 // Квартира: что продаётся и почём. Один список и для экрана, и для сервера: он продаёт и проверяет купленное.
 // Обстановка — по числу на каждую ячейку SLOTS; ноль — пусто или как от застройщика. Купленное переезжает вместе с хозяином.
+import { charge, refund, tg } from '../money.js';
 export const SLOTS = [
-  { id: 'sofa', title: 'Диван', items: [['Пусто'], ['Прямой', 120], ['Угловой', 350], ['Кожаный', 700]] },
-  { id: 'tv', title: 'Телевизор', items: [['Пусто'], ['На тумбе', 150], ['Во всю стену', 500], ['С камином', 900]] },
-  { id: 'bed', title: 'Кровать', items: [['Пусто'], ['Простая', 120], ['Мягкая', 400], ['С подсветкой', 900]] },
-  { id: 'kitchen', title: 'Кухня', items: [['Пусто'], ['Белая', 250], ['Дубовая', 500], ['Чёрная с островом', 1100]] },
-  { id: 'table', title: 'Стол', items: [['Пусто'], ['Со стульями', 120], ['Мраморный', 350], ['Дастархан', 400]] },
-  { id: 'corner', title: 'У окна', items: [['Пусто'], ['Книги и кресло', 200], ['Компьютер', 500], ['Рояль', 1500]] },
-  { id: 'rug', title: 'Ковёр', items: [['Пусто'], ['Серый', 60], ['Пушистый', 180], ['Сырмақ', 350]] },
-  { id: 'lamp', title: 'Свет', items: [['Лампочка'], ['Торшер', 80], ['Шары', 300], ['Шаңырақ', 800]] },
-  { id: 'plant', title: 'Растения', items: [['Пусто'], ['Фикус', 50], ['Три горшка', 150], ['Зимний сад', 400]] },
-  { id: 'decor', title: 'На стену', items: [['Пусто'], ['Картина', 80], ['Домбыра', 250], ['Неон', 300]] },
-  { id: 'walls', title: 'Стены', items: [['Белые'], ['Тёплые', 100, 0xd9c3a5], ['Зелёные', 150, 0x35513f], ['Графит', 150, 0x4a4e57], ['Кирпич', 300, 0xa8604a]] },
-  { id: 'floor', title: 'Пол', items: [['Ламинат', 0, 0xb99a74], ['Дуб ёлочкой', 200, 0x9a6b3f], ['Бетон', 150, 0x8f9194], ['Мрамор', 450, 0xe9e6e0]] },
+  { id: 'sofa', title: 'Диван', items: [['Пусто'], ['Прямой', 3600], ['Угловой', 10500], ['Кожаный', 21000]] },
+  { id: 'tv', title: 'Телевизор', items: [['Пусто'], ['На тумбе', 4500], ['Во всю стену', 15000], ['С камином', 27000]] },
+  { id: 'bed', title: 'Кровать', items: [['Пусто'], ['Простая', 3600], ['Мягкая', 12000], ['С подсветкой', 27000]] },
+  { id: 'kitchen', title: 'Кухня', items: [['Пусто'], ['Белая', 7500], ['Дубовая', 15000], ['Чёрная с островом', 33000]] },
+  { id: 'table', title: 'Стол', items: [['Пусто'], ['Со стульями', 3600], ['Мраморный', 10500], ['Дастархан', 12000]] },
+  { id: 'corner', title: 'У окна', items: [['Пусто'], ['Книги и кресло', 6000], ['Компьютер', 15000], ['Рояль', 45000]] },
+  { id: 'rug', title: 'Ковёр', items: [['Пусто'], ['Серый', 1800], ['Пушистый', 5400], ['Сырмақ', 10500]] },
+  { id: 'lamp', title: 'Свет', items: [['Лампочка'], ['Торшер', 2400], ['Шары', 9000], ['Шаңырақ', 24000]] },
+  { id: 'plant', title: 'Растения', items: [['Пусто'], ['Фикус', 1500], ['Три горшка', 4500], ['Зимний сад', 12000]] },
+  { id: 'decor', title: 'На стену', items: [['Пусто'], ['Картина', 2400], ['Домбыра', 7500], ['Неон', 9000]] },
+  { id: 'walls', title: 'Стены', items: [['Белые'], ['Тёплые', 3000, 0xd9c3a5], ['Зелёные', 4500, 0x35513f], ['Графит', 4500, 0x4a4e57], ['Кирпич', 9000, 0xa8604a]] },
+  { id: 'floor', title: 'Пол', items: [['Ламинат', 0, 0xb99a74], ['Дуб ёлочкой', 6000, 0x9a6b3f], ['Бетон', 4500, 0x8f9194], ['Мрамор', 13500, 0xe9e6e0]] },
 ];
 // жилые комплексы и частные дома (со своим названием). Названия комплексов — drive/places.js, окна и двери — almaty/flats.json.
 // Новые дописывать только в конец: номер в списке хранится у игроков
+// третье число — класс (CLASSES): от него отделка, планировка и вид комнаты
 export const HOMES = [
-  ['zhastar', 400], ['vostochny', 500], ['eurasia', 600], ['arai', 700], ['apple_town', 900], ['terra', 1000],
-  ['mega_towers', 1200], ['kausar', 1300], ['metropole', 1800], ['samal_deluxe', 2200], ['alfarabi27', 3000], ['exclusive_res', 5000],
-  ['dom_nikolaev', 1500, 'Дом у Николаева'], ['dom_prokofiev', 2000, 'Дом у Прокофьева'], ['dom_nurpeisov', 2600, 'Дом у Нурпеисова'],
-  ['dom_sandyktas', 3600, 'Дом у Сандыктаса'], ['dom_azerbaev', 5500, 'Дом у Азербаева'], ['dom_olympic', 7000, 'Дом у Олимпийской'],
-].map(([id, price, house]) => ({ id, price, house }));
+  ['zhastar', 180_000, 0], ['vostochny', 220_000, 0], ['eurasia', 260_000, 0], ['arai', 350_000, 1], ['apple_town', 420_000, 1], ['terra', 480_000, 1],
+  ['mega_towers', 560_000, 1], ['kausar', 800_000, 2], ['metropole', 950_000, 2], ['samal_deluxe', 1_200_000, 2], ['alfarabi27', 2_200_000, 3], ['exclusive_res', 3_500_000, 3],
+  ['dom_nikolaev', 700_000, 4, 'Дом у Николаева'], ['dom_prokofiev', 900_000, 4, 'Дом у Прокофьева'], ['dom_nurpeisov', 1_400_000, 4, 'Дом у Нурпеисова'],
+  ['dom_sandyktas', 2_000_000, 5, 'Дом у Сандыктаса'], ['dom_azerbaev', 3_800_000, 5, 'Дом у Азербаева'], ['dom_olympic', 5_500_000, 5, 'Дом у Олимпийской'],
+].map(([id, price, cls, house]) => ({ id, price, cls, house }));
+export const CLASSES = ['Эконом', 'Комфорт', 'Бизнес', 'Элит', 'Дом', 'Особняк'];
 export const SPOTS = 20; // квартир в каждом комплексе, домов на каждой улице
 export const EMPTY = SLOTS.map(() => 0);
-export const SHOW = [2, 2, 2, 2, 1, 1, 2, 2, 2, 1, 1, 1]; // показная квартира
+// показная квартира каждого класса; с такой мебелью её и продают
+export const SHOWS = [
+  [1, 1, 1, 1, 1, 0, 1, 0, 1, 1, 0, 0], [2, 1, 2, 1, 1, 1, 1, 1, 1, 1, 1, 0], [2, 2, 2, 2, 2, 2, 1, 2, 2, 1, 0, 1],
+  [3, 2, 3, 3, 2, 3, 2, 2, 2, 1, 0, 3], [2, 1, 2, 2, 1, 1, 3, 1, 2, 2, 0, 1], [3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 0, 3],
+];
+export const classOfHome = (jk) => HOMES[jk]?.cls ?? 1;
 // где стоит комната в городской сцене; всё левее WEST — квартира
 export const ROOM = { x: -400, z: 0, w: 14.95, d: 11.05, h: 3.9 }, WEST = -300;
 
@@ -41,12 +49,27 @@ export function cleanFlat(f) {
 }
 // цена переезда: прежняя квартира засчитывается целиком
 export const moveCost = (flat, jk) => HOMES[jk].price - (HOMES[flat?.jk]?.price ?? 0);
-export function buyFlat(flat, coins, jk, n = 0) {
+// жильё продают с мебелью по классу; своё, что уже стоит, хозяин перевозит
+function furnished(flat, jk, n) {
+  const next = { ...cleanFlat(flat), jk, n };
+  SHOWS[HOMES[jk].cls].forEach((item, slot) => {
+    if (next.set[slot] || !item) return;
+    next.own[slot] |= 1 << item;
+    next.set[slot] = item;
+  });
+  return next;
+}
+// p = { flat, coins, debt }: переезд сразу или в кредит. Возвращает { price } или { error }
+export function moveIn(p, jk, n = 0, credit = false) {
   if (!Number.isInteger(jk) || !HOMES[jk]) return { error: 'Такого дома нет' };
-  if (flat?.jk === jk) return { error: 'Вы уже живёте здесь' };
-  const price = moveCost(flat, jk);
-  if (coins < price) return { error: `Не хватает тенге: нужно ${price} ₸. Заработайте в такси, доставке или на гонках` };
-  return { price, flat: { ...cleanFlat(flat), jk, n } };
+  if (p.flat?.jk === jk) return { error: 'Вы уже живёте здесь' };
+  const price = moveCost(p.flat, jk);
+  if (price > 0) {
+    const bad = charge(p, price, credit === true);
+    if (bad) return bad;
+  } else refund(p, -price); // переезд в дом попроще возвращает разницу
+  p.flat = furnished(p.flat, jk, n);
+  return { price };
 }
 // поставить вещь; незнакомую сначала покупают
 export function furnish(flat, coins, slot, item) {
@@ -54,7 +77,7 @@ export function furnish(flat, coins, slot, item) {
   if (item !== 0 && !good(slot, item)) return { error: 'Такой вещи нет' };
   if (!Number.isInteger(slot) || !SLOTS[slot]) return { error: 'Такой вещи нет' };
   const mine = owns(flat.own, slot, item), price = mine ? 0 : priceOf(slot, item);
-  if (coins < price) return { error: `Не хватает тенге: нужно ${price} ₸` };
+  if (coins < price) return { error: `Не хватает тенге: нужно ${tg(price)}` };
   const next = cleanFlat(flat);
   if (item) next.own[slot] |= 1 << item;
   next.set[slot] = item;

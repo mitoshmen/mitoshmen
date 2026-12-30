@@ -6,11 +6,11 @@ import { Room } from '../lib/room.js';
 import { Wallet } from '../lib/wallet.js';
 
 test('деталь покупают один раз, потом она своя', () => {
-  assert.match(buy(null, 100, 0, 5).error, /1200/);
-  const { price, owned } = buy(null, 5000, 0, 5);
-  assert.equal(price, 1200);
+  assert.match(buy(null, 100, 0, 5).error, /Не хватает/);
+  const { price, owned } = buy(null, 50000, 0, 5);
+  assert.equal(price, priceOf(0, 5));
   assert.ok(owns(owned, 0, 5) && !owns(owned, 0, 4) && !owns(owned, 1, 5) && owns(owned, 3, 0));
-  assert.match(buy(owned, 5000, 0, 5).error, /уже/);
+  assert.match(buy(owned, 50000, 0, 5).error, /уже/);
   for (const [slot, item] of [[99, 1], [0, 99], [0, 0], ['0', 1], [0, 1.5], [-1, 1], [null, null]]) assert.ok(buy(null, 1e6, slot, item).error, `${slot}:${item}`);
   for (let s = 0; s < SLOTS.length; s++) for (let i = 1; i < SLOTS[s].items.length; i++) assert.ok(priceOf(s, i) >= 100);
 });
@@ -24,11 +24,11 @@ test('лишнее в записи о покупках отбрасываетс�
 
 test('друзья видят только купленное', () => {
   const r = new Room(), p = r.join('Тюнер');
-  p.coins = 2000;
+  p.coins = 20000;
   r.drive(p.id, { x: 0, z: 0, h: 0, car: 'sorokovka', u: [5, 0, 0, 0, 0, 1, 0, 0] });
   assert.equal(p.drive.u, undefined);
-  assert.equal(r.tune(p.id, { slot: 5, item: 1 }).price, 400);
-  assert.equal(p.coins, 1600);
+  assert.equal(r.tune(p.id, { slot: 5, item: 1 }).price, 8000);
+  assert.equal(p.coins, 12000);
   r.drive(p.id, { x: 0, z: 0, h: 0, car: 'sorokovka', u: [5, 0, 0, 0, 0, 1, 0, 0] });
   assert.deepEqual(p.drive.u, [0, 0, 0, 0, 0, 1, 0, 0]);
   assert.equal(JSON.stringify([...r.players.values()]).includes('owned'), false, 'список покупок другим не рассылается');
@@ -38,7 +38,7 @@ test('друзья видят только купленное', () => {
 
 test('покупки переживают перезаход вместе с кошельком, старые кошельки открываются', () => {
   const w = new Wallet('ключ'), r = new Room(), p = r.join('А');
-  p.coins = 5000;
+  p.coins = 1e5;
   r.tune(p.id, { slot: 0, item: 5 });
   r.tune(p.id, { slot: 6, item: 2 });
   const back = w.open(w.save(p)), q = new Room().join('А', undefined, back);

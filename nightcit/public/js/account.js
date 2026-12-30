@@ -1,4 +1,5 @@
 // Аккаунт: окно входа, вещи из браузера и сообщения «играют на другом устройстве».
+import { tg } from './money.js';
 import { KEPT, badLogin, badPass } from './kept.js';
 
 const $ = (id) => document.getElementById(id), MARK = 'nightcit-account', STASH = 'nightcit-guest', PURSE = 'nightcit-wallet';
@@ -120,7 +121,7 @@ function show(next) {
   $('account-shown').hidden = page !== 'code';
   $('account-copy').hidden = page !== 'code' || !navigator.clipboard;
   $('account-guest').hidden = !['login', 'register'].includes(page) || !coins;
-  $('account-guest').textContent = page === 'register' ? `Ваши ${coins} ₸ и покупки перейдут в аккаунт.` : `${coins} ₸ гостя останутся в этом браузере. Чтобы забрать их с собой, создайте новый аккаунт.`;
+  $('account-guest').textContent = page === 'register' ? `Ваши ${tg(coins)} и покупки перейдут в аккаунт.` : `${tg(coins)} гостя останутся в этом браузере. Чтобы забрать их с собой, создайте новый аккаунт.`;
   $('account-go').hidden = !go;
   $('account-go').textContent = go ?? '';
   $('account-go').classList.toggle('danger', page === 'remove');

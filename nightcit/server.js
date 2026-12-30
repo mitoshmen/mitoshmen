@@ -26,7 +26,8 @@ import { createWeather } from './lib/weather.js';
 import { createAccounts } from './lib/accounts.js';
 import { createDoor } from './lib/door.js';
 import { openStore } from './lib/store.js';
-import { order, DRINKS } from './lib/order.js';
+import { order } from './lib/order.js';
+import { MENU, tg } from './public/js/money.js';
 import * as cards from './lib/games/cards.js';
 import * as pool from './lib/games/pool.js';
 import * as togyz from './lib/games/togyz.js';
@@ -97,9 +98,10 @@ const coins = (id, why) => { // why — строка для выписки в т
   if (!sockets.has(id)) return;
   const p = room.players.get(id);
   if (p.account) door.touch(p.account);
-  send(sockets.get(id), { t: 'coins', why, coins: p.coins, sim: p.sim, save: p.save, plate: p.plate, owned: p.owned, wallet: p.account ? null : wallet.save(p) });
+  send(sockets.get(id), { t: 'coins', why, coins: p.coins, sim: p.sim, save: p.save, plate: p.plate, owned: p.owned, cars: p.cars, debt: p.debt, biz: p.biz, fed: p.fed, wallet: p.account ? null : wallet.save(p) });
 };
 
+const LIKE = 50; // тенге автору за сердечко
 const homes = () => broadcast({ t: 'homes', list: room.homes() }); // кто где живёт и горит ли там свет
 const seeOff = (id) => { for (const guest of room.sendAway(id)) send(sockets.get(guest), { t: 'flat', do: 'out' }); };
 
@@ -194,7 +196,7 @@ function phone(me, ws, m, every) {
   } else if (m.do === 'heart' && every('heart', 250)) {
     const item = posts.like(m.id, me.id), author = item && room.players.get(item.by);
     if (!author) return;
-    author.coins += 2;
+    author.coins += LIKE;
     coins(item.by, 'Лайк в «Сурет»');
     tell(item.by, { do: 'liked', name: me.name });
   } else if (m.do === 'flag' && every('flag', 500)) posts.report(m.id, me.id);
@@ -238,7 +240,9 @@ wss.on('connection', (ws, req) => {
     send(ws, { t: 'welcome', me, players: [...room.players.values()], toi: !!room.toi, now: Date.now(), wrecks: wrecks.all(), weather: weather.now(), account: me.account > 0 });
     for (const p of room.players.values()) if (p !== me && p.dents.length) send(ws, { t: 'dents', id: p.id, list: p.dents });
     weather.tick();
-    coins(me.id);
+    const bonus = room.greet(me.id);
+    coins(me.id, bonus ? 'Бонус за вход' : undefined);
+    if (bonus) send(ws, { t: 'note', text: `Бонус за вход, день ${me.day[1]}: +${tg(bonus)}. Завтра больше` });
     if (me.flat.jk >= 0) {
       send(ws, { t: 'flat', do: 'mine', own: me.flat.own });
       homes();
@@ -278,9 +282,9 @@ wss.on('connection', (ws, req) => {
       broadcast({ t: 'feed', item });
       const author = room.players.get(item.by);
       if (!author) return;
-      author.coins += 2;
+      author.coins += LIKE;
       coins(item.by, 'Лайк в ленте');
-      send(sockets.get(item.by), { t: 'note', text: `❤️ ${me.name} оценил(а) ваш момент: +2 ₸` });
+      send(sockets.get(item.by), { t: 'note', text: `❤️ ${me.name} оценил(а) ваш момент: +${tg(LIKE)}` });
     } else if (m.t === 'report' && every('report', 1000)) {
       moments.report(m.id, me.id);
     } else if (m.t === 'order') {
@@ -289,7 +293,7 @@ wss.on('connection', (ws, req) => {
       if (!done) return send(ws, { t: 'note', text: 'Заказ можно сделать в клубе, если хватает тенге' });
       if (done.limit) return send(ws, { t: 'note', text: 'Бармен: на сегодня хватит. Могу налить воды' });
       coins(me.id, 'Бар в клубе');
-      send(ws, { t: 'note', text: `🍸 Официант пошёл за заказом: ${DRINKS[done.item].name}` });
+      send(ws, { t: 'note', text: `Официант пошёл за заказом: ${MENU[done.item].name}${MENU[done.item].fed ? `. Сытому платят на 10% больше, хватит на ${MENU[done.item].fed} минут` : ''}` });
       broadcast({ t: 'order', ...done });
     } else if (m.t === 'table') {
       if (m.cmd === 'leave') leaveTables(me.id);
@@ -326,6 +330,10 @@ wss.on('connection', (ws, req) => {
       const done = room.tune(me.id, m);
       if (!done.error) coins(me.id, 'Тюнинг');
       send(ws, { t: 'tune', slot: m.slot, item: m.item, ...done });
+    } else if (m.t === 'trade' && every('trade', 250)) {
+      const done = room.trade(me.id, m);
+      if (!done.error) coins(me.id, { buy: 'Автосалон', sell: 'Продажа машины', repay: 'Кредит', biz: 'Покупка бизнеса', cash: 'Доход бизнеса' }[m.do]);
+      send(ws, { t: 'trade', do: m.do, kind: m.kind, i: m.i, ...done });
     } else if (m.t === 'service' && every('service', 500)) {
       const done = room.service(me.id, m);
       if (!done.error) coins(me.id, { fuel: 'Заправка', wash: 'Мойка', fix: 'Ремонт' }[m.do] ?? 'Станция');
@@ -388,10 +396,10 @@ wss.on('connection', (ws, req) => {
         if (s.action === 'end') stopToi();
       }, s.at));
     } else if (m.t === 'gift' && every('gift', 500)) {
-      if (!room.gift(me.id)) return send(ws, { t: 'note', text: 'Подарок дарят гости во время тоя, нужно 10 ₸' });
+      if (!room.gift(me.id)) return send(ws, { t: 'note', text: 'Подарок дарят гости во время тоя, нужно ' + tg(GIFT) });
       coins(me.id, 'Подарок на той');
       coins(room.toi.hostId, 'Подарок от гостя');
-      broadcast({ t: 'chat', id: 0, name: '🎁', text: `${me.name} дарит ${GIFT} ₸` });
+      broadcast({ t: 'chat', id: 0, name: '🎁', text: `${me.name} дарит ${tg(GIFT)}` });
     }
   });
   let left = false;

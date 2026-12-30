@@ -1,22 +1,14 @@
 // Заказ у официанта в клубе и в Event Bar. Крепкое — только тем, кто подтвердил, что ему есть 18.
+import { MENU } from '../public/js/money.js';
 import { CLUB } from '../public/js/places/club-plan.js';
 import { inBar } from '../public/js/places/eventbar-plan.js';
 
-export const DRINKS = {
-  lemonade: { name: 'Лимонад', price: 5, strength: 0 },
-  cocktail: { name: 'Мохито без алкоголя', price: 8, strength: 0 },
-  tea: { name: 'Чай с баурсаками', price: 6, strength: 0 },
-  water: { name: 'Вода со льдом', price: 0, strength: -2 },
-  wine: { name: 'Бокал игристого', price: 10, strength: 1 },
-  night: { name: 'Коктейль «Ночь Алматы»', price: 14, strength: 2 },
-  strong: { name: 'Крепкий со льдом', price: 18, strength: 3 },
-};
 export const BAR_LIMIT = 9; // суммарная крепость за полчаса, дальше бармен наливает только воду
 
 export function order(p, item, adult = false, time = Date.now()) {
   const inside = inBar(p.x, p.z) || (Math.abs(p.x - CLUB.x) < CLUB.w / 2 && Math.abs(p.z - CLUB.z) < CLUB.d / 2);
-  if (!inside || !Object.hasOwn(DRINKS, item)) return null;
-  const { price, strength } = DRINKS[item];
+  if (!inside || !Object.hasOwn(MENU, item)) return null;
+  const { price, strength = 0, fed = 0 } = MENU[item];
   if (p.coins < price) return null;
   if (strength > 0) {
     if (adult !== true) return null;
@@ -25,5 +17,6 @@ export function order(p, item, adult = false, time = Date.now()) {
     p.bar.push({ time, strength });
   }
   p.coins -= price;
+  if (fed) p.fed = Math.min(time + 90 * 60000, Math.max(p.fed ?? 0, time) + fed * 60000); // наесться впрок можно на полтора часа
   return { id: p.id, x: p.x, y: p.y ?? 0, z: p.z, item };
 }

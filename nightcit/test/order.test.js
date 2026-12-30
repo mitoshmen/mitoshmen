@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { order, BAR_LIMIT } from '../lib/order.js';
 import { CLUB } from '../public/js/places/club-plan.js';
 
-const guest = () => ({ id: 1, x: CLUB.x, y: 0, z: CLUB.z, coins: 500 });
+const guest = () => ({ id: 1, x: CLUB.x, y: 0, z: CLUB.z, coins: 50000 });
 
 test('крепкое — только после подтверждения возраста', () => {
   const p = guest();
   assert.equal(order(p, 'strong'), null);
   assert.equal(order(p, 'strong', 'yes'), null);
-  assert.equal(p.coins, 500);
+  assert.equal(p.coins, 50000);
   assert.equal(order(p, 'strong', true).item, 'strong');
   assert.equal(order(p, 'lemonade').item, 'lemonade');
 });
@@ -24,7 +24,7 @@ test('бармен перестаёт наливать, вода остаётс�
 
 test('в Event Bar тоже можно заказать, стулья стоят внутри зала и не в стене', async () => {
   const { EVENTBAR, SEATS, SOLIDS, barFloor, place } = await import('../public/js/places/eventbar-plan.js');
-  const p = { id: 'e', x: EVENTBAR.x, z: EVENTBAR.z, coins: 100 };
+  const p = { id: 'e', x: EVENTBAR.x, z: EVENTBAR.z, coins: 2000 };
   assert.equal(order(p, 'tea').item, 'tea');
   assert.equal(order({ ...p, x: EVENTBAR.x + EVENTBAR.w }, 'tea'), null);
   for (const s of SEATS) assert.ok(Math.abs(s.x - EVENTBAR.x) < EVENTBAR.w / 2 && Math.abs(s.z - EVENTBAR.z) < EVENTBAR.d / 2);

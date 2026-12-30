@@ -105,16 +105,14 @@
   <p>Новые задания каждый день по времени Астаны. Заходите подряд — бонус растёт.</p>
 </section>
 <section id="menu" class="sheet" aria-label="Меню" hidden>
-  <header><h2>🍸 Что принести?</h2><button id="menu-close" type="button" aria-label="Закрыть">✕</button></header>
-  <button type="button" data-item="water">🧊 Вода со льдом — бесплатно</button>
-  <button type="button" data-item="lemonade">🍋 Лимонад — 5 ₸</button>
-  <button type="button" data-item="cocktail">🌿 Мохито без алкоголя — 8 ₸</button>
-  <button type="button" data-item="tea">🫖 Чай с баурсаками — 6 ₸</button>
+  <header><h2>Что принести?</h2><output id="menu-money"></output><button id="menu-close" type="button" aria-label="Закрыть">✕</button></header>
+  <h3>Кухня. Сытому водителю платят на 10% больше</h3>
+  <div class="dishes" id="menu-food"></div>
+  <h3>Напитки</h3>
+  <div class="dishes" id="menu-soft"></div>
   <h3>Бар 18+</h3>
   <label class="adult"><input type="checkbox" id="adult"> Мне есть 18 лет</label>
-  <button type="button" data-item="wine" data-adult>🥂 Бокал игристого — 10 ₸</button>
-  <button type="button" data-item="night" data-adult>🍸 Коктейль «Ночь Алматы» — 14 ₸</button>
-  <button type="button" data-item="strong" data-adult>🥃 Крепкий со льдом — 18 ₸</button>
+  <div class="dishes" id="menu-bar"></div>
   <p>Это игра. Настоящий алкоголь вредит здоровью.</p>
 </section>
 <form id="composer" class="sheet" aria-label="Новый момент" hidden>
@@ -176,9 +174,12 @@
     <canvas id="plate-new" width="520" height="112" aria-hidden="true"></canvas>
     <div class="row"><input id="plate-digits" inputmode="numeric" maxlength="3" placeholder="123" aria-label="Три цифры" autocomplete="off"><input id="plate-letters" maxlength="3" placeholder="ABC" aria-label="Три латинские буквы" autocomplete="off" autocapitalize="characters"><select id="plate-region" aria-label="Регион"></select></div>
     <div class="row"><button id="plate-take" type="button">Взять</button><button id="plate-random" type="button">Случайный</button></div>
-    <p id="plate-note" role="status">Обычный номер 100 ₸, красивый (777, 001, AAA) от 500 ₸. Тенге дают за дрифт.</p>
+    <p id="plate-note" role="status">Обычный номер 10 000 ₸, красивый (777, 001, AAA) от 50 000 ₸.</p>
   </details>
-  <div id="garage-end"><button id="garage-tune" type="button">Тюнинг</button><button id="garage-go" class="main" type="button">Поехали</button></div>
+  <div id="garage-foot">
+    <p id="garage-class"></p>
+    <div id="garage-end"><button id="garage-sell" type="button" hidden></button><button id="garage-tune" type="button">Тюнинг</button><span id="garage-shop" hidden><button id="garage-test" type="button">Тест-драйв</button><button id="garage-credit" type="button"></button></span><button id="garage-go" class="main" type="button">Поехали</button></div>
+  </div>
   <p class="keys">Газ W, тормоз и назад S, руль A и D, ручник пробел, поворотники Q и E, аварийка X, фары L, моргнуть G, коробка 1 — R, 2 — N, 3 — D, дрифт F, телефон O, радио R, камера C, взгляд назад B, сигнал H, карта M. Подходит и геймпад.</p>
 </section>
 <div id="d-newyear" role="status" hidden></div>
@@ -287,12 +288,15 @@
 </section>
 <section id="work" class="sheet" aria-label="Дела" hidden>
   <header><h2>Чем заняться</h2><button id="work-close" type="button" aria-label="Закрыть">✕</button></header>
+  <p id="work-fed"></p>
   <div id="work-kinds">
     <button id="work-taxi" type="button" aria-pressed="false"><img src="img/work/taxi.webp" alt="" width="480" height="270"><b>Такси</b><small></small><span>Выйти на линию</span></button>
     <button id="work-food" type="button" aria-pressed="false"><img src="img/work/food.webp" alt="" width="480" height="270"><b>Доставка</b><small></small><span>Выйти на линию</span></button>
+    <button id="work-tour" type="button" aria-pressed="false"><img src="img/work/tour.webp" alt="" width="480" height="270"><b>Тур в горы</b><small></small><span>Выйти на линию</span></button>
+    <button id="work-biz" type="button"><img src="img/work/biz.webp" alt="" width="480" height="270"><b>Свой бизнес</b><small>Киоск, мойка, дөнерная, СТО, гостиница. Доход копится сам</small><span>Открыть</span></button>
     <button id="work-tune" type="button"><img src="img/work/tune.webp" alt="" width="480" height="270"><b>Тюнинг</b><small>Диски, неон, выхлоп, плёнка. Примерить можно бесплатно</small><span>Открыть</span></button>
-    <button id="work-flat" type="button"><img src="img/work/flat.webp" alt="" width="480" height="270"><b>Квартира или дом</b><small>Купить в настоящем ЖК или частный дом, обставить, позвать гостей</small><span>Открыть</span></button>
-    <button id="work-race" type="button"><img src="img/work/race.webp" alt="" width="480" height="270"><b>Гонки</b><small>С друзьями или с ботами: четверть мили, круг, дрифт</small><span>Выбрать</span></button>
+    <button id="work-flat" type="button"><img src="img/work/flat.webp" alt="" width="480" height="270"><b>Квартира или дом</b><small>От 180 000 ₸ сразу или в ипотеку. Обставить, позвать гостей</small><span>Открыть</span></button>
+    <button id="work-race" type="button"><img src="img/work/race.webp" alt="" width="480" height="270"><b>Гонки</b><small>Призы до 6 000 ₸: четверть мили, круг, дрифт. С друзьями или с ботами</small><span>Выбрать</span></button>
   </div>
 </section>
 <section id="weather" class="sheet" aria-label="Погода" hidden>
@@ -317,6 +321,12 @@
   <div id="flats-guests" hidden></div>
   <div id="flats-tabs"></div>
   <div id="flats-list"></div>
+</section>
+<section id="biz" class="sheet" aria-label="Свой бизнес" hidden>
+  <header><h2>Свой бизнес</h2><output id="biz-money"></output><button id="biz-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="biz-cash" hidden></div>
+  <div id="biz-debt" hidden></div>
+  <div id="biz-list"></div>
 </section>
 <section id="fit" aria-label="Мебель и отделка" hidden>
   <header><h2>Обстановка</h2><b id="fit-money"></b><button id="fit-close" type="button" aria-label="Закрыть">✕</button></header>

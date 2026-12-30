@@ -1,8 +1,10 @@
 // Квартиры снаружи: чьи окна горят в домах, вход у подъезда, покупка, переезд и приглашения в гости
+import { tg } from '../money.js';
 import * as THREE from 'three';
 import { canvasTexture, label } from '../kit.js';
 import { getJson } from '../patient.js';
-import { HOMES, ROOM, SHOW, SPOTS, moveCost } from '../flat/rules.js';
+import { firstPay } from '../money.js';
+import { CLASSES, HOMES, ROOM, SHOWS, SPOTS, moveCost } from '../flat/rules.js';
 import { DOOR, place } from '../flat/plan.js';
 import { PLACES } from './places.js';
 
@@ -14,7 +16,7 @@ const make = (tag, props = {}, ...kids) => {
 };
 const half = [ROOM.w / 2, ROOM.d / 2], stand = place(...DOOR);
 
-export function createHomes({ scene, send, note, own, coins, ready, go, route, enter, sound, open, close }) {
+export function createHomes({ scene, who, send, note, own, coins, ready, go, route, enter, sound, open, close }) {
   let list = [], flats = null, own_ = null, invite = null, night = 0, wait = false, trip = null;
   const windows = new Map();
   getJson('almaty/flats.json').then((data) => {
@@ -193,11 +195,11 @@ export function createHomes({ scene, send, note, own, coins, ready, go, route, e
     if (n >= 0) {
       const host = holder(jk, n), about = `${title(jk)}, № ${n + 1}`;
       if (host) return host.id === own() ? { title: 'Домой', about, home: host } : { title: host.open ? `В гости: ${host.name}` : `Дом: ${host.name}`, about: host.open ? about : 'дверь закрыта', ...(host.open ? { home: host } : { jk }) };
-      return { title: `Дом № ${n + 1} продаётся`, about: `${HOMES[jk].price} ₸`, jk, n };
+      return { title: `Дом № ${n + 1} продаётся`, about: `${tg(HOMES[jk].price)}`, jk, n };
     }
     if (me?.jk === jk) return { title: 'Домой', about: where(me), home: me };
     if (open.length === 1) return { title: `В гости: ${open[0].name}`, about: title(jk), home: open[0] };
-    return { title: title(jk), about: open.length ? `${open.length} открытые двери` : `квартира ${HOMES[jk].price} ₸`, jk };
+    return { title: title(jk), about: open.length ? `${open.length} открытые двери` : `квартира ${tg(HOMES[jk].price)}`, jk };
   }
   const floorOf = (h) => spot(h)?.[7] ?? 5;
   const inside = (h) => ({
@@ -205,7 +207,7 @@ export function createHomes({ scene, send, note, own, coins, ready, go, route, e
     title: h.of === 0 ? title(h.jk) : h.mine ? 'Вы дома' : `В гостях: ${h.name}`, about: h.of === 0 ? `${HOMES[h.jk].house ? 'показной дом' : 'показная квартира'}, обстановка для примера` : where(h), flat: h,
   });
   const guest = (h) => inside({ ...h, of: h.id, mine: h.id === own(), own: own_, set: [...h.set] });
-  const sample = (jk) => inside({ of: 0, jk, n: 0, set: [...SHOW], lit: true, mine: false, name: '' });
+  const sample = (jk) => inside({ of: 0, jk, n: 0, set: [...SHOWS[HOMES[jk].cls]], lit: true, mine: false, name: '' });
   // use — нажали «Войти»; far — сразу, без дороги: машина встаёт у дома
   function use(door) {
     if (door.home) enter(guest(door.home));
@@ -219,12 +221,11 @@ export function createHomes({ scene, send, note, own, coins, ready, go, route, e
   }
 
   // ---------- лист «Квартира» ----------
-  let tab = 0; // 0 — квартиры, 1 — дома
+  let tab = -1; // класс, −1 — все
   function sheet(first = -1, n = -1) {
-    if (first >= 0) tab = HOMES[first].house ? 1 : 0;
-    
+    if (first >= 0) tab = -1;
     const me = mine(), guests = list.filter((h) => h.open && h.id !== own());
-    $('flats-money').textContent = `${coins()} ₸`;
+    $('flats-money').textContent = `${tg(coins())}`;
     $('flats-mine').hidden = !me;
     if (me) {
       $('flats-mine').replaceChildren(make('img', { src: `img/places/${HOMES[me.jk].id}.webp`, alt: '', width: 320, height: 200 }),
@@ -233,30 +234,36 @@ export function createHomes({ scene, send, note, own, coins, ready, go, route, e
     }
     $('flats-guests').hidden = !guests.length;
     $('flats-guests').replaceChildren(make('h3', { textContent: 'Двери открыты' }), ...guests.map((h) => make('div', { className: 'row' }, make('span', { textContent: `${h.name}, ${title(h.jk)}` }), make('button', { type: 'button', textContent: 'Зайти', onclick: () => jump(guest(h)) }))));
-    $('flats-tabs').replaceChildren(...['Квартиры', 'Дома'].map((name, i) => make('button', { type: 'button', textContent: name, ariaPressed: String(tab === i), onclick: () => {
-      tab = i;
+    $('flats-tabs').replaceChildren(...['Все', ...CLASSES].map((name, i) => make('button', { type: 'button', textContent: name, ariaPressed: String(tab === i - 1), onclick: () => {
+      tab = i - 1;
       sheet();
+      $('flats-list').scrollTo({ left: 0 });
     } })));
-    const order = HOMES.map((_, i) => i).filter((i) => !!HOMES[i].house === (tab === 1)).sort((a, b) => (b === first) - (a === first) || a - b);
+    const order = HOMES.map((_, i) => i).filter((i) => tab < 0 || HOMES[i].cls === tab).sort((a, b) => (b === first) - (a === first) || HOMES[a].price - HOMES[b].price);
     $('flats-list').replaceChildren(...order.map((jk) => {
-      const cost = moveCost(me, jk), home = me?.jk === jk, buy = make('button', { type: 'button', className: 'main', textContent: home ? 'Вы здесь живёте' : cost < 0 ? `Переехать, вернём ${-cost} ₸` : `${me ? 'Переехать' : 'Купить'} за ${cost} ₸`, disabled: home });
-      buy.onclick = () => {
+      const cost = moveCost(me, jk), home = me?.jk === jk, debt = who()?.debt > 0, spare = SPOTS - list.filter((h) => h.jk === jk).length;
+      const buy = make('button', { type: 'button', className: 'main', textContent: home ? 'Вы здесь живёте' : cost < 0 ? `Переехать, вернём ${tg(-cost)}` : me ? `Доплатить ${tg(cost)}` : 'Купить', disabled: home });
+      const loan = make('button', { type: 'button', textContent: debt ? 'Кредит уже есть' : `В ипотеку, сейчас ${tg(firstPay(Math.max(0, cost)))}`, disabled: debt, hidden: home || cost <= 0 });
+      const act = (button, credit) => () => {
+        const need = credit ? firstPay(cost) : cost;
         if (wait) return;
-        if (coins() < cost) return note(`Не хватает ${cost - coins()} ₸. Заработайте в такси, доставке или на гонках`, 4500);
-        if (buy.dataset.sure !== '1') { // второе нажатие подтверждает
+        if (coins() < need) return note(`Не хватает ${tg(need - coins())}. Заработайте: такси, доставка, гонки, туры в горы`, 4500);
+        if (button.dataset.sure !== '1') { // второе нажатие подтверждает
           for (const b of $('flats-list').querySelectorAll('[data-sure]')) delete b.dataset.sure;
-          buy.dataset.sure = '1';
-          buy.textContent = 'Точно? Нажмите ещё раз';
-          return setTimeout(() => buy.isConnected && buy.dataset.sure && sheet(first, n), 3500);
+          button.dataset.sure = '1';
+          button.textContent = 'Точно? Нажмите ещё раз';
+          return setTimeout(() => button.isConnected && button.dataset.sure && sheet(first, n), 3500);
         }
         wait = true;
-        delete buy.dataset.sure;
-        buy.textContent = 'Оформляем…';
-        send({ t: 'flat', do: 'buy', jk, n: jk === first && n >= 0 ? n : undefined });
+        delete button.dataset.sure;
+        button.textContent = 'Оформляем…';
+        send({ t: 'flat', do: 'buy', jk, n: jk === first && n >= 0 ? n : undefined, credit });
         setTimeout(() => (wait = false), 4000);
       };
-      return make('article', {}, make('img', { src: `img/places/${HOMES[jk].id}.webp`, alt: '', loading: 'lazy', width: 320, height: 200 }), make('b', { textContent: jk === first && n >= 0 ? `${title(jk)}, № ${n + 1}` : title(jk) }),
-        make('small', { textContent: HOMES[jk].house ? `Дом ${HOMES[jk].price} ₸, свободно ${SPOTS - list.filter((h) => h.jk === jk).length}` : `Квартира ${HOMES[jk].price} ₸` }), buy,
+      buy.onclick = act(buy, false);
+      loan.onclick = act(loan, true);
+      return make('article', {}, make('img', { src: `img/places/${HOMES[jk].id}.webp`, alt: '', loading: 'lazy', width: 320, height: 200 }), make('i', { textContent: CLASSES[HOMES[jk].cls] }), make('b', { textContent: jk === first && n >= 0 ? `${title(jk)}, № ${n + 1}` : title(jk) }),
+        make('strong', { textContent: tg(HOMES[jk].price) }), make('small', { textContent: `Свободно ${spare} из ${SPOTS}` }), buy, loan,
         make('div', { className: 'row' }, make('button', { type: 'button', textContent: 'Посмотреть', onclick: () => jump(sample(jk)) }), make('button', { type: 'button', textContent: 'Дорога', onclick: () => way(jk) })));
     }));
   }

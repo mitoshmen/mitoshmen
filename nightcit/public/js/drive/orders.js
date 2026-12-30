@@ -1,19 +1,23 @@
 // Работа за тенге: сколько платят за поездку и доставку. Один расчёт и на экране, и на сервере (он и платит).
 export const KINDS = {
-  taxi: { title: 'Такси', base: 70, km: 75 },
-  food: { title: 'Доставка', base: 90, km: 70 },
+  taxi: { title: 'Такси', base: 700, km: 800 },
+  food: { title: 'Доставка', base: 900, km: 750 },
+  tour: { title: 'Тур в горы', base: 3_000, km: 1_300 },
 };
 export const NEAR = 60, CLOSEST = 250, FARTHEST = 9000; // метров: точка выполнена; самый короткий и самый длинный заказ
 const FASTEST = 45; // м/с по прямой: быстрее довезти нельзя
-const five = (v) => Math.round(v / 5) * 5;
-export const fare = (kind, metres) => five(KINDS[kind].base + (KINDS[kind].km * metres) / 1000);
+const ten = (v) => Math.round(v / 10) * 10;
+// extra — надбавка: класс машины у таксиста, сытость
+export const fare = (kind, metres, extra = 1) => ten((KINDS[kind].base + (KINDS[kind].km * metres) / 1000) * extra);
+export const rides = (kind) => kind !== 'food'; // везём людей, а не еду
+export const TOUGH = 0.6; // в горы — только на внедорожнике (physics.js, offOf)
 // сколько секунд еда остаётся горячей: 9 м/с по прямой и запас на парковку
 export const hot = (metres) => Math.round(75 + metres / 9);
 // чаевые: за спокойную езду, а у доставки за скорость
-export const tips = (kind, sum, { stars = 0, left = 0 } = {}) => (kind === 'taxi' ? five(sum * [0, 0, 0, 0.05, 0.2, 0.4][stars]) : left > 0 ? five(sum * Math.min(0.45, 0.15 + left / 300)) : 0);
-export const pay = (kind, metres, how) => {
-  const sum = fare(kind, metres), less = kind === 'taxi' ? (how.stars <= 1 ? 0.6 : 1) : how.left > -60 ? 1 : 0.6; // довезли с криками или совсем холодным — платят меньше
-  return { sum: five(sum * less), tips: tips(kind, sum, how) };
+export const tips = (kind, sum, { stars = 0, left = 0 } = {}) => (rides(kind) ? ten(sum * [0, 0, 0, 0.05, 0.2, 0.4][stars]) : left > 0 ? ten(sum * Math.min(0.45, 0.15 + left / 300)) : 0);
+export const pay = (kind, metres, how, extra = 1) => {
+  const sum = fare(kind, metres, extra), less = rides(kind) ? (how.stars <= 1 ? 0.6 : 1) : how.left > -60 ? 1 : 0.6; // довезли с криками или совсем холодным — платят меньше
+  return { sum: ten(sum * less), tips: tips(kind, sum, how) };
 };
 
 // ---------- сервер: заказ одного игрока; where — где он сейчас ----------
@@ -34,12 +38,12 @@ export function createShift() {
       job.picked = now;
       return true;
     },
-    done(where, { stars } = {}, now) {
+    done(where, { stars } = {}, now, extra = 1) {
       if (!job?.picked || !where || far(where, job.to) > NEAR) return null;
       const { kind, way, picked } = job, took = (now - picked) / 1000;
       if (took < way / FASTEST) return null;
       job = null;
-      return pay(kind, way, { stars: Number.isInteger(stars) ? Math.max(1, Math.min(5, stars)) : 1, left: hot(way) - took });
+      return pay(kind, way, { stars: Number.isInteger(stars) ? Math.max(1, Math.min(5, stars)) : 1, left: hot(way) - took }, extra);
     },
     // перенеслись по карте: заказ сгорает
     moved(from, to, ms) {

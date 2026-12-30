@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { FRESH, KINDS, PRICES, cleanCare, hurt, knock, need, price, pull, wear } from '../public/js/drive/care.js';
 import { ISLANDS, STATIONS, VENUES, lot, spotOf, venueNear } from '../public/js/drive/venues.js';
 import { createCity } from '../public/js/drive/city.js';
-import { Room } from '../lib/room.js';
+import { Room, START_COINS } from '../lib/room.js';
 
 test('бак, грязь и удары считаются, но машина всегда доедет', () => {
   const c = cleanCare(null);
@@ -25,7 +25,7 @@ test('цена зависит от того, сколько сделать', () 
   for (const kind of KINDS) assert.equal(price(kind, 1), PRICES[kind]);
   assert.equal(price('fix', 1), 0, 'ремонт бесплатный');
   assert.ok(!hurt(cleanCare(null)) && hurt({ harm: 0.3, dents: [] }) && hurt({ harm: 0, dents: [[1]] }));
-  assert.equal(price('fuel', 0.5), 30);
+  assert.equal(price('fuel', 0.5), PRICES.fuel / 2);
   assert.ok(price('fuel', 0.5, true) < price('fuel', 0.5));
   assert.equal(need({ fuel: 0.25, dirt: 0.5, harm: 0.1 }, 'fuel'), 0.75);
 });
@@ -36,8 +36,8 @@ test('сервер берёт деньги только на станции', ()
   r.drive(p.id, { x: 0, z: 0, h: 0, car: 'sorokovka' });
   assert.match(r.service(p.id, { do: 'fuel', n: 1 }).error, /заправк/);
   r.drive(p.id, { ...at, h: 0, car: 'sorokovka' });
-  assert.equal(r.service(p.id, { do: 'fuel', n: 0.5 }).price, 30);
-  assert.equal(p.coins, 70);
+  assert.equal(r.service(p.id, { do: 'fuel', n: 0.5 }).price, 3000);
+  assert.equal(p.coins, START_COINS - 3000);
   assert.equal(r.service(p.id, { do: 'fix', n: 1 }).price, 0);
   p.coins = 20;
   assert.match(r.service(p.id, { do: 'fuel', n: 1 }).error, /Не хватает/);

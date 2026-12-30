@@ -1,5 +1,5 @@
 import { test } from 'node:test';
-import { FARE, Room } from '../lib/room.js';
+import { FARE, Room, START_COINS } from '../lib/room.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DWELL, EVERY, FAR, HERE, LAST, LEG, STATIONS, TRACK, blocked, carSeats, checkRide, isPlace, sideOf, trainAt, tripAt, wait, GONE, LANES, TREAD, TREADS, laneOf, laneWay, rise, treadAt, treadUnder } from '../public/js/metro/plan.js';
@@ -81,7 +81,7 @@ test('сервер: спуск в метро, пересадка в вагон �
   assert.equal(a.at, 'm4');
   assert.equal(a.drive, null);
   assert.equal(r.fare(a.id), FARE);
-  assert.equal(a.coins, 100 - FARE);
+  assert.equal(a.coins, START_COINS - FARE);
   a.coins = 2;
   assert.equal(r.fare(a.id), 0); // без денег едет бесплатно
   r.move(a.id, { x: HERE.x - TRACK, z: 3, y: 0, ry: 0, at: 't0-12' });

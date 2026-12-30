@@ -1,9 +1,9 @@
 // Гонки: правила, одни и те же у игрока (показывает) и на сервере (судит и платит)
 export const SEATS = 4; // на старте
 export const RACES = {
-  mile: { title: 'Четверть мили', text: '402 метра по Розыбакиева от светофора', prize: 40, limit: 60 },
-  ring: { title: 'Круг по Аль-Фараби', text: '4,4 км: Аль-Фараби, Розыбакиева, Ходжанова, Жарокова', prize: 160, limit: 420 },
-  drift: { title: 'Дрифт вокруг квартала', text: 'Кто наберёт больше очков за круг по центру', prize: 90, limit: 150, points: true },
+  mile: { title: 'Четверть мили', text: '402 метра по Розыбакиева от светофора', prize: 1_500, limit: 60 },
+  ring: { title: 'Круг по Аль-Фараби', text: '4,4 км: Аль-Фараби, Розыбакиева, Ходжанова, Жарокова', prize: 6_000, limit: 420 },
+  drift: { title: 'Дрифт вокруг квартала', text: 'Кто наберёт больше очков за круг по центру', prize: 3_500, limit: 150, points: true },
 };
 export const RIVALS = [ // боты на свободные места: от спокойного до быстрого
   { name: 'Бот Серік', kind: 'nexia', color: 0x8c1020, power: 5, top: 42, grip: 3.6, points: [500, 1100] },
@@ -15,7 +15,7 @@ export const showScore = (id, v) => (RACES[id].points ? `${v} очков` : `${M
 // первое место — весь приз, дальше меньше; за дрифт платят ещё и по очкам
 export function prize(id, place, score) {
   const full = RACES[id].prize, part = [1, 0.6, 0.4, 0.25][place - 1] ?? 0.25;
-  return Math.round((full * part * (RACES[id].points ? Math.min(1, score / 1500) : 1)) / 5) * 5;
+  return Math.round((full * part * (RACES[id].points ? Math.min(1, score / 1500) : 1)) / 50) * 50;
 }
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v));

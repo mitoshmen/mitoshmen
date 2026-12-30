@@ -1,0 +1,142 @@
+// Экономика: что сколько стоит и чем зарабатывают. Один список и для экрана, и для сервера: он продаёт, платит и проверяет.
+// Мерка — час работы: такси на простой машине даёт около 40 тысяч тенге в час, первая покупка в кредит — после трёх-четырёх поездок.
+export const LIMIT = 500_000_000; // больше в кошелёк не влезает
+export const START = 15_000;
+export const tg = (n) => `${Math.round(n).toLocaleString('ru-RU')}\u00a0₸`;
+const lack = (need, have) => ({ error: `Не хватает ${tg(need - have)}. Заработайте: такси, доставка, гонки, туры в горы` });
+
+// ---------- машины ----------
+// класс решает, сколько платит такси
+export const CLASSES = [{ title: 'Эконом', pay: 1 }, { title: 'Комфорт', pay: 1.25 }, { title: 'Бизнес', pay: 1.6 }];
+export const GARAGE = { // цена, класс. Новые машины дописывать только в конец: в кошельке хранится место в списке
+  nexia: [0, 0], matiz: [0, 0], zhiga: [0, 0],
+  chetverka: [90_000, 0], dvadtsatka: [100_000, 0], qulan: [110_000, 0], kobalt: [120_000, 0], akcent: [130_000, 0], oktasha: [140_000, 0],
+  korolla: [160_000, 1], tseshka: [180_000, 1], onix: [220_000, 1], sorokovka: [250_000, 1], sonat: [380_000, 1], bestik: [420_000, 1], malibu: [450_000, 1], rafik: [480_000, 1],
+  eshka: [600_000, 2], semerka: [650_000, 2], ikspyat: [800_000, 2], kruzak: [1_200_000, 2], altai: [1_500_000, 2], tulpar: [2_200_000, 2], qaisar: [3_000_000, 2],
+};
+export const FREE = Object.keys(GARAGE).filter((k) => !GARAGE[k][0]);
+export const BACK = 0.7; // за свою машину автосалон вернёт семьдесят процентов
+export const priceOfCar = (kind) => GARAGE[kind]?.[0] ?? 0;
+export const classOf = (kind) => GARAGE[kind]?.[1] ?? 0;
+const KINDS = Object.keys(GARAGE);
+// купленные машины одним числом — для кошелька
+export const packCars = (cars) => cars.reduce((sum, k) => sum + 2 ** KINDS.indexOf(k), 0);
+export const cleanCars = (bits) => (Number.isSafeInteger(bits) && bits > 0 ? KINDS.filter((k, i) => GARAGE[k][0] && Math.floor(bits / 2 ** i) % 2) : []);
+export const ownsCar = (cars, kind) => Object.hasOwn(GARAGE, kind) && (!GARAGE[kind][0] || cars.includes(kind));
+
+// ---------- кредит: один на всех, его гасит часть любого заработка ----------
+export const LOAN = { first: 0.2, fee: 0.1, cut: 0.25 };
+const ten = (v) => Math.ceil(v / 10) * 10;
+export const firstPay = (price) => ten(price * LOAN.first);
+export const loanFor = (price) => ten((price - firstPay(price)) * (1 + LOAN.fee));
+// заработал: { got — на руки, bank — ушло в банк }. p = { coins, debt }
+export function earn(p, sum) {
+  const bank = Math.min(p.debt ?? 0, Math.floor(sum * LOAN.cut));
+  p.debt = (p.debt ?? 0) - bank;
+  p.coins = Math.min(LIMIT, p.coins + sum - bank);
+  return { got: sum - bank, bank };
+}
+// вернули деньги за проданное: сначала закрывают кредит
+export function refund(p, sum) {
+  const bank = Math.min(p.debt ?? 0, sum);
+  p.debt = (p.debt ?? 0) - bank;
+  p.coins = Math.min(LIMIT, p.coins + sum - bank);
+}
+// заплатить сразу или взять в кредит. null — получилось, иначе { error }
+export function charge(p, price, credit = false) {
+  if (credit && p.debt > 0) return { error: `Сначала закройте прежний кредит: осталось ${tg(p.debt)}` };
+  const now = credit ? firstPay(price) : price;
+  if (p.coins < now) return lack(now, p.coins);
+  p.coins -= now;
+  if (credit) p.debt = loanFor(price);
+  return null;
+}
+export function repay(p, sum = p.debt) {
+  if (!(p.debt > 0)) return { error: 'Кредита нет' };
+  const pay = Math.min(p.debt, p.coins, Number.isInteger(sum) && sum > 0 ? sum : p.debt);
+  if (!pay) return { error: 'На карте пусто' };
+  p.coins -= pay;
+  p.debt -= pay;
+  return { price: pay };
+}
+export function buyCar(p, kind, credit) {
+  if (!Object.hasOwn(GARAGE, kind)) return { error: 'Такой машины нет' };
+  if (ownsCar(p.cars, kind)) return { error: 'Эта машина уже ваша' };
+  const bad = charge(p, priceOfCar(kind), credit === true);
+  if (bad) return bad;
+  p.cars = [...p.cars, kind];
+  return { price: priceOfCar(kind) };
+}
+export function sellCar(p, kind) {
+  if (!p.cars.includes(kind)) return { error: 'Эта машина не ваша' };
+  p.cars = p.cars.filter((k) => k !== kind);
+  const price = ten(priceOfCar(kind) * BACK);
+  refund(p, price);
+  return { price };
+}
+
+// ---------- свой бизнес: доход копится, но не больше суток без хозяина ----------
+export const BUSINESS = [
+  { id: 'kofe', title: 'Кофейный киоск', price: 80_000, hour: 1_500, text: 'Кофе навынос у остановки' },
+  { id: 'moika', title: 'Автомойка', price: 250_000, hour: 4_500, text: 'Зимой очередь каждый день' },
+  { id: 'doner', title: 'Дөнерная', price: 450_000, hour: 8_000, text: 'Работает до утра' },
+  { id: 'sto', title: 'СТО', price: 900_000, hour: 15_000, text: 'После ДТП едут сюда' },
+  { id: 'otel', title: 'Гостиница в горах', price: 3_000_000, hour: 45_000, text: 'Туристы круглый год' },
+];
+const HOUR = 3600e3, DAY = 24;
+// biz = [маска купленного, когда забирали в последний раз]
+export function cleanBiz(b) {
+  const mask = Number.isInteger(b?.[0]) ? b[0] & ((1 << BUSINESS.length) - 1) : 0, at = Math.floor(b?.[1]);
+  return mask && Number.isFinite(at) ? [mask, at] : [0, 0];
+}
+export const perHour = ([mask]) => BUSINESS.reduce((sum, b, i) => sum + (mask >> i & 1 ? b.hour : 0), 0);
+export const income = (biz, now) => Math.floor(perHour(biz) * Math.max(0, Math.min(DAY, (now - biz[1]) / HOUR)));
+export function collect(p, now) {
+  const sum = income(p.biz, now);
+  if (!sum) return { error: 'Касса пока пустая' };
+  p.biz = [p.biz[0], now];
+  return { sum, ...earn(p, sum) };
+}
+export function buyBiz(p, i, now) {
+  const b = Number.isInteger(i) ? BUSINESS[i] : null;
+  if (!b) return { error: 'Такого бизнеса нет' };
+  if (p.biz[0] >> i & 1) return { error: 'Это уже ваше' };
+  if (p.coins < b.price) return lack(b.price, p.coins);
+  if (income(p.biz, now)) collect(p, now); // накопленное не пропадает
+  p.coins -= b.price;
+  p.biz = [p.biz[0] | (1 << i), now];
+  return { price: b.price };
+}
+
+// ---------- бонус за вход: растёт неделю подряд ----------
+export const BONUS = 3_000;
+const dayOf = (now) => Math.floor((now + 5 * HOUR) / (DAY * HOUR)); // по времени Казахстана
+export function greet(p, now) {
+  const day = dayOf(now), [was, streak] = Array.isArray(p.day) ? p.day : [0, 0];
+  if (was === day) return 0;
+  p.day = [day, was === day - 1 ? Math.min(7, streak + 1) : 1];
+  const sum = BONUS * p.day[1];
+  p.coins = Math.min(LIMIT, p.coins + sum);
+  return sum;
+}
+export const cleanDay = (d) => (Array.isArray(d) && d.length === 2 && d.every((v) => Number.isInteger(v) && v >= 0) ? [d[0], Math.min(7, d[1])] : [0, 0]);
+
+// ---------- еда: сытый водитель зарабатывает больше ----------
+export const FED = 1.1;
+export const MENU = {
+  tea: { name: 'Чай с баурсаками', price: 900, fed: 10 },
+  coffee: { name: 'Капучино', price: 1_100, fed: 8 },
+  manty: { name: 'Манты', price: 2_200, fed: 25 },
+  lagman: { name: 'Лағман', price: 2_400, fed: 25 },
+  plov: { name: 'Палау', price: 2_300, fed: 25 },
+  besh: { name: 'Бешбармак', price: 4_500, fed: 45 },
+  shashlik: { name: 'Шашлык', price: 3_200, fed: 35 },
+  burger: { name: 'Бургер с картошкой', price: 2_600, fed: 25 },
+  cake: { name: 'Чизкейк', price: 1_600, fed: 12 },
+  lemonade: { name: 'Лимонад', price: 1_200, strength: 0 },
+  cocktail: { name: 'Мохито без алкоголя', price: 1_800, strength: 0 },
+  water: { name: 'Вода со льдом', price: 0, strength: -2 },
+  wine: { name: 'Бокал игристого', price: 2_500, strength: 1 },
+  night: { name: 'Коктейль «Ночь Алматы»', price: 3_500, strength: 2 },
+  strong: { name: 'Крепкий со льдом', price: 4_000, strength: 3 },
+};

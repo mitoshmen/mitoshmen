@@ -1,3 +1,4 @@
+import { earn } from '../public/js/money.js';
 import { COURSES, MISS, PRIZE, createCourse, crossed, medal, settle } from '../public/js/tau/plan.js';
 // Забеги на Медеу и Шымбулаке: сервер сам видит, прошёл ли игрок ворота, и не верит слишком быстрому времени
 const LAG = 1200, JUMP = 90, TOP = 10; // мс на связь; метров за один шаг; строк в таблице дня
@@ -57,9 +58,9 @@ export class Slopes {
     const lost = Math.max(run.miss, Number.isInteger(miss) ? Math.max(0, Math.min(miss, run.c.gates.length)) : 0), time = Math.round(clean + lost * MISS * 1000), won = medal(id, time / 1000);
     if (today(now) !== this.#day) this.#fresh(today(now));
     // за одну и ту же трассу второй раз за день платим меньше
-    const key = this.#key(p), times = this.#paid.get(`${key} ${id}`) ?? 0, prize = Math.max(2, Math.round(PRIZE[won] / (1 + times)));
+    const key = this.#key(p), times = this.#paid.get(`${key} ${id}`) ?? 0, prize = Math.max(50, Math.round(PRIZE[won] / (1 + times) / 50) * 50);
     this.#paid.set(`${key} ${id}`, times + 1);
-    p.coins += prize;
+    earn(p, prize);
     const record = !(p.best[id] <= time);
     if (record) p.best[id] = time;
     const list = this.tops[id], old = list.find((v) => v.key === key);
