@@ -12,6 +12,7 @@ import { NEAR as HALLS, keep } from '../public/js/halls/plan.js';
 import { HERE, WEST as UNDER, isPlace } from '../public/js/metro/plan.js';
 import { LIMIT as TAU } from '../public/js/tau/plan.js';
 import { cleanBest } from './race.js';
+import { SNACKS, priceOfSnack } from '../public/js/shop.js';
 import { TOUGH, createShift } from '../public/js/drive/orders.js';
 import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/plates.js';
 // Состояние города и правила. Сервер доверяет только этому модулю.
@@ -323,6 +324,16 @@ export class Room {
     return { price: cost };
   }
 
+  // перекус, аптечка, скорая. У кого не хватает на скорую, того лечат бесплатно
+  shop(id, { item } = {}) {
+    const p = this.players.get(id), cost = priceOfSnack(item);
+    if (!p || cost === undefined) return { error: 'Такого в продаже нет' };
+    if (item === 'doctor') return { price: this.fine(id, cost), why: 'Скорая помощь' };
+    if (p.coins < cost) return { error: `Не хватает тенге: нужно ${tg(cost)}` };
+    p.coins -= cost;
+    return { price: cost, why: SNACKS[item].title };
+  }
+
   // спуститься в метро на станцию i; дальше место меняет сам шаг в вагон и из вагона (move)
   descend(id, i) {
     const p = this.players.get(id);
@@ -416,7 +427,8 @@ export class Room {
   // Голосом можно связаться только с другим гостем: оба в зале или говорят по телефону
   canTalk(from, to) {
     const a = this.players.get(from), b = this.players.get(to);
-    return !!a && !!b && a !== b && ((inHall(a) && inHall(b)) || (a.line?.on === true && a.line.with === to && b.line?.with === from));
+    const road = !!a?.drive && !!b?.drive && a.town === b.town && a.ears === true && b.ears === true; // рация: оба ездят по одному городу и слушают
+    return !!a && !!b && a !== b && (road || (inHall(a) && inHall(b)) || (a.line?.on === true && a.line.with === to && b.line?.with === from));
   }
 
   chat(text) {

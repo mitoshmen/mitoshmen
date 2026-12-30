@@ -5,6 +5,8 @@ import { buildWorld, colliders, indoorAt, benches, HALL, SPOTS, onRink, CINEMA, 
 import { createGames } from './games/ui.js';
 import { SPOTS as TABLES, tableNear } from './games/spots.js';
 import { createVoice } from './voice.js';
+import { createTalkie } from './talkie.js';
+import { createVitals } from './vitals.js';
 import { createPhone } from './phone/index.js';
 import { createDaily } from './daily.js';
 import { createFeed } from './feed.js';
@@ -328,7 +330,8 @@ const handlers = {
     if (o) scene.remove(o.a.root);
     others.delete(m.id);
   },
-  chat(m) { log(m.name, m.text); },
+  chat(m) { if (talkie.heard(m)) log(m.name, m.text); },
+  shop(m) { vitals.answer(m); },
   coins(m) {
     Object.assign(me, { coins: m.coins, plate: m.plate, cars: m.cars, debt: m.debt, biz: m.biz, fed: m.fed });
     $('coins').textContent = `${tg(m.coins)}`;
@@ -435,7 +438,7 @@ $('start').onsubmit = (e) => {
   e.preventDefault();
   if ($('enter').disabled) return;
   keepName();
-  autoFull();
+  autoFull(true);
   connect();
 };
 
@@ -643,6 +646,7 @@ const drunk = createDrunk(canvas, note);
 let glass = null; // напиток, который принесли
 $('sip').onclick = () => {
   if (MENU[glass.item].fed) note(`Вкусно! Сытость ещё ${Math.max(1, Math.round((me.fed - Date.now()) / 60000))} мин: заказы на 10% дороже`, 4500);
+  if (MENU[glass.item].fed) vitals.ate(MENU[glass.item].fed);
   drunk.drink(glass.item);
   glass.take();
   glass = null;
@@ -764,6 +768,10 @@ $('chat').onsubmit = (e) => {
 const typing = () => /^(INPUT|SELECT)$/.test(document.activeElement?.tagName ?? '');
 // телефон: в машине, на улице и в помещениях. O — достать или убрать, R — сразу радио
 const phone = createPhone({ send, note, me: () => me, clock: () => astanaClock(astanaNow()), drive, voice, sound: { order: () => drive.chime() } });
+const talkie = createTalkie({ voice, send, note, me: () => me, others: () => [...others.values()].map((o) => o.p), driving: () => drive.active, busy: () => phone.talking, spot: () => drive.spot });
+const vitals = createVitals({ send, note, coins: () => me?.coins ?? 0, onZero: () => drive.faint() });
+drive.link({ vitals, talkie });
+let talkAt = 0;
 drive.onSong = () => phone.songEnded();
 $('d-phone').onclick = $('hud-phone').onclick = () => phone.toggle();
 addEventListener('keydown', (e) => {
@@ -864,6 +872,11 @@ let sent = 0;
 function frame(at) {
   if (gait.skip(at)) return;
   const t = now(), dt = Math.min(t - prev / 1000, 0.1);
+  if (me) {
+    const out = drive.active;
+    vitals.frame(dt, t, { drive: out && !drive.walk.on, run: out && drive.walk.on && drive.walk.body.speed > 3.6, rest: !out });
+    if (t - talkAt > 1) talkAt = t, talkie.frame();
+  }
   if (drive.active) {
     drive.frame(dt, t);
     prev = t * 1000;
@@ -970,7 +983,7 @@ function frame(at) {
     if ($('order').hidden) $('menu').hidden = true;
     $('toi').hidden = toiOn || !inHall(self);
     $('mic').hidden = !inHall(self);
-    if (voice.on() && !phone.talking && !inHall(self)) voice.stop();
+    if (voice.live() && !phone.talking && !inHall(self)) voice.stop();
     $('gift').hidden = !toiOn;
     $('read').hidden = !nearBook();
     $('watch').hidden = !inCinema() && !nearTv();

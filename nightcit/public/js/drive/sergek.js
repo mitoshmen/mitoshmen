@@ -1,6 +1,7 @@
 // Камеры «Сергек»: где стоят, какая скорость разрешена, кто превысил. Без графики.
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-export const limitOf = (road) => (road.link ? 40 : [80, 60, 60, 40, 20][road.level]);
+// как в ПДД Казахстана: в городе 60, на скоростных магистралях 80, во дворах 20
+export const limitOf = (road) => (road.link ? 60 : [80, 60, 60, 60, 20][road.level]);
 export const MERCY = 10; // до +10 км/ч камера прощает
 
 export function createSergek(city, signals) {

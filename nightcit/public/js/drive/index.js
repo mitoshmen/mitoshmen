@@ -7,7 +7,7 @@ import { prop } from '../props.js';
 import { label } from '../kit.js';
 import { CARS, ability, createCar, isPatrol, post, rails as rails_, slide, step, lever, shift as moveLever, snowdrift } from './physics.js';
 import { createFriends } from './friends.js';
-import { autoFull, canFull, goFull, hintOnce, isApp, isFull, release, switchFull } from '../screen.js';
+import { autoFull, canFull, goFull, hintOnce, isApp, isFull, switchFull } from '../screen.js';
 import { blindSpot, createMirrors } from './mirrors.js';
 import { createPace } from './pace.js';
 import { createCity } from './city.js';
@@ -109,7 +109,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   let man = null, crew = null, camWas = 0, leaving = false, wide = false, jobs = null, seatWas = 0, racer = null, gridding = false;
   const chasers = [], feet = { gas: 0, brake: 0 };
   let hudAt = 0, eyes = 0, loading = false, active = false, cam = 0, sent = 0, street = '', checked = 0, night = 0, clockAt = -100, town = null;
-  let signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, bentAt = -10, scraped = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
+  let body = null, signal = 0, hazard = false, lampsOn = null, turned = 0, wheelTurn = null, lastAccel = 0, crashed = -10, bentAt = -10, scraped = -10, since = -1, honking = false, lampAt = -1, tenge = 0, plate = '777 KZT 02', scored = 0, limit = 0;
   const cars = new Map(), drivers = new Map(), held = new Set();
   const choice = { kind: 'nexia', color: CARS.nexia.color };
   const sound = createSound(), radio = createRadio((st, blocked) => silentStation(st, blocked), () => onSong()), drift = createDrift();
@@ -298,6 +298,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     service.hit(hit, at, FIT[me.kind]);
     navigator.vibrate?.(hit > 9 ? [60, 40, 90] : 40);
     hurt(Math.min(1, (hit - 2) / 11));
+    if (!racer?.on) body?.hit(hit);
     if (!at) return;
     const sin = Math.sin(me.heading), cos = Math.cos(me.heading), x = me.x + sin * at.along + cos * at.side, z = me.z + cos * at.along - sin * at.side;
     wreck.shed(x, z, Math.atan2(sin * at.nz + cos * at.nx, cos * at.nz - sin * at.nx), hit, choice.color, me.y + 0.6, at.nz < -0.6);
@@ -901,7 +902,6 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     send({ t: 'drive', off: true });
     for (const id of ['drive', 'citymap', 'setup', 'radio', 'friends', 'garage', 'work', 'flats', 'biz', 'service']) $(id).hidden = true;
     document.body.classList.remove('driving', 'turned', 'tall', 'cabin', 'afoot', 'onrail');
-    release(); // полный экран остаётся, а повернуть телефон в заведении можно
     (lens.drop(), lacquer.on(false));
     renderer.setPixelRatio(town.ratio);
     renderer.toneMapping = town.tone;
@@ -1099,6 +1099,23 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   $('d-full').hidden = isApp();
   const howTo = (open) => ($('apple').hidden = !open);
   $('apple-close').onclick = () => howTo(false);
+  // меню: всё, что нужно не каждую минуту
+  const menu = (on = $('d-menu').hidden) => {
+    $('d-menu').hidden = !on;
+    $('d-menu-open').ariaExpanded = $('d-menu-open').ariaPressed = String(on);
+  };
+  $('d-menu-open').onclick = () => menu();
+  $('d-menu').addEventListener('click', (e) => e.target.closest('button') && !e.target.closest('#d-cops, #d-ears, #d-sound') && menu(false));
+  const copsNow = () => {
+    $('d-cops').dataset.on = settings.police === 'on';
+    $('d-cops').lastElementChild.textContent = settings.police === 'on' ? 'Полиция есть' : 'Без полиции';
+  };
+  $('d-cops').onclick = () => {
+    $('setup').querySelector(`[data-set="police"] [data-value="${settings.police === 'on' ? 'off' : 'on'}"]`).click();
+    note(settings.police === 'on' ? 'Полиция снова на дорогах' : 'Полиция выключена: никто не догоняет и не останавливает', 2500);
+  };
+  $('d-songs').onclick = () => toggle('radio') && askStations();
+  $('d-eat').onclick = () => $('drive').querySelector('.vital').click();
   $('d-full').onclick = async () => (canFull ? await switchFull(settings.screen === 'land') : howTo(true));
   const fullNow = () => ($('d-full').ariaPressed = String(isFull()));
   document.addEventListener('fullscreenchange', fullNow);
@@ -1192,6 +1209,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     $('d-stick').hidden = settings.steer !== 'stick';
     $('d-arrows').hidden = settings.steer !== 'buttons';
     $('d-drift').ariaPressed = String(settings.drift === 'on');
+    copsNow();
   };
   $('d-sky').onclick = () => toggle('weather') && climate.show();
   $('weather-close').onclick = () => toggle('weather', false);
@@ -1216,11 +1234,6 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       gait.half = settings.rate === '30';
       pace = null;
     }
-    if (key === 'screen' && settings.screen === 'land') {
-      // где телефон разрешает, поворачиваем сам экран, иначе — картинку
-      goFull(true);
-    }
-    if (key === 'screen' && settings.screen === 'free') release();
     if (key === 'voice') guide?.hello();
     if (key === 'drift') drift.drop();
     if (key === 'weather') climate.refresh();
@@ -1406,57 +1419,43 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   pad($('d-pedals'), [keyed('brake'), keyed('gas')]);
   pad($('d-hand'), [keyed('hand')]);
   $('drive').addEventListener('contextmenu', (e) => e.preventDefault());
-  // руль под палец: сколько повернули, столько и держит
-  const wheel = $('d-wheel');
-  const angleAt = (e) => Math.atan2(e.offsetY - wheel.clientHeight / 2, e.offsetX - wheel.clientWidth / 2);
-  let grab = null;
-  wheel.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    wheel.setPointerCapture(e.pointerId);
-    grab = { id: e.pointerId, last: angleAt(e), sum: 0 };
-    wheelTurn = 0;
-  });
-  wheel.addEventListener('pointermove', (e) => {
-    if (grab?.id !== e.pointerId) return;
-    const a = angleAt(e);
-    grab.sum = Math.max(-1.9, Math.min(1.9, grab.sum + wrap(a - grab.last)));
-    grab.last = a;
-    wheelTurn = grab.sum / 1.9;
-    wheel.firstElementChild.style.rotate = `${grab.sum}rad`;
-  });
-  for (const type of ['pointerup', 'pointercancel']) wheel.addEventListener(type, () => {
-    grab = wheelTurn = null;
-    wheel.firstElementChild.style.rotate = '';
-  });
-
-  // плавный руль: где палец лёг, там и середина; ушёл дальше края — середина едет за ним, поэтому обратно поворачивает сразу
-  const rail = $('d-stick'), knob = rail.lastElementChild;
-  let thumb = null;
-  const slideTo = (x) => {
-    const reach = rail.clientWidth * 0.3;
-    thumb.mid = Math.max(x - reach, Math.min(x + reach, thumb.mid));
-    const v = (x - thumb.mid) / reach, soft = Math.max(0, Math.abs(v) - 0.05) / 0.95;
-    wheelTurn = Math.sign(v) * soft ** 1.35;
-    knob.style.translate = `${v * reach}px 0`;
-  };
-  rail.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (thumb) return;
-    rail.setPointerCapture(e.pointerId);
-    rail.classList.add('down');
-    const off = e.offsetX - rail.clientWidth / 2;
-    thumb = { id: e.pointerId, mid: Math.abs(off) > rail.clientWidth * 0.22 ? rail.clientWidth / 2 : e.offsetX }; // ткнул в край — сразу повернул
-    slideTo(e.offsetX);
-    navigator.vibrate?.(8);
-  });
-  rail.addEventListener('pointermove', (e) => thumb?.id === e.pointerId && slideTo(e.offsetX));
+  // руль и плавная дорожка ведут себя одинаково: где палец лёг, там и середина, отпустил — сами возвращаются прямо.
+  // Палец ушёл дальше края — середина едет за ним, поэтому обратно поворачивает сразу
+  let thumb = null, tail = null;
+  const TURN = 118; // на сколько градусов поворачивается нарисованный руль
+  function slider(rail, reachOf, paint) {
+    const slideTo = (x) => {
+      const reach = reachOf(rail.clientWidth);
+      thumb.mid = Math.max(x - reach, Math.min(x + reach, thumb.mid));
+      const v = (x - thumb.mid) / reach, soft = Math.max(0, Math.abs(v) - 0.05) / 0.95;
+      wheelTurn = Math.sign(v) * soft ** 1.35;
+      paint(v, reach);
+    };
+    rail.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (thumb) return;
+      rail.setPointerCapture(e.pointerId);
+      rail.classList.add('down');
+      const off = e.offsetX - rail.clientWidth / 2;
+      thumb = { id: e.pointerId, mid: Math.abs(off) > rail.clientWidth * 0.22 ? rail.clientWidth / 2 : e.offsetX }; // ткнул в край — сразу повернул
+      tail = () => {
+        rail.classList.remove('down');
+        paint(0, 0);
+      };
+      slideTo(e.offsetX);
+      navigator.vibrate?.(8);
+    });
+    rail.addEventListener('pointermove', (e) => thumb?.id === e.pointerId && slideTo(e.offsetX));
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) rail.addEventListener(type, drop);
+  }
   const drop = (e) => {
     if (!thumb || (e && thumb.id !== e.pointerId)) return;
     thumb = wheelTurn = null;
-    rail.classList.remove('down');
-    knob.style.translate = '';
+    tail?.();
   };
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) rail.addEventListener(type, drop);
+  const knob = $('d-stick').lastElementChild, rim = $('d-wheel').firstElementChild;
+  slider($('d-stick'), (w) => w * 0.3, (v, reach) => (knob.style.translate = v ? `${v * reach}px 0` : ''));
+  slider($('d-wheel'), (w) => w * 0.42, (v) => (rim.style.rotate = v ? `${v * TURN}deg` : ''));
 
   // ходьба: круглый джойстик слева и кнопка бега справа
   const pace2 = { id: null, x: 0, y: 0, run: false }, disc = $('f-stick'), cap = disc.firstElementChild;
@@ -1942,6 +1941,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     const online = everyone().length + 1;
     $('d-online').textContent = `${online} онлайн`;
     $('d-count').textContent = online > 1 ? online : '';
+    document.body.classList.toggle('lush', ['mid', 'high'].includes(level)); // размытое стекло — где телефон тянет
     if (!$('friends').hidden) friends.show();
     friends.arrive(t);
   }
@@ -1955,7 +1955,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     if (pad) {
       if (pad.look || pad.tilt) walk.turn(pad.look * dt * 2.8, pad.tilt * dt * 1.6, t);
     }
-    const input = { x: clip(on('right') - on('left') + pace2.x + (pad?.side ?? 0)), y: clip(on('gas') - on('brake') - pace2.y + (pad?.ahead ?? 0)), run: held.has('run') || pace2.run || pad?.gas > 0.4 };
+    const input = { x: clip(on('right') - on('left') + pace2.x + (pad?.side ?? 0)), y: clip(on('gas') - on('brake') - pace2.y + (pad?.ahead ?? 0)), run: !body?.tired && (held.has('run') || pace2.run || pad?.gas > 0.4 )};
     const closeTo = (o, r = 14) => Math.hypot(o.x - p.x, o.z - p.z) < r, solid = [{ x: me.x, z: me.z, y: me.y, heading: me.heading, box: box(me.kind) }];
     for (const { bot } of cars.values()) if (closeTo(bot)) solid.push({ x: bot.x, z: bot.z, y: bot.y, h: bot.h, box: bot.bus ? BUSBOX : box(bot.kind) });
     for (const { car } of drivers.values()) if (closeTo(car.root.position)) solid.push({ x: car.root.position.x, z: car.root.position.z, y: car.root.position.y, h: car.root.rotation.y, box: box(car.kind) });
@@ -2329,6 +2329,21 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
 
   return {
     get active() { return active; },
+    get spot() { return here(); },
+    link({ vitals, talkie }) {
+      body = vitals;
+      friends.link(talkie);
+    },
+    // здоровье кончилось: темнеет в глазах, скорая ставит на ноги рядом с машиной
+    faint() {
+      if (!active) return note('Вам стало плохо. Скорая уже помогла', 5000);
+      me.speed = 0;
+      held.clear();
+      if (police.stars) police.release(clockNow);
+      const el = $('d-veil');
+      el?.animate([{ opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], 3600);
+      setTimeout(() => note('Вы потеряли сознание. Скорая вас подлечила', 5000), 2600);
+    },
     get walk() { return walk; },
     get state() { return { me, level, night, bots: cars.size, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
     open() {

@@ -41,5 +41,13 @@ export function knock(care, speed) {
 }
 // есть ли что чинить: и вмятина без потери тяги считается
 export const hurt = (care) => care.harm >= 0.02 || care.dents.length > 0;
-// битая машина тянет хуже, пустая едет «на парах»: дотянуть до заправки можно всегда
-export const pull = (care) => ({ weak: 1 - 0.3 * Math.max(0, (care.harm - 0.35) / 0.65), cap: care.fuel <= 0 ? 11 : Infinity });
+// битая машина тянет хуже; с пустым баком — резерв: разгон вялый, но скорость не режем, до заправки доедет любая
+export const pull = (care) => ({ weak: (1 - 0.3 * Math.max(0, (care.harm - 0.35) / 0.65)) * (care.fuel <= 0 ? 0.6 : 1) });
+
+// у каждой машины свой бак, грязь и вмятины: { kind: care }. Раньше запись была одна на все машины — она достаётся той, на которой едут
+export function cleanGarage(raw, kind) {
+  const out = {};
+  if (raw?.cars && typeof raw.cars === 'object') for (const [k, v] of Object.entries(raw.cars).slice(0, 60)) if (Object.hasOwn(TANKS, k)) out[k] = cleanCare(v);
+  if (raw && !raw.cars) out[kind] = cleanCare({ ...raw, fuel: Math.max(raw.fuel || 0, 0.3) });
+  return out;
+}

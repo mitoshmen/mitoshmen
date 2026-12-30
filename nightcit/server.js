@@ -342,6 +342,11 @@ wss.on('connection', (ws, req) => {
       const done = room.service(me.id, m);
       if (!done.error) coins(me.id, { fuel: 'Заправка', wash: 'Мойка', fix: 'Ремонт' }[m.do] ?? 'Станция');
       send(ws, { t: 'service', do: m.do, ...done });
+    } else if (m.t === 'ears') me.ears = m.on === true;
+    else if (m.t === 'shop' && every('shop', 400)) {
+      const done = room.shop(me.id, m);
+      if (!done.error) coins(me.id, done.why);
+      send(ws, { t: 'shop', item: m.item, ...done });
     } else if (m.t === 'flat') {
       if (m.do === 'in' && every('in', 300)) send(ws, { t: 'flat', do: 'in', of: m.of, ok: room.enter(me.id, m.of) });
       else if (m.do === 'call' && me.flat.jk >= 0 && every('invite', 10000)) {

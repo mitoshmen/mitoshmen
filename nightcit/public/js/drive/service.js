@@ -1,6 +1,6 @@
 // Заправка, мойка и СТО: состояние своей машины, значок на экране и лист с услугами
 import { tg } from '../money.js';
-import { CAN, KINDS, cleanCare, hurt, knock, need, price, pull, tankOf, wear } from './care.js';
+import { CAN, KINDS, cleanCare, cleanGarage, hurt, knock, need, price, pull, tankOf, wear } from './care.js';
 import { STATIONS, venueNear } from './venues.js';
 import { addDent, dentOf } from './dents.js';
 
@@ -15,9 +15,20 @@ const some = (v) => (Math.round(v * 10) / 10).toLocaleString('ru-RU');
 const bumps = (n) => `${n} ${n === 1 ? 'вмятина' : n < 5 ? 'вмятины' : 'вмятин'}`;
 
 export function createService({ me, here, coins, send, note, sound, fx, route, racing, crew = null, afoot = () => false, bent = () => {} }) {
-  let care, saved = 0, job = null, warned = 1, smoked = 0, seen = '', shown = '', litres = 0;
-  try { care = cleanCare(JSON.parse(localStorage.getItem(KEY))); } catch { care = cleanCare(null); }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(care)); } catch { /* закрытый режим */ } };
+  let care, garage, of = '', saved = 0, job = null, warned = 1, smoked = 0, seen = '', shown = '', litres = 0;
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ cars: garage ?? {} })); } catch { /* закрытый режим */ } };
+  // пересели в другую машину — у неё свой бак и свои вмятины
+  function mine() {
+    const kind = me()?.kind; // машину ещё не выбрали — показываем свежую
+    if (!kind) return (care ??= cleanCare(null));
+    if (!garage) try { garage = cleanGarage(JSON.parse(localStorage.getItem(KEY)), kind); } catch { garage = {}; }
+    if (of !== kind) {
+      if (of) job = null;
+      [of, warned] = [kind, 1];
+      care = garage[kind] ??= cleanCare(null);
+    }
+    return care;
+  }
   const station = () => venueNear(STATIONS, here().x, here().z);
   const nearest = () => STATIONS.map((v) => [Math.hypot(v.x - here().x, v.z - here().z), v]).sort((a, b) => a[0] - b[0])[0];
 
@@ -38,6 +49,7 @@ export function createService({ me, here, coins, send, note, sound, fx, route, r
     el.querySelector('.acts').replaceChildren(...buttons);
   };
   function sheet() {
+    mine();
     const at = station(), [far, best] = nearest(), t = tank(), busy = !!job, k = care.dents.length, sorry = document.createElement('small');
     $('service-where').textContent = at ? at.title : `Ближайшая: ${best.title}, ${far < 1000 ? `${Math.round(far / 10) * 10}\u00a0м` : `${(far / 1000).toFixed(1).replace('.', ',')}\u00a0км`}`;
     $('service-go').hidden = !!at;
@@ -84,8 +96,8 @@ export function createService({ me, here, coins, send, note, sound, fx, route, r
 
   return {
     sheet, station, price,
-    get care() { return care; },
-    get pull() { return racing() ? {} : pull(care); }, // в гонке все машины равны
+    get care() { return mine(); },
+    get pull() { return racing() ? {} : pull(mine()); }, // в гонке все машины равны
     get busy() { return !!job && !job.wait; },
     answer(m) {
       if (m.error) {
@@ -104,6 +116,7 @@ export function createService({ me, here, coins, send, note, sound, fx, route, r
     // at — куда пришлось (car.struck или то же самое), fit — размеры кузова, thin — столб или дерево
     hit(speed, at = null, fit = null) {
       if (racing()) return;
+      mine();
       if (at) {
         const dents = addDent(care.dents, dentOf(speed, at, fit, at.thin));
         if (dents !== care.dents) {
@@ -117,6 +130,7 @@ export function createService({ me, here, coins, send, note, sound, fx, route, r
     },
     // metres — сколько проехали за кадр
     frame(dt, t, metres, road) {
+      mine();
       if (!racing()) wear(care, metres, { ...road, car: me().kind });
       if (job && !job.wait) {
         const k = (job.k = crew ? crew.frame(dt, t) : Math.min(1, (performance.now() - job.at) / 1000 / SHOW)), { had, kind } = job, over = crew ? !crew.on : k === 1;
@@ -146,7 +160,7 @@ export function createService({ me, here, coins, send, note, sound, fx, route, r
       }
       for (const level of [0.15, 0.05, 0]) if (care.fuel <= level && warned > level) {
         warned = level;
-        note(level ? `Бензина осталось ${some(care.fuel * tank().litres)} л. Заправки есть на карте` : 'Бак пуст: машина еле едет. Дотяните до заправки или закажите канистру', 5500);
+        note(level ? `Бензина осталось ${some(care.fuel * tank().litres)} л. Заправки есть на карте` : 'Бензин на нуле: машина едет на резерве и разгоняется вяло. Заправьтесь на станции или закажите канистру', 5500);
       }
       if (care.fuel > 0.2) warned = 1;
       if (t - saved > 5) {

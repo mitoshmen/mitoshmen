@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CAN, FRESH, cleanCare, hurt, knock, need, price, pull, tankOf, wear } from '../public/js/drive/care.js';
+import { CAN, FRESH, cleanCare, cleanGarage, hurt, knock, need, price, pull, tankOf, wear } from '../public/js/drive/care.js';
 import { ISLANDS, STATIONS, VENUES, lot, spotOf, venueNear } from '../public/js/drive/venues.js';
 import { CARS } from '../public/js/drive/physics.js';
 import { FREE } from '../public/js/money.js';
@@ -20,7 +20,10 @@ test('бак, грязь и удары считаются, но машина в�
   for (let i = 0; i < 200; i++) wear(c, 1000, { gas: 1, offroad: true, snow: 1 }), knock(c, 30);
   assert.deepEqual(c, { fuel: 0, dirt: 1, harm: 1, dents: [] });
   const { weak, cap } = pull(c);
-  assert.ok(weak >= 0.69 && cap > 8, 'битая и пустая всё равно едет');
+  assert.ok(weak >= 0.4 && cap === undefined, 'битая и пустая всё равно едет, и скорость ей не режут');
+  const garage = cleanGarage({ fuel: 0, dirt: 0.5, harm: 0.2 }, 'kobalt');
+  assert.ok(garage.kobalt.fuel >= 0.3 && garage.kobalt.dirt === 0.5, 'старая запись не теряется');
+  assert.deepEqual(Object.keys(cleanGarage({ cars: { kobalt: { fuel: 1 }, nope: {} } }, 'matiz')), ['kobalt']);
   assert.deepEqual(cleanCare({ fuel: 'x', dirt: 9, harm: -1 }), { fuel: FRESH.fuel, dirt: 1, harm: 0, dents: [] });
 });
 

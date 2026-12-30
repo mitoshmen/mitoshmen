@@ -36,15 +36,16 @@ export function ease(q, down, touch = false) {
   if (down > 1) Object.assign(out, { see: Math.min(q.see, 2), bots: Math.min(q.bots, 16), people: Math.min(q.people, 26), flakes: Math.min(q.flakes, 9000) });
   return out;
 }
-const START = { quality: 'auto', rate: '60', steer: 'stick', police: 'on', ice: 'on', screen: 'free', bots: 'on', fps: 'off', weather: 'auto', drift: 'off', blur: 'on', size: 100, vAll: 100, vCar: 100, vCity: 100, vVoice: 100, radio: 60, station: '', voice: 'ru' };
+const START = { quality: 'auto', rate: '60', steer: 'wheel', police: 'on', ice: 'on', screen: 'land', bots: 'on', fps: 'off', weather: 'auto', drift: 'off', blur: 'on', size: 100, vAll: 100, vCar: 100, vCity: 100, vVoice: 100, radio: 60, station: '', voice: 'ru' };
 
 export function loadSettings() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY)) ?? {};
     const out = { ...START };
     for (const k of Object.keys(START)) if (typeof saved[k] === typeof START[k]) out[k] = saved[k];
-    // новый плавный руль под палец ставим один раз и тем, кто ездил со стрелками или колесом
-    if ((saved.v ?? 0) < 3) out.steer = 'stick';
+    // настоящий руль, который сам возвращается в середину, ставим один раз всем, кроме тех, кто ездит наклоном
+    if ((saved.v ?? 0) < 4 && out.steer !== 'tilt') out.steer = 'wheel';
+    out.screen = 'land'; // играем только горизонтально
     if (saved.snow === 'off' && saved.weather === undefined) out.weather = 'clear'; // снегопад был выключен в старых настройках
     if (out.quality !== 'auto' && !LEVELS.includes(out.quality)) out.quality = 'auto'; // «4K» больше нет
     if (!['60', '30'].includes(out.rate)) out.rate = '60';
@@ -59,7 +60,7 @@ export function loadSettings() {
 }
 
 export function saveSettings(s) {
-  try { localStorage.setItem(KEY, JSON.stringify({ ...s, v: 3 })); } catch { /* закрытый режим: просто не запомним */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...s, v: 4 })); } catch { /* закрытый режим: просто не запомним */ }
 }
 
 // уровень, который подошёл этому телефону в прошлый раз: второй раз не подбираем. Через неделю пробуем заново

@@ -15,7 +15,7 @@ export const byPlate = (players, plate) => (key(plate) ? players.find((p) => key
 
 // me() — где я, players() — остальные, plate() — мой номер
 export function createFriends({ me, players, plate, cars, note, jump, route, search = location.search }) {
-  let target = key(new URLSearchParams(search).get('to')), till = 0, told = false, drawn = '';
+  let talkie = null, target = key(new URLSearchParams(search).get('to')), till = 0, told = false, drawn = '';
 
   const spot = ({ drive: d }) => (d?.f ? { x: d.f[0], z: d.f[1] } : d);
   function row(p) {
@@ -27,6 +27,11 @@ export function createFriends({ me, players, plate, cars, note, jump, route, sea
     if (p.drive) li.append(
       make('button', { type: 'button', textContent: 'Маршрут', onclick: () => route({ ...spot(p), title: p.name, about: 'Где сейчас ваш друг' }) }),
       make('button', { type: 'button', className: 'main', textContent: 'Рядом', onclick: () => join(p) }));
+    if (talkie) li.append(make('button', { type: 'button', textContent: talkie.quiet(p.id) ? '🔇' : '🔊', ariaLabel: talkie.quiet(p.id) ? 'Снова слышать' : 'Не слышать', onclick: () => {
+      note(talkie.hush(p.id) ? `${p.name}: голос и чат выключены` : `${p.name}: снова слышно`, 2500);
+      drawn = '';
+      this_.show();
+    } }));
     return li;
   }
   function join(p) {
@@ -34,7 +39,8 @@ export function createFriends({ me, players, plate, cars, note, jump, route, sea
     jump(at.x, at.z);
     note(`Вы рядом: ${p.name}`);
   }
-  return {
+  const this_ = {
+    link(t) { talkie = t; },
     show() {
       const all = players();
       const now = all.map((p) => [p.id, p.name, p.drive?.car, !!p.drive?.f, p.drive && Math.round(Math.hypot(spot(p).x - me().x, spot(p).z - me().z) / 50)].join()).join(';');
@@ -66,4 +72,5 @@ export function createFriends({ me, players, plate, cars, note, jump, route, sea
       }
     },
   };
+  return this_;
 }
