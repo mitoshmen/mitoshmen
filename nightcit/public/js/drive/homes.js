@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { canvasTexture, label } from '../kit.js';
 import { getJson } from '../patient.js';
 import { firstPay } from '../money.js';
-import { CLASSES, HOMES, ROOM, SHOWS, SPOTS, moveCost } from '../flat/rules.js';
+import { CLASSES, HOMES, ROOM, SHOWS, SPOTS, moveBack, moveCost } from '../flat/rules.js';
 import { DOOR, place } from '../flat/plan.js';
 import { TOWN, TOWNS, moveTo } from './towns.js';
 import { groupsOf } from './places.js';
@@ -244,7 +244,7 @@ export function createHomes({ scene, who, send, note, own, coins, ready, go, rou
     const order = HOMES.map((_, i) => i).filter((i) => local(i) && (tab < 0 || HOMES[i].cls === tab)).sort((a, b) => (b === first) - (a === first) || HOMES[a].price - HOMES[b].price);
     $('flats-list').replaceChildren(...order.map((jk) => {
       const cost = moveCost(me, jk), home = me?.jk === jk, debt = who()?.debt > 0, spare = SPOTS - list.filter((h) => h.jk === jk).length;
-      const buy = make('button', { type: 'button', className: 'main', textContent: home ? 'Вы здесь живёте' : cost < 0 ? `Переехать, вернём ${tg(-cost)}` : me ? `Доплатить ${tg(cost)}` : 'Купить', disabled: home });
+      const buy = make('button', { type: 'button', className: 'main', textContent: home ? 'Вы здесь живёте' : cost < 0 ? `Переехать, вернём ${tg(moveBack(me, jk))}` : me ? `Доплатить ${tg(cost)}` : 'Купить', disabled: home });
       const loan = make('button', { type: 'button', textContent: debt ? 'Кредит уже есть' : `В ипотеку, сейчас ${tg(firstPay(Math.max(0, cost)))}`, disabled: debt, hidden: home || cost <= 0 });
       const act = (button, credit) => () => {
         const need = credit ? firstPay(cost) : cost;

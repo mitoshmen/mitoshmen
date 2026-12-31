@@ -55,6 +55,7 @@ export function cleanFlat(f) {
   return { jk, n: jk >= 0 && Number.isInteger(f.n) && f.n >= 0 && f.n < SPOTS ? f.n : 0, own, set };
 }
 // цена переезда: прежняя квартира засчитывается целиком
+export const moveBack = (flat, jk) => Math.floor((-moveCost(flat, jk) * BACK) / 10) * 10; // сколько вернут при переезде в дом попроще
 export const moveCost = (flat, jk) => HOMES[jk].price - (HOMES[flat?.jk]?.price ?? 0);
 // жильё продают с мебелью по классу; своё, что уже стоит, хозяин перевозит
 export function furnishedAt(flat, jk, n) {
@@ -74,7 +75,7 @@ export function moveIn(p, jk, n = 0, credit = false) {
   if (price > 0) {
     const bad = charge(p, price, credit === true);
     if (bad) return bad;
-  } else refund(p, Math.floor((-price * BACK) / 10) * 10); // переезд в дом попроще: разницу возвращают как при срочной продаже
+  } else refund(p, moveBack(p.flat, jk)); // переезд в дом попроще: разницу возвращают как при срочной продаже
   p.flat = furnishedAt(p.flat, jk, n);
   return { price };
 }

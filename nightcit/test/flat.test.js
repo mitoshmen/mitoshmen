@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { EMPTY, HOMES, ROOM, SHOWS, SLOTS, SPOTS, CLASSES, cleanFlat, furnish, moveCost, moveIn, owns } from '../public/js/flat/rules.js';
+import { EMPTY, HOMES, ROOM, SHOWS, SLOTS, SPOTS, CLASSES, cleanFlat, furnish, moveBack, moveCost, moveIn, owns } from '../public/js/flat/rules.js';
 import { DOOR, busy, layout, nearThing, place, thing } from '../public/js/flat/plan.js';
 import { Room } from '../lib/room.js';
 import { Wallet } from '../lib/wallet.js';
@@ -19,7 +19,8 @@ test('квартиру покупают, при переезде старая з
   assert.equal(moveCost(p.flat, 1), next.price - cheap.price);
   const rich = buyer(0, { ...p.flat, jk: 5 });
   moveIn(rich, 0);
-  assert.equal(rich.coins, HOMES[5].price - cheap.price, 'дом попроще возвращает разницу');
+  assert.equal(rich.coins, moveBack({ jk: 5 }, 0), 'дом попроще возвращает разницу, как при срочной продаже');
+  assert.equal(rich.coins, Math.floor((HOMES[5].price - cheap.price) * 0.07) * 10);
   for (const jk of [-1, 99, null, '0', 1.5]) assert.ok(moveIn(buyer(1e9), jk).error, String(jk));
   HOMES.forEach((h) => assert.ok(h.cls >= 0 && h.cls < CLASSES.length && (h.cls > 3) === !!h.house, h.id));
 });
