@@ -11,11 +11,12 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CABINS } from './cabins.js';
 import { CARS } from './physics.js';
-import { bulbs, glow, plan, winkMaterial } from './lamps.js';
+import { hasLids, hinge, lined, slice, well } from './lids.js';
+import { bulbs, glow, plan, rays, winkMaterial } from './lamps.js';
 import { glowTexture } from './streets.js';
 import { DROP, GLASS as SHADES, RAINBOW, SLOTS, STOCK, TYRES } from './tuning.js';
 
-export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32, HIGH = 64; // огни одним числом: так они уходят по сети
+export const LEFT = 1, RIGHT = 2, HEAD = 4, BRAKE = 8, BACK = 16, HORN = 32, HIGH = 64, HOODUP = 128, BOOTUP = 256; // огни одним числом: так они уходят по сети
 export const FIT = {
   kuzet: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_oktasha', eye: [0.37, 1.14, 0.12], nose: 2.42, tail: -2.5, lampY: 0.77, pipe: 0.55 },
   kuzetk: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_oktasha', eye: [0.37, 1.14, 0.12], nose: 2.42, tail: -2.5, lampY: 0.75, pipe: 0.6 },
@@ -517,6 +518,7 @@ export function skin(kind, x, y, z, dx, dy, dz) {
 // ---------- тюнинг (tools/build_tuning.py): куда крепить детали, меряем лучами по кузову ----------
 const RIMS = ['', 'rim_tor', 'rim_dish', 'rim_turbo', 'rim_split', 'rim_shanyraq'];
 export const loadTuning = () => load('tuning');
+const loadBay = () => load('bay'); // мотор и вещи в багажнике: tools/build_bay.py
 const mounts = new Map();
 function mount(kind) {
   if (mounts.has(kind)) return mounts.get(kind);
@@ -635,11 +637,13 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
   });
 
   // сияние на каждой лампе; ночью поворотник ещё и подсвечивает дорогу рядом
-  const shine = Object.fromEntries(['head', 'tail', 'stop', 'back', 'left', 'right'].filter((k) => lit[k]).map((k) => {
+  const shine = Object.fromEntries(['head', 'high', 'tail', 'stop', 'back', 'left', 'right'].filter((k) => lit[k]).map((k) => {
     const o = glow(k === 'left' || k === 'right' ? 'turn' : k, lit[k], { bulb: bulbs(kind), mine: full });
     glowing.add(o);
     return [k, o];
   }));
+  const air = full && !pooled ? rays(lit.lamps.head) : null; // лучи в воздухе — только у своей машины
+  if (air) glowing.add(air);
   const pools = !full ? [] : [LEFT, RIGHT].flatMap((bit) => [fit.nose - 0.1, fit.tail + 0.1].map((z) => {
     const o = new THREE.Mesh(use.amberGeo, use.amber);
     o.position.set((bit === LEFT ? 1 : -1) * (fit.x + 0.35), 0.13, z);
@@ -683,8 +687,10 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     for (const o of panes) o.material = tint ? cache.get(shade) : mine ? brittle() : GLASS;
     low = DROP[drop] - TYRES[tyres].lift;
     body.position.y = inside ? 0 : -low;
-    for (const o of extra.children) if (skin.includes(o)) skin.splice(skin.indexOf(o), 1);
+    for (const o of [...extra.children, ...(spoiler ? [spoiler] : [])]) o.traverse((m) => skin.includes(m) && skin.splice(skin.indexOf(m), 1));
     extra.clear();
+    spoiler?.removeFromParent();
+    spoiler = null;
     if (floor) root.remove(floor);
     tube = floor = flash = null;
     const { deck, pipe: [py, pz], x } = mount(kind);
@@ -713,6 +719,14 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       o.scale.x = fit.x / 0.8;
       extra.add(o);
       o.traverse((m) => m.isMesh && m.material.name === 'paint' && skin.push(m));
+      spoiler = o;
+      if (lids.boot) {
+        const { swing } = lids.boot, was = swing.rotation.clone();
+        swing.rotation.set(0, 0, 0);
+        swing.updateMatrixWorld(true);
+        swing.attach(o);
+        swing.rotation.copy(was);
+      }
     }
     if (neon) {
       tube = new THREE.MeshBasicMaterial({ color: SLOTS[5].items[neon][2], toneMapped: false });
@@ -735,8 +749,94 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     recolor();
   }
 
-  return {
+  // ---------- капот и багажник ----------
+  let spoiler = null;
+  const lids = {}, HOLE = { hood: 0x17181b, boot: 0x26272b };
+  let bent = [];
+  function cutLid(which) {
+    const swing = new THREE.Group(), hole = new THREE.Group(), dents = bent;
+    if (dents.length) this_.dent([]);
+    const list = iron.filter((p) => p.o.parent && !extra.getObjectById(p.o.id) && !(lined(kind, which) ? /leather|beacon/ : /cabin|leather|beacon/).test(p.o.material.name)), { lid: cuts, left } = slice(body, list, kind, which);
+    for (const { part, geometry } of left) { // остаток лежит уже в системе кузова
+      part.o.geometry = part.whole = geometry;
+      body.add(part.o);
+      part.o.position.set(0, 0, 0);
+      part.o.quaternion.identity();
+      part.o.scale.setScalar(1);
+    }
+    const pin = hinge(kind, which, cuts.map((c) => c.geometry)), dark = new THREE.MeshStandardMaterial({ color: which === 'hood' ? 0x1b1c1f : 0x232428, roughness: 0.95, side: THREE.BackSide });
+    swing.position.set(...pin.at);
+    body.add(swing, hole);
+    const tops = [];
+    for (const { part, geometry } of cuts) {
+      const o = new THREE.Mesh(geometry, part.o.material), inner = new THREE.Mesh(geometry, dark);
+      for (const m of [o, inner]) m.position.set(-pin.at[0], -pin.at[1], -pin.at[2]);
+      o.castShadow = part.o.castShadow;
+      swing.add(o);
+      if (!GLOW[part.o.material.name] && !/glass/.test(part.o.material.name)) swing.add(inner), rest.push(inner);
+      if (skin.includes(part.o)) skin.push(o), tops.push(geometry.attributes.position);
+      else rest.push(o);
+      if (signs.includes(part.o)) signs.push(o);
+      if (panes.includes(part.o)) panes.push(o);
+      const l = lamps.find((q) => q.mesh === part.o);
+      if (l) lamps.push({ mesh: o, source: l.source, power: l.power });
+      iron.push({ o, whole: geometry, lamp: part.lamp, inner });
+    }
+    const high = (x, z) => { let best = 9, y = pin.at[1]; for (const p of tops) for (let i = 0; i < p.count; i++) { const d = (p.getX(i) - x) ** 2 + (p.getZ(i) - z) ** 2; if (d < best) [best, y] = [d, p.getY(i)]; } return y; };
+    const spots = cuts.map((c) => c.geometry.attributes.position), low = Math.min(...spots.map((p) => { let y = 9; for (let i = 0; i < p.count; i++) y = Math.min(y, p.getY(i)); return y; }));
+    const tail = (x) => { let z = 9; for (const p of spots) for (let i = 0; i < p.count; i++) if (p.getY(i) < low + 0.2 && Math.abs(Math.abs(p.getX(i)) - x) < 0.09) z = Math.min(z, p.getZ(i)); return z < 0 ? z : pin.at[2] - 0.3; }; // корма у нижнего края крышки
+    const inside_ = well(kind, which, high, tail);
+    hole.add(new THREE.Mesh(inside_.geo, new THREE.MeshStandardMaterial({ color: HOLE[which], roughness: 0.95, side: THREE.DoubleSide })));
+    if (which === 'hood') { // мотор подгоняем под размер отсека
+      const { z0, z1, wide } = inside_, zc = z0 + (z1 - z0) * 0.5, o = kits.get('bay_engine').clone(), long = Math.min(1.15, (z1 - z0 - 0.08) / 0.75);
+      o.scale.set(Math.min(1.1, (wide * 1.86) / 1.25), 1, long);
+      o.position.set(0, Math.min(high(0, zc), high(wide * 0.8, zc), high(0, z1 - 0.12) + 0.04) - 0.085, zc);
+      hole.add(o);
+    } else for (const [name, x, back, turn] of [['boot_bag', 0.2, 0.52, 0], ['boot_kit', -0.24, 0.3, 0], ['boot_can', -0.27, 0.58, 1.57], ['boot_rope', 0.17, 0.27, 0]]) {
+      const o = kits.get(name).clone();
+      o.name = name;
+      o.position.set(x, inside_.low + 0.004, inside_.z0 + back);
+      o.rotation.y = turn;
+      o.scale.setScalar(Math.min(0.85, inside_.wide * 1.45));
+      hole.add(o);
+    }
+    hole.traverse((o) => { o.userData.cut = true; });
+    hole.visible = false;
+    lids[which] = { swing, hole, pin, open: 0, want: 0 };
+    if (dents.length) this_.dent(dents);
+    if (which === 'boot' && spoiler) swing.attach(spoiler); // антикрыло едет с крышкой
+    recolor();
+  }
+  function swingTo(lid, k) {
+    lid.open = k;
+    const e = k * k * (3 - 2 * k);
+    lid.swing.rotation[lid.pin.axis] = lid.pin.turn * e;
+    lid.hole.visible = k > 0 && !inside;
+  }
+
+  const this_ = {
     root, body, wheels, kind, plate: sign, full,
+    // капот и багажник: which — hood или boot, open — 0 или 1. Режем кузов, только когда открыли впервые
+    async lid(which, open) {
+      if (!hasLids(kind)) return false;
+      if (!lids[which]) {
+        if (!open) return false;
+        await loadBay();
+        if (!lids[which]) cutLid(which);
+      }
+      lids[which].want = open ? 1 : 0;
+      return true;
+    },
+    lidOpen: (which) => (lids[which]?.want ?? 0) > 0,
+    boot(have) { // что лежит в багажнике: { boot_kit: 1, … }
+      for (const o of lids.boot?.hole.children ?? []) if (o.name.startsWith('boot_')) o.visible = have[o.name] !== 0;
+    },
+    lidsMove(dt) {
+      for (const k in lids) {
+        const l = lids[k];
+        if (l.open !== l.want) swingTo(l, l.want > l.open ? Math.min(1, l.open + dt / 0.9) : Math.max(0, l.open - dt / 0.6));
+      }
+    },
     get custom() { return custom; },
     // детали качаются, когда понадобились; возвращает обещание
     dress(build) {
@@ -755,12 +855,15 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
     },
     // помять по списку вмятин (dents.js); пустой список — машина снова целая
     dent(list) {
+      bent = list;
+      for (const k in lids) lids[k].swing.rotation.set(0, 0, 0);
       root.updateWorldMatrix(true, true);
       const away = new THREE.Matrix4().copy(body.matrixWorld).invert(), was = [0, 0, 0];
       for (const part of iron) {
         const fresh = list.length ? crumple(part.whole, list, new THREE.Matrix4().multiplyMatrices(away, part.o.matrixWorld), part.lamp) : null;
         if (part.o.geometry !== part.whole) part.o.geometry.dispose();
         part.o.geometry = fresh ?? part.whole;
+        if (part.inner) part.inner.geometry = part.o.geometry;
       }
       for (const [k, o] of Object.entries(shine)) {
         if (o.geometry !== lit[k]) o.geometry.dispose();
@@ -782,6 +885,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
         delete front[k];
       }
       if (inside) this.inner(true, seated);
+      for (const k in lids) swingTo(lids[k], lids[k].open);
     },
     get sight() { return sight; }, // сколько фар ещё светит, 0…1
     // чужая машина уехала: свои копии железа больше не нужны
@@ -807,6 +911,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       for (const o of rest) o.visible = !on;
       for (const o of skin) o.visible = !on;
       glowing.visible = extra.visible = !on;
+      for (const k in lids) lids[k].hole.visible = !on && lids[k].open > 0;
       for (const w of wheels) w.hub.visible = !on;
     },
     // для бокового зеркала: только свой борт с окнами, без салона, колёс и огней
@@ -827,8 +932,8 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
         l.power = power;
       }
       const far = !!(mask & HIGH), lit = far || !!(mask & HEAD), show = (k, v) => shine[k] && (shine[k].visible = !!v);
-      show('head', far || (lit && night > 0.15));
-      if (shine.head) shine.head.scale.setScalar(far ? 1.9 : 1);
+      show('head', !far && lit && night > 0.15);
+      show('high', far);
       show('tail', lit && night > 0.15 && !(mask & BRAKE));
       show('stop', mask & BRAKE);
       show('back', mask & BACK);
@@ -836,6 +941,7 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       show('right', mask & RIGHT);
       for (const [bit, o] of pools) o.visible = blink && !!(mask & bit) && night > 0.3;
       beam.visible = lit && night > 0.3;
+      if (air) air.visible = lit && night > 0.15;
       if (flash) flash.visible = performance.now() < flash.until;
       if (floor) {
         if (floor.rainbow) tube.color.setHSL((performance.now() / 6000) % 1, 1, 0.55);
@@ -855,4 +961,5 @@ export function makeCar(kind, color, { full = false, plate = '777 KZT 02', rich 
       }
     },
   };
+  return this_;
 }

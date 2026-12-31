@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CAN, FRESH, cleanCare, cleanGarage, hurt, knock, need, price, pull, tankOf, wear } from '../public/js/drive/care.js';
+import { CAN, FRESH, cleanCare, cleanGarage, hurt, knock, need, price, pull, stalled, tankOf, wear } from '../public/js/drive/care.js';
 import { ISLANDS, STATIONS, VENUES, lot, spotOf, venueNear } from '../public/js/drive/venues.js';
 import { CARS } from '../public/js/drive/physics.js';
 import { FREE } from '../public/js/money.js';
@@ -9,7 +9,7 @@ import { fare } from '../public/js/drive/orders.js';
 import { createCity } from '../public/js/drive/city.js';
 import { Room, START_COINS } from '../lib/room.js';
 
-test('бак, грязь и удары считаются, но машина всегда доедет', () => {
+test('бак, грязь и удары считаются; пустая и разбитая сама не едет', () => {
   const c = cleanCare(null);
   wear(c, 1000);
   assert.ok(c.fuel < FRESH.fuel && c.dirt > FRESH.dirt && c.harm === 0);
@@ -20,7 +20,10 @@ test('бак, грязь и удары считаются, но машина в�
   for (let i = 0; i < 200; i++) wear(c, 1000, { gas: 1, offroad: true, snow: 1 }), knock(c, 30);
   assert.deepEqual(c, { fuel: 0, dirt: 1, harm: 1, dents: [] });
   const { weak, cap } = pull(c);
-  assert.ok(weak >= 0.4 && cap === undefined, 'битая и пустая всё равно едет, и скорость ей не режут');
+  assert.ok(weak === 0 && cap === undefined, 'мотор заглох');
+  assert.ok(pull({ fuel: 0.01, harm: 0.85 }).weak >= 0.6, 'пока не сломалась совсем — едет');
+  assert.equal(stalled({ fuel: 0, harm: 0.2 }), 'empty');
+  assert.equal(stalled({ fuel: 1, harm: 0.95 }), 'broken');
   const garage = cleanGarage({ fuel: 0, dirt: 0.5, harm: 0.2 }, 'kobalt');
   assert.ok(garage.kobalt.fuel >= 0.3 && garage.kobalt.dirt === 0.5, 'старая запись не теряется');
   assert.deepEqual(Object.keys(cleanGarage({ cars: { kobalt: { fuel: 1 }, nope: {} } }, 'matiz')), ['kobalt']);

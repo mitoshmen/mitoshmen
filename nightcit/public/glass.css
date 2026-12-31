@@ -10,7 +10,7 @@ body.lush :is(#d-top button, #d-money, #d-work, #d-care, #d-sky, #d-stick, #d-bo
 #minimap { border: 1px solid var(--rim); box-shadow: 0 0 0 3px #ffffff24, 0 8px 22px #0008; } #dash { box-shadow: 0 0 0 1px var(--rim), 0 0 0 4px #ffffff1c, 0 8px 22px #0009; }
 #drive #d-box button { background: none; box-shadow: none; border: 0; } #drive #d-box button[aria-checked="true"] { background: linear-gradient(#ffd08a, #ffab3a); box-shadow: inset 0 1px 0 #fff9, 0 2px 8px #ffab3a80; }
 #d-top button { border-radius: 15px; } #drive :is(#d-work, #d-care, #d-sky), #d-money { height: 30px; border-radius: 15px; display: flex; align-items: center; }
-#drive #d-enter { background: linear-gradient(145deg, #ffffff66, #ffffff14 45%), #e2428fd9; border-color: #ffffff80; border-radius: 24px; }
+#drive #d-enter { background: var(--lens), #0c1320b8; } body:not(.touch) #drive #d-enter { bottom: calc(var(--d) + 62px); }
 #drive #d-act { background: linear-gradient(145deg, #ffffff59, #ffffff0f 45%), #17a08ae0; }
 :is(#d-left, #d-right, #d-hazard)[aria-pressed="true"] { background: #ffb347b0 !important; }
 /* здоровье и энергия */
@@ -30,7 +30,7 @@ body.lush :is(#d-top button, #d-money, #d-work, #d-care, #d-sky, #d-stick, #d-bo
 #talk-form { display: flex; gap: 6px; } #talk-form input { flex: 1; min-width: 0; height: 40px; border-radius: 20px; border: 1px solid #ffffff40; background: #ffffff1a; color: #fff; font-size: 16px; padding: 0 14px; } #talk-form input::placeholder { color: #ffffff99; } #drive #talk-form button { flex: none; width: 40px; height: 40px; border-radius: 20px; }
 #d-speak { position: absolute; left: 50%; top: calc(var(--t) + 2px); translate: -50% 0; display: flex; gap: 6px; } #d-speak span { padding: 4px 11px; border-radius: 12px; background: #1fa463d9; font-size: 12.5px; }
 /* руль как настоящий: сам возвращается в середину */
-#d-wheel img { transition: rotate .22s cubic-bezier(.2, .9, .3, 1.15); } #d-wheel.down img { transition: none; }
+#dash { background: none; -webkit-backdrop-filter: none; } #d-wheel img { transition: rotate .22s cubic-bezier(.2, .9, .3, 1.15); } #d-wheel.down img { transition: none; }
 /* играем горизонтально */
 #rotate { display: none; } @media (orientation: portrait) and (pointer: coarse) { body:not(.upright) #rotate { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 30px; text-align: center; background: radial-gradient(circle at 50% 30%, #2a4a78, #0b1120 70%); color: #fff; } }
 #rotate i { width: 74px; height: 132px; border-radius: 18px; border: 5px solid #fff; box-shadow: inset 0 0 0 3px #ffffff26, 0 20px 50px #0008; background: linear-gradient(145deg, #ffffff59, #ffffff0a); animation: turn-me 2.6s ease-in-out infinite; } @keyframes turn-me { 0%, 25% { rotate: 0deg; } 55%, 85% { rotate: -90deg; } 100% { rotate: 0deg; } } @media (prefers-reduced-motion: reduce) { #rotate i { animation: none; rotate: -90deg; } }
@@ -56,3 +56,5 @@ body.alarm::after { content: ''; position: fixed; inset: 0; z-index: 4; pointer-
   #note { top: 62px; }
 }
 @media (max-width: 760px) and (max-height: 560px) { #top #clock { display: none; } }
+#drive #d-lights[data-beam="1"] { color: #6dffa8; border-color: #6dffa8aa; } #drive #d-lights[data-beam="2"] { color: #6db0ff; border-color: #6db0ff; box-shadow: var(--lit), 0 0 14px #3f8cffaa; }
+#drive #d-help { background: linear-gradient(145deg, #ffffff38, #ffffff0d 45%), #0c1320c4; border: 1px solid #ffffff38; box-shadow: var(--lit); } #drive #d-help button:not(.quiet) { background: linear-gradient(145deg, #ffffff66, #ffffff00 45%), var(--amber); }

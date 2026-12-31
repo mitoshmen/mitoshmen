@@ -18,6 +18,15 @@ export const tankOf = (car) => { const [litres, use, sort] = TANKS[car] ?? [55, 
 const WASH = 2_500, FIX = 12_000, SHARE = 0.03, DENT = 1_200;
 export const VISIT = 2_000, OUT = 1.5, CAN = 10; // на дороге: вызов мастера и его наценка; литров в канистре
 export const KINDS = ['fuel', 'wash', 'fix'];
+// ремкомплект: с собой не больше двух, заводит разбитую машину, но вмятины не правит
+export const KIT = { price: 9_000, most: 2, leaves: 0.25 };
+export const DEAD = 0.9; // побита сильнее — мотор глохнет
+export const TOW = { base: 4_000, km: 1_500, winch: 3_000 }; // буксир: вызов, километр, вытащить на дорогу
+export const GIFT = 5; // литров в долг тому, у кого пусто и в баке, и на карте
+export const towPrice = (metres) => Math.ceil((TOW.base + (metres / 1000) * TOW.km) / 100) * 100;
+export const cleanKits = (n) => (Number.isInteger(n) ? Math.max(0, Math.min(KIT.most, n)) : 0);
+// почему машина не едет: empty — нет бензина, broken — сломалась
+export const stalled = (care) => (care.harm >= DEAD ? 'broken' : care.fuel <= 0 ? 'empty' : '');
 /** Цена: amount — сколько сделать (0…1), dents — сколько вмятин править, out — на дороге, а не на станции */
 export function price(kind, amount, car, { dents = 0, out = false } = {}) {
   if (!KINDS.includes(kind)) return undefined;
@@ -41,8 +50,8 @@ export function knock(care, speed) {
 }
 // есть ли что чинить: и вмятина без потери тяги считается
 export const hurt = (care) => care.harm >= 0.02 || care.dents.length > 0;
-// битая машина тянет хуже; с пустым баком — резерв: разгон вялый, но скорость не режем, до заправки доедет любая
-export const pull = (care) => ({ weak: (1 - 0.3 * Math.max(0, (care.harm - 0.35) / 0.65)) * (care.fuel <= 0 ? 0.6 : 1) });
+// битая машина тянет хуже; пустая и сломанная не едет сама: буксир, канистра или ремкомплект
+export const pull = (care) => ({ weak: (1 - 0.3 * Math.max(0, (care.harm - 0.35) / 0.65)) * (stalled(care) ? 0 : 1) });
 
 // у каждой машины свой бак, грязь и вмятины: { kind: care }. Раньше запись была одна на все машины — она достаётся той, на которой едут
 export function cleanGarage(raw, kind) {

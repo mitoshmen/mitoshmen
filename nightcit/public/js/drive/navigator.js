@@ -510,6 +510,7 @@ export function createNavigator({ scene, city, view, places, streets, hour, day,
 
   return {
     reach,
+    path: (from, to) => nav.route(from, to),
     go, stop, update, frame, open, draw, choose, hello,
     get options() { return options; },
     get route() { return route; },

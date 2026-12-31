@@ -1,7 +1,7 @@
 import { buyWear, cleanLook, cleanWear } from '../public/js/wardrobe.js';
 import { FED, LIMIT, START, buyBiz, buyCar, classOf, CLASSES, cleanBiz, cleanDay, collect, earn, greet, ownsCar, repay, sellCar, tg } from '../public/js/money.js';
 import { CARS, isCar, offOf } from '../public/js/drive/physics.js';
-import { CAN, KINDS, price, tankOf } from '../public/js/drive/care.js';
+import { CAN, KINDS, price, tankOf, KIT, TOW, cleanKits, towPrice } from '../public/js/drive/care.js';
 import { plotsOf, venueNear } from '../public/js/drive/venues.js';
 import { TOWNS, isTown } from '../public/js/drive/towns.js';
 import { createJudge } from '../public/js/drive/drift.js';
@@ -79,7 +79,7 @@ export class Room {
     Object.defineProperty(p, 'owned', { value: cleanOwned(saved && !twin ? saved.owned : null), writable: true });
     // имущество: купленные машины, остаток кредита, бизнес [маска, когда забирали], бонус [день, серия], до какого времени сыт
     const mine = saved && !twin ? saved : null;
-    for (const [key, value] of Object.entries({ cars: [...(mine?.cars ?? [])], debt: mine?.debt ?? 0, biz: cleanBiz(mine?.biz), day: cleanDay(mine?.day), fed: 0, cards: cleanCards(mine?.cards), plans: cleanPlans(mine?.plans), phone: cleanPhone(mine?.phone), wear: cleanWear(mine?.wear) })) Object.defineProperty(p, key, { value, writable: true });
+    for (const [key, value] of Object.entries({ cars: [...(mine?.cars ?? [])], debt: mine?.debt ?? 0, biz: cleanBiz(mine?.biz), day: cleanDay(mine?.day), fed: 0, cards: cleanCards(mine?.cards), plans: cleanPlans(mine?.plans), phone: cleanPhone(mine?.phone), wear: cleanWear(mine?.wear), kits: cleanKits(mine?.kits), helped: 0 })) Object.defineProperty(p, key, { value, writable: true });
     Object.defineProperty(p, 'best', { value: cleanBest(saved && !twin ? saved.best : null) }); // рекорды в гонках
     Object.defineProperty(p, 'race', { value: null, writable: true });
     // квартира: jk −1 — нет; lit — горит ли свет, open — пускают ли гостей. p.at — в чьей квартире сейчас (видно всем)
@@ -372,6 +372,7 @@ export class Room {
   // заправка, мойка, ремонт: m = { do, n: сколько сделать от 0 до 1, dents }. На дороге — только мастер и канистра, дороже
   service(id, m = {}) {
     const p = this.players.get(id);
+    if (['kit', 'patch', 'tow', 'winch', 'help'].includes(m.do)) return this.rescue(p, m);
     if (!KINDS.includes(m.do) || !(m.n >= 0 && m.n <= 1) || !Number.isInteger(m.dents ?? 0) || m.dents < 0 || m.dents > 9 || !(m.n > 0 || (m.do === 'fix' && m.dents > 0))) return { error: 'Такой услуги нет' };
     const car = p?.drive?.car, out = !!car && !venueNear(plotsOf(p.town).stations, p.drive.x, p.drive.z);
     if (!car || (out && (m.do === 'wash' || (m.do === 'fuel' && m.n * tankOf(car).litres > CAN + 0.01)))) return { error: 'Подъезжайте к заправке' };
@@ -379,6 +380,41 @@ export class Room {
     if (p.coins < cost) return { error: `Не хватает тенге: нужно ${tg(cost)}` };
     p.coins -= cost;
     return { price: cost };
+  }
+
+  // помощь на дороге: купить и потратить ремкомплект, буксир до станции, вытащить из сугроба, помощь без денег
+  rescue(p, m, now = Date.now()) {
+    if (!p?.drive) return { error: 'Сначала сядьте в машину' };
+    const { stations } = plotsOf(p.town), { x, z } = p.drive, at = venueNear(stations, x, z);
+    if (m.do === 'kit') {
+      if (!at) return { error: 'Ремкомплекты продают на АЗС и СТО' };
+      if (p.kits >= KIT.most) return { error: `С собой можно только ${KIT.most} ремкомплекта` };
+      const bad = settle(p, 'Ремкомплект', KIT.price);
+      if (bad) return bad;
+      p.kits++;
+      return { price: KIT.price };
+    }
+    if (m.do === 'patch') {
+      if (!(p.kits > 0)) return { error: 'Ремкомплекта нет. Купите на АЗС или СТО' };
+      p.kits--;
+      return { price: 0 };
+    }
+    if (m.do === 'help') { // денег нет совсем: раз в десять минут немного бензина и мотор на ход
+      if (!at || p.coins >= KIT.price || now - (p.helped ?? 0) < 600e3) return { error: 'Бесплатно помогают только тем, у кого пусто на карте, и не чаще раза в десять минут' };
+      p.helped = now;
+      return { price: 0 };
+    }
+    const to = m.do === 'winch' ? null : stations[m.to];
+    if (m.do === 'tow' && !to) return { error: 'Такой станции нет' };
+    const cost = Math.min(p.coins, to ? towPrice(Math.hypot(to.x - x, to.z - z) * 1.3) : TOW.winch); // у кого не хватает, довезут за сколько есть
+    p.coins -= cost;
+    return { price: cost };
+  }
+
+  // трос между игроками: кого и кто просит. Возвращает того, кому передать
+  rope(id, to) {
+    const a = this.players.get(id), b = this.players.get(to);
+    return a?.drive && b?.drive && a !== b && a.town === b.town && Math.hypot(a.drive.x - b.drive.x, a.drive.z - b.drive.z) < 40 ? b : null;
   }
 
   // перекус, аптечка, скорая. У кого не хватает на скорую, того лечат бесплатно
@@ -462,7 +498,7 @@ export class Room {
     delete p.at;
     delete p.g;
     const limit = (v) => Math.max(-9000, Math.min(9000, v));
-    p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 127 : 0 };
+    p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 511 : 0 };
     if (was) p.shift.moved([was.x, was.z], [p.drive.x, p.drive.z], now - p.moved);
     const gone = now - p.moved;
     if (was) p.way += Math.min(Math.hypot(p.drive.x - was.x, p.drive.z - was.z), (gone / 1000) * 60);

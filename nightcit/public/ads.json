@@ -1,4 +1,6 @@
 {
   "contact": "",
-  "paid": []
+  "paid": [
+    { "title": "CAREVIGATE", "text": "carevigate.com", "back": "#0b3b6e", "ink": "#ffffff", "link": "https://carevigate.com" }
+  ]
 }

@@ -100,7 +100,7 @@ const coins = (id, why) => { // why — строка для выписки в т
   if (!sockets.has(id)) return;
   const p = room.players.get(id);
   if (p.account) door.touch(p.account);
-  send(sockets.get(id), { t: 'coins', why, coins: p.coins, sim: p.sim, save: p.save, plate: p.plate, owned: p.owned, cars: p.cars, debt: p.debt, biz: p.biz, fed: p.fed, cards: p.cards, plans: p.plans, phone: p.phone, wear: p.wear, wallet: p.account ? null : wallet.save(p) });
+  send(sockets.get(id), { t: 'coins', why, coins: p.coins, sim: p.sim, save: p.save, plate: p.plate, owned: p.owned, cars: p.cars, debt: p.debt, biz: p.biz, fed: p.fed, cards: p.cards, plans: p.plans, phone: p.phone, wear: p.wear, kits: p.kits, wallet: p.account ? null : wallet.save(p) });
 };
 
 const LIKE = 50; // тенге автору за сердечко
@@ -350,8 +350,12 @@ wss.on('connection', (ws, req) => {
       send(ws, { t: 'trade', do: m.do, kind: m.kind, i: m.i, ...done });
     } else if (m.t === 'service' && every('service', 500)) {
       const done = room.service(me.id, m);
-      if (!done.error) coins(me.id, { fuel: 'Заправка', wash: 'Мойка', fix: 'Ремонт' }[m.do] ?? 'Станция');
+      if (!done.error) coins(me.id, { fuel: 'Заправка', wash: 'Мойка', fix: 'Ремонт', kit: 'Ремкомплект', patch: 'Ремкомплект потрачен', tow: 'Буксир', winch: 'Помощь на дороге' }[m.do] ?? 'Станция');
       send(ws, { t: 'service', do: m.do, ...done });
+    } else if (m.t === 'rope' && every(`rope-${m.do}`, 700)) { // взять на трос: ask — предложить, yes — согласен, off — отцепить
+      const to = m.do === 'off' ? room.players.get(m.id) : room.rope(me.id, m.id);
+      if (['ask', 'yes', 'no', 'off'].includes(m.do) && to && sockets.has(to.id)) send(sockets.get(to.id), { t: 'rope', do: m.do, id: me.id, name: me.name });
+      else if (m.do === 'ask') send(ws, { t: 'note', text: 'Машина уже далеко' });
     } else if (m.t === 'clean' && every('clean', 20000)) {
       const sum = room.clean(me.id);
       if (sum) coins(me.id, 'Премия за езду по правилам');

@@ -87,7 +87,7 @@ export function cardGeometry(list) {
   geo.boundingSphere.radius += 3;
   return geo;
 }
-const LOOK = { head: [0xc4d6ff, 0.62], tail: [0xc00c08, 0.7], stop: [0xff160c, 0.72], turn: [0xff8210, 1.05], back: [0xf4f6ff, 0.7] };
+const LOOK = { head: [0xc4d6ff, 0.62], high: [0xd6e4ff, 0.7], tail: [0xc00c08, 0.7], stop: [0xff160c, 0.72], turn: [0xff8210, 1.05], back: [0xf4f6ff, 0.7] };
 export function glow(name, geometry, { bulb = false, mine = false } = {}) {
   const wink = name === 'turn', [color, power] = LOOK[name];
   const mesh = new THREE.Mesh(geometry, cardMaterial(wink ? `turn${mine}` : name, color, power, wink ? clock(mine) : steady, !wink || bulb));
@@ -95,6 +95,44 @@ export function glow(name, geometry, { bulb = false, mine = false } = {}) {
   mesh.renderOrder = 2;
   return mesh;
 }
+
+// лучи в воздухе: два прозрачных конуса от фар; near — ближний короткий и вниз, дальний длинный и прямо
+const RAY = { uniforms: { reach: { value: 0 }, power: { value: 0 } } };
+let rayMaterial = null;
+export function rays(heads) {
+  rayMaterial ??= new THREE.ShaderMaterial({
+    uniforms: RAY.uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float reach; varying vec3 vN, vP; varying float vL;
+void main() {
+  vL = position.z;
+  float wide = 0.07 + vL * mix(1.55, 2.3, reach), run = mix(7.5, 17.0, reach) * vL;
+  vec3 p = vec3(position.x * wide, position.y * wide * 0.62 - run * mix(0.075, 0.012, reach), run);
+  vec4 at = modelViewMatrix * vec4(p, 1.0);
+  vN = normalize(normalMatrix * vec3(position.xy, -0.16)); vP = -at.xyz;
+  gl_Position = projectionMatrix * at;
+}`,
+    fragmentShader: `uniform float power; varying vec3 vN, vP; varying float vL;
+void main() {
+  float edge = abs(dot(normalize(vN), normalize(vP)));
+  gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * power * pow(edge, 2.2) * pow(1.0 - vL, 2.6) * smoothstep(0.0, 0.04, vL), 1.0);
+  #include <colorspace_fragment>
+}`,
+  });
+  const cone = new THREE.CylinderGeometry(1, 1, 1, 20, 6, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), group = new THREE.Group();
+  for (const [a, b] of heads ?? []) {
+    const o = new THREE.Mesh(cone, rayMaterial);
+    o.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    o.frustumCulled = false;
+    o.renderOrder = 3;
+    group.add(o);
+  }
+  group.visible = false;
+  return group;
+}
+export const airlight = (reach, power) => {
+  RAY.uniforms.reach.value = reach;
+  RAY.uniforms.power.value = power;
+};
 
 const KIND = { headlight: 'head', taillight: 'tail', reverse_light: 'back', indicator_l: 'left', indicator_r: 'right' };
 const RADIUS = { head: 0.36, tail: 0.18, back: 0.22, left: 0.27, right: 0.27 };
@@ -173,6 +211,7 @@ export function plan(name, model) {
   }
   const made = { lamps: lists };
   for (const [kind, list] of Object.entries(lists)) made[kind] = cardGeometry(list);
+  if (lists.head) made.high = cardGeometry(lists.head.map(([a, b, n, r, k]) => [a, b, n, r * 2, k * 1.5])); // дальний: ореол больше, но на той же фаре
   if (lists.tail) made.stop = cardGeometry(lists.tail.map(([a, b, n, r, k]) => [a, b, n, r * 1.25, k]));
   plans.set(name, made);
   return made;

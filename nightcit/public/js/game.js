@@ -340,7 +340,7 @@ const handlers = {
   chat(m) { if (talkie.heard(m)) log(m.name, m.text); },
   shop(m) { vitals.answer(m); },
   coins(m) {
-    Object.assign(me, { coins: m.coins, plate: m.plate, cars: m.cars, debt: m.debt, biz: m.biz, fed: m.fed });
+    Object.assign(me, { coins: m.coins, plate: m.plate, cars: m.cars, debt: m.debt, biz: m.biz, fed: m.fed, kits: m.kits ?? 0 });
     $('coins').textContent = `${tg(m.coins)}`;
     if (m.wallet) try { localStorage.setItem('nightcit-wallet', m.wallet); } catch {}
     try { localStorage.setItem('nightcit-wear', m.wear ?? 0); } catch { /* память закрыта */ }
@@ -386,6 +386,7 @@ const handlers = {
   job(m) { drive.job(m); },
   tune(m) { drive.tuned(m); },
   trade(m) { drive.traded(m); },
+  rope(m) { drive.rope(m); },
   service(m) { drive.serviced(m); },
   race(m) { drive.race(m); },
   slope(m) { tau.answer(m); },
