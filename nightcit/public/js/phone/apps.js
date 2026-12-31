@@ -1,4 +1,5 @@
 // Приложения телефона: два банка, сообщения, звонки, «Сурет», музыка и симка
+import { createBazaar } from './bazaar.js';
 import { NEW_SIM, OPERATORS, niceNumber, showNumber, simPrice } from './rules.js';
 import { createBanks } from './banks.js';
 import { SONGS, createShelf } from './songs.js';
@@ -36,6 +37,8 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
   let talking = null, writing = null;
 
   const banks = createBanks({ state, send, tell, note, el, icon, money, tones, open, kit: { head, button, halves, number, digits, needSim, people, face, ago, show } });
+
+  const bazaar = createBazaar({ state, send, note, el, money, tones, open, chatTo: (n, name) => (state.sim ? ((state.chats[n] ??= { name, list: [], at: Date.now() }), open('chat', n)) : (note('Нужна симка: возьмите её в телефоне', 3500), open('sim'))), kit: { head, button, number, digits, face, show } });
 
   // ---------- SIM ----------
   let op = null;
@@ -231,7 +234,7 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
       a.link && button('Открыть', () => window.open(a.link, '_blank', 'noopener'), 'main')))), contact && el('p', { className: 'ph-hint', textContent: `Реклама в игре: ${contact}` })));
   }
 
-  const SCREENS = { ads, ...banks.screens, sim, chat, calls, suret, music };
+  const SCREENS = { ads, ...banks.screens, ...bazaar.screens, sim, chat, calls, suret, music };
   const answers = {
     book({ list }) {
       state.book = list;
@@ -285,9 +288,13 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
       at = null;
       if (id === 'music') tube = null;
       banks.leave();
+      if (bazaar.ids.includes(id)) bazaar.leave();
     },
     ended() { step(1); },
+    market: bazaar.answer,
+    paid() { if (bazaar.ids.includes(at)) bazaar.again(); },
     tick(id) {
+      if (id === 'auction') bazaar.tick();
       const line = document.querySelector('.ph-time i');
       if (id === 'music' && line) line.style.width = `${radio().at * 100}%`;
     },

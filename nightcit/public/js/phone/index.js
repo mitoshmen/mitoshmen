@@ -16,6 +16,10 @@ export function el(tag, props = {}, ...kids) {
   return node;
 }
 const PATHS = {
+  car: 'M5 33V24l6-3 5-9h16l6 9 5 3v9H5ZM11 21h26M14 38a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM34 38a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+  roof: 'M4 25 24 8l20 17M10 20v21h28V20M24 41V29M17 29h14',
+  shop: 'M7 19 11 7h26l4 12M7 19a5 5 0 0 0 11 0 6 6 0 0 0 12 0 5 5 0 0 0 11 0M10 25v16h28V25M20 41V31h8v10',
+  gavel: 'm20 8 14 14M15 13l14 14M17 11 9 19l14 14 8-8M31 25l9-9M25 28 8 41M26 42h18',
   bank: 'M5 41h38M9 36V20M19 36V20M29 36V20M39 36V20M5 17 24 6l19 11Z',
   leaf: 'M9 39C6 18 18 7 41 7c1 22-9 33-28 30M9 42c3-12 10-20 20-24',
   chat: 'M7 9h34v24H22l-10 8v-8H7ZM15 18h18M15 25h11',
@@ -54,6 +58,7 @@ const write = (key, v) => { try { localStorage.setItem(`nightcit-${key}`, JSON.s
 const HOME = [
   ['kaspi', 'Каспий', 'bank', '#e4322b', '#b1130f'], ['fridom', 'Freedom', 'leaf', '#35b95a', '#0c7a3a'], ['chat', 'Хат', 'chat', '#21b8a6', '#0b7f78'], ['calls', 'Звонки', 'call', '#5ed16b', '#23973a'],
   ['suret', 'Сурет', 'photo', '#ff8a3d', '#d3328f'], ['music', 'Әндер', 'note', '#8b6bff', '#3b2bb8'], ['radio', 'Радио', 'radio', '#ffb53d', '#e0700f'], ['homes', 'Үйлер', 'home', '#4aa8ff', '#1762c9'],
+  ['kolik', 'Көлік', 'car', '#3f8cff', '#123f9e'], ['shanyraq', 'Шаңырақ', 'roof', '#2fc39a', '#0b6b63'], ['biznes', 'Бизнес', 'shop', '#ffb648', '#b8590c'], ['auction', 'Аукцион', 'gavel', '#b06bff', '#5a1fb0'],
   ['map', 'Карта', 'map', '#6ed3a0', '#268a62'], ['work', 'Дела', 'work', '#c79a62', '#7e5428'], ['sim', 'SIM', 'sim', '#8f9bb0', '#4b566b'], ['sky', 'Погода', 'sky', '#79c3f5', '#3a78bd'],
   ['kiim', 'Киім', 'coat', '#8a4bd6', '#c2334d'], ['sulpak', 'Сулпак', 'cart', '#ff7a45', '#d8241f'], ['friends', 'Игроки', 'friends', '#f27aa0', '#b23263'], ['ads', 'Акции', 'heart', '#ffb02e', '#e0560f'], ['gear', 'Настройки', 'gear', '#9aa0a8', '#50555d'],
 ];
@@ -273,6 +278,7 @@ export function createPhone({ send, note, me, clock, drive, voice, sound }) {
       if (fresh) for (const number of state.bans) send({ t: 'phone', do: 'ban', number });
       if (!root.hidden) bar();
       refresh('kaspi', 'fridom', 'sim', 'sulpak', 'kiim');
+      if (!root.hidden) apps.paid();
     },
     dressed(m) {
       if (m.do === 'buy') tones.tap();
@@ -282,6 +288,7 @@ export function createPhone({ send, note, me, clock, drive, voice, sound }) {
       if (answers[m.do]) answers[m.do](m);
       else apps.answer(m);
     },
+    market: apps.market,
     songEnded: apps.ended,
     lost: over,
   };

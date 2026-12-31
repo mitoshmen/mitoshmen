@@ -7,6 +7,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { Market } from './lib/market.js';
 import { Room, GIFT } from './lib/room.js';
 import { Table } from './lib/games/table.js';
 import * as durak from './lib/games/durak.js';
@@ -111,6 +112,13 @@ const seeOff = (id) => { for (const guest of room.sendAway(id)) send(sockets.get
 const races = Object.fromEntries(Object.keys(TOWNS).map((town) => [town, new Races(JSON.parse(readFileSync(new URL(`public/${town}/races.json`, import.meta.url))), {
   town, tell: (id, m) => sockets.has(id) && send(sockets.get(id), m), paid: (id) => coins(id, 'Гонка'), crowd: () => [...room.players.values()].filter((p) => p.drive && p.town === town),
 })]));
+// объявления и аукцион: шлём только тем, у кого открыт рынок в телефоне
+const looking = () => [...room.players.values()].filter((p) => p.looking && sockets.has(p.id));
+const market = new Market(room, {
+  paid: (id, why) => coins(id, why), moved: (id) => (seeOff(id), homes()), tell: (id, m) => sockets.has(id) && send(sockets.get(id), { t: 'market', ...m }),
+  changed: (lot = false) => { for (const p of looking()) send(sockets.get(p.id), { t: 'market', do: lot ? 'lot' : 'list', ...(lot ? { lot: market.show(), queue: market.queue.length } : market.list(p)) }); },
+});
+setInterval(() => market.tick(looking().length > 0), 1000).unref();
 room.races = { leave: (p) => races[p.town].leave(p), moved: (p, ...way) => races[p.town].moved(p, ...way) };
 const slopes = (room.slopes = new Slopes(JSON.parse(readFileSync(new URL('public/tau/plan.json', import.meta.url)))));
 const wrecks = new Wrecks(); // сломанное на улицах
@@ -153,6 +161,26 @@ const tell = (id, m) => sockets.has(id) && send(sockets.get(id), { t: 'phone', .
 function hang(id) {
   const other = room.hang(id);
   if (other) tell(other.id, { do: 'end' });
+}
+const DEALS = { car: 'Покупка машины', home: 'Покупка жилья', biz: 'Покупка бизнеса' };
+function bazaar(me, ws, m, every) {
+  const say = (more) => send(ws, { t: 'market', do: m.do, ...more }), id = me.id;
+  if (m.do === 'look') {
+    me.looking = m.on === true;
+    if (me.looking) send(ws, { t: 'market', do: 'list', ...market.list(me) });
+  } else if (!every('deal', 350)) say({ error: 'Слишком быстро' });
+  else if (m.do === 'buy') {
+    const done = market.buy(id, m.id);
+    if (!done.error) coins(id, DEALS[done.type]);
+    say(done);
+  } else if (m.do === 'fast') {
+    const done = market.fast(id, { type: m.type, what: m.what });
+    if (!done.error) coins(id, 'Срочная продажа');
+    say(done);
+  } else if (m.do === 'sell') say(market.sell(id, { type: m.type, what: m.what, price: m.price }));
+  else if (m.do === 'drop') say(market.drop(id, m.id));
+  else if (m.do === 'put') say(market.put(id, { type: m.type, what: m.what }));
+  else if (m.do === 'bid') say(market.bid(id, m.lot));
 }
 function phone(me, ws, m, every) {
   const say = (more) => send(ws, { t: 'phone', do: m.do, ...more }), card = { name: me.name, number: me.sim?.[1] };
@@ -415,6 +443,7 @@ wss.on('connection', (ws, req) => {
       send(ws, { t: 'fine', ...bill, why: 'police' });
     }
     else if (m.t === 'phone') phone(me, ws, m, every);
+    else if (m.t === 'market') bazaar(me, ws, m, every);
     else if (m.t === 'chat' && every('chat', 700)) {
       const text = room.chat(m.text);
       if (text) broadcast({ t: 'chat', id: me.id, name: me.name, text });

@@ -405,6 +405,7 @@ const handlers = {
   },
   note(m) { note(m.text); },
   phone(m) { phone.answer(m); },
+  market(m) { phone.market(m); },
   dance(m) { const a = avatarOf(m.id); if (a) a.danceUntil = now() + 6; },
   shashu(m) { const a = avatarOf(m.id); if (a) shashu(a.root.position.x, a.root.position.z); },
   toi(m) {

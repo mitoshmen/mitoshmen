@@ -1,6 +1,6 @@
 // Квартира: что продаётся и почём. Один список и для экрана, и для сервера: он продаёт и проверяет купленное.
 // Обстановка — по числу на каждую ячейку SLOTS; ноль — пусто или как от застройщика. Купленное переезжает вместе с хозяином.
-import { charge, refund, tg } from '../money.js';
+import { BACK, charge, refund, tg } from '../money.js';
 export const SLOTS = [
   { id: 'sofa', title: 'Диван', items: [['Пусто'], ['Прямой', 3600], ['Угловой', 10500], ['Кожаный', 21000]] },
   { id: 'tv', title: 'Телевизор', items: [['Пусто'], ['На тумбе', 4500], ['Во всю стену', 15000], ['С камином', 27000]] },
@@ -57,7 +57,7 @@ export function cleanFlat(f) {
 // цена переезда: прежняя квартира засчитывается целиком
 export const moveCost = (flat, jk) => HOMES[jk].price - (HOMES[flat?.jk]?.price ?? 0);
 // жильё продают с мебелью по классу; своё, что уже стоит, хозяин перевозит
-function furnished(flat, jk, n) {
+export function furnishedAt(flat, jk, n) {
   const next = { ...cleanFlat(flat), jk, n };
   SHOWS[HOMES[jk].cls].forEach((item, slot) => {
     if (next.set[slot] || !item) return;
@@ -74,8 +74,8 @@ export function moveIn(p, jk, n = 0, credit = false) {
   if (price > 0) {
     const bad = charge(p, price, credit === true);
     if (bad) return bad;
-  } else refund(p, -price); // переезд в дом попроще возвращает разницу
-  p.flat = furnished(p.flat, jk, n);
+  } else refund(p, Math.floor((-price * BACK) / 10) * 10); // переезд в дом попроще: разницу возвращают как при срочной продаже
+  p.flat = furnishedAt(p.flat, jk, n);
   return { price };
 }
 // поставить вещь; незнакомую сначала покупают
