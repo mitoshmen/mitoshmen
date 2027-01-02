@@ -2316,7 +2316,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       }
     }
     if (!$('d-score').hidden && performance.now() > scored) $('d-score').hidden = true;
-    const mode = lampsOn ?? +(night > 0.3), flash = beaming(), lit = mode > 0, high = flash || mode === 2;
+    const mode = lampsOn ?? +(night > 0.3), winkHigh = beaming(), lit = mode > 0, high = winkHigh || mode === 2;
     const braking = input.brake && Math.abs(me.speed) > 0.05;
     // держит тормоз на месте — видимо, хочет назад: подсказка про рычаг, не чаще двух раз
     stuck = input.brake && !walk.on && Math.abs(me.speed) < 0.05 && lever(me) === 'D' && police.mode !== 'stopped' ? stuck + dt : 0;
