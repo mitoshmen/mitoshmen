@@ -74,4 +74,17 @@ TOWNS = {
         'WHOLE': {'Karavan Saray': 'keruen_saray'},
         'HOMES': {},
     },
+    # за границей: названия по-английски, башни разложены на части, вокруг виллы и море
+    'dubai': {
+        'center': (25.1950, 55.2650), 'ENGLISH': True, 'PARTS': True, 'LOW': True, 'SEA': True,
+        'LANDMARKS': {
+            'burj_khalifa': (25.19721, 55.27416), 'dubai_opera': (25.19564, 55.27192), 'dubai_frame': (25.23546, 55.30037), 'museum_future': (25.21911, 55.28183),
+            'burj_al_arab': (25.14131, 55.18535), 'jumeirah_beach': (25.14157, 55.19073), 'emirates_office': (25.21758, 55.28238), 'emirates_hotel': (25.21762, 55.28363),
+            'trade_tower': (25.22762, 55.28879), 'zabeel_one': (25.22744, 55.29142), 'zabeel_two': (25.22732, 55.29254), 'rose_rayhaan': (25.21167, 55.27659),
+            'jumeirah_mosque': (25.23396, 55.26553), 'address_downtown': (25.19429, 55.27861), 'mall_address': (25.19965, 55.27757),
+            'palace_downtown': (25.19363, 55.27567), 'souk_bahar': (25.19477, 55.27660)},
+        'ROUND': {},
+        'WHOLE': {},
+        'HOMES': {},
+    },
 }

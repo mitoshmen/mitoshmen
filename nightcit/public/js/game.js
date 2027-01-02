@@ -159,7 +159,7 @@ function openTab(tab, row) { // на экране одна строка выбо
 
 // город выбирают до входа; имя, которое уже ввели, не теряется
 try { $('name').value ||= sessionStorage.getItem('nightcit-name') ?? ''; } catch { /* память закрыта */ }
-$('towns').append(...Object.entries(TOWNS).map(([id, { title }]) => Object.assign(document.createElement('button'), {
+$('towns').append(...Object.entries(TOWNS).filter(([id, t]) => !t.abroad || id === TOWN).map(([id, { title }]) => Object.assign(document.createElement('button'), {
   type: 'button', role: 'radio', textContent: title, ariaChecked: String(id === TOWN), onclick: () => { keepName(); moveTo(id, false); },
 })));
 function keepName() {
@@ -177,6 +177,20 @@ loadModels().then(() => {
   $('enter').textContent = 'Войти в город';
   if (arrived()) $('start').requestSubmit(); // приехали из другого города
 }).catch(() => ($('enter').textContent = 'Не загрузилось. Обновите страницу.'));
+
+// прилетели: экран посадки держится, пока открывается город
+let plane = null;
+try { plane = sessionStorage.getItem('nightcit-flight'); sessionStorage.removeItem('nightcit-flight'); } catch { /* память закрыта */ }
+if (plane?.endsWith(`-${TOWN}`)) {
+  $('flight').dataset.leg = 'down';
+  $('flight-where').textContent = TOWNS[TOWN].title;
+  $('flight-text').textContent = 'Идём на посадку…';
+  $('flight').hidden = false;
+  setTimeout(landed, 60_000);
+}
+function landed() {
+  if (!$('flight').hidden) setTimeout(() => ($('flight').hidden = true), 1500);
+}
 
 let ws, me, avatar;
 const others = new Map();
@@ -302,6 +316,8 @@ const handlers = {
     }
     const back = !!avatar; // связь прерывалась: остаёмся там, где стояли
     me = m.me;
+    if (me.town && me.town !== TOWN) return void moveTo(me.town); // сервер не пустил: визы нет
+    landed();
     if (m.now) serverAhead = m.now - Date.now();
     drive.weather(m.weather);
     for (const one of m.wrecks ?? []) drive.wrecked(one);
@@ -361,12 +377,13 @@ const handlers = {
   chat(m) { if (talkie.heard(m)) log(m.name, m.text); },
   shop(m) { vitals.answer(m); },
   coins(m) {
-    Object.assign(me, { coins: m.coins, plate: m.plate, cars: m.cars, debt: m.debt, biz: m.biz, fed: m.fed, kits: m.kits ?? 0 });
+    Object.assign(me, { coins: m.coins, plate: m.plate, cars: m.cars, debt: m.debt, biz: m.biz, fed: m.fed, kits: m.kits ?? 0, path: m.path });
     $('coins').textContent = `${tg(m.coins)}`;
     if (m.wallet) try { localStorage.setItem('nightcit-wallet', m.wallet); } catch {}
     try { localStorage.setItem('nightcit-wear', m.wear ?? 0); } catch { /* память закрыта */ }
     drive.owned(m.owned);
     drive.money(m.coins, m.plate);
+    drive.grown();
     phone.coins(m);
   },
   // переоделись: сами или кто-то рядом
@@ -407,6 +424,11 @@ const handlers = {
   job(m) { drive.job(m); },
   tune(m) { drive.tuned(m); },
   trade(m) { drive.traded(m); },
+  salute(m) {
+    drive.saluted();
+    note(`${m.name} дарит городу салют`, 6000);
+  },
+  rank(m) { const o = others.get(m.id); if (o?.p) o.p.rank = m.rank; },
   rope(m) { drive.rope(m); },
   service(m) { drive.serviced(m); },
   race(m) { drive.race(m); },

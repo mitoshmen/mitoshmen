@@ -11,10 +11,13 @@ export const TOWNS = {
     streets: ['Төле би даңғылы', 'Абай даңғылы', 'Жамбыл даңғылы', 'Тәуке хан көшесі', 'Айша бибі', 'Байзақ батыр көшесі', 'Сүлейменов көшесі', 'Қойгелді'] },
   turkistan: { title: 'Туркестан', at: 'в Туркестане', round: 'по Туркестану', about: 'мавзолей Яссауи, Керуен-Сарай', code: '13', lat: 43.295, lon: 68.26, tall: 0.12,
     streets: ['Бекзат Саттарханов даңғылы', 'проспект Жибек Жолы', 'Тәуке хан даңғылы', 'Ерубаев көшесі', 'Қазыбек би көшесі', 'Төле би көшесі', 'Сұлтанбек Қожанов көшесі', 'әл Фараби көшесі'] },
+  // abroad — за границей: туда только самолётом и с визой (path.js). warm — снега не бывает, start — где садимся за руль: прямо перед глазами Бурдж-Халифа
+  dubai: { title: 'Дубай', at: 'в Дубае', round: 'по Дубаю', about: 'Бурдж-Халифа, море, лето круглый год', code: '02', lat: 25.1972, lon: 55.2744, tall: 0, abroad: true, warm: true, start: [1218, -644],
+    streets: ['Sheikh Zayed Road', 'Jumeira Street', 'Al Wasl Road', 'Al Khail Road', 'Umm Suqeim Street', 'Sheikh Mohammed bin Rashid Boulevard', 'Al Safa Street', 'Marasi Drive'] },
 };
 export const isTown = (id) => Object.hasOwn(TOWNS, id);
 
-const KEY = 'nightcit-town', AGAIN = 'nightcit-move';
+const KEY = 'nightcit-town', AGAIN = 'nightcit-move', HOME = 'nightcit-home';
 function chosen() {
   if (typeof location === 'undefined') return 'almaty';
   const asked = new URLSearchParams(location.search).get('town');
@@ -24,11 +27,21 @@ function chosen() {
 }
 export const TOWN = chosen(), town = TOWNS[TOWN];
 
+// откуда улетели за границу: туда и вернёмся
+export function home() {
+  let id = null;
+  try { id = localStorage.getItem(HOME); } catch { /* память закрыта */ }
+  return isTown(id) && !TOWNS[id].abroad ? id : 'almaty';
+}
+// города, куда можно уехать прямо отсюда: за границу и обратно — только самолётом
+export const near = () => Object.entries(TOWNS).filter(([id, t]) => !t.abroad === !town.abroad || id === TOWN);
+
 // переезд: страница открывается заново уже в другом городе. go — сразу зайти, не спрашивая имя ещё раз
 export function moveTo(id, go = true) {
   if (!isTown(id) || id === TOWN) return false;
   try {
     localStorage.setItem(KEY, id);
+    if (!town.abroad) localStorage.setItem(HOME, TOWN);
     if (go) sessionStorage.setItem(AGAIN, '1');
   } catch { /* без памяти хватит адреса */ }
   const url = new URL(location.href);

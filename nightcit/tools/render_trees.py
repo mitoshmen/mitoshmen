@@ -1,6 +1,6 @@
 """Деревья Алматы в четыре времени года: карагач, тополь, берёза, тянь-шаньская ель, сосна, живая изгородь.
 Каждое дерево собирается в Blender из тысяч веток и рендерится в Cycles на прозрачном фоне; в игре это плоская картинка,
-которая всегда повёрнута к водителю. Запуск: python tools/render_trees.py [winter | spring | summer | autumn] [номера | atlas].
+которая всегда повёрнута к водителю. Запуск: python tools/render_trees.py [winter | spring | summer | autumn | palms] [номера | atlas].
 Результат — public/img/almaty/trees.webp и trees_<время года>.webp (4 на 2). Хвойные без снега одни на все три тёплых сезона."""
 import math
 import random
@@ -32,6 +32,8 @@ LEAVES = {
                2: (125000, 0.1, [((58, 92, 44), 5), ((88, 120, 60), 4), ((134, 152, 104), 1.6)]),  # у тополя изнанка листа светлая
                3: (80000, 0.09, [((62, 104, 42), 5), ((98, 138, 58), 4)]),
                7: (30000, 0.06, [((42, 82, 32), 5), ((74, 114, 46), 4)])},
+    'palms': {1: (80000, 0.07, [((96, 116, 62), 5), ((132, 148, 86), 4), ((74, 92, 48), 3)]),  # гаф — дерево пустыни
+              7: (30000, 0.07, [((58, 96, 38), 6), ((92, 128, 52), 3), ((214, 52, 124), 5)])},  # бугенвиллея
     'autumn': {0: (66000, 0.115, [((190, 148, 40), 5), ((142, 126, 48), 3), ((206, 170, 70), 3), ((132, 84, 36), 1.5)]),
                1: (64000, 0.11, [((206, 104, 30), 5), ((172, 58, 28), 4), ((222, 150, 46), 3), ((126, 44, 28), 1.5)]),
                2: (84000, 0.1, [((214, 176, 54), 5), ((176, 154, 56), 3), ((228, 196, 90), 2)]),
@@ -231,6 +233,60 @@ def hedge(height, seed):
             grow(wood, (x, rnd.uniform(-0.3, 0.3), -0.05), (rnd.gauss(0, 0.3), rnd.gauss(0, 0.3), 1), height * rnd.uniform(0.4, 0.55), 0.014, 2, 0.4, 0.3, 3)
 
 
+# пальма: fan — веерная (вашингтония), иначе финиковая с длинными перьями; dead — юбка из сухих листьев
+def palm(height, seed, trunk=0.24, reach=3.1, fronds=46, fan=False, dead=14, lean=0.02):
+    rnd.seed(seed)
+    wood = Wood(bark('bark', (92, 74, 56), (150, 126, 98), 0, 9))
+    green, pale, dry = [Wood(bark(n, a, b, 0, 4), 1) for n, a, b in (('leaf1', (38, 62, 26), (74, 104, 44)), ('leaf2', (84, 112, 50), (126, 148, 78)), ('dry', (120, 96, 60), (164, 138, 92)))]
+    points, _ = crooked((0, 0, -0.2), (0, 0, 1), height + 0.2, lean, n=9)
+    wood.add(points, trunk * 1.25, trunk * (0.55 if fan else 0.9))
+    for i in range(int(height * 7)):  # кольца и обрубки старых листьев
+        k = (i + 0.5) / int(height * 7) * 9
+        q = points[int(k)].lerp(points[min(9, int(k) + 1)], k % 1)
+        a, r = i * 2.4, trunk * (1.15 - 0.3 * k / 9 if not fan else 1.1 - 0.6 * k / 9)
+        wood.add([q + Vector((math.cos(a) * r * 0.7, math.sin(a) * r * 0.7, 0)), q + Vector((math.cos(a) * r * 1.35, math.sin(a) * r * 1.35, 0.14))], 0.05, 0.02)
+    top = points[-1]
+    for i in range(fronds + dead):
+        old = i >= fronds
+        a = i * 2.39996 + rnd.uniform(-0.15, 0.15)
+        t = i / fronds
+        rise = rnd.uniform(-1.6, -0.9) if old else 1.5 - 2.0 * t + rnd.uniform(-0.12, 0.12)
+        mat_ = dry if old else pale if rnd.random() < 0.3 else green
+        d = Vector((math.cos(a), math.sin(a), rise)).normalized()
+        if fan:
+            stem, end = crooked(top - Vector((0, 0, 0.5 * (i % 5) / 5 + (0.9 if old else 0))), d, reach * 0.55, 0.04, -0.05, 4)
+            mat_.add(stem, 0.03, 0.018)
+            side = end.cross(Vector((0, 0, 1))).normalized()
+            up = side.cross(end).normalized()
+            for k in range(26):
+                q = (k / 25 - 0.5) * math.radians(230)
+                w = (end * math.cos(q) + side * math.sin(q) + up * 0.12 * math.cos(q * 2)).normalized()
+                blade, _ = crooked(stem[-1], w, reach * 0.5 * (0.75 + 0.25 * math.cos(q)), 0.03, -0.1, 4)
+                mat_.add(blade, 0.034, 0.006)
+            continue
+        rib, _ = crooked(top - Vector((0, 0, 0.45 if old else 0)), d, reach * rnd.uniform(0.85, 1.1) * (0.7 if old else 1), 0.03, -0.17, 12)
+        mat_.add(rib, 0.032, 0.008)
+        for k in range(8, 74):  # перья листа: к концу короче, чуть свисают
+            s = k / 74 * 12
+            q = rib[int(s)].lerp(rib[min(12, int(s) + 1)], s % 1)
+            way = (rib[min(12, int(s) + 1)] - rib[int(s)]).normalized() if int(s) < 12 else d
+            side = way.cross(Vector((0, 0, 1)))
+            side = side.normalized() if side.length > 0.05 else Vector((1, 0, 0))
+            long = 0.62 * math.sin(min(1, (k - 4) / 40) * math.pi / 2) * (1 - (k / 74) ** 3 * 0.65)
+            for e in (-1, 1):
+                w = (way * 0.75 + side * e + Vector((0, 0, 0.22 - 0.5 * rnd.random()))).normalized()
+                mat_.add([q, q + w * long * 0.6, q + w * long + Vector((0, 0, -0.07 - 0.1 * long))], 0.016, 0.005)
+    if not fan:  # гроздья фиников
+        ripe = Wood(bark('ripe', (150, 84, 30), (206, 138, 52), 0, 20))
+        for i in range(7):
+            a = i * 2.4
+            stalk, _ = crooked(top - Vector((0, 0, 0.3)), (math.cos(a), math.sin(a), -0.1), 0.9, 0.05, -0.25, 5)
+            pale.add(stalk, 0.025, 0.015)
+            for _ in range(26):
+                hang, _ = crooked(stalk[-1], (rnd.gauss(0, 0.5), rnd.gauss(0, 0.5), -1), 0.55, 0.1, -0.3, 3)
+                ripe.add(hang, 0.022, 0.03)
+
+
 def foliage(many, long, tones):
     """Листья одной сеткой: каждый — ромб с изгибом по жилке, свет проходит насквозь."""
     dice = np.random.default_rng(7)
@@ -278,7 +334,7 @@ def foliage(many, long, tones):
 
 def shot(i):
     # хвойные весной, летом и осенью одинаковые
-    return TMP / f"{SEASON if SEASON == 'winter' or i in LEAVES[SEASON] else 'green'}_{i}.png"
+    return TMP / f"{SEASON if SEASON == 'winter' or i in LEAVES[SEASON] else 'palms' if SEASON == 'palms' else 'green'}_{i}.png"
 
 
 # высота дерева и высота кадра в метрах: ширина кадра — две трети высоты. Те же числа — в streets.js
@@ -286,6 +342,9 @@ TREES = [(lambda: elm(9.6, 4), 11.5), (lambda: elm(8.4, 17, lean=0.45, spread=0.
          (lambda: spruce(11.4, 3), 12), (lambda: spruce(8.2, 12, 0.24, 0.34, ((34, 64, 60), (84, 122, 116))), 8.8), (lambda: pine(9.6, 6), 10.5), (lambda: hedge(1.15, 2), 3.6)]
 
 
+# Дубай: пальмы на тех же местах листа, высоты кадров прежние (они записаны и в trees.js)
+PALMS = {0: lambda: palm(8.2, 4), 1: lambda: elm(7.2, 17, ((74, 62, 50), (120, 104, 86)), lean=0.7, spread=0.55, up=0.1, arms=6, trunk=0.2), 2: lambda: palm(12.9, 5, 0.26, 2.7, 40, True, 26),
+         3: lambda: palm(7.6, 9, 0.27, 2.9, 42), 4: lambda: palm(9.8, 11, 0.28, 2.4, 38, True, 30), 5: lambda: palm(5.4, 13, 0.3, 2.7, 48, dead=8), 6: lambda: palm(7.2, 21, 0.25, 2.9, 44, lean=0.05)}
 def tree(i):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -307,6 +366,8 @@ def tree(i):
         scene.collection.objects.link(o)
     scene.camera = camera
     build, frame = TREES[i]
+    if SEASON == 'palms':
+        build = PALMS.get(i, build)
     TWIGS.clear()
     build()
     if SEASON != 'winter' and i in LEAVES[SEASON]:

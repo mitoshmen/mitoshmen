@@ -4,8 +4,9 @@ import { CLASSES, FED, classOf, tg } from '../money.js';
 import { offOf } from './physics.js';
 import * as THREE from 'three';
 import { BAG, PARCEL, act, makeAvatar, stride, wear } from '../avatar.js';
-import { KINDS, TOUGH, createComfort, fare, hot, rides } from './orders.js';
+import { BOXES, KINDS, TOUGH, afoot, createComfort, fare, hot, rides } from './orders.js';
 import { far as metres } from './friends.js';
+import { hasLids } from './lids.js';
 import { shape, stockMaterial } from './stock.js';
 import { beside, wayIn } from './walk.js';
 
@@ -19,6 +20,8 @@ const STORE = 'nightcit-work2';
 const ABOUT = {
   taxi: (c) => `${c.title}: около ${tg(fare('taxi', 2500, c.pay))} за поездку, аккуратным чаевые до 40%`,
   food: () => `Около ${tg(fare('food', 1750))}, пока горячее — чаевые`,
+  cargo: () => `Около ${tg(fare('cargo', 2000))}. Забираем ${BOXES} коробки, грузим в багажник и заносим`,
+  vip: (c) => (c === CLASSES[2] ? `Около ${tg(fare('vip', 3000))}: гости гостиниц и деловых центров` : 'Нужна машина бизнес-класса: Ешка, Семёрка, Крузак, Гелик'),
   tour: () => `Около ${tg(fare('tour', 3000))}. Только внедорожник: везём прямо по склону`,
 };
 
@@ -62,7 +65,7 @@ export function lookout(city, hill, rnd = Math.random) {
   return null;
 }
 
-export function createJobs({ scene, city, hill, own, car, fit, here, walking, man, floor, guide, who, send, note, sound, voice, paid, limit, warm = () => false }) {
+export function createJobs({ scene, city, hill, own, car, fit, here, walking, man, floor, guide, who, send, note, sound, voice, paid, limit, trunk = () => {}, warm = () => false }) {
   let on = null, job = null, offer = null, seek = null, seekAt = 0, next = 0, clock = 0, comfort = null, spoken = -9, subtitle = 0, drawn = '';
   const leaving = []; // кто вышел и уходит домой
   const mark = new THREE.Mesh(shape('job_ring'), stockMaterial), pin = new THREE.Mesh(shape('job_arrow'), stockMaterial), board = new THREE.Mesh(shape('cafe_board'), stockMaterial);
@@ -72,7 +75,7 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
   }
   board.castShadow = true;
   const stats = (() => {
-    const empty = { taxi: { n: 0, sum: 0, stars: 0 }, food: { n: 0, sum: 0, stars: 0 }, tour: { n: 0, sum: 0, stars: 0 } };
+    const empty = Object.fromEntries(Object.keys(KINDS).map((k) => [k, { n: 0, sum: 0, stars: 0 }]));
     try {
       const old = JSON.parse(localStorage.getItem(STORE));
       for (const k in empty) for (const f in empty[k]) if (Number.isFinite(old?.[k]?.[f])) empty[k][f] = old[k][f];
@@ -126,15 +129,15 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
     return best;
   }
   function* invite() {
-    const p = here(), me = car(), food = on === 'food';
+    const p = here(), me = car(), food = on === 'food', vip = on === 'vip';
     const [hx, hz] = city.data.hill ?? [0, 0], tour = on === 'tour', far = tour && Math.hypot(hx - p.x, hz - p.z) > 3800; // туристов ищем поближе к горе
     const from = yield* handy(me, () => (far ? doorstep(city, hx, hz, 700, 2600) : doorstep(city, p.x, p.z, 250, 1500, { shop: food }) ?? doorstep(city, p.x, p.z, 200, 3500, { shop: food })));
-    const to = tour ? from && lookout(city, hill) : from && (yield* handy({ x: from.x, z: from.z }, () => doorstep(city, from.x, from.z, food ? 700 : 900, food ? 2800 : 4200)));
+    const to = tour ? from && lookout(city, hill) : from && (yield* handy({ x: from.x, z: from.z }, () => doorstep(city, from.x, from.z, food ? 700 : vip ? 1600 : 900, food ? 2800 : vip ? 5600 : 4200)));
     if (!to || !on) return void (next = clock + 6);
-    const way = Math.hypot(to.x - from.x, to.z - from.z), sum = fare(on, way, (on === 'taxi' ? CLASSES[classOf(me.kind)].pay : 1) * (well() ? FED : 1)), name = pick(Math.random() < 0.5 ? WOMEN : MEN), cafe = pick(CAFES);
+    const way = Math.hypot(to.x - from.x, to.z - from.z), sum = fare(on, way, (on === 'taxi' ? CLASSES[classOf(me.kind)].pay : 1) * (well() ? FED : 1)), name = pick(Math.random() < 0.5 ? WOMEN : MEN), cafe = on === 'cargo' ? `Переезд: ${name}` : pick(CAFES);
     offer = { kind: on, from, to, way, sum, name, cafe, till: clock + OFFER };
     $('offer-title').textContent = `${tg(sum)} · ${rides(on) ? `${name}, ${(4.4 + Math.random() * 0.6).toFixed(1).replace('.', ',')} ★` : cafe}`;
-    $('offer-text').textContent = `${metres(Math.hypot(from.x - p.x, from.z - p.z))} до ${rides(on) ? 'клиента' : 'кафе'}, потом ${metres(way)}: ${to.street}`;
+    $('offer-text').textContent = `${metres(Math.hypot(from.x - p.x, from.z - p.z))} до ${on === 'food' ? 'кафе' : 'клиента'}, потом ${metres(way)}: ${to.street}`;
     $('offer-bar').getAnimations().forEach((a) => a.cancel());
     $('offer-bar').animate([{ scale: '1 1' }, { scale: '0 1' }], { duration: OFFER * 1000, fill: 'forwards' });
     $('d-offer').hidden = false;
@@ -151,16 +154,17 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
     const o = offer;
     decline();
     send({ t: 'job', cmd: 'take', kind: o.kind, from: [o.from.x, o.from.z], to: [o.to.x, o.to.z] });
-    job = { ...o, phase: 'go', who: null };
-    const who = rides(o.kind) ? guest(o.from.curb, o.from.h) : guest(o.from.door, o.from.h, 0x127a68);
+    job = { ...o, phase: 'go', who: null, held: false, done: 0 };
+    const who = rides(o.kind) ? guest(o.from.curb, o.from.h) : o.kind === 'food' ? guest(o.from.door, o.from.h, 0x127a68) : guest(o.from.door, o.from.h);
     job.who = who;
     if (rides(o.kind)) job.name = pick(who.g ? WOMEN : MEN);
     else {
       job.client = job.name;
       job.name = o.cafe;
+      if (o.kind === 'cargo') job.name = job.client;
       board.position.set(o.from.door.x + Math.cos(o.from.h) * 1.5, floor(o.from.door.x, o.from.door.z, 0), o.from.door.z - Math.sin(o.from.h) * 1.5);
       board.rotation.y = o.from.h + 0.25;
-      board.visible = true;
+      board.visible = o.kind === 'food';
     }
     route(o.from, rides(o.kind) ? `Забрать: ${job.name}` : o.cafe);
     show();
@@ -192,6 +196,8 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
   function shift(kind) { // выйти на линию или закончить
     if (!on && !own()) return note('На тест-драйве не работают. Возьмите в гараже свою машину', 4500);
     if (!on && kind === 'tour' && offOf(car().kind) < TOUGH) return note('В горы туристов возят на внедорожнике: Рафик, Икс-пятый, Крузак, Крузак 300, Гелик или Эскала', 5500);
+    if (!on && kind === 'vip' && classOf(car().kind) !== 2) return note('На трансфер берут машину бизнес-класса: Ешка, Семёрка, Крузак, Крузак 300 или Гелик', 5000);
+    if (!on && kind === 'cargo' && !walking() && !hasLids(car().kind)) return note('Для переезда нужен багажник: возьмите другую машину', 4500);
     if (on) {
       drop(job ? 'Смена закончена, заказ отменён' : 'Смена закончена');
       decline();
@@ -199,7 +205,7 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
     } else {
       on = kind;
       next = clock + 2.5;
-      note(kind === 'tour' ? 'Ищем туристов: их везут по склону на Көк-Төбе' : kind === 'taxi' ? 'Вы на линии: ищем пассажира рядом' : 'Вы на линии: ищем заказ в кафе рядом', 4000);
+      note(kind === 'cargo' ? 'Ищем, кому помочь с переездом' : kind === 'vip' ? 'Ждём гостя: ездите плавно, чаевые хорошие' : kind === 'tour' ? 'Ищем туристов: их везут по склону на Көк-Төбе' : kind === 'taxi' ? 'Вы на линии: ищем пассажира рядом' : 'Вы на линии: ищем заказ в кафе рядом', 4000);
     }
     dress();
     sheet();
@@ -210,7 +216,7 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
   function sheet() {
     const level = classOf(car()?.kind);
     $('work-fed').textContent = well() ? 'Вы сыты: заказы на 10% дороже' : `Поешьте ${TOWN === 'almaty' ? 'в БХБ или Event Bar' : 'в клубе'}: сытому платят на 10% больше`;
-    for (const kind of ['taxi', 'food', 'tour']) {
+    for (const kind of Object.keys(KINDS)) {
       const { n, sum, stars } = stats[kind], b = $(`work-${kind}`);
       b.ariaPressed = String(on === kind);
       b.disabled = !!on && on !== kind;
@@ -233,9 +239,9 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
       title = job.phase === 'go' ? `${job.name} · ${away}` : job.phase === 'board' ? `${job.name} садится` : `${job.name} · ${away}`;
       info = job.phase === 'ride' ? '★'.repeat(comfort.stars) + '☆'.repeat(5 - comfort.stars) : job.phase === 'go' ? `Ждёт вас · ${tg(job.sum)}` : `${tg(job.sum)}`;
     } else {
-      const left = job.phase === 'ride' ? Math.round(job.hot - clock) : 0;
+      const left = job.phase === 'ride' && job.hot ? Math.round(job.hot - clock) : 0;
       title = job.phase === 'go' ? `${job.cafe} · ${away}` : `${job.client} · ${away}`;
-      info = job.phase === 'go' ? `Заберите заказ · ${tg(job.sum)}` : left > 0 ? `Горячее ещё ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Остывает!';
+      info = job.kind === 'cargo' ? `${job.phase === 'go' ? 'Погрузка' : 'Разгрузка'}: ${job.done} из ${BOXES} · ${tg(job.sum)}` : job.phase === 'go' ? `Заберите заказ · ${tg(job.sum)}` : left > 0 ? `Горячее ещё ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : 'Остывает!';
     }
     const now = title + info;
     if (now === drawn) return;
@@ -327,14 +333,25 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
         act(who, job.phase === 'ride' && away < 60 && away > 6 ? 'wave' : 'idle', dt);
         place(who);
       }
-      target(goal, t, dt);
-      button(foot && away < 2.8 ? (job.phase === 'go' ? 'Взять заказ' : 'Отдать заказ') : '');
+      if (job.kind === 'cargo') {
+        // к двери за коробкой, с коробкой к багажнику; на месте — наоборот
+        const toCar = job.held === (job.phase === 'go'), tail = beside(me, 0, fit().tail - 0.9), at = toCar ? tail : goal, by = Math.hypot(p.x - at.x, p.z - at.z);
+        target(foot ? at : goal, t, dt);
+        const near = Math.hypot(me.x - goal.x, me.z - goal.z) < 60; // машина стоит у этого дома
+        job.step = foot && near && by < (toCar ? 1.9 : 2.8) ? (job.phase === 'go' ? (toCar ? 'Положить в багажник' : 'Взять коробку') : toCar ? 'Достать коробку' : 'Отдать коробку') : '';
+        if (toCar && foot && by < 6 && near && !job.open) trunk(job.open = true);
+        button(job.step);
+      } else {
+        target(goal, t, dt);
+        button(foot && away < 2.8 ? (job.phase === 'go' ? 'Взять заказ' : 'Отдать заказ') : '');
+      }
     }
     strip();
   }
   function hand() { // кнопка у двери кафе или клиента
-    if (!job || job.kind !== 'food' || $('d-act').hidden) return;
+    if (!job || !afoot(job.kind) || $('d-act').hidden) return;
     $('d-act').hidden = true;
+    if (job.kind === 'cargo') return haul();
     if (job.phase === 'go') {
       send({ t: 'job', cmd: 'pick' });
       say('take', job.who);
@@ -358,6 +375,29 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
       wear(who, PARCEL, true);
       leaving.push(who);
       carry(false);
+      finish({});
+    }
+  }
+  function haul() { // коробка: взять, положить, достать, отдать
+    const { who } = job, load = job.phase === 'go';
+    job.held = !job.held;
+    carry(job.held);
+    sound.door();
+    if (job.held) return;
+    job.done++;
+    if (job.done < BOXES) return load && job.done === 1 ? say('box-take', who) : undefined;
+    if (load) {
+      send({ t: 'job', cmd: 'pick' });
+      trunk(job.open = false);
+      leaving.push(Object.assign(who, { till: clock + 9, path: [{ x: who.x - Math.sin(job.from.h) * 1.2, z: who.z - Math.cos(job.from.h) * 1.2 }] }));
+      job.who = guest(job.to.door, job.to.h);
+      Object.assign(job, { phase: 'ride', done: 0, client: pick(job.who.g ? WOMEN : MEN), hot: clock + hot(job.way, 'cargo') });
+      job.name = job.client;
+      route(job.to, `Везём вещи: ${job.client}`);
+    } else {
+      say(job.hot > clock ? 'box-thanks' : 'box-late', who);
+      leaving.push(Object.assign(who, { till: clock + 8, path: [{ x: who.x - Math.sin(job.to.h) * 1.2, z: who.z - Math.cos(job.to.h) * 1.2 }] }));
+      trunk(false);
       finish({});
     }
   }
@@ -394,6 +434,8 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
   $('work-taxi').onclick = () => shift('taxi');
   $('work-food').onclick = () => shift('food');
   $('work-tour').onclick = () => shift('tour');
+  $('work-cargo').onclick = () => shift('cargo');
+  $('work-vip').onclick = () => shift('vip');
   $('work-tour').hidden = !city.data.hill; // туры в горы есть там, где есть гора
   $('offer-yes').onclick = accept;
   $('offer-no').onclick = () => decline();
@@ -408,7 +450,7 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
     get job() { return job; },
     get offer() { return offer; },
     get code() { return on === 'taxi' ? 1 : on === 'food' ? 2 : 0; },
-    get loaded() { return job?.kind === 'food' && job.phase === 'ride'; },
+    get loaded() { return job?.kind === 'food' ? job.phase === 'ride' : !!job?.held; },
     stop() { // ушли в заведение
       decline();
       if (on) shift(on);

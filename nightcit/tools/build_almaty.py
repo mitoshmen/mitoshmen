@@ -12,6 +12,7 @@ import numpy as np
 import pyarrow.parquet as pq
 import shapely
 import shapely.geometry
+import shapely.affinity
 import shapely.ops
 from shapely import wkb
 from shapely.geometry import LineString, Point
@@ -84,6 +85,9 @@ for row, high, roofed in rows:
     kk = title.get('primary') or ''
     kk = LOCAL.get(kk, kk)
     ru = dict(title.get('common') or []).get('ru', '')
+    if OTHER and OTHER.get('ENGLISH'):
+        kk, ru = dict(title.get('common') or []).get('en') or ('' if re.search('[\u0600-\u06ff]', kk) else kk), ''
+        kk = re.sub(r' \((north|south|[Uu]pper [Ll]evel|[Ll]ower [Ll]evel)\)$', '', kk)
     if kk not in index:
         index[kk] = len(names)
         names.append([kk, '' if ru == kk else ru])
@@ -133,6 +137,35 @@ tree = STRtree(major)
 table = pq.read_table(SRC / 'building.parquet', columns=['geometry', 'height', 'num_floors', 'class', 'subtype', 'names'])
 houses = list(flat(shapely.from_wkb(table['geometry'].to_pylist())))
 info = table.drop(['geometry']).to_pylist()
+if OTHER and OTHER.get('PARTS'):  # башни в данных разложены на части со своей высотой: берём их вместо общего контура
+    half = pq.read_table(SRC / 'building_part.parquet', columns=['geometry', 'height', 'min_height', 'num_floors', 'building_id'])
+    ids = pq.read_table(SRC / 'building.parquet', columns=['id', 'names'])
+    title_of = dict(zip(ids['id'].to_pylist(), ids['names'].to_pylist()))
+    parts = [(g, r) for g, r in zip(flat(shapely.from_wkb(half['geometry'].to_pylist())), half.drop(['geometry']).to_pylist()) if (r['height'] or r['num_floors']) and (r['min_height'] or 0) < 12]
+    split = {r['building_id'] for g, r in parts}
+    known = {k: Point((lon - LON0) * KX, (LAT0 - lat) * KZ) for k, (lat, lon) in OTHER['LANDMARKS'].items()}
+    mine = {i: k for i, g in zip(ids['id'].to_pylist(), houses) if i in split for k, p in known.items() if g.distance(p) < 1}  # эти здания делаем в Blender: общий контур остаётся, части — для модели
+    towers = {}
+    for g, r in parts:
+        if r['building_id'] in mine:
+            k = mine[r['building_id']]
+            towers.setdefault(k, []).append((r['height'] or r['num_floors'] * 3.6, shapely.affinity.translate(g, -known[k].x, -known[k].y).buffer(0.25, join_style='mitre')))
+    stacks = {}  # здание → [[низ, верх, контур]]: стены, спрятанные внутри соседних частей, не нужны
+    for k, list_ in towers.items():
+        levels = [0, *sorted({round(h) for h, _ in list_})]
+        for low, top in zip(levels, levels[1:]):
+            whole = shapely.union_all([g for h, g in list_ if round(h) >= top]).buffer(-0.25, join_style='mitre').simplify(0.35)
+            for g in getattr(whole, 'geoms', [whole]):
+                if g.geom_type == 'Polygon' and g.area > 0.4:
+                    stacks.setdefault(k, []).append([low, top, [[round(x, 1), round(z, 1)] for x, z in list(g.exterior.coords)[:-1]]])
+    Path(__file__).with_name(f'stacks_{TOWN}.json').write_text(json.dumps(stacks, separators=(',', ':')))
+    parts = [(g, r) for g, r in parts if r['building_id'] not in mine]
+    split -= set(mine)
+    gone = {n for n, k in enumerate(ids['id'].to_pylist()) if k in split}
+    keep = [n for n in range(len(houses)) if n not in gone]
+    houses = [houses[n] for n in keep] + [g for g, _ in parts]
+    info = [info[n] for n in keep] + [{'height': r['height'], 'num_floors': r['num_floors'], 'class': None, 'subtype': None, 'names': title_of.get(r['building_id'])} for _, r in parts]
+    print('части башен', len(parts), 'вместо', len(gone))
 if OTHER:  # здание из отдельных частей — несколько домов
     houses, info = map(list, zip(*((part, row) for shape, row in zip(houses, info) for part in getattr(shape, 'geoms', [shape]))))
 # что за дом: 1 многоквартирный, 2 частный, 3 торговый или конторский, 4 школа, больница, вуз, 5 склад или гараж, 0 неизвестно
@@ -174,6 +207,8 @@ sure_tree = STRtree([g for g, _ in sure])
 def floors_near(shape, kind):
     near = sorted((abs(math.log(sure[i][0].area / shape.area)) + sure[i][0].distance(shape) / 400, sure[i][1]) for i in sure_tree.query(shape, predicate='dwithin', distance=420) if 0.4 < sure[i][0].area / shape.area < 2.5)
     x, z = shape.centroid.coords[0]
+    if OTHER and OTHER.get('LOW') and shape.area < 1100:  # кварталы вилл
+        return 2
     if near:
         return sorted(f for _, f in near[:3])[len(near[:3]) // 2]
     turn = abs(math.floor(x / 300) * 7 + math.floor(z / 300) * 13)
@@ -376,6 +411,17 @@ OUT.with_name('houses.bin').write_bytes(np.array([len(small_ones)], '<u4').tobyt
 print('в глубине кварталов', len(small_ones), 'на дороге', lost, 'байт', OUT.with_name('houses.bin').stat().st_size)
 
 
+def whole_rings(shape):
+    """Контуры без дыр: острова в море вырезаем, разрезая воду пополам."""
+    if shape.geom_type != 'Polygon':
+        return [p for g in getattr(shape, 'geoms', []) for p in whole_rings(g)]
+    if not shape.interiors or max(shapely.Polygon(r).area for r in shape.interiors) < 400:
+        return [shape]
+    x0, z0, x1, z1 = shape.bounds
+    a, b = ((x0, z0, (x0 + x1) / 2, z1), ((x0 + x1) / 2, z0, x1, z1)) if x1 - x0 > z1 - z0 else ((x0, z0, x1, (z0 + z1) / 2), (x0, (z0 + z1) / 2, x1, z1))
+    return whole_rings(shape.intersection(shapely.box(*a))) + whole_rings(shape.intersection(shapely.box(*b)))
+
+
 def areas(name, keep, tolerance=6, least=2500, reach=0):
     out = []
     for row in pq.read_table(SRC / f'{name}.parquet').to_pylist():
@@ -384,8 +430,8 @@ def areas(name, keep, tolerance=6, least=2500, reach=0):
         shape = flat(wkb.loads(row['geometry']))
         if reach and not len(tree.query(shape, predicate='dwithin', distance=reach)):
             continue
-        shape = shape.simplify(tolerance)
-        for poly in getattr(shape, 'geoms', [shape]):
+        shape = shape.intersection(shapely.box(-12000, -12000, 12000, 12000)).simplify(tolerance)
+        for poly in whole_rings(shape):
             if poly.geom_type == 'Polygon' and poly.area > least:
                 out.append(pack(poly.exterior.coords))
     return out
@@ -559,6 +605,7 @@ data = {'marks': marks, 'plates': plates, 'signals': signals, 'stops': stops, 's
         'things': things, 'fountains': fountains, 'metro': metro, **({} if OTHER else {'hill': [*TOP, HIGH, *(v for p in FOOT for v in p)]}), 'paths': paths, 'lat': LAT0, 'lon': LON0, 'names': names, 'roads': roads, 'buildings': buildings,
         'parks': areas('land_use', lambda r: r['subtype'] in ('park', 'cemetery', 'golf') or r['class'] in ('park', 'garden')),
         'water': areas('water', lambda r: True),
+        **({'sea': True} if OTHER and OTHER.get('SEA') else {}),
         'trees': green(), 'fences': lines('infrastructure', of('fence', 'wall'), 70),
         'parking': areas('infrastructure', of('parking'), 1.5, 180, 90), 'play': areas('land_use', of('playground'), 1.5, 90, 110), 'pitch': areas('land_use', of('pitch'), 1.5, 150, 110)}
 tail = f'_{TOWN}' if OTHER else ''

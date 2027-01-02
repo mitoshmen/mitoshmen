@@ -7,6 +7,7 @@ import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.j
 import { festive, now } from '../astana.js';
 import { relief } from './relief.js';
 import { air } from './season.js';
+import { town } from './towns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const pulse = { night: { value: 0 }, time: { value: 0 }, skyTone: { value: new THREE.Color(0x9fc4ee) } };
@@ -230,7 +231,7 @@ function lined(geo) {
 export async function loadStock() {
   if (shapes.size) return;
   await MeshoptSimplifier.ready;
-  for (const { scene } of await Promise.all(['street', 'yard', 'parked', 'roadside', 'services', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/${name}.glb`))))
+  for (const { scene } of await Promise.all(['street', 'yard', 'parked', 'roadside', town.abroad ? 'services_abroad' : 'services', 'details', 'jobs', 'season', 'crash', ...(festive(now()) ? ['newyear'] : [])].map((name) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`models/${name}.glb`))))
     for (const node of [...scene.children]) shapes.set(node.name, fuse(node));
   shapes.set('fence_sheet', lined(shapes.get('fence_sheet')));
 }

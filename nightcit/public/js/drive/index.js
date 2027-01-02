@@ -17,6 +17,7 @@ import { createRails } from './rails.js';
 import { pulse, shape, stockMaterial } from './stock.js';
 import { BUS, makeBus } from './bus.js';
 import { createFlat, createHill } from './hill.js';
+import { createShore } from './shore.js';
 import { createTower } from './tower.js';
 import { createTraffic } from './traffic.js';
 import { getBytes, getJson, watch } from '../patient.js';
@@ -76,6 +77,7 @@ import { BAG, armTints, avatarsReady, loadDances, makeAvatar, perform, pose, str
 import { hasLids } from './lids.js';
 import { REACH, atDoor, createWalk, doors, nearCar } from './walk.js';
 import { createJobs } from './jobs.js';
+import { createJourney } from './journey.js';
 import { createTuner } from './tuner.js';
 import { createMarket } from './market.js';
 import { createRacer } from './racer.js';
@@ -89,7 +91,7 @@ const LEAN = 0.14; // голова у подголовника: руль и щи
 const VIEWS = ['сзади', 'из салона', 'с капота', 'сверху'];
 const BOT_PLATES = Array.from({ length: 48 }, (_, i) => {
   let n = i * 7919 + 13; // номера ботов у всех игроков одинаковые
-  return randomPlate(() => ((n = (n * 48271) % 2147483647) / 2147483647), i % 6 ? SITE.code : { almaty: '05', astana: '03', shymkent: '13', taraz: '02', turkistan: '17' }[TOWN]).text;
+  return randomPlate(() => ((n = (n * 48271) % 2147483647) / 2147483647), i % 6 ? SITE.code : { almaty: '05', astana: '03', shymkent: '13', taraz: '02', turkistan: '17', dubai: '01' }[TOWN]).text;
 });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -255,7 +257,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   }
   climate.turned = seasonTurned;
 
-  let hill = null, tower = null, tyres = null, model = null; // model — объёмная карта города
+  let shore = null, hill = null, tower = null, tyres = null, model = null; // model — объёмная карта города
   const mirrors = createMirrors(renderer, scene);
   const lens = createLens(renderer, touch ? 2 : 4);
   // кадр: своя машина для объектива неподвижна, соседние — со своей скоростью
@@ -281,6 +283,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   }
   function scenery() {
     hill = tower ? createHill(scene, city, streets.snow, tower) : createFlat();
+    if (SITE.warm) shore ??= createShore(scene, city); // море и зелёные парки
     city.ground = hill.ground; // патруль тоже знает, где склон
   }
 
@@ -755,7 +758,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
         });
       }
       jobs ??= createJobs({
-        scene, city, car: () => me, fit: () => FIT[me.kind], hill, own: () => market.mine(me.kind), here, walking: () => walk.on, man: self, floor, guide, who, send, note, sound, voice, paid, limit: () => limit, warm: () => climate.warm,
+        scene, city, car: () => me, fit: () => FIT[me.kind], hill, own: () => market.mine(me.kind), here, walking: () => walk.on, man: self, floor, guide, who, send, note, sound, voice, paid, limit: () => limit, warm: () => climate.warm, trunk: (open) => rescue?.mask & 256 ? open || rescue.lid('boot', false) : open && rescue?.lid('boot', true),
       });
       crew ??= createCrew({
         scene, me: () => me, rig: () => rig, person, fx, sound, wreck: () => wreck, put: (spot) => (putCar(spot), (chase = null)),
@@ -850,7 +853,8 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     setCar();
     send({ t: 'dents', list: service.care.dents });
     if (!keep) {
-      park(VENUES.find((v) => v.id === 'hall'));
+      if (SITE.start) teleport(...SITE.start);
+      else park(VENUES.find((v) => v.id === 'hall'));
       note(`Это ${SITE.title}. Клуб, кино, библиотека, игры и каток есть на карте: выберите и езжайте по маршруту`, 8000);
     }
     else {
@@ -1133,7 +1137,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     });
     model.open();
   };
-  $('d-work').onclick = () => toggle('work') && jobs.sheet();
+  $('d-work').onclick = () => toggle('work') && (jobs.sheet(), journey.sheet());
   $('work-tune').onclick = () => {
     toggle('work', false);
     tuner.show();
@@ -1235,6 +1239,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     $('d-flash').animate([{ opacity: 0.85 }, { opacity: 0 }], 420);
   };
 
+  const journey = createJourney({ who, send, note, sound, ready: () => !police.units.length && !jobs?.busy && !racer?.on && !hauler?.on, close: () => toggle('work', false) });
   // ---------- гараж ----------
   const market = createMarket({
     who, send, note, sound, choice, start,
@@ -2083,7 +2088,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     for (const { car } of drivers.values()) if (closeTo(car.root.position)) solid.push({ x: car.root.position.x, z: car.root.position.z, y: car.root.position.y, h: car.root.rotation.y, box: box(car.kind) });
     for (const u of police.units) if (closeTo(u)) solid.push({ x: u.x, z: u.z, y: u.y, h: u.heading, box: box(u.kind) });
     if (rails && !ride) for (const { bodies } of rails.trams) for (const b of bodies) if (closeTo(b)) solid.push({ ...b, y: 0, box: TRAMBOX });
-    const done = ride ? roll(dt) : walk.update(Math.min(dt, 0.1), t, input, me, FIT[me.kind], { push: barrier, posts: posts(p.x, p.z, p.y), cars: solid, floor });
+    const done = ride ? roll(dt) : walk.update(Math.min(dt, 0.1), t, input, me, FIT[me.kind], { push: barrier, posts: posts(p.x, p.z, p.y), cars: solid, floor, sea: city.sea });
     swing();
     if (done === 'in') {
       seated();
@@ -2197,6 +2202,10 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       if (Math.abs(off) < 0.22) me.heading += off * Math.min(1, dt * 1.6);
     }
     me.struck = null;
+    if (city.sea(me.x, me.z) && !city.sea(before.x, before.z)) { // берег: дальше вода
+      Object.assign(me, { x: before.x, z: before.z, speed: me.speed * -0.2 });
+      if (t - stuckAt > 12) stuckAt = t, note('Дальше вода');
+    }
     // стена дома: скользим вдоль неё
     let hit = slide(me, [[fitted.x, fitted.nose], [0, fitted.nose], [-fitted.x, fitted.nose], [fitted.x, 0], [-fitted.x, 0], [fitted.x, fitted.tail], [0, fitted.tail], [-fitted.x, fitted.tail]], me.y < -2 ? () => null : (x, z) => city.push(x, z) ?? rails?.push(x, z));
     // перила эстакады и стенка насыпи
@@ -2255,6 +2264,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     me.y += ((front + rear) / 2 - me.y) * Math.min(1, dt * 14);
     climb += (Math.atan2(front - rear, 2.8) - climb) * Math.min(1, dt * 10);
     fx.floor(me.y);
+    shore?.frame(t);
     bump(t);
 
     // поворотник гаснет сам, когда поворот закончен
@@ -2527,7 +2537,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       const a = whose === id() ? walk.on && man : drivers.get(whose)?.man;
       if (a) perform(a, name);
     },
-    money, paid, plated, fined, job: (m) => jobs?.answer(m), traded: (m) => market.answer(m), tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m),
+    money, paid, plated, fined, job: (m) => jobs?.answer(m), traded: (m) => journey.answer(m) || market.answer(m), grown: () => journey.changed(), saluted: () => { party?.play(40); sky2?.year(now(), camera.position); }, tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m),
     serviced: (m) => service?.answer(m),
     rope: (m) => rescue?.rope(m),
     weather: (m) => m && climate.heard(m),

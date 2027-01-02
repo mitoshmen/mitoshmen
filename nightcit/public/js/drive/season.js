@@ -1,6 +1,7 @@
 // Время года и сырость для всех материалов города. Одни и те же значения читают земля, дороги, крыши, вещи и горы: меняем их в одном месте.
 import * as THREE from 'three';
 import { relief } from './relief.js';
+import { town } from './towns.js';
 
 const rgb = (r, g, b) => new THREE.Color(r, g, b);
 const blank = new THREE.DataTexture(new Uint8Array([140, 128, 0, 255]), 1, 1);
@@ -17,13 +18,14 @@ export const air = {
 };
 // трава, опавшее (осенью листья, весной лепестки) и склоны гор
 const LOOK = {
+  desert: { a: [0.5, 0.385, 0.25], b: [0.7, 0.565, 0.395], leafA: [0.3, 0.24, 0.13], leafB: [0.36, 0.28, 0.16], fallen: 0.05, line: 95, woodA: [0.035, 0.085, 0.04], woodB: [0.12, 0.19, 0.08] }, // Дубай: песок
   winter: { a: [0.17, 0.14, 0.095], b: [0.3, 0.27, 0.16], leafA: [0.3, 0.2, 0.1], leafB: [0.25, 0.14, 0.07], fallen: 0.25, line: 0, woodA: [0.075, 0.105, 0.115], woodB: [0.2, 0.24, 0.29] },
   spring: { a: [0.095, 0.15, 0.052], b: [0.165, 0.205, 0.085], leafA: [0.8, 0.52, 0.58], leafB: [0.82, 0.72, 0.72], fallen: 0.35, line: 45, woodA: [0.045, 0.1, 0.045], woodB: [0.13, 0.22, 0.09] },
   summer: { a: [0.078, 0.118, 0.044], b: [0.19, 0.182, 0.092], leafA: [0.2, 0.2, 0.06], leafB: [0.26, 0.2, 0.08], fallen: 0.08, line: 95, woodA: [0.035, 0.085, 0.04], woodB: [0.12, 0.19, 0.08] },
   autumn: { a: [0.135, 0.13, 0.058], b: [0.225, 0.185, 0.095], leafA: [0.62, 0.34, 0.045], leafB: [0.44, 0.13, 0.03], fallen: 1, line: 35, woodA: [0.085, 0.075, 0.038], woodB: [0.27, 0.2, 0.11] },
 };
 export function dressSeason(season) {
-  const v = LOOK[season];
+  const v = LOOK[town.warm ? 'desert' : season];
   air.uGrassA.value.setRGB(...v.a);
   air.uGrassB.value.setRGB(...v.b);
   air.uLeafA.value.setRGB(...v.leafA);

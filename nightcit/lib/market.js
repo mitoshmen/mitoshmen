@@ -1,6 +1,6 @@
 // Рынок: объявления игроков, срочный выкуп и аукцион. Правила и цены — public/js/bazaar.js.
 // Вещь остаётся у продавца, пока её не купят; вышел из игры — объявление снято.
-import { collect, income, refund, tg } from '../public/js/money.js';
+import { bizWith, collect, income, refund, tg } from '../public/js/money.js';
 import { AUCTION, LOT_PLATES, NAMES, OWN, TYPES, fair, has, local, quick, step, worth } from '../public/js/bazaar.js';
 import { SPOTS, furnishedAt } from '../public/js/flat/rules.js';
 import { parsePlate, platePrice } from '../public/js/drive/plates.js';
@@ -36,8 +36,7 @@ export class Market {
     else if (type === 'home') p.flat = { ...p.flat, jk: -1, n: 0 };
     else {
       if (income(p.biz, now)) collect(p, now); // касса остаётся прежнему хозяину
-      const mask = p.biz[0] & ~(1 << what);
-      p.biz = mask ? [mask, now] : [0, 0];
+      p.biz = bizWith(p.biz, p.biz[0] & ~(1 << what), now);
     }
   }
   // можно ли этому игроку такая вещь
@@ -52,7 +51,7 @@ export class Market {
       p.flat = furnishedAt(p.flat, what, n);
     } else {
       if (income(p.biz, now)) collect(p, now);
-      p.biz = [p.biz[0] | (1 << what), now];
+      p.biz = bizWith(p.biz, p.biz[0] | (1 << what), now);
     }
   }
   // прежнее жильё уходит в зачёт по цене срочного выкупа, но денег сверх цены не дают

@@ -313,6 +313,7 @@
 </section>
 <section id="work" class="sheet" aria-label="Дела" hidden>
   <header><h2>Чем заняться</h2><button id="work-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="path"></div>
   <p id="work-fed"></p>
   <details id="work-guide"><summary>Как устроены деньги</summary>
     <ol>
@@ -329,10 +330,14 @@
     <button id="work-taxi" type="button" aria-pressed="false"><img src="img/work/taxi.webp" alt="" width="480" height="270"><b>Такси</b><small></small><span>Выйти на линию</span></button>
     <button id="work-food" type="button" aria-pressed="false"><img src="img/work/food.webp" alt="" width="480" height="270"><b>Доставка</b><small></small><span>Выйти на линию</span></button>
     <button id="work-tour" type="button" aria-pressed="false"><img src="img/work/tour.webp" alt="" width="480" height="270"><b>Тур в горы</b><small></small><span>Выйти на линию</span></button>
+    <button id="work-cargo" type="button" aria-pressed="false"><img src="img/work/cargo.webp" alt="" width="480" height="270"><b>Переезд</b><small></small><span>Выйти на линию</span></button>
+    <button id="work-vip" type="button" aria-pressed="false"><img src="img/work/vip.webp" alt="" width="480" height="270"><b>Трансфер</b><small></small><span>Выйти на линию</span></button>
     <button id="work-biz" type="button"><img src="img/work/biz.webp" alt="" width="480" height="270"><b>Свой бизнес</b><small>Киоск, мойка, дөнерная, СТО, гостиница. Доход копится сам</small><span>Открыть</span></button>
     <button id="work-tune" type="button"><img src="img/work/tune.webp" alt="" width="480" height="270"><b>Тюнинг</b><small>Диски, неон, выхлоп, плёнка. Примерить можно бесплатно</small><span>Открыть</span></button>
     <button id="work-flat" type="button"><img src="img/work/flat.webp" alt="" width="480" height="270"><b>Квартира или дом</b><small>От 250 000 ₸ сразу или в ипотеку. Обставить, позвать гостей</small><span>Открыть</span></button>
     <button id="work-race" type="button"><img src="img/work/race.webp" alt="" width="480" height="270"><b>Гонки</b><small>Призы до 6 000 ₸: четверть мили, круг, дрифт. С друзьями или с ботами</small><span>Выбрать</span></button>
+    <button id="work-fly" type="button"><img src="img/work/fly.webp" alt="" width="480" height="270"><b>Полёт</b><small></small><span>Лететь</span></button>
+    <button id="work-salute" type="button"><img src="img/work/salute.webp" alt="" width="480" height="270"><b>Салют городу</b><small></small><span>Подарить</span></button>
   </div>
 </section>
 <section id="weather" class="sheet" aria-label="Погода" hidden>
@@ -375,6 +380,7 @@
   <button id="fit-buy" type="button" hidden></button>
 </section>
 <section id="lesson" aria-label="Занятие" hidden><button id="lesson-close" type="button" aria-label="Закрыть">✕</button><i id="lesson-heart" hidden></i><b id="lesson-title"></b><p id="lesson-text" role="status"></p><div id="lesson-row"></div></section>
+<div id="flight" role="status" hidden><b id="flight-where"></b><span id="flight-text"></span></div>
 <div id="metro-load" role="status" hidden><b id="metro-where"></b><span>Спускаемся на эскалаторе…</span></div>
 <div id="flat-load" role="status" hidden><b id="flat-where"></b><span>Поднимаемся на лифте…</span></div>
 <section id="races" class="sheet" aria-label="Гонки" hidden>

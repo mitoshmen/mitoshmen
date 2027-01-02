@@ -17,7 +17,7 @@ import { roofed } from './sink.js';
 import { sifter } from './sift.js';
 import { addShape, bake, fuse, dimmed, loadStock, pairOf, plainOf, deepOf, pulse, shape, stockMaterial, stockMany } from './stock.js';
 import { facadeMaterial, facadeTexture, footMaterial, light, raise } from './houses.js';
-import { HOMES, WIDE } from './places.js';
+import { GIANTS, HOMES, WIDE } from './places.js';
 import { asphaltMaterial, boreMaterial, paintMaterial } from './asphalt.js';
 import { createBlocks } from './blocks.js';
 import { LINE, STOP, createLines } from './lines.js';
@@ -118,10 +118,25 @@ const ANNEX = /^(esentai_[bc]|mega_(zebra|box)|expo_c[1-4]|abu_dhabi_[bc]|(emera
 // известные здания (tools/build_landmarks.py): каждое в своём файле и грузится, когда к нему подъезжают
 function landmarks(scene, city, ready) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), stuff = new Map(), square = createSquares(city); // stuff — материалы, общие для всех зданий
-  const dress = (file) => file.traverse((o) => {
+  // великана дымка не прячет совсем: издалека он бледный, но виден, а низ тонет
+  const loom = (m) => {
+    const was = m.onBeforeCompile, key = m.customProgramCacheKey.call(m);
+    m.customProgramCacheKey = () => `${key}|giant`;
+    m.onBeforeCompile = (shader, renderer) => {
+      was.call(m, shader, renderer);
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vLoom;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLoom = smoothstep(30.0, 170.0, (modelMatrix * vec4(position, 1.0)).y);');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLoom;').replace('#include <fog_fragment>', '#ifdef USE_FOG\ngl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, mix(smoothstep(fogNear, fogFar, vFogDepth), 0.86 * smoothstep(fogNear, fogFar * 9.0, vFogDepth), vLoom) * (fogFar < 130.0 ? 1.3 : 1.0));\n#endif');
+    };
+  };
+  const dress = (file, giant) => file.traverse((o) => {
     if (!o.isMesh) return;
-    if (stuff.has(o.material.name)) o.material = stuff.get(o.material.name);
-    else stuff.set(o.material.name, o.material);
+    const key = `${giant ? 'giant ' : ''}${o.material.name}`, fresh = !stuff.has(key);
+    if (fresh) stuff.set(key, o.material);
+    else o.material = stuff.get(key);
+    paint(o);
+    if (fresh && giant) loom(o.material);
+  });
+  const paint = (o) => {
     const m = o.material;
     o.receiveShadow = true;
     o.castShadow = !/^lm_(window|shop|lamp)$/.test(m.name); // окна лежат на стенах: тень дают сами стены
@@ -156,7 +171,7 @@ float cloud(vec2 p) {
 }`)
         .replace('#include <emissivemap_fragment>', { stone: STONE, shop: SHOP, glass: GLASS, window: FRAME + GLASS }[kind]);
     };
-  });
+  };
   const all = city.data.marks.map(([name, x, z]) => ({ name, x, z, holder: null, state: 'far', tries: 0, again: 0 }));
   const better = new Set(city.data.blocks?.instead), blocks = city.data.blocks && createBlocks(scene, city.data.blocks.at, ready); // better — здание берём из almaty-3d, от нас только площадь вокруг
   const bring = async (m) => {
@@ -165,10 +180,10 @@ float cloud(vec2 p) {
       const file = better.has(m.name) ? null : (await loader.loadAsync(`models/landmarks/${m.name}.glb`)).scene;
       m.holder = new THREE.Group();
       if (file) {
-        dress(file);
+        dress(file, m.name in GIANTS);
         m.holder.add(file);
       }
-      if (!(m.name in HOMES) && !ANNEX.test(m.name)) m.holder.add(square(m.name, m.x, m.z)); // у жилых комплексов вокруг дворы с карты, а не площадь
+      if (!(m.name in HOMES) && !ANNEX.test(m.name)) m.holder.add((m.ground = square(m.name, m.x, m.z))); // у жилых комплексов вокруг дворы с карты, а не площадь
       m.holder.position.set(m.x, 0, m.z);
       m.holder.updateMatrixWorld();
       m.holder.traverse((o) => (o.matrixAutoUpdate = false));
@@ -184,8 +199,11 @@ float cloud(vec2 p) {
     blocks?.(x, z, far, rich);
     for (const m of all) {
       const away = Math.hypot(m.x - x, m.z - z) - (WIDE[m.name] ?? 0);
-      if (m.holder) m.holder.visible = away < far + 160;
-      else if (m.state === 'far' && away < far + 420 && performance.now() > m.again) bring(m);
+      const most = Math.max(far, (GIANTS[m.name] ?? 0) * (rich > 0.3 ? 1 : 0.5));
+      if (m.holder) {
+        m.holder.visible = away < most + 160;
+        if (m.ground) m.ground.visible = away < far + 160;
+      } else if (m.state === 'far' && away < most + 420 && performance.now() > m.again) bring(m);
     }
   };
 }

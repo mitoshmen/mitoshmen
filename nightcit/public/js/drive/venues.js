@@ -104,6 +104,24 @@ const PLOTS = {
       station({ id: 'azs6', street: 'улица Сары жылга', x: 2083.7, z: 2541.2, h: -0.474 }),
     ],
   },
+  dubai: {
+    venues: sited([
+      { id: 'club', model: 'nightclub', img: 'nightclub', title: 'Ночной клуб', about: 'Al Badaa Street: танцпол, бар, VIP', x: 584.5, z: -1415.1, h: -2.128 },
+      { id: 'hall', x: -2888.6, z: 874.8, h: -2.02 },
+      { id: 'library', x: 1929.2, z: -2240.4, h: -0.568 },
+      { id: 'cinema', x: 536.5, z: 493.1, h: -0.651 },
+      { id: 'games', x: -297.1, z: -1719.7, h: -2.126 },
+      { id: 'park', x: -913.7, z: 260.6, h: 2.457 },
+    ]),
+    stations: [
+      station({ id: 'azs1', street: 'Marasi Drive', x: 387.8, z: 791, h: -3.101 }),
+      station({ id: 'azs2', street: 'Umm Al Sheif Street', x: -4091.2, z: 2632.9, h: 2.541 }),
+      station({ id: 'azs3', street: 'Zabeel Street', x: 3478.2, z: -3512.7, h: -2.099 }),
+      station({ id: 'azs4', street: 'Creek Boulevard', x: 4133.9, z: 1714.1, h: 0.026 }),
+      station({ id: 'azs5', street: 'Al Beteel Street', x: -5955.5, z: 4626, h: 0.909 }),
+      station({ id: 'azs6', street: '77b Street', x: -1321.9, z: -1993, h: 2.66 }),
+    ],
+  },
 };
 export const plotsOf = (town) => PLOTS[town] ?? PLOTS.almaty;
 export const { venues: VENUES, stations: STATIONS } = plotsOf(TOWN);

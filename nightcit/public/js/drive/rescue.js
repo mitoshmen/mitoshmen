@@ -165,6 +165,7 @@ export function createRescue({ me, rig, fit, walk, service, hauler, city, who, s
       const which = walk.mode === 'foot' ? side() : '';
       if (!which) return show('');
       const open = isOpen(which), act = [`${open ? 'Закрыть' : 'Открыть'} ${which === 'hood' ? 'капот' : 'багажник'}`, () => lid(which), open];
+      if (which === 'boot' && !$('d-act').hidden) return show(''); // переезд сам открывает и закрывает багажник
       if (which === 'boot') return show(open ? `В багажнике: ${kits() ? `ремкомплект${kits() > 1 ? ` ×${kits()}` : ''}, ` : ''}трос, сумка` : 'Багажник', [act]);
       const hurt = service.care.harm > 0.3;
       return show(!hurt ? 'Капот' : dead ? 'Мотор сломан' : 'Мотор побит', open && hurt ? (kits() ? [['Поставить ремкомплект', () => order('patch')], act] : [['Ремкомплекта нет', () => note('Ремкомплекты продают на АЗС и СТО. Без него — буксир', 4000), true], act]) : [act]);

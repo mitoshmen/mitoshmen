@@ -11,8 +11,10 @@ export function createClimate({ settings, now, thunder }) {
   let heard = null, wish = null, sky = null, flash = 0, next = 6, shown = '', moving = true, turned = null;
   // что должно быть сейчас: выбор игрока, иначе как на улице
   function want() {
-    const date = now(), real = heard ?? { ...invent(date), season: seasonOf(date), real: false };
-    const season = SEASON ?? real.season;
+    const date = now(), fresh = town.warm ? { kind: 'clear', temp: 26, real: false, ...heard, season: 'summer' } : null; // там всегда тепло
+    if (fresh) fresh.kind = suit(fresh.kind, 'summer');
+    const real = fresh ?? heard ?? { ...invent(date), season: seasonOf(date), real: false };
+    const season = town.warm ? 'summer' : SEASON ?? real.season;
     const own = settings.weather !== 'auto', kind = own ? suit(settings.weather, season) : season === real.season ? real.kind : suit(real.kind, season);
     return { season, kind, temp: !own && season === real.season ? real.temp : usual(season, kind, dateIn(season, date)), real: !own && season === real.season && !!real.real };
   }

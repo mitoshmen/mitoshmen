@@ -47,6 +47,11 @@ const TRACKS = {
     { id: 'ring', via: [{ x: 536, z: -671 }, { x: 572, z: -826 }, { x: -389, z: -733 }] },
     { id: 'drift', via: [{ x: -428, z: -1122 }, { x: -552, z: -858 }, { x: 37, z: -1108 }] },
   ],
+  dubai: () => [
+    { id: 'mile', length: 402, via: [on('Sheikh Zayed Road', 300, -700), on('Sheikh Zayed Road', 1200, -1700)] },
+    { id: 'ring', via: [{ x: 612, z: 343 }, { x: 941, z: 483 }, { x: 1875, z: -248 }] }, // бульвар вокруг Бурдж-Халифы
+    { id: 'drift', via: [{ x: 1936, z: -2143 }, { x: 1840, z: -2002 }, { x: 1581, z: -1814 }] },
+  ],
 }[TOWN]();
 
 function trace(via, closed) {

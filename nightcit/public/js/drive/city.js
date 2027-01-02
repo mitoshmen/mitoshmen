@@ -284,6 +284,8 @@ export function createCity(data, venues = [...VENUES, ...STATIONS], small = null
     for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) on = !on;
     return on;
   });
+  // море: туда не заехать и не зайти. В наших городах вода подо льдом и снегом
+  const sea = (x, z) => !!data.sea && swim(x, z) && roadAt(x, z).gap > 1;
   // клетка без дорог и домов тоже нужна: на ней растёт парк или роща, а не голый снег
   for (const k of [...tiles.keys()]) {
     const [i, j] = k.split(',').map(Number);
@@ -295,7 +297,7 @@ export function createCity(data, venues = [...VENUES, ...STATIONS], small = null
     if (home) home.civic = true;
   }
 
-  const city = { swim, hoards, tile, tileAt: (x, z) => tiles.get(key(cell(x), cell(z))), data, names, roads, segments, venues, transit, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water };
+  const city = { swim, sea, hoards, tile, tileAt: (x, z) => tiles.get(key(cell(x), cell(z))), data, names, roads, segments, venues, transit, claimed, around, roadAt, blocked, houseAt, push, paved: pavedAt, place, parks: data.parks.map(unpack), water };
   city.joints = createJoints(city);
   city.decks = createDecks(city);
   // переход под мостом на плоской карте мог попасть на сам мост: оттуда его убираем

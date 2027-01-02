@@ -1,6 +1,7 @@
 // Деревья: картинки из Blender (tools/render_trees.py), всегда повёрнутые к водителю. Два треугольника на дерево, поэтому их могут быть тысячи.
 import * as THREE from 'three';
 import { relief } from './relief.js';
+import { town } from './towns.js';
 
 // столбец и ряд на листе, высота кадра в метрах (ширина — две трети)
 const KINDS = { elm: [0, 0, 11.5], ash: [1, 0, 10.5], poplar: [2, 0, 15.5], birch: [3, 0, 11], spruce: [0, 1, 12], silver: [1, 1, 8.8], pine: [2, 1, 10.5], hedge: [3, 1, 3.6] };
@@ -15,6 +16,7 @@ function half(map) {
   return new THREE.CanvasTexture(c);
 }
 async function book(season) {
+  if (town.warm) season = 'palms'; // пальмы круглый год
   if (!books.has(season)) books.set(season, new THREE.TextureLoader().loadAsync(`img/almaty/trees${season === 'winter' ? '' : `_${season}`}.webp`).then((map) => Object.assign(slim ? half(map) : map, { colorSpace: THREE.SRGBColorSpace, anisotropy: slim ? 1 : 4 }), (e) => { books.delete(season); throw e; }));
   return books.get(season);
 }

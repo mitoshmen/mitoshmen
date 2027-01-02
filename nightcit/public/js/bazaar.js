@@ -43,7 +43,7 @@ export function local(town, now) {
   };
   add('car', 12, Object.keys(GARAGE).filter((k) => priceOfCar(k)), CARS, 0.74, 1.02);
   add('home', 4, HOMES.map((h, i) => (h.town === town ? i : -1)).filter((i) => i >= 0), HOUSES, 0.88, 1.04);
-  add('biz', 2, BUSINESS.map((_, i) => i), SHOPS, 0.84, 1);
+  add('biz', 2, BUSINESS.map((b, i) => (b.town ? -1 : i)).filter((i) => i >= 0), SHOPS, 0.84, 1);
   return out;
 }
 

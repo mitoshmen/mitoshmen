@@ -59,6 +59,7 @@ export function pace(p, want, dt, world) {
   // стена не пускает дальше шага: в углу не выкидывает через весь дом
   const dx = p.x - from.x, dz = p.z - from.z, far = Math.hypot(dx, dz), most = Math.max(RUN * dt * 2.5, 0.35);
   if (far > most) [p.x, p.z] = [from.x + (dx / far) * most, from.z + (dz / far) * most];
+  if (world.sea?.(p.x, p.z)) [p.x, p.z] = [from.x, from.z]; // в море не заходим
   const vx = (p.x - from.x) / dt, vz = (p.z - from.z) / dt;
   p.speed = Math.min(Math.hypot(vx, vz), Math.hypot(p.vx, p.vz));
   if (Math.hypot(p.vx, p.vz) > 0.3 && Math.hypot(want.x, want.z) > 0.1) p.heading += wrap(Math.atan2(p.vx, p.vz) - p.heading) * Math.min(1, dt * 11);

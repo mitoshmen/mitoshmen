@@ -1,5 +1,5 @@
 // Игроки онлайн: кто сейчас в городе, как к нему приехать и как позвать друга.
-import { TOWN, TOWNS, moveTo, town } from './towns.js';
+import { TOWN, TOWNS, moveTo, near, town } from './towns.js';
 
 const $ = (id) => document.getElementById(id);
 const make = (tag, props = {}, ...kids) => {
@@ -20,9 +20,10 @@ export function createFriends({ me, players, plate, cars, note, jump, route, sea
   const spot = ({ drive: d }) => (d?.f ? { x: d.f[0], z: d.f[1] } : d);
   function row(p) {
     const there = p.drive && (p.town ?? 'almaty') !== TOWN ? p.town ?? 'almaty' : null; // едет по другому городу
-    if (there) return make('li', {}, make('div', {}, make('b', { textContent: p.name }), make('small', { textContent: `Катается ${TOWNS[there].round}` })), make('button', { type: 'button', textContent: `В ${TOWNS[there].title === 'Астана' ? 'Астану' : TOWNS[there].title}`, onclick: () => moveTo(there) }));
+    if (there && !near().some(([id]) => id === there)) return make('li', {}, make('div', {}, make('b', { textContent: p.name }), make('small', { textContent: `${p.rank} · катается ${TOWNS[there].round}, туда летают из «Дел»` })));
+    if (there) return make('li', {}, make('div', {}, make('b', { textContent: p.name }), make('small', { textContent: `${p.rank} · катается ${TOWNS[there].round}` })), make('button', { type: 'button', textContent: `В ${TOWNS[there].title === 'Астана' ? 'Астану' : TOWNS[there].title}`, onclick: () => moveTo(there) }));
     const at = spot(p), away = at && Math.hypot(at.x - me().x, at.z - me().z);
-    const info = at ? `${p.drive.f ? 'Гуляет пешком' : cars[p.drive.car]?.title ?? 'Машина'} · ${far(away)}` : 'Сейчас не за рулём';
+    const info = at ? `${p.rank} · ${p.drive.f ? 'гуляет пешком' : cars[p.drive.car]?.title ?? 'Машина'} · ${far(away)}` : `${p.rank} · сейчас не за рулём`;
     const li = make('li', {}, make('div', {}, make('b', { textContent: p.name }), make('small', { textContent: info })));
     if (p.drive) li.append(
       make('button', { type: 'button', textContent: 'Маршрут', onclick: () => route({ ...spot(p), title: p.name, about: 'Где сейчас ваш друг' }) }),

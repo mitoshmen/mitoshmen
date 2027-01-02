@@ -6,6 +6,7 @@ import { label } from './world.js';
 import { dress } from './textures.js';
 import { ITEMS, has } from './wardrobe.js';
 import { DANCE_FOR, ownDance } from './dances.js';
+import { gripBox } from './grip.js';
 
 // Порядок значений совпадает с LOOK в wardrobe.js
 const HAIR = [0x1a120e, 0x4a2c1a, 0x8a5a2b, 0xc9a35b, 0x8d8d92];
@@ -36,6 +37,7 @@ export const avatarsReady = () => models.length === 2;
 export async function loadModels() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const files = await Promise.all(['male', 'female'].map((g) => loader.loadAsync(`models/${g}.glb`)));
+  files.forEach(gripBox);
   models.push(...files);
 }
 

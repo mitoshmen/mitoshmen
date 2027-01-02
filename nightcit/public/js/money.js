@@ -88,30 +88,66 @@ export const BUSINESS = [
   { id: 'doner', title: 'Дөнерная', price: 450_000, hour: 8_000, text: 'Работает до утра' },
   { id: 'sto', title: 'СТО', price: 900_000, hour: 15_000, text: 'После ДТП едут сюда' },
   { id: 'otel', title: 'Гостиница в горах', price: 3_000_000, hour: 45_000, text: 'Туристы круглый год' },
+  { id: 'dubai', title: 'Ресторан в Дубае', price: 5_000_000, hour: 80_000, text: 'Қазақша ас у фонтанов', town: 'dubai' }, // покупают только там
 ];
 const HOUR = 3600e3, DAY = 24;
-// biz = [маска купленного, когда забирали в последний раз]
-export function cleanBiz(b) {
-  const mask = Number.isInteger(b?.[0]) ? b[0] & ((1 << BUSINESS.length) - 1) : 0, at = Math.floor(b?.[1]);
-  return mask && Number.isFinite(at) ? [mask, at] : [0, 0];
+// бизнес растёт: доход и цена каждой ступени — доля от начальных
+export const GROW = [{ title: 'Открыт', hour: 1 }, { title: 'Ремонт и вывеска', hour: 1.7, price: 0.7 }, { title: 'Сеть точек', hour: 2.6, price: 1.2 }];
+export const BOSS = { price: 400_000, hours: 72 }; // управляющий: касса копится трое суток вместо одних
+const BOSSED = 1 << 28;
+export const levelOf = (biz, i) => ((biz[2] ?? 0) >> (2 * i)) & 3;
+export const bossed = (biz) => !!((biz[2] ?? 0) & BOSSED);
+export const growPrice = (biz, i) => Math.round(BUSINESS[i].price * (GROW[levelOf(biz, i) + 1]?.price ?? 0));
+export const hourOf = (biz, i) => Math.round(BUSINESS[i].hour * GROW[levelOf(biz, i)].hour);
+// собрать запись заново: купили, продали или развили. Без бизнесов и управляющего она пустая
+export function bizWith(biz, mask, at, grown = biz[2] ?? 0) {
+  const lv = BUSINESS.reduce((sum, _, i) => sum | (mask >> i & 1 ? Math.min(2, (grown >> (2 * i)) & 3) << (2 * i) : 0), grown & BOSSED);
+  return mask ? (lv ? [mask, at, lv] : [mask, at]) : lv ? [0, 0, lv] : [0, 0];
 }
-export const perHour = ([mask]) => BUSINESS.reduce((sum, b, i) => sum + (mask >> i & 1 ? b.hour : 0), 0);
-export const income = (biz, now) => Math.floor(perHour(biz) * Math.max(0, Math.min(DAY, (now - biz[1]) / HOUR)));
+// biz = [маска купленного, когда забирали в последний раз, ступени по два бита и управляющий]
+export function cleanBiz(b) {
+  const mask = Number.isInteger(b?.[0]) ? b[0] & ((1 << BUSINESS.length) - 1) : 0, at = Math.floor(b?.[1]), lv = Number.isInteger(b?.[2]) && b[2] > 0 ? b[2] : 0;
+  return mask && !Number.isFinite(at) ? [0, 0] : bizWith([0, 0], mask, at, lv);
+}
+export const perHour = (biz) => BUSINESS.reduce((sum, _, i) => sum + (biz[0] >> i & 1 ? hourOf(biz, i) : 0), 0);
+export const fillTime = (biz) => (bossed(biz) ? BOSS.hours : DAY);
+export const income = (biz, now) => Math.floor(perHour(biz) * Math.max(0, Math.min(fillTime(biz), (now - biz[1]) / HOUR)));
 export function collect(p, now) {
   const sum = income(p.biz, now);
   if (!sum) return { error: 'Касса пока пустая' };
-  p.biz = [p.biz[0], now];
+  p.biz = bizWith(p.biz, p.biz[0], now);
   return { sum, ...earn(p, sum) };
 }
+const pour = (p, now) => income(p.biz, now) && collect(p, now); // накопленное не пропадает
 export function buyBiz(p, i, now) {
   const b = Number.isInteger(i) ? BUSINESS[i] : null;
   if (!b) return { error: 'Такого бизнеса нет' };
   if (p.biz[0] >> i & 1) return { error: 'Это уже ваше' };
+  if (b.town && p.town !== b.town) return { error: 'Этот бизнес открывают на месте: слетайте туда' };
   if (p.coins < b.price) return lack(b.price, p.coins);
-  if (income(p.biz, now)) collect(p, now); // накопленное не пропадает
+  pour(p, now);
   p.coins -= b.price;
-  p.biz = [p.biz[0] | (1 << i), now];
+  p.biz = bizWith(p.biz, p.biz[0] | (1 << i), now);
   return { price: b.price };
+}
+export function growBiz(p, i, now) {
+  if (!Number.isInteger(i) || !(p.biz[0] >> i & 1)) return { error: 'Сначала купите этот бизнес' };
+  const level = levelOf(p.biz, i), price = growPrice(p.biz, i);
+  if (!GROW[level + 1]) return { error: 'Расти дальше некуда' };
+  if (p.coins < price) return lack(price, p.coins);
+  pour(p, now);
+  p.coins -= price;
+  p.biz = bizWith(p.biz, p.biz[0], now, (p.biz[2] ?? 0) + (1 << (2 * i)));
+  return { price };
+}
+export function hireBoss(p, now) {
+  if (bossed(p.biz)) return { error: 'Управляющий уже работает' };
+  if (!p.biz[0]) return { error: 'Сначала купите бизнес' };
+  if (p.coins < BOSS.price) return lack(BOSS.price, p.coins);
+  pour(p, now);
+  p.coins -= BOSS.price;
+  p.biz = bizWith(p.biz, p.biz[0], now, (p.biz[2] ?? 0) | BOSSED);
+  return { price: BOSS.price };
 }
 
 // ---------- бонус за вход: растёт неделю подряд ----------

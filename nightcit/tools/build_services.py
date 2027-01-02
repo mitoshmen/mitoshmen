@@ -3,6 +3,7 @@ svc_* — крыльцо учреждения (9 м), shop_* — витрина 
 Слова общие, без имён и эмблем настоящих заведений."""
 import math
 import random
+import os
 import sys
 from pathlib import Path
 
@@ -68,7 +69,19 @@ mat('fir', (34, 84, 52), 0.9)
 mat('leather', (128, 70, 40), 0.6)
 
 
+# за границей те же двери с английскими словами: ABROAD=1 python tools/build_services.py public/models/services_abroad.glb
+ABROAD = {} if not os.environ.get('ABROAD') else {
+    'АВТОЖУУ': 'CAR WASH', 'АУРУХАНА': 'HOSPITAL', 'ЕМХАНА': 'CLINIC', 'БАЛАБАҚША': 'NURSERY', 'ПОЛИЦИЯ': 'POLICE', 'ӨРТ СӨНДІРУ БӨЛІМІ': 'FIRE STATION', 'ХҚКО · ЦОН': 'SERVICE CENTRE', 'ӘКІМДІК': 'MUNICIPALITY',
+    'СОТ': 'COURT', 'ПРОКУРАТУРА': 'PUBLIC PROSECUTION', 'ҚОРҒАНЫС БАСҚАРМАСЫ': 'GOVERNMENT OFFICE', 'ҚОНАҚ ҮЙ': 'HOTEL', 'ЖАТАҚХАНА': 'RESIDENCE', 'СПОРТ КЕШЕНІ': 'SPORTS CLUB', 'БАССЕЙН': 'POOL', 'МОНША': 'HAMMAM',
+    'КІТАПХАНА': 'LIBRARY', 'ИНСТИТУТ': 'INSTITUTE', 'ПОШТА': 'POST OFFICE', 'СУПЕРМАРКЕТ': 'SUPERMARKET', 'БАЗАР': 'SOUK', 'АВТОСЕРВИС': 'AUTO SERVICE', 'АВТОПАРК': 'BUS DEPOT', 'ҚОЙМА': 'WAREHOUSE', 'ЗАУЫТ': 'FACTORY',
+    'АВТОСАЛОН': 'CAR SHOWROOM', 'МӘЗІР': 'MENU', 'КОФЕ': 'COFFEE', 'ДӘМХАНА': 'CAFE', 'МЕЙРАМХАНА': 'RESTAURANT', 'ДОНЕР · БУРГЕР': 'SHAWARMA · BURGER', 'ДОНЕР': 'GRILL', 'ЛАУНЖ-БАР': 'LOUNGE', 'КАРАОКЕ': 'KARAOKE',
+    'СҰЛУЛЫҚ САЛОНЫ': 'BEAUTY SALON', 'ФИТНЕС': 'FITNESS', 'АЗЫҚ-ТҮЛІК': 'GROCERY', 'КИІМ': 'FASHION', 'ГҮЛДЕР': 'FLOWERS', 'ТЕХНИКА': 'ELECTRONICS', 'ҚҰРЫЛЫС ЗАТТАРЫ': 'HARDWARE', 'КІТАП': 'BOOKS',
+    'АВТОБӨЛШЕК': 'AUTO PARTS', 'ДӘРІХАНА': 'PHARMACY', 'ТІС ЕМХАНАСЫ': 'DENTAL CLINIC', 'ЗЕРТХАНА': 'LABORATORY', 'БАНК': 'BANK', 'НОТАРИУС': 'TYPING CENTRE', 'ОҚУ ОРТАЛЫҒЫ': 'TRAINING CENTRE', 'КІР ЖУУ': 'LAUNDRY',
+    'ВЕТЕМХАНА': 'PET CLINIC', 'БОУЛИНГ · БИЛЬЯРД': 'BOWLING · BILLIARDS', 'ЖИҺАЗ': 'FURNITURE'}
+
+
 def words(material, body, size, at, fit):
+    body = ABROAD.get(body, body)
     curve = bpy.data.curves.new('t', 'FONT')
     curve.body, curve.size, curve.resolution_u = body, size, 1
     curve.align_x, curve.align_y = 'CENTER', 'CENTER'

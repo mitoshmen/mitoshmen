@@ -193,7 +193,7 @@ for kind in ORDER:
             n += 1
 
 # отделения двух банков, куда можно зайти: какие двери банков ими станут — tools/banks.json (настоящие точки на карте)
-BRANCHES = json.loads((Path(__file__).parent / 'banks.json').read_text())[TOWN]
+BRANCHES = json.loads((Path(__file__).parent / 'banks.json').read_text()).get(TOWN, [])
 for kind, lon, lat in BRANCHES:
     p, doors = ((lon - LON0) * KX, (LAT0 - lat) * KZ), [s for s in out if s[3] == 'shop_bank']
     best = min(doors, key=lambda s: math.dist(s[:2], p), default=None)
@@ -201,7 +201,7 @@ for kind, lon, lat in BRANCHES:
         best[3] = f'shop_{kind}'
 # в городах поменьше открытых точек мало: двери, куда можно зайти, должны быть в каждом — отдаём им лишние рестораны и одежду
 for i, kind in enumerate(('kaspi', 'freedom', 'gym', 'lounge', 'restaurant', 'pharmacy', 'bank', 'electronics', 'cafe')):
-    if TOWN not in ('almaty', 'astana', 'shymkent') and not any(s[3] == f'shop_{kind}' for s in out):
+    if TOWN not in ('almaty', 'astana', 'shymkent', 'dubai') and not any(s[3] == f'shop_{kind}' for s in out):
         known = next((((lon - LON0) * KX, (LAT0 - lat) * KZ) for k, lon, lat in BRANCHES if k == kind), (300.0 * i, 0.0))
         spare = [s for s in out if s[3] in ('shop_restaurant', 'shop_clothes', 'shop_cafe', 'shop_grocery')]
         min(spare, key=lambda s: math.dist(s[:2], known))[3] = f'shop_{kind}'

@@ -1,6 +1,7 @@
 // Автосалон в гараже и свой бизнес: цены, кредит, тест-драйв, касса. Считает и продаёт сервер (lib/room.js, trade).
-import { BACK, BUSINESS, CLASSES, FREE, classOf, firstPay, income, loanFor, ownsCar, perHour, priceOfCar, tg } from '../money.js';
+import { BACK, BOSS, BUSINESS, CLASSES, FREE, GROW, bossed, classOf, fillTime, firstPay, growPrice, hourOf, income, levelOf, loanFor, ownsCar, perHour, priceOfCar, tg } from '../money.js';
 import { CARS } from './physics.js';
+import { TOWN } from './towns.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -77,14 +78,18 @@ export function createMarket({ who, send, note, sound, choice, start, look, home
     const p = me(), cash = income(p.biz, Date.now()), hour = perHour(p.biz);
     $('biz-money').textContent = tg(p.coins);
     $('biz-cash').hidden = !hour;
-    $('biz-cash').replaceChildren(el('div', {}, el('b', { textContent: tg(cash) }), el('small', { textContent: `в кассе · ${tg(hour)} в час, копится до суток` })), el('button', { type: 'button', className: 'main', textContent: 'Забрать', disabled: !cash, onclick: () => !wait && ask({ do: 'cash' }) }));
+    $('biz-cash').replaceChildren(el('div', {}, el('b', { textContent: tg(cash) }), el('small', { textContent: `в кассе · ${tg(hour)} в час, копится до ${fillTime(p.biz)} часов` })), el('button', { type: 'button', className: 'main', textContent: 'Забрать', disabled: !cash, onclick: () => !wait && ask({ do: 'cash' }) }));
     $('biz-debt').hidden = !(p.debt > 0);
     $('biz-debt').replaceChildren(el('div', {}, el('b', { textContent: `Кредит: ${tg(p.debt)}` }), el('small', { textContent: 'четверть любого заработка уходит в банк' })), el('button', { type: 'button', textContent: 'Погасить', disabled: !p.coins, onclick: (e) => twice(e.target, () => !wait && ask({ do: 'repay' })) }));
+    const boss = el('button', { type: 'button', className: 'main', textContent: bossed(p.biz) ? 'Работает' : `Нанять за ${tg(BOSS.price)}`, disabled: bossed(p.biz) });
+    boss.onclick = () => (p.coins < BOSS.price ? note(`Не хватает ${tg(BOSS.price - p.coins)}`, 3500) : twice(boss, () => !wait && ask({ do: 'boss' })));
     $('biz-list').replaceChildren(...BUSINESS.map((b, i) => {
-      const own = p.biz[0] >> i & 1, button = el('button', { type: 'button', className: 'main', textContent: own ? 'Ваш' : `Купить за ${tg(b.price)}`, disabled: !!own });
-      button.onclick = () => (p.coins < b.price ? note(`Не хватает ${tg(b.price - p.coins)}`, 3500) : twice(button, () => !wait && ask({ do: 'biz', i })));
-      return el('article', {}, el('img', { src: `img/work/biz-${b.id}.webp`, alt: '', loading: 'lazy', width: 480, height: 270 }), el('b', { textContent: b.title }), el('small', { textContent: `${b.text}. ${tg(b.hour)} в час` }), button);
-    }));
+      const own = p.biz[0] >> i & 1, level = levelOf(p.biz, i), next = own ? GROW[level + 1] : null, away = !!b.town && b.town !== TOWN;
+      const button = el('button', { type: 'button', className: 'main', textContent: !own ? (away ? 'Покупают в Дубае' : `Купить за ${tg(b.price)}`) : next ? `${next.title}: ${tg(growPrice(p.biz, i))}` : 'Вершина', disabled: own ? !next : away });
+      const price = own ? growPrice(p.biz, i) : b.price;
+      button.onclick = () => (p.coins < price ? note(`Не хватает ${tg(price - p.coins)}`, 3500) : twice(button, () => !wait && ask({ do: own ? 'grow' : 'biz', i })));
+      return el('article', {}, el('img', { src: `img/work/biz-${b.id}.webp`, alt: '', loading: 'lazy', width: 480, height: 270 }), el('b', { textContent: b.title }), el('small', { textContent: own ? `${GROW[level].title} · ${tg(hourOf(p.biz, i))} в час${next ? `, дальше ${tg(Math.round(b.hour * next.hour))}` : ''}` : `${b.text}. ${tg(b.hour)} в час` }), button);
+    }), ...(hour ? [el('article', {}, el('b', { textContent: 'Управляющий' }), el('small', { textContent: `Ведёт дела за вас: касса копится ${BOSS.hours} часа, а не сутки` }), boss)] : []));
     clearInterval(timer);
     timer = setInterval(() => ($('biz').hidden ? clearInterval(timer) : document.querySelector('#biz [data-sure]') || sheet()), 15000);
   }
@@ -97,6 +102,8 @@ export function createMarket({ who, send, note, sound, choice, start, look, home
       if (m.do === 'buy') note(`${CARS[m.kind].title} теперь ваша!`, 4000), look();
       else if (m.do === 'sell') note(`Продали за ${tg(m.price)}`, 4000);
       else if (m.do === 'cash') note(`Доход бизнеса: +${tg(m.sum)}${m.bank ? `, из них ${tg(m.bank)} ушло в кредит` : ''}`, 4500);
+      else if (m.do === 'grow') note(`${BUSINESS[m.i].title}: дело выросло, доход теперь выше`, 4500);
+      else if (m.do === 'boss') note('Управляющий вышел на работу', 4000);
       else if (m.do === 'biz') note(`${BUSINESS[m.i].title}: теперь это ваш бизнес. Касса копится, даже когда вы не в игре`, 5500);
       else note(`Погашено ${tg(m.price)}`, 3500);
     }

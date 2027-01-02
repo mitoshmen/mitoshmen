@@ -1,5 +1,6 @@
 import { buyWear, cleanLook, cleanWear } from '../public/js/wardrobe.js';
-import { FED, LIMIT, START, buyBiz, buyCar, classOf, CLASSES, cleanBiz, cleanDay, collect, earn, greet, ownsCar, repay, sellCar, tg } from '../public/js/money.js';
+import { FED, LIMIT, START, buyBiz, buyCar, classOf, CLASSES, cleanBiz, cleanDay, collect, earn, greet, growBiz, hireBoss, ownsCar, repay, sellCar, tg } from '../public/js/money.js';
+import { claim, cleanPath, fly, packPath, progress, rank, salute } from '../public/js/path.js';
 import { CARS, isCar, offOf } from '../public/js/drive/physics.js';
 import { CAN, KINDS, price, tankOf, KIT, TOW, cleanKits, towPrice } from '../public/js/drive/care.js';
 import { plotsOf, venueNear } from '../public/js/drive/venues.js';
@@ -16,7 +17,7 @@ import { bill, clear, cleanCards, cleanPhone, cleanPlans, issue, lend, settle, t
 import { cleanBest } from './race.js';
 import { CLEAN, praise } from '../public/js/drive/pdd.js';
 import { SNACKS, priceOfSnack } from '../public/js/shop.js';
-import { TOUGH, createShift } from '../public/js/drive/orders.js';
+import { TOUGH, afoot, createShift } from '../public/js/drive/orders.js';
 import { CHANGE, parsePlate, platePrice, randomPlate } from '../public/js/drive/plates.js';
 // Состояние города и правила. Сервер доверяет только этому модулю.
 export const BOUND = 60;
@@ -63,7 +64,7 @@ export class Room {
     const p = {
       id: this.#nextId++,
       name: clean(name, 16) || 'Қонақ',
-      town: isTown(town) ? town : 'almaty', // по какому городу едет; помещения у всех общие
+      town: isTown(town) && (!TOWNS[town].abroad || (saved && !twin && saved.path?.been)) ? town : 'almaty', // по какому городу едет; помещения у всех общие
       look: cleanLook(look, saved && !twin ? saved.wear : 0),
       x: (Math.random() - 0.5) * 4, z: 8, ry: Math.PI,
       sit: false, coins: saved && !twin ? saved.coins : START_COINS, plate: null,
@@ -79,7 +80,9 @@ export class Room {
     Object.defineProperty(p, 'owned', { value: cleanOwned(saved && !twin ? saved.owned : null), writable: true });
     // имущество: купленные машины, остаток кредита, бизнес [маска, когда забирали], бонус [день, серия], до какого времени сыт
     const mine = saved && !twin ? saved : null;
-    for (const [key, value] of Object.entries({ cars: [...(mine?.cars ?? [])], debt: mine?.debt ?? 0, biz: cleanBiz(mine?.biz), day: cleanDay(mine?.day), fed: 0, cards: cleanCards(mine?.cards), plans: cleanPlans(mine?.plans), phone: cleanPhone(mine?.phone), wear: cleanWear(mine?.wear), kits: cleanKits(mine?.kits), helped: 0 })) Object.defineProperty(p, key, { value, writable: true });
+    for (const [key, value] of Object.entries({ cars: [...(mine?.cars ?? [])], debt: mine?.debt ?? 0, biz: cleanBiz(mine?.biz), day: cleanDay(mine?.day), fed: 0, cards: cleanCards(mine?.cards), plans: cleanPlans(mine?.plans), phone: cleanPhone(mine?.phone), wear: cleanWear(mine?.wear), kits: cleanKits(mine?.kits), helped: 0, ...cleanPath(mine?.path && packPath(mine.path)), lit: 0 })) Object.defineProperty(p, key, { value, writable: true });
+    if (TOWNS[p.town].abroad) p.seen = 1;
+    p.rank = rank(p.step);
     Object.defineProperty(p, 'best', { value: cleanBest(saved && !twin ? saved.best : null) }); // рекорды в гонках
     Object.defineProperty(p, 'race', { value: null, writable: true });
     // квартира: jk −1 — нет; lit — горит ли свет, open — пускают ли гостей. p.at — в чьей квартире сейчас (видно всем)
@@ -313,7 +316,25 @@ export class Room {
     if (m.do === 'sell') return sellCar(p, m.kind);
     if (m.do === 'repay') return repay(p, m.sum);
     if (m.do === 'biz') return buyBiz(p, m.i, now);
+    if (m.do === 'grow') return growBiz(p, m.i, now);
+    if (m.do === 'boss') return hireBoss(p, now);
+    if (m.do === 'fly') return fly(p, isTown(m.to) && !!TOWNS[m.to].abroad);
+    if (m.do === 'salute') return salute(p, now);
+    if (m.do === 'step') {
+      const done = claim(this.pathOf(p));
+      p.rank = rank(p.step);
+      return done;
+    }
     return m.do === 'cash' ? collect(p, now) : { error: 'Непонятный запрос' };
+  }
+  // игрок глазами списка целей: номер дома лежит в квартире, остальное — как есть
+  pathOf(p) {
+    const jk = p.flat.jk;
+    return new Proxy(p, { get: (o, k) => (k === 'jk' ? jk : o[k]), set: (o, k, v) => ((o[k] = v), true) });
+  }
+  path(p) { // что показать игроку
+    const now = progress(this.pathOf(p));
+    return { work: p.work, step: p.step, been: p.been, gifts: p.gifts, have: now?.have ?? 0 };
   }
   // первый вход за день
   greet(id, now = Date.now()) {
@@ -460,13 +481,14 @@ export class Room {
     const { drive: d, shift } = p, foot = d.f && [d.f[0], d.f[1]];
     if (m.cmd === 'drop') return shift.drop(), true;
     // на чужой машине с тест-драйва не работают, в горы берут только внедорожник
-    if (m.cmd === 'take') return (ownsCar(p.cars, d.car) && (m.kind !== 'tour' || offOf(d.car) >= TOUGH) && shift.take(m, now)) || null;
+    if (m.cmd === 'take') return (ownsCar(p.cars, d.car) && (m.kind !== 'tour' || offOf(d.car) >= TOUGH) && (m.kind !== 'vip' || classOf(d.car) === 2) && shift.take(m, now)) || null;
     // таксист в машине, курьер подходит пешком
-    const where = shift.job?.kind === 'food' ? foot : foot ? null : [d.x, d.z];
+    const where = afoot(shift.job?.kind) ? foot : foot ? null : [d.x, d.z];
     if (m.cmd === 'pick') return shift.pick(where, now) || null;
     if (m.cmd !== 'done') return null;
     const kind = shift.job?.kind, fed = p.fed > now ? FED : 1;
     const pay = shift.done(where, m, now, (kind === 'taxi' ? CLASSES[classOf(d.car)].pay : 1) * fed * (1 + tipOf(p.phone)));
+    if (pay) p.work++;
     return pay && { ...pay, fed: fed > 1, bank: earn(p, pay.sum + pay.tips).bank };
   }
 

@@ -1,4 +1,4 @@
-"""Картинки для листа «Свой бизнес»: пять мест, снег вокруг. python tools/build_business.py папка [имена] — потом png → webp в public/img/work/biz-*.webp"""
+"""Картинки для листа «Свой бизнес»: пять мест, снег вокруг, и ресторан у моря в Дубае. python tools/build_business.py папка [имена] — потом png → webp в public/img/work/biz-*.webp"""
 import math
 import random
 import sys
@@ -10,7 +10,7 @@ from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).parent))
 from kit3d import MATS, PARTS, ball, finish, lathe, mat, rbox, tube  # noqa: E402
 
-out, names = Path(sys.argv[1]).resolve(), sys.argv[2:] or ['kofe', 'moika', 'doner', 'sto', 'otel']
+out, names = Path(sys.argv[1]).resolve(), sys.argv[2:] or ['kofe', 'moika', 'doner', 'sto', 'otel', 'dubai']
 random.seed(5)
 R = random.uniform
 for name, color, rough in (
@@ -225,6 +225,75 @@ def otel():
         x = -44 + i * 11
         lathe('snow', [(14 + R(0, 5), -1), (7.5, 9 + R(0, 3)), (2.6, 19 + R(0, 4)), (0, 24 + R(0, 9))], (x, 48 + R(-5, 8), 0), 9, 0.28, 5)
     return (10.5, -23, 3.4), (0, 0, 5.6), 34
+
+
+def palm(x, y, h, lean=0.0):
+    tube('bark', [(x, y, 0), (x + lean * 0.3, y, h * 0.5), (x + lean, y, h)], 0.14, 10, 6)
+    for i in range(17):
+        a, tip = i * 2.4, R(1.7, 2.3)
+        up = 0.9 - (i % 3) * 0.55
+        mid = [(x + lean + math.cos(a) * tip * k, y + math.sin(a) * tip * k, h + up * k - 1.5 * k * k) for k in (0, 0.3, 0.6, 0.85, 1)]
+        tube('palm', mid, 0.02, 6, 2)
+        for k in range(26):
+            f = 0.12 + k / 26 * 0.88
+            n = f * (len(mid) - 1)
+            j = min(int(n), len(mid) - 2)
+            p = [mid[j][q] + (mid[j + 1][q] - mid[j][q]) * (n - j) for q in range(3)]
+            for s in (-1, 1):
+                w = 0.5 * math.sin(math.pi * (0.15 + f * 0.8))
+                tube('palm', [p, (p[0] - math.sin(a) * s * w + math.cos(a) * 0.16, p[1] + math.cos(a) * s * w + math.sin(a) * 0.16, p[2] - 0.22)], 0.016, 3, 1)
+
+
+def dubai():
+    for o in PARTS[:]:  # снег и дорога тут ни к чему: терраса над морем
+        bpy.data.objects.remove(o)
+    PARTS.clear()
+    mat('sea', (12, 74, 96), 0.06)
+    mat('deck', (150, 104, 66), 0.6)
+    mat('palm', (44, 92, 44), 0.6)
+    mat('sand', (214, 190, 150), 0.95)
+    mat('plum', (150, 34, 92), 0.7)
+    box('sea', -300, 300, 9, 900, -0.5, -0.35)
+    box('sand', -60, 60, -20, 12, -0.5, -0.06)
+    for i in range(46):
+        box('deck', -9, 9, -7 + i * 0.32, -6.7 + i * 0.32, -0.1, 0.06, 0.01)
+    box('white', -6.4, 6.4, 1.2, 7, 0.06, 3.3, 0.05)   # сам ресторан: белый низкий дом с аркадой
+    box('white', -6.9, 6.9, 0.7, 7.4, 3.3, 3.62, 0.06)
+    for i in range(6):
+        x = -5.25 + i * 2.1
+        box('warm', x - 0.72, x + 0.72, 1.12, 1.24, 0.1, 2.1)
+        lathe('warm', [(0, 0), (0.72, 0), (0.72, 0.1), (0, 0.1)], (x, 1.22, 2.1), 40, rot=(math.pi / 2, 0, 0))
+        for q in (-0.24, 0.24):
+            box('wood_dark', x + q - 0.025, x + q + 0.025, 1.07, 1.12, 0.1, 2.75, 0.01)
+    sign('ASTANA LOUNGE', (0, 0.66, 3.47), 0.3, 'neon')
+    for x, y in ((-5.2, -2.6), (-1.9, -3.4), (2.0, -2.5), (5.3, -3.5)):  # столы под зонтами
+        lathe('white', [(0.3, 0), (0.3, 0.04), (0.05, 0.07), (0.05, 0.7), (0.62, 0.72), (0.62, 0.77), (0, 0.77)], (x, y, 0.06), 32)
+        lathe('wood', [(0.035, 0), (0.035, 2.5)], (x, y, 0.06), 12)
+        lathe('white', [(1.55, 2.12), (0.8, 2.42), (0.03, 2.7)], (x, y, 0.06), 8)
+        ball('warm', 0.07, (x + 0.22, y - 0.2, 0.92), (1, 1, 1.2), 2)
+        for k in range(4):
+            a = k * math.pi / 2 + 0.5
+            cx, cy = x + math.cos(a) * 1.0, y + math.sin(a) * 1.0
+            box('wood', cx - 0.24, cx + 0.24, cy - 0.24, cy + 0.24, 0.44, 0.52, 0.03)
+            box('plum', cx - 0.22, cx + 0.22, cy - 0.22, cy + 0.22, 0.52, 0.6, 0.03)
+            bx, by = x + math.cos(a) * 1.24, y + math.sin(a) * 1.24
+            rbox('wood', (0.06, 0.48, 0.44), (bx, by, 0.78), 0.025, 2, rot=(0, 0, a))
+            for sx in (-0.2, 0.2):
+                for sy in (-0.2, 0.2):
+                    lathe('wood', [(0.02, 0.06), (0.02, 0.46)], (cx + sx, cy + sy, 0), 8)
+    for i in range(23):  # гирлянда
+        k = i / 22
+        ball('warm', 0.055, (-8 + 16 * k, -5.2, 3.3 - 0.75 * math.sin(math.pi * ((k * 3) % 1))), (1, 1, 1), 2)
+    for x in (-8, -2.67, 2.67, 8):
+        lathe('wood', [(0.05, 0), (0.05, 3.3)], (x, -5.2, 0), 10)
+    for x, y, h, l in ((-8.6, 0.6, 6.4, 0.5), (8.7, 1.2, 7.2, -0.6), (-11.6, 6, 7.4, 0.2), (12, 7, 6.6, 0.4)):
+        palm(x, y, h, l)
+    for i in range(30):  # город за заливом, среди башен одна тонкая и выше всех
+        x = -150 + i * 11 + R(-3, 3)
+        box('blue' if i % 3 else 'steel', x, x + R(5, 9), 300, 312, -1, R(12, 48), 0.02)
+    for r, a, b in ((7.5, 0, 34), (5.4, 34, 62), (3.6, 62, 88), (1.6, 88, 112), (0.5, 112, 134)):
+        box('steel', 62 - r, 62 + r, 300 - r, 300 + r, a, b, 0.05)
+    return (-7.5, -19, 2.7), (1.2, 0, 2.5), 31
 
 
 sc = bpy.context.scene
