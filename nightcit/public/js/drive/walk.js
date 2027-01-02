@@ -98,6 +98,9 @@ export function createWalk() {
     get mode() { return mode; }, // off — за рулём, out — выходит, foot — гуляет, in — садится
     get busy() { return mode === 'out' || mode === 'in'; },
     get yaw() { return look; },
+    get pitch() { return pitch; },
+    // верхом: камера сама заходит за спину, если её не трогают
+    follow(b, dt, now, rate) { if (now > free && Math.abs(b.speed) > 0.8 || b.air && now > free) look = wrap(look + wrap(b.heading - look) * Math.min(1, dt * rate)); },
     get door() { return !!gate?.open; }, // дверь водителя должна быть открыта
     // выйти из машины через дверь spot
     leave(car, spot, y, fit) {

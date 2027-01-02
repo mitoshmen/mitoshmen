@@ -1,5 +1,6 @@
 import { buyWear, cleanLook, cleanWear } from '../public/js/wardrobe.js';
 import { FED, LIMIT, START, buyBiz, buyCar, classOf, CLASSES, cleanBiz, cleanDay, collect, earn, greet, growBiz, hireBoss, ownsCar, repay, sellCar, tg } from '../public/js/money.js';
+import { RIDES, getMount, mayRide } from '../public/js/mounts.js';
 import { travel } from '../public/js/trips.js';
 import { claim, cleanPath, packPath, progress, rank, salute } from '../public/js/path.js';
 import { CARS, isCar, offOf } from '../public/js/drive/physics.js';
@@ -320,6 +321,7 @@ export class Room {
     if (m.do === 'grow') return growBiz(p, m.i, now);
     if (m.do === 'boss') return hireBoss(p, now);
     if (m.do === 'fly') return travel(p, m, TOWNS[p.town], isTown(m.to) && TOWNS[m.to]);
+    if (m.do === 'mount') return getMount(p, m);
     if (m.do === 'salute') return salute(p, now);
     if (m.do === 'step') {
       const done = claim(this.pathOf(p));
@@ -335,7 +337,7 @@ export class Room {
   }
   path(p) { // что показать игроку
     const now = progress(this.pathOf(p));
-    return { work: p.work, step: p.step, been: p.been, gifts: p.gifts, have: now?.have ?? 0 };
+    return { work: p.work, step: p.step, been: p.been, gifts: p.gifts, rides: p.rides, have: now?.have ?? 0 };
   }
   // первый вход за день
   greet(id, now = Date.now()) {
@@ -512,7 +514,7 @@ export class Room {
   }
 
   // Езда по Алматы: где машина и какая. null — гость снова в городе. Возвращает тенге за законченный дрифт.
-  drive(id, { x, z, h, car, color, l, d, off, cops, f, j, u } = {}, now = Date.now()) {
+  drive(id, { x, z, h, car, color, l, d, off, cops, f, j, u, m } = {}, now = Date.now()) {
     const p = this.players.get(id);
     if (!p) return 0;
     if (off) return this.races?.leave(p), (p.drive = null), 0;
@@ -528,6 +530,7 @@ export class Room {
     p.moved = now;
     // вышел из машины: где он сам и куда смотрит
     if (Array.isArray(f) && [0, 1, 2].every((i) => Number.isFinite(f[i]))) p.drive.f = [limit(f[0]), limit(f[1]), f[2], ...(Number.isInteger(f[3]) && f[3] > 0 && f[3] <= 100 ? [f[3]] : [])]; // f[3] — садится: сколько процентов
+    if (p.drive.f && Array.isArray(m) && Number.isFinite(m[1]) && mayRide(p, RIDES[m[0] - 1])) p.drive.m = [m[0], Math.max(-30, Math.min(500, m[1]))]; // верхом: на чём и на какой высоте
     const build = u && fitted(u, p.owned);
     if (build) p.drive.u = build; // тюнинг: только купленное
     if (j === 1 || j === 2) p.drive.j = j; // на работе: фонарь такси или сумка курьера

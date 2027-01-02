@@ -1,6 +1,6 @@
 /* Жидкое стекло: всё, что лежит поверх игры, — тонкая прозрачная линза со светлой кромкой */
 :root { --lens: linear-gradient(145deg, #ffffff3d, #ffffff12 42%, #ffffff1f); --rim: #ffffff66; --deep: #1112158c; --lit: inset 0 1px 0 #ffffff8c, inset 1px 0 0 #ffffff33, inset 0 -1px 0 #00000040, 0 6px 20px #00000047; --soft: blur(14px) saturate(1.7); }
-#drive, #garage, #setup, #citymap, #radio, #friends, #work, #races, #flats, #biz, #service, #weather, #trip, #apple, #arrest { --glass: var(--deep); }
+#drive, #garage, #setup, #citymap, #radio, #friends, #work, #races, #flats, #biz, #service, #weather, #trip, #mounts, #apple, #arrest { --glass: var(--deep); }
 #drive button:not([data-key], .plain), #d-money, #d-stick, #d-box, #d-nav, #d-say, #d-job, #d-offer, #d-call, #d-guest, #d-race, #d-start, #d-talk, #d-menu, #f-stick, #d-light, #top > *, #actions button, #chat { background: var(--lens), var(--deep); border: 1px solid #ffffff38; box-shadow: var(--lit); }
 #drive button:not([data-key], .plain) { transition: scale .12s, background .15s; } #drive button:not([data-key]):active { scale: .93; }
 /* размытие за стеклом дорогое: только там, где телефон тянет */

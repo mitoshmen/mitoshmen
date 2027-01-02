@@ -374,7 +374,7 @@ wss.on('connection', (ws, req) => {
       if (!done.error) broadcast({ t: 'look', id: me.id, look: done.look }, me.id);
     } else if (m.t === 'trade' && every('trade', 250)) {
       const done = room.trade(me.id, m);
-      if (!done.error) coins(me.id, { buy: 'Автосалон', sell: 'Продажа машины', repay: 'Кредит', biz: 'Покупка бизнеса', cash: 'Доход бизнеса', grow: 'Развитие бизнеса', boss: 'Управляющий', fly: 'Поездка', salute: 'Салют городу', step: 'Награда за цель' }[m.do]);
+      if (!done.error) coins(me.id, { buy: 'Автосалон', sell: 'Продажа машины', repay: 'Кредит', biz: 'Покупка бизнеса', cash: 'Доход бизнеса', grow: 'Развитие бизнеса', boss: 'Управляющий', fly: 'Поездка', mount: 'Транспорт', salute: 'Салют городу', step: 'Награда за цель' }[m.do]);
       if (!done.error && m.do === 'salute') broadcast({ t: 'salute', name: me.name });
       if (!done.error && m.do === 'step') broadcast({ t: 'rank', id: me.id, rank: me.rank });
       send(ws, { t: 'trade', do: m.do, kind: m.kind, i: m.i, ...done });

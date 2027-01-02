@@ -4,7 +4,7 @@ import { BANDS, RATE, engineLoop, mix } from './engine.js';
 import { master } from '../volume.js';
 
 export function createSound() {
-  let ctx = null, out, own, town, speech, mouth, main, ears, soft, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, plant = null, humming = null, idle = 0, load = 0, flying = 0, shower = null, chirpAt = 0;
+  let ctx = null, out, own, town, speech, mouth, main, ears, soft, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, plant = null, humming = null, idle = 0, load = 0, flying = 0, shower = null, chirpAt = 0, blades = null;
   const levels = { car: 1, city: 1, voice: 1 }; // громкость: своя машина, город вокруг, голоса
   const records = new Map(); // готовые записи гудков
 
@@ -373,6 +373,32 @@ export function createSound() {
       hum[0].gain.gain.setTargetAtTime(on * Math.min(0.5, v * 0.04), at, 0.2);
       hum[1].filter.frequency.setTargetAtTime(420 + v * 60, at, 0.2);
       hum[1].gain.gain.setTargetAtTime(on * Math.min(0.12, v * 0.009), at, 0.2);
+    },
+    // копыто: по асфальту звонко, по снегу глухо
+    hoof(force, soft) {
+      if (soft) return void (click(300 + Math.random() * 120, 0.2 * force, 0.08, 0.9), click(1700 + Math.random() * 500, 0.06 * force, 0.06, 0.8));
+      click(1150 + Math.random() * 380, 0.3 * force, 0.028, 5);
+      tone(330 + Math.random() * 90, 0.1 * force, 0.045, 'triangle', 0.6);
+    },
+    // винты: низкий хлопающий гул, при взлёте гуще
+    chopper(k, pull = 0) {
+      if (!ctx || (!blades && !k)) return;
+      if (!blades) {
+        const wind = loop(noise(), 'lowpass', 420, 0.8, own), flap = ctx.createOscillator(), deep = ctx.createGain(), all = ctx.createGain();
+        all.gain.value = 0;
+        wind.gain.disconnect();
+        wind.gain.gain.value = 0.5;
+        deep.gain.value = 0.42;
+        flap.type = 'sawtooth';
+        flap.connect(deep).connect(wind.gain.gain);
+        flap.start();
+        wind.gain.connect(all).connect(own);
+        blades = { wind, flap, all };
+      }
+      const at = ctx.currentTime;
+      blades.all.gain.setTargetAtTime(muted ? 0 : k * (0.55 + 0.2 * pull), at, 0.1);
+      blades.flap.frequency.setTargetAtTime(3 + 13 * k, at, 0.2);
+      blades.wind.filter.frequency.setTargetAtTime(160 + 340 * k + 120 * pull, at, 0.2);
     },
     beep(go) { tone(go ? 1320 : 660, go ? 0.2 : 0.14, go ? 0.6 : 0.16, 'square'); }, // огни старта и ворота
     // шаг: по снегу хрустит, по асфальту глухо

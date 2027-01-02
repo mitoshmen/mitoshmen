@@ -267,6 +267,56 @@ def rail():
     return (-6.6, -10.5, 1.9), (2.4, 17, 2.6), 30, 'gold'
 
 
+def bring(path, x, y, turn=0.0, clip=None, frame=0):
+    """Поставить готовую модель из tools/build_mounts.py; clip — в каком движении."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    new = [o for o in bpy.data.objects if o not in before]
+    for o in new:
+        if o.type == 'ARMATURE' and clip:
+            action = next(a for a in bpy.data.actions if a.name.startswith(clip))
+            for t in o.animation_data.nla_tracks:
+                t.mute = True
+            o.animation_data.action = action
+            o.animation_data.action_slot = action.slots[0]
+            bpy.context.scene.frame_set(frame)
+        if 'Icosphere' in o.name:
+            o.hide_render = True
+    hub = bpy.data.objects.new('hub', None)
+    bpy.context.collection.objects.link(hub)
+    for o in new:
+        if o.parent is None:
+            o.parent = hub
+    hub.location, hub.rotation_euler = (x, y, 0), (0, 0, turn)
+    return hub
+
+
+def horse():
+    bring(os.environ['MOUNTS'] + '/horse.glb', 0, 0, 0.75, 'Gallop', 5)
+    steppe(900, 23, 3)
+    range_(1500, 240, 5)
+    return (1.0, -7.6, 1.35), (0.1, 0, 1.35), 38, 'gold'
+
+
+def moto():
+    box('road', -5.6, 5.6, -40, 1500, -0.3, 0.0, 0.001)
+    for s in (-1, 1):
+        box('mark', s * 4.4 - 0.08, s * 4.4 + 0.08, -40, 1500, -0.1, 0.012, 0.001)
+    for i in range(90):
+        box('mark', -0.08, 0.08, -30 + i * 12, -24 + i * 12, -0.1, 0.012, 0.001)
+    bring(os.environ['MOUNTS'] + '/moto.glb', 1.7, 0, 0.62)
+    steppe(1500, 7, 10)
+    range_(1750, 260, 9)
+    return (0.9, -5.0, 0.95), (1.65, 0, 0.78), 38, 'gold'
+
+
+def heli():
+    bring(os.environ['MOUNTS'] + '/heli.glb', 0, 0, 0.7).location.z = 62
+    steppe(3000, 31, 0)
+    range_(1500, 330, 12)
+    return (1.5, -15.5, 65.2), (1.2, 0, 63.6), 34, 'gold'
+
+
 def road():
     box('road', -5.6, 5.6, -40, 1500, -0.3, 0.0, 0.001)
     for s in (-1, 1):
@@ -312,11 +362,12 @@ sc.camera, cam.data.clip_end = cam, 5000
 sun = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN'))
 sc.collection.objects.link(sun)
 for name in names:
-    for o in [o for o in bpy.data.objects if o.type in ('MESH', 'EMPTY')]:
+    for o in [o for o in bpy.data.objects if o.type in ('MESH', 'EMPTY', 'ARMATURE')]:
         bpy.data.objects.remove(o)
     PARTS.clear()
     eye, look, lens, air = globals()[name]()
-    finish(name)
+    if PARTS:
+        finish(name)
     low, high, power, tint, sunny, rot = SKY[air]
     ramp.color_ramp.elements[0].color, ramp.color_ramp.elements[1].color = (*low, 1), (*high, 1)
     nodes['Background'].inputs[1].default_value = power

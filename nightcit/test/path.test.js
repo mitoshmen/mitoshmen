@@ -79,10 +79,10 @@ test('без визы в Дубай не пускают', () => {
 });
 
 test('запись пути не портится', () => {
-  const p = { work: 7, step: 2, been: 1, seen: 0, gifts: 4 };
+  const p = { work: 7, step: 2, been: 1, seen: 0, gifts: 4, rides: 5 };
   assert.deepEqual(cleanPath(packPath(p)), p);
-  assert.deepEqual(cleanPath([1e9, 99, 5, -1, 'x']), { work: 1e6, step: STEPS.length, been: 1, seen: 0, gifts: 0 });
-  assert.deepEqual(cleanPath(null), { work: 0, step: 0, been: 0, seen: 0, gifts: 0 });
+  assert.deepEqual(cleanPath([1e9, 99, 5, -1, 'x']), { work: 1e6, step: STEPS.length, been: 1, seen: 0, gifts: 0, rides: 0 });
+  assert.deepEqual(cleanPath(null), { work: 0, step: 0, been: 0, seen: 0, gifts: 0, rides: 0 });
 });
 
 test('переезд носят пешком, на трансфер берут бизнес-класс', () => {

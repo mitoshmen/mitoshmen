@@ -48,9 +48,9 @@ export function salute(p, now) {
   p.gifts = Math.min(999, p.gifts + 1);
   return { price: SALUTE };
 }
-// запись в кошельке: [заказов, ступень, виза, был за границей, салютов]
-export const packPath = (p) => [p.work, p.step, p.been, p.seen, p.gifts];
+// запись в кошельке: [заказов, ступень, виза, был за границей, салютов, свой транспорт маской]
+export const packPath = (p) => [p.work, p.step, p.been, p.seen, p.gifts, p.rides];
 export function cleanPath(a) {
   const v = (i, max) => (Number.isInteger(a?.[i]) && a[i] > 0 ? Math.min(max, a[i]) : 0);
-  return { work: v(0, 1e6), step: v(1, STEPS.length), been: v(2, 1), seen: v(3, 1), gifts: v(4, 999) };
+  return { work: v(0, 1e6), step: v(1, STEPS.length), been: v(2, 1), seen: v(3, 1), gifts: v(4, 999), rides: v(5, 7) };
 }
