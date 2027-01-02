@@ -38,15 +38,8 @@ export const rank = (step) => RANKS.findLast(([from]) => step >= from)[1];
 
 // ---------- за границу ----------
 export const VISA = 60_000, TICKET = 25_000, SALUTE = 150_000;
+// само путешествие — в trips.js
 export const ticket = (p) => TICKET + (p.been ? 0 : VISA);
-export function fly(p, abroad) {
-  const price = ticket(p);
-  if (!abroad) return { error: 'Туда не летаем' };
-  if (p.coins < price) return { error: `Не хватает ${tg(price - p.coins)}: нужны виза и билет` };
-  p.coins -= price;
-  p.been = 1;
-  return { price };
-}
 export function salute(p, now) {
   if (now - (p.lit ?? 0) < 60_000) return { error: 'Салют ещё идёт' };
   if (p.coins < SALUTE) return { error: `Не хватает ${tg(SALUTE - p.coins)}` };

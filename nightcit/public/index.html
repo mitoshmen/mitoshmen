@@ -336,7 +336,7 @@
     <button id="work-tune" type="button"><img src="img/work/tune.webp" alt="" width="480" height="270"><b>Тюнинг</b><small>Диски, неон, выхлоп, плёнка. Примерить можно бесплатно</small><span>Открыть</span></button>
     <button id="work-flat" type="button"><img src="img/work/flat.webp" alt="" width="480" height="270"><b>Квартира или дом</b><small>От 250 000 ₸ сразу или в ипотеку. Обставить, позвать гостей</small><span>Открыть</span></button>
     <button id="work-race" type="button"><img src="img/work/race.webp" alt="" width="480" height="270"><b>Гонки</b><small>Призы до 6 000 ₸: четверть мили, круг, дрифт. С друзьями или с ботами</small><span>Выбрать</span></button>
-    <button id="work-fly" type="button"><img src="img/work/fly.webp" alt="" width="480" height="270"><b>Полёт</b><small></small><span>Лететь</span></button>
+    <button id="work-trip" type="button"><img src="img/work/trip.webp" alt="" width="480" height="270"><b>Поездка</b><small>Поездом, самолётом или на своей машине в другой город. И в Дубай</small><span>Открыть</span></button>
     <button id="work-salute" type="button"><img src="img/work/salute.webp" alt="" width="480" height="270"><b>Салют городу</b><small></small><span>Подарить</span></button>
   </div>
 </section>
@@ -383,6 +383,11 @@
 <div id="flight" role="status" hidden><b id="flight-where"></b><span id="flight-text"></span></div>
 <div id="metro-load" role="status" hidden><b id="metro-where"></b><span>Спускаемся на эскалаторе…</span></div>
 <div id="flat-load" role="status" hidden><b id="flat-where"></b><span>Поднимаемся на лифте…</span></div>
+<section id="trip" class="sheet" aria-label="Поездка" hidden>
+  <header><h2>Поездка</h2><button id="trip-close" type="button" aria-label="Закрыть">✕</button></header>
+  <div id="trip-map"></div>
+  <div id="trip-pick"></div>
+</section>
 <section id="races" class="sheet" aria-label="Гонки" hidden>
   <header><h2>Гонки</h2><button id="races-close" type="button" aria-label="Закрыть">✕</button></header>
   <div id="race-kinds"></div>

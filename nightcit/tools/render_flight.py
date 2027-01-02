@@ -1,6 +1,7 @@
-"""Картинки перелёта: самолёт над облаками и посадка. Самолёт свой, без марок и логотипов.
-python tools/render_flight.py папка [up down] — потом png → webp в public/img."""
+"""Картинки дороги: самолёт над облаками, посадка, поезд в степи и трасса. Самолёт и поезд свои, без марок и логотипов.
+CAR=машина.glb python tools/render_flight.py папка [up down rail road] — (машина для трассы — обычный, не сжатый glb) потом png → webp в public/img."""
 import math
+import os
 import random
 import sys
 from pathlib import Path
@@ -129,7 +130,171 @@ def down():
     return (17, -46, 2.6), (-2, 10, 11.5), 30, 'dusk'
 
 
-SKY = {'day': ((0.5, 0.68, 0.95), (0.08, 0.25, 0.68), 1.0, (1, 0.93, 0.82), 4.2, (1.0, 0.1, 0.85)), 'dusk': ((1.0, 0.56, 0.3), (0.12, 0.2, 0.48), 0.8, (1, 0.62, 0.38), 2.4, (1.25, 0, 0.75))}
+def steppe(size, seed, flat=14, tint=((0.3, 0.2, 0.09), (0.74, 0.78, 0.86))):
+    """Степь: мягкие холмы, сухая трава и снег в низинах; у дороги ровно."""
+    from mathutils import noise
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=500, y_subdivisions=500, size=size, location=(0, size * 0.42, 0))
+    o = bpy.context.object
+    for v in o.data.vertices:
+        p = o.matrix_world @ v.co
+        k = min(1, max(0, (abs(p.x) - flat) / 60))
+        v.co.z = -0.25 + k * (noise.noise(Vector((p.x / 130, p.y / 130, seed))) * 7 + noise.noise(Vector((p.x / 21, p.y / 21, seed))) * 0.9 + 1.2)
+    m = bpy.data.materials.new('steppe')
+    m.use_nodes = True
+    n, links_ = m.node_tree.nodes, m.node_tree.links
+    a, b, mixer = n.new('ShaderNodeTexNoise'), n.new('ShaderNodeValToRGB'), n['Principled BSDF']
+    a.inputs['Scale'].default_value, a.inputs['Detail'].default_value = 0.09, 9
+    at = n.new('ShaderNodeTexCoord')
+    links_.new(at.outputs['Object'], a.inputs['Vector'])
+    links_.new(a.outputs['Fac'], b.inputs[0])
+    b.color_ramp.elements[0].position, b.color_ramp.elements[1].position = 0.47, 0.56
+    b.color_ramp.elements[0].color, b.color_ramp.elements[1].color = (*tint[0], 1), (*tint[1], 1)
+    links_.new(b.outputs[0], mixer.inputs['Base Color'])
+    mixer.inputs['Roughness'].default_value = 0.95
+    o.data.materials.append(m)
+    bpy.ops.object.shade_smooth()
+
+
+def range_(y, high, seed):
+    """Снежный хребет на горизонте."""
+    from mathutils import noise
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=420, y_subdivisions=70, size=1, location=(0, y, 0))
+    o = bpy.context.object
+    o.scale = (4600, 900, 1)
+    bpy.context.view_layer.update()
+    for v in o.data.vertices:
+        p = o.matrix_world @ v.co
+        ridge = 1 - abs(v.co.y * 2)
+        rough = sum((1 - abs(noise.noise(Vector((p.x / k, p.y / k, seed + k))) * 2)) * w for k, w in ((520, 0.6), (210, 0.3), (85, 0.14), (34, 0.06)))
+        v.co.z = ridge * rough * high - 6
+    m = bpy.data.materials.new('range')
+    m.use_nodes = True
+    n, links_ = m.node_tree.nodes, m.node_tree.links
+    geo, sep, ramp_ = n.new('ShaderNodeNewGeometry'), n.new('ShaderNodeSeparateXYZ'), n.new('ShaderNodeValToRGB')
+    links_.new(geo.outputs['Position'], sep.inputs[0])
+    scale = n.new('ShaderNodeMath')
+    scale.operation, scale.inputs[1].default_value = 'DIVIDE', high
+    links_.new(sep.outputs['Z'], scale.inputs[0])
+    links_.new(scale.outputs[0], ramp_.inputs[0])
+    ramp_.color_ramp.elements[0].position, ramp_.color_ramp.elements[1].position = 0.3, 0.62
+    ramp_.color_ramp.elements[0].color, ramp_.color_ramp.elements[1].color = (0.13, 0.18, 0.28, 1), (0.74, 0.82, 0.94, 1)
+    links_.new(ramp_.outputs[0], n['Principled BSDF'].inputs['Base Color'])
+    n['Principled BSDF'].inputs['Roughness'].default_value = 1
+    o.data.materials.append(m)
+    bpy.ops.object.shade_smooth()
+
+
+def hull(material, rows, glass=None):
+    """Вагон: сечения [вдоль, полуширина, низ, верх, скругление]; glass — какие грани стеклянные."""
+    import bmesh
+    if glass:  # нос плавный: сечения между заданными — по сплайну
+        fine = []
+        for i in range(len(rows) - 1):
+            p0, p1, p2, p3 = rows[max(0, i - 1)], rows[i], rows[i + 1], rows[min(len(rows) - 1, i + 2)]
+            fine += [tuple(0.5 * (2 * b + (c - a) * q + (2 * a - 5 * b + 4 * c - d) * q * q + (3 * b - a - 3 * c + d) * q ** 3) for a, b, c, d in zip(p0, p1, p2, p3)) for q in (k / 8 for k in range(8))]
+        rows = fine + [rows[-1]]
+    bm, rings = bmesh.new(), []
+    for y, w, lo, hi, r in rows:
+        ring = []
+        for cx, cz, a0 in ((w - r, hi - r, 0), (-w + r, hi - r, 90), (-w + r * 0.4, lo + r * 0.4, 180), (w - r * 0.4, lo + r * 0.4, 270)):
+            q = r if a0 < 180 else r * 0.4
+            ring += [bm.verts.new((cx + math.cos(math.radians(a0 + k * 15)) * q, y, cz + math.sin(math.radians(a0 + k * 15)) * q)) for k in range(7)]
+        rings.append(ring)
+    faces = [bm.faces.new((a[i], a[(i + 1) % 28], b[(i + 1) % 28], b[i])) for a, b in zip(rings, rings[1:]) for i in range(28)]
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1][::-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for f in bm.faces:
+        f.smooth = len(f.verts) == 4
+    if glass:
+        for k, f in enumerate(faces):
+            f.material_index = int(glass(f.calc_center_median().y, k % 28))
+    me = bpy.data.meshes.new('h')
+    bm.to_mesh(me)
+    me.materials.append(MATS[material])
+    me.materials.append(MATS['dark'])
+    o = bpy.data.objects.new('h', me)
+    bpy.context.collection.objects.link(o)
+    PARTS.append(o)
+
+
+def rail():
+    # поезд: белый с бирюзовой полосой, нос к зрителю (-y)
+    nose = [(-0.0, 0.5, 1.0, 1.9, 0.4), (0.25, 0.95, 0.72, 2.3, 0.6), (0.9, 1.25, 0.55, 2.85, 0.75), (2.0, 1.42, 0.5, 3.5, 0.8), (3.4, 1.48, 0.5, 3.92, 0.8), *((5 + k * 2, 1.5, 0.5, 4.05, 0.7) for k in range(8))]
+    hull('hull', nose, lambda y, i: 0.62 < y < 2.7 and 2 <= i <= 10)
+    for s in (-1, 1):
+        ball('warm', 0.13, (s * 0.6, 0.06, 1.5), (1.5, 0.6, 0.7), 2)
+        rbox('dark', (0.05, 1.0, 0.8), (s * 1.485, 4.6, 2.75), 0.1, 3)
+    for c in range(8):
+        y0 = 19.5 + c * 16.5
+        hull('hull', [(y0 + k * 2, 1.5, 0.5, 4.05, 0.7) for k in range(9)])
+        rbox('dark', (2.6, 0.5, 3.1), (0, y0 - 0.25, 2.2), 0.05, 2)
+        for s in (-1, 1):
+            for i in range(7):
+                rbox('dark', (0.05, 1.5, 0.85), (s * 1.485, y0 + 2.4 + i * 1.9, 2.72), 0.12, 3)
+            rbox('steel', (0.04, 0.9, 2.3), (s * 1.49, y0 + 0.85, 2.05), 0.06, 2)
+            for a in (1.5, 14.5):
+                lathe('tyre', [(0, -0.07), (0.42, -0.07), (0.46, 0), (0.42, 0.07), (0, 0.07)], (s * 0.76, y0 + a, 0.46), 20, rot=(0, math.pi / 2, 0))
+    for s in (-1, 1):
+        for k in range(74):
+            box('tail', s * 1.5 - 0.02, s * 1.5 + 0.02, 3.4 + k * 2, 5.4 + k * 2, 1.35, 1.75, 0.001)
+            box('gold', s * 1.505 - 0.02, s * 1.505 + 0.02, 3.4 + k * 2, 5.4 + k * 2, 1.2, 1.3, 0.001)
+    for o in PARTS:  # состав уходит лёгкой дугой
+        for v in o.data.vertices:
+            p = o.matrix_world @ v.co
+            p.x += (max(0, p.y) ** 2) * 0.0016
+            v.co = o.matrix_world.inverted() @ p
+    bend = lambda y: max(0, y) ** 2 * 0.0016
+    ys = [-40 + i for i in range(208)]
+    for x in (-0.76, 0.76):
+        tube('steel', [(x + bend(y), y, 0.0) for y in ys], 0.06, 6, 1)
+    for i in range(330):
+        y = -38 + i * 0.62
+        rbox('belly', (2.5, 0.26, 0.16), (bend(y), y, -0.16), 0.02, 1)
+    for a, b in zip(ys, ys[1:]):
+        for w, z in ((2.3, -0.24), (3.2, -0.5)):
+            x = bend((a + b) / 2)
+            box('belly' if w < 3 else 'grass', x - w, x + w, a, b, z - 0.3, z, 0.0)
+    for i in range(8):  # контактная сеть
+        y = -12 + i * 24
+        x = bend(y) + 3.9
+        tube('steel', [(x, y, -0.4), (x, y, 7.4)], 0.11, 8, 1)
+        tube('steel', [(x, y, 6.6), (x - 3.9, y, 6.2)], 0.05, 6, 1)
+    tube('dark', [(bend(y), y, 5.75) for y in ys], 0.018, 4, 1)
+    tube('dark', [(bend(y), y, 6.5) for y in ys], 0.02, 4, 1)
+    steppe(1500, 11, 9)
+    range_(1750, 210, 5)
+    return (-6.6, -10.5, 1.9), (2.4, 17, 2.6), 30, 'gold'
+
+
+def road():
+    box('road', -5.6, 5.6, -40, 1500, -0.3, 0.0, 0.001)
+    for s in (-1, 1):
+        box('mark', s * 4.4 - 0.08, s * 4.4 + 0.08, -40, 1500, -0.1, 0.012, 0.001)
+        for i in range(60):
+            box('mark', s * 6.3 - 0.06, s * 6.3 + 0.06, -20 + i * 18, -19.88 + i * 18, -0.3, 0.9, 0.01)
+            box('red', s * 6.3 - 0.065, s * 6.3 + 0.065, -20.03 + i * 18, -19.85 + i * 18, 0.66, 0.78, 0.001)
+    for i in range(90):
+        box('mark', -0.08, 0.08, -30 + i * 12, -24 + i * 12, -0.1, 0.012, 0.001)
+    for i in range(24):  # столбы с проводами
+        y = -10 + i * 38
+        tube('belly', [(-15, y, -1), (-15, y, 8.2)], 0.13, 7, 1)
+        tube('belly', [(-16.1, y, 7.6), (-13.9, y, 7.6)], 0.07, 6, 1)
+        for x in (-16, -15, -14):
+            tube('dark', [(x, y, 7.75), (x, y + 19, 7.05), (x, y + 38, 7.75)], 0.014, 4, 6)
+    if os.environ.get('CAR'):
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=os.environ['CAR'])
+        new = [o for o in bpy.data.objects if o not in before]
+        for o in new:
+            if o.parent is None:
+                o.matrix_world = Matrix.Translation((2.3, 7.5, 0)) @ Matrix.Rotation(math.pi, 4, 'Z') @ o.matrix_world
+    steppe(1500, 7, 10)
+    range_(1750, 230, 9)
+    return (0.2, -7.5, 2.2), (1.2, 22, 2.3), 30, 'gold'
+
+
+SKY = {'gold': ((0.95, 0.62, 0.38), (0.05, 0.17, 0.5), 0.55, (1, 0.72, 0.45), 3.6, (1.15, 0, -0.9)), 'day': ((0.5, 0.68, 0.95), (0.08, 0.25, 0.68), 1.0, (1, 0.93, 0.82), 4.2, (1.0, 0.1, 0.85)), 'dusk': ((1.0, 0.56, 0.3), (0.12, 0.2, 0.48), 0.8, (1, 0.62, 0.38), 2.4, (1.25, 0, 0.75))}
 sc = bpy.context.scene
 sc.render.engine, sc.cycles.samples, sc.cycles.use_denoising = 'CYCLES', 48, True
 sc.view_settings.view_transform, sc.view_settings.look, sc.view_settings.exposure = 'AgX', 'AgX - Medium High Contrast', 0.5

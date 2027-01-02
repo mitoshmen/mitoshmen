@@ -1,8 +1,8 @@
 /* Езда по Алматы. Цвета: ночной асфальт, янтарь дорожных фонарей */
 #icons { position: absolute; width: 0; height: 0; }
 body.driving #hud, body.driving #actions { display: none; }
-#drive, #garage, #setup, #citymap, #radio, #friends, #work, #races, #flats, #biz, #service, #weather, #apple, #arrest { --glass: #131417b8; --amber: #f4f5f7; }
-#garage, #citymap, #setup, #radio, #friends, #work, #races, #flats, #biz, #service, #weather, #apple, #arrest { z-index: 5; background: #131417f2; }
+#drive, #garage, #setup, #citymap, #radio, #friends, #work, #races, #flats, #biz, #service, #weather, #trip, #apple, #arrest { --glass: #131417b8; --amber: #f4f5f7; }
+#garage, #citymap, #setup, #radio, #friends, #work, #races, #flats, #biz, #service, #weather, #trip, #apple, #arrest { z-index: 5; background: #131417f2; }
 
 
 

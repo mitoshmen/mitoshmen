@@ -37,7 +37,7 @@ import { openMedia, closeMedia, watching } from './media.js';
 import { astanaClock, daylight, now as astanaNow } from './astana.js';
 import { account, keepUp, onLeave, stopped } from './account.js';
 import { openReader, closeReader, reading } from './reader.js';
-import { TOWN, TOWNS, arrived, moveTo } from './drive/towns.js';
+import { TOWN, TOWNS, arrived, cameBy, moveTo } from './drive/towns.js';
 import { makeAvatar, animate, loadModels, addOwned, perform, OPTIONS } from './avatar.js';
 import { createDances, danceOf } from './dances.js';
 import { cleanLook } from './wardrobe.js';
@@ -178,13 +178,12 @@ loadModels().then(() => {
   if (arrived()) $('start').requestSubmit(); // приехали из другого города
 }).catch(() => ($('enter').textContent = 'Не загрузилось. Обновите страницу.'));
 
-// прилетели: экран посадки держится, пока открывается город
-let plane = null;
-try { plane = sessionStorage.getItem('nightcit-flight'); sessionStorage.removeItem('nightcit-flight'); } catch { /* память закрыта */ }
-if (plane?.endsWith(`-${TOWN}`)) {
-  $('flight').dataset.leg = 'down';
+// приехали: экран прибытия держится, пока открывается город
+const came = cameBy();
+if (came) {
+  $('flight').dataset.leg = came === 'up' ? 'down' : came;
   $('flight-where').textContent = TOWNS[TOWN].title;
-  $('flight-text').textContent = 'Идём на посадку…';
+  $('flight-text').textContent = { rail: 'Подъезжаем к вокзалу…', road: 'Уже виден город…' }[came] ?? 'Идём на посадку…';
   $('flight').hidden = false;
   setTimeout(landed, 60_000);
 }

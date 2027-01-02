@@ -1,6 +1,7 @@
 import { buyWear, cleanLook, cleanWear } from '../public/js/wardrobe.js';
 import { FED, LIMIT, START, buyBiz, buyCar, classOf, CLASSES, cleanBiz, cleanDay, collect, earn, greet, growBiz, hireBoss, ownsCar, repay, sellCar, tg } from '../public/js/money.js';
-import { claim, cleanPath, fly, packPath, progress, rank, salute } from '../public/js/path.js';
+import { travel } from '../public/js/trips.js';
+import { claim, cleanPath, packPath, progress, rank, salute } from '../public/js/path.js';
 import { CARS, isCar, offOf } from '../public/js/drive/physics.js';
 import { CAN, KINDS, price, tankOf, KIT, TOW, cleanKits, towPrice } from '../public/js/drive/care.js';
 import { plotsOf, venueNear } from '../public/js/drive/venues.js';
@@ -318,7 +319,7 @@ export class Room {
     if (m.do === 'biz') return buyBiz(p, m.i, now);
     if (m.do === 'grow') return growBiz(p, m.i, now);
     if (m.do === 'boss') return hireBoss(p, now);
-    if (m.do === 'fly') return fly(p, isTown(m.to) && !!TOWNS[m.to].abroad);
+    if (m.do === 'fly') return travel(p, m, TOWNS[p.town], isTown(m.to) && TOWNS[m.to]);
     if (m.do === 'salute') return salute(p, now);
     if (m.do === 'step') {
       const done = claim(this.pathOf(p));

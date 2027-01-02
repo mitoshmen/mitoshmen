@@ -1,3 +1,5 @@
+import { TOWNS } from '../public/js/drive/towns.js';
+import { fare, roadKm, travel } from '../public/js/trips.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOSS, BUSINESS, GROW, bossed, cleanBiz, growPrice, income, levelOf, perHour } from '../public/js/money.js';
@@ -55,7 +57,7 @@ test('цели идут по очереди, награду платят оди�
   assert.equal(r.trade(p.id, { do: 'fly', to: 'dubai' }).price, VISA + TICKET);
   assert.equal(before - p.coins, VISA + TICKET);
   assert.equal(r.trade(p.id, { do: 'fly', to: 'dubai' }).price, TICKET, 'виза уже есть');
-  assert.ok(r.trade(p.id, { do: 'fly', to: 'astana' }).error && r.trade(p.id, { do: 'fly', to: '__proto__' }).error);
+  assert.ok(r.trade(p.id, { do: 'fly', to: 'almaty', way: 'train' }).error && r.trade(p.id, { do: 'fly', to: '__proto__' }).error);
   // прилетел: новый вход с тем же кошельком
   const w = new Wallet('x'), saved = w.open(w.save(p));
   r.leave(p.id);
@@ -101,4 +103,19 @@ test('переезд носят пешком, на трансфер берут �
 
 test('заграничный бизнес в здешних объявлениях не продают', () => {
   for (let d = 0; d < 60; d++) assert.ok(local('almaty', d * 86400e3).every((a) => a.type !== 'biz' || !BUSINESS[a.what].town));
+});
+
+test('поездки по стране: цена по расстоянию, попутчики делят бензин, без машины на машине не уедешь', () => {
+  const { almaty, astana, taraz, dubai } = TOWNS, p = { coins: 50_000, cars: [], been: 0 };
+  const far = roadKm(almaty, astana);
+  assert.ok(far > 1050 && far < 1300 && roadKm(almaty, taraz) < 600);
+  assert.ok(travel(p, { way: 'car' }, almaty, astana).error && travel(p, { way: 'toString' }, almaty, astana).error && travel(p, { way: 'train' }, almaty, almaty).error);
+  assert.equal(travel(p, { way: 'train' }, almaty, astana).price, fare('train', far));
+  assert.equal(p.coins, 50_000 - fare('train', far));
+  p.cars.push('matiz');
+  assert.equal(travel(p, { way: 'car', mates: 99 }, almaty, taraz).price, fare('car', roadKm(almaty, taraz), 3), 'попутчиков не больше трёх');
+  assert.ok(fare('car', 500, 3) > 0 && fare('car', 500, 3) < fare('car', 500));
+  p.coins = 0;
+  assert.ok(travel(p, { way: 'plane' }, almaty, astana).error && travel(p, {}, almaty, dubai).error);
+  assert.equal(travel(p, {}, dubai, almaty).price, 0, 'обратный билет уже куплен');
 });

@@ -78,11 +78,12 @@ import { hasLids } from './lids.js';
 import { REACH, atDoor, createWalk, doors, nearCar } from './walk.js';
 import { createJobs } from './jobs.js';
 import { createJourney } from './journey.js';
+import { createTrip } from './trip.js';
 import { createTuner } from './tuner.js';
 import { createMarket } from './market.js';
 import { createRacer } from './racer.js';
 import { COLORS } from './tuning.js';
-import { TOWN, TOWNS, moveTo, town as SITE } from './towns.js';
+import { TOWN, cameBy, town as SITE } from './towns.js';
 
 const $ = (id) => document.getElementById(id);
 const STREETS = SITE.streets;
@@ -733,9 +734,8 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
           scene, city, view: view2d, places: places(), streets: STREETS, hour, day: () => night < 0.5, settings, note, voice,
           leave: (id) => {
             if (id === TOWN) return note(`Вы уже ${SITE.at}`);
-            if (police.units.length || jobs.busy || racer?.on || ride) return note('Сначала закончите дела на дороге: погоню, заказ или гонку', 4000);
-            note(`Едем: ${TOWNS[id].title}`);
-            moveTo(id);
+            toggle('trip', true);
+            trip.open(id);
           },
           position: here, drivers: () => [...drivers.values()].map(({ p }) => whereIs(p)), cams: sergek.list,
           teleport: (x, z, id) => {
@@ -813,7 +813,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
         scene, city, send, note, sound, me: () => me, players: others, own: id,
         ready: () => active && !leaving && Math.abs(me.speed) < 1.5 && !jobs.busy && !police.units.length,
         close: () => {
-          for (const id of ['races', 'work', 'citymap', 'friends', 'setup', 'radio', 'flats', 'service']) $(id).hidden = true;
+          for (const id of ['races', 'work', 'citymap', 'friends', 'setup', 'radio', 'flats', 'service', 'trip']) $(id).hidden = true;
           tuner.close();
           guide.stop();
         },
@@ -853,7 +853,8 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     setCar();
     send({ t: 'dents', list: service.care.dents });
     if (!keep) {
-      if (SITE.start) teleport(...SITE.start);
+      if (cameBy() === 'rail' && SITE.rail) visit(SITE.rail); // приехали поездом — выходим у вокзала
+      else if (SITE.start) teleport(...SITE.start);
       else park(VENUES.find((v) => v.id === 'hall'));
       note(`Это ${SITE.title}. Клуб, кино, библиотека, игры и каток есть на карте: выберите и езжайте по маршруту`, 8000);
     }
@@ -1108,7 +1109,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   const toggle = (id, open) => {
     const panel = $(id), show = open ?? panel.hidden;
     if (show) tuner.close();
-    for (const other of ['citymap', 'setup', 'radio', 'friends', 'work', 'races', 'flats', 'biz', 'service', 'weather']) $(other).hidden = other !== id || !show;
+    for (const other of ['citymap', 'setup', 'radio', 'friends', 'work', 'races', 'flats', 'biz', 'service', 'weather', 'trip']) $(other).hidden = other !== id || !show;
     return show;
   };
   const pump = (v) => ({ id: v.id, img: 'azs', title: v.title, group: 'Заправки', ...spotOf(v, 0, 20) });
@@ -1239,7 +1240,10 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     $('d-flash').animate([{ opacity: 0.85 }, { opacity: 0 }], 420);
   };
 
-  const journey = createJourney({ who, send, note, sound, ready: () => !police.units.length && !jobs?.busy && !racer?.on && !hauler?.on, close: () => toggle('work', false) });
+  const journey = createJourney({ who, send, note, sound, close: () => toggle('work', false) });
+  const trip = createTrip({ who, send, note, sound, ready: () => !police.units.length && !jobs?.busy && !racer?.on && !hauler?.on && !ride, close: () => toggle('trip', false) });
+  $('work-trip').onclick = () => toggle('trip') && trip.open();
+  $('trip-close').onclick = () => toggle('trip', false);
   // ---------- гараж ----------
   const market = createMarket({
     who, send, note, sound, choice, start,
@@ -2537,7 +2541,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       const a = whose === id() ? walk.on && man : drivers.get(whose)?.man;
       if (a) perform(a, name);
     },
-    money, paid, plated, fined, job: (m) => jobs?.answer(m), traded: (m) => journey.answer(m) || market.answer(m), grown: () => journey.changed(), saluted: () => { party?.play(40); sky2?.year(now(), camera.position); }, tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m),
+    money, paid, plated, fined, job: (m) => jobs?.answer(m), traded: (m) => (m.do === 'fly' ? trip.answer(m) : journey.answer(m) || market.answer(m)), grown: () => journey.changed(), saluted: () => { party?.play(40); sky2?.year(now(), camera.position); }, tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m),
     serviced: (m) => service?.answer(m),
     rope: (m) => rescue?.rope(m),
     weather: (m) => m && climate.heard(m),
