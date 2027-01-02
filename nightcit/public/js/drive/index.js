@@ -1713,10 +1713,10 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
           legs.position.set(px + (d.f[0] - px) * jump, floor(px, pz, city.decks.at(px, pz, eye.y)), pz + (d.f[1] - pz) * jump);
           legs.rotation.y += wrap(d.f[2] - legs.rotation.y) * k;
           t.pace = (t.pace ?? 0) + ((jump === 1 ? 0 : Math.hypot(legs.position.x - px, legs.position.z - pz) / Math.max(dt, 0.001)) - (t.pace ?? 0)) * Math.min(1, dt * 6);
-          const k = d.f[3] / 100;
-          if (k > 0) {
-            legs.position.y += atDoor(FIT[t.car.kind]).lift * Math.max(0, Math.min(1, (k - 0.2) * 2));
-            t.sit = (t.sit ?? k) + (k - (t.sit ?? k)) * Math.min(1, dt * 12);
+          const into = d.f[3] / 100;
+          if (into > 0) {
+            legs.position.y += atDoor(FIT[t.car.kind]).lift * Math.max(0, Math.min(1, (into - 0.2) * 2));
+            t.sit = (t.sit ?? into) + (into - (t.sit ?? into)) * Math.min(1, dt * 12);
             pose(t.man, 'getin', t.sit, dt);
           } else t.sit = undefined, stride(t.man, t.pace, dt);
           if (t.job !== d.j) wear(t.man, BAG, (t.job = d.j) === 2);
