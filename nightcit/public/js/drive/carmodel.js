@@ -38,6 +38,9 @@ export const FIT = {
   kobalt: { cowl: 1.26, x: 0.728, front: 1.358, rear: -1.358, wheel: 0.913, tyre: 'wheel_kobalt', eye: [0.29, 1.17, 0.15], nose: 2.22, tail: -2.27, lampY: 0.66, pipe: 0.5 },
   onix: { cowl: 1.19, x: 0.761, front: 1.291, rear: -1.291, wheel: 0.895, tyre: 'wheel_onix', eye: [0.37, 1.29, 0.02], nose: 2.15, tail: -2.31, lampY: 0.72, pipe: 0.5 },
   malibu: { cowl: 1.16, x: 0.804, front: 1.427, rear: -1.427, wheel: 0.94, tyre: 'wheel_malibu', eye: [0.39, 1.15, 0.2], nose: 2.45, tail: -2.49, lampY: 0.65, pipe: 0.6 },
+  jetpis: { cowl: 1.16, x: 0.766, front: 1.41, rear: -1.41, wheel: 0.95, tyre: 'wheel_jetpis', eye: [0.39, 1.15, 0.2], nose: 2.41, tail: -2.5, lampY: 0.72, pipe: 0.63 },
+  sonata: { cowl: 1.14, x: 0.823, front: 1.424, rear: -1.424, wheel: 0.924, tyre: 'wheel_sonata', eye: [0.38, 1.14, 0.17], nose: 2.42, tail: -2.53, lampY: 0.53, pipe: 0.65 },
+  lexa: { cowl: 1.18, x: 0.781, front: 1.436, rear: -1.436, wheel: 0.967, tyre: 'wheel_lexa', eye: [0.39, 1.15, 0.2], nose: 2.42, tail: -2.56, lampY: 0.72, pipe: 0.64 },
   nexia: { cowl: 0.88, x: 0.716, front: 1.25, rear: -1.25, wheel: 0.863, tyre: 'wheel_nexia', eye: [0.35, 1.13, 0], nose: 2.2, tail: -2.34, lampY: 0.63, pipe: 0.45 },
   matiz: { cowl: 1.08, x: 0.639, front: 1.173, rear: -1.173, wheel: 0.776, tyre: 'wheel_matiz', eye: [0.35, 1.21, -0.1], nose: 1.84, tail: -1.67, lampY: 0.7, pipe: 0.4 },
   akcent: { cowl: 0.86, x: 0.72, front: 1.208, rear: -1.208, wheel: 0.851, tyre: 'wheel_akcent', eye: [0.34, 1.1, -0.02], nose: 2.04, tail: -2.21, lampY: 0.65, pipe: 0.45 },
@@ -236,7 +239,7 @@ export const loadCar = (kind, simple = false) => Promise.all([loadFlow(kind), si
 export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind].tyre);
 
 // салон: приборы и карта — живые холсты, цвет кожи — как у машины
-const HIDES = { qulan: 0x2b2b30, qaisar: 0x2a2522, altai: 0x17171a, tulpar: 0x6b4a34, malibu: 0x8a5a34, bestik: 0x2a1416, ikspyat: 0x8a6a48, dvadtsatka: 0x6a675f, nexia: 0x55585c, akcent: 0x4a4d52, sorokovka: 0x80786c, oktasha: 0x2c2f35, chetverka: 0x3a3a3f };
+const HIDES = { qulan: 0x2b2b30, qaisar: 0x2a2522, altai: 0x17171a, tulpar: 0x6b4a34, malibu: 0x8a5a34, jetpis: 0x6a4e38, sonata: 0xa9abb0, lexa: 0xb39a7c, bestik: 0x2a1416, ikspyat: 0x8a6a48, dvadtsatka: 0x6a675f, nexia: 0x55585c, akcent: 0x4a4d52, sorokovka: 0x80786c, oktasha: 0x2c2f35, chetverka: 0x3a3a3f };
 const AMBER = { glow_amber: [0xff7426, 2.2], glow_red: [0xff2410, 2.4] };
 // Деталь салона готовится один раз: сжатые координаты → метры, по ним ложится рисунок обивки.
 // empty — убрать обрезки кресла там, где сидит сам водитель: они торчали бы перед глазами

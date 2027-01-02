@@ -9,6 +9,7 @@ from mathutils import Matrix
 import kruzak_face
 import medik_face
 import sonat_face
+import trio_face
 import trista_face
 
 R90, R180, RX = Matrix.Rotation(math.pi / 2, 4, 'Z'), Matrix.Rotation(math.pi, 4, 'Z'), Matrix.Rotation(-math.pi / 2, 4, 'X')
@@ -58,6 +59,13 @@ def tint(hub, rim, axles, low=0.42, lamps=None):
     return rule
 
 
+def lit(o, c, t):
+    """Белые лампы седана: спереди фары, в фонарях — задний ход, в зеркалах — поворотник, под стеклом — стоп-сигнал."""
+    return 'headlight' if c.y < -1.5 else SIDE(c) if c.y < 0 else 'taillight' if c.z > 1 else 'reverse_light'
+
+
+LEXUS = {'paint': 'paint', 'trim': lambda o, c, t: 'under' if c.z < 0.3 else 'gloss' if c.z > 0.6 else 'plastic', 'glass_clear': lambda o, c, t: None if abs(c.x) < 0.1 or abs(c.y) < 1.7 else 'lens', 'chrome': lambda o, c, t: None if abs(c.x) < 0.1 and abs(c.y) > 2.3 else 'chrome', 'light_head': lit, 'light_tail': 'taillight', 'light_amber': turn,
+         'glass': 'car_glass', 'rim': 'rim', 'tire': 'tyre', 'brake_disc': 'disc', 'caliper': 'rim_dark', 'inner': low(0.34, 'under', 'leather')}
 CARS = {
     # скорая: фургон без колёс и марок (автор и ссылка — в README), полосы и маяк — medik_face.py
     'medik': dict(file='sprinter.glb', length=5.91, lift=0.243, turn=R180, hubs=(0.83, -1.95, 1.72, 0.358), plates=(0.52, 0.62), restyle=medik_face.restyle, alloy=(0, 0, 0), alloy_more=dict(extra=medik_face.steel), flow=9000,
@@ -107,7 +115,12 @@ CARS = {
         'WoodPanel': 'cabin', 'Rust': None, 'Metallic': 'satin', 'Glass_Without': None, 'Signal': turn, 'Chrome2': 'rim', 'material': lambda o, c, t: 'headlight' if c.y < 0 else 'reverse_light', 'BrakeLight': 'taillight', 'Screen': 'cabin',
         'Black_and': 'rim', 'HeadlightGlass': 'headlight', 'Headlight': 'headlight', 'Taillight': 'reverse_light'}) for kind, more in {
         'kruzak': dict(restyle=kruzak_face.restyle, plate_y=-2.349, badges=[F(0, 0.8, 0.2, 1.12), B(0, 1.0, 0.15, 1.28)], zones=[('paint', ((-0.445, -3, 0.79), (0.445, -2.1, 1.125)), 'chrome'), ('paint', ((0.5, -3, 0.97), (0.9, -1.95, 1.095)), 'gloss'), ('paint', ((-1.2, -3, 0), (1.2, 3, 0.4)), 'under'), ('paint', B(0.5, 1.02, 0.755, 1.06), 'reverse_light'), *kruzak_face.CUT], length=4.95, plates=(0.62, 0.98)),
-        'tulpar': dict(late=True, restyle=trista_face.restyle, alloy=(10, 0.075, 0.012, 0.262), badges=[B(0, 1.0, 0.15, 1.28)], zones=trista_face.CUT, length=4.985, plates=(0.52, 0.96))}.items()},
+        'tulpar': dict(late=True, restyle=trista_face.restyle, alloy=(6, 0.19, 0.022, 0.255), badges=[B(0, 1.0, 0.15, 1.28)], zones=[('paint', ((0.45, -1.3, 1.868), (0.85, 2.2, 2.05)), 'satin'), *trista_face.CUT], length=4.985, plates=(0.52, 0.96))}.items()},
+    'lexa': dict(badges=[F(0, 0.5, 0.11, 0.72), B(0, 0.88, 0.1, 1.02), B(0.2, 0.62, 0.66, 0.765), ((0.8, -1.5, 0.45), (1.0, -0.2, 0.95))], file='es350.glb', inner=('es300h.glb', 'interior', (0.985, 1, 0.985), (0, 0, 0)), length=4.975, turn=R180, plates=(0.47, 0.73), behind=([(0, -2.2), (0.45, -2.16), (0.66, -2.02)], 0.2, 0.74), blank=[(-1, 0.635, 0.085, 0.055, 'gloss')], names={**LEXUS}),
+    'jetpis': dict(late=True, restyle=trio_face.camry, alloy=(10, 0.07, 0.0085, 0.262), badges=[B(0, 0.86, 0.13, 1.04), ((0.8, -1.5, 0.45), (1.0, -0.2, 0.95))], file='es350.glb', inner=('es300h.glb', 'interior', (0.985, 1, 0.985), (0, 0, 0)), tall=(0.78, 1.055),
+                   length=4.885, turn=R180, plates=(0.44, 0.765), zones=trio_face.cut(-1.83, 1.9, 0.788, 0.923), names={**LEXUS}),
+    'sonata': dict(twin=True, late=True, restyle=trio_face.sonata, alloy=(5, 0.17, 0.021, 0.262), badges=[B(0, 0.86, 0.13, 1.04), ((0.8, -1.5, 0.45), (1.0, -0.2, 0.95))], file='accord.glb', inner=('es300h.glb', 'interior', (0.97, 1, 0.985), (0, 0, 0)),
+                   length=4.91, turn=R180, plates=(0.42, 0.7), zones=[('car_glass', ((-0.65, 1.05, 1.02), (0.65, 2.05, 1.5)), None), ('gloss plastic', ((-0.56, 0.95, 1.3), (0.56, 1.17, 1.5)), None), *trio_face.cut(-1.8, 1.9, 0.788, 0.948, -0.035)], names={**LEXUS}),
     'semerka': dict(badges=[F(0, 0.75, 0.08, 0.9), B(0, 0.88, 0.08, 1.03)], zones=[('headlight', F(0.77, 0.63, 0.84, 0.76), 'turn'), ('taillight', B(0.62, 0.86, 0.9, 0.915), 'turn'), ('taillight', B(0.43, 0.79, 0.59, 0.84), 'reverse_light'), ('satin', F(0.51, 0.62, 0.79, 0.74), 'headlight')], file='f01/scene.gltf', length=5.21, turn=R90, plates=(0.5, 0.82), names={
         'Body_Color': 'paint', 'M_0136': low(0.42, 'under', 'plastic'), 'Interior_1': 'leather_tan', 'Leather_1': 'leather_tan', 'Carpet': 'under', 'Translucent_Glass': lambda o, c, t: 'lens' if c.y < -2 and c.z < 0.8 else 'car_glass', 'Mold': 'tyre',
         'M_0131': lambda o, c, t: 'rim' if abs(c.x) > 0.66 and c.z < 0.7 else 'satin', 'Leather_3': 'cabin', 'M_0137': 'gloss', 'M_0132': 'satin', 'Chrome_02': 'chrome', 'Interior_2': 'cabin', 'M_0133': 'gloss', 'Wood': 'cabin', 'Interior_3': 'cabin',

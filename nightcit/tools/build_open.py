@@ -471,6 +471,29 @@ def loose(spec, folder):
     k = spec['length'] / (hi[1] - lo[1])
     for g in got:
         g[2] = (g[2] - [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]) * k + [0, 0, spec.get('lift', 0)]
+    if 'tall' in spec:  # крыша выше, чем у донора: от этой высоты и вверх
+        for g in got:
+            g[2][:, :, 2] += np.maximum(0, g[2][:, :, 2] - spec['tall'][0]) * (spec['tall'][1] - 1)
+    if spec.get('twin'):  # борта у автора разные: оставляем целый, второй — его зеркало
+        for g in got:
+            good = one_side(g[2], g[3])
+            g[2], g[3], g[4] = g[2][good], g[3][good], g[4][good]
+            p, n, color = [], [], []
+            whole = g[2][:, :, 0].min(1) >= 0
+            part = ~whole & (g[2][:, :, 0].max(1) > 0)
+            if part.any():
+                q, k = slab(g[2][part], g[3][part], 0, 0)
+                mine = q[:, :, 0].mean(1) > 0
+                p, n, color = [q[mine]], [k[mine]], [np.repeat(g[4][part][:1], mine.sum(), 0)]
+            p, n, color = np.concatenate([g[2][whole], *p]), np.concatenate([g[3][whole], *n]), np.concatenate([g[4][whole], *color])
+            g[2], g[3] = (np.concatenate([a, a[:, ::-1] * (-1, 1, 1)]) for a in (p, n))
+            g[4], g[5] = np.concatenate([color, color]), None
+    if 'inner' in spec:  # у автора кузов без сидений: берём их из другой открытой модели
+        file, title, size, at = spec['inner']
+        for g in loose(dict(file=file, turn=spec['turn'], length=spec['length']), folder):
+            if g[1] == title:
+                g[1], g[2] = 'inner', g[2] * size + at
+                got.append(g)
     return got
 
 
@@ -525,6 +548,16 @@ def carve(m, p, n, box, new):
     return done + ([(m, p, n)] if len(p) else [])
 
 
+def one_side(p, n):
+    """Лист с двух сторон одной сеткой: остаётся сторона, которая смотрит наружу, иначе на кузове тёмные пятна."""
+    a, b, c = p[:, 0], p[:, 1], p[:, 2]
+    out = (np.cross(b - a, c - a) * ((a + b + c) / 3 * (1.2, 0.5, 1) - (0, 0, 0.6))).sum(1)
+    way = np.argsort(-out, kind='stable')
+    key = np.sort((np.round(p[way] / 0.0004).astype(np.int64) * (1, 20011, 400000009)).sum(2), 1)
+    good = np.sort(way[np.unique(key, axis=0, return_index=True)[1]])
+    return good
+
+
 def sort_out(spec, folder):
     """Раскладываем россыпь по материалам игры: кузов, переднее левое колесо и места ступиц."""
     names = sorted(spec['names'], key=len, reverse=True)
@@ -540,7 +573,9 @@ def sort_out(spec, folder):
             continue
         got = np.array([rule] * len(p) if isinstance(rule, str) else [rule(o, Vector(c), t) or '' for c, t in zip(p.mean(1).tolist(), color.tolist())])
         for one in set(got.tolist()) - {''}:
-            pile.append((one, p[got == one], n[got == one]))
+            mine = np.nonzero(got == one)[0]
+            mine = mine[one_side(p[mine], n[mine])]
+            pile.append((one, p[mine], n[mine]))
     long = spec['length']
     pile = [piece for m, p, n in pile for piece in (outside(p, n, long) if m == 'cabin' else [(m, p, n)])]
     for want, box, new in spec.get('zones', ()):
@@ -662,6 +697,16 @@ def dome(material, y, z, wide, tall, s, seg=20):
     return cars.obj_from(bm, material)
 
 
+def backing(at, low, top, material='under'):
+    """Тёмная стенка за сквозной решёткой, чтобы сквозь нос не было видно дорогу. at — [(x, y), …] от середины к борту."""
+    bm = bmesh.new()
+    line = [(-x, y) for x, y in reversed(at) if x] + list(at)
+    a, b = ([bm.verts.new((x, y, z)) for x, y in line] for z in (low, top))
+    for i in range(len(line) - 1):
+        bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
+    return cars.obj_from(bm, material)
+
+
 def finish_car(name, spec, whole, wheel, hubs):
     front, rear = [h for h in hubs if h[1] < 0], [h for h in hubs if h[1] > 0]
     mean = lambda a: sum(a) / len(a)
@@ -695,6 +740,8 @@ def finish_car(name, spec, whole, wheel, hubs):
     for s, z, wide, tall, material in spec.get('blank', ()):  # на месте знака марки — гладкая накладка
         ys = [h[0].y for q in (-wide * 0.7, 0, wide * 0.7) for d in (-tall * 0.6, 0, tall * 0.6) if (h := tree.ray_cast(Vector((q, s * 4, z + d)), Vector((0, -s, 0))))[0]]
         PARTS.append(dome(material, max(ys, key=lambda y: y * s), z, wide, tall, s))
+    if 'behind' in spec:
+        PARTS.append(backing(*spec['behind']))
     lo, hi = cars.bounds(PARTS)
     print(f"FIT {name}: x {x:.3f} front {-(mean([h[1] for h in front]) - shift):.3f} rear {-(mean([h[1] for h in rear]) - shift):.3f} wheel {size / 0.352:.3f} nose {-lo.y:.2f} tail {-hi.y:.2f} height {hi.z:.2f} wide {hi.x:.2f}", flush=True)
     for m in ('headlight', 'taillight', 'indicator_l', 'indicator_r', 'reverse_light', 'mirror'):

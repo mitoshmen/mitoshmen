@@ -10,6 +10,9 @@ export const CABINS = {
   retro: { wheel: 'nineties', drop: 0.425, tilt: 0.36, lift: 0.081, dials: 'nineties', radio: true, tree: true },
   sorok: { wheel: 'sedan', drop: 0.425, tilt: 0.36, lift: 0.083, dials: 'optitron', radio: true, screen: true },
   semdesyat: { wheel: 'sport', drop: 0.425, tilt: 0.36, lift: 0.086, dials: 'touring', screen: true },
+  eska: { drop: 0.425, tilt: 0.36, lift: 0.086, dials: 'touring', screen: true, phone: [-0.58, -0.225, 0.62] },
+  sonata: { drop: 0.425, tilt: 0.36, lift: 0.086, dials: 'modern', screen: true, phone: [-0.72, -0.225, 0.62] },
+  trista: { drop: 0.425, tilt: 0.36, lift: 0.086, dials: 'modern', screen: true },
   nemec: { wheel: 'german', drop: 0.425, tilt: 0.36, lift: 0.086, dials: 'german', radio: true },
   // настоящие салоны открытых моделей
   kobalt: { wheel: 'sedan', pod: [-0.352, 0.728, 0.1, 0.9], drop: 0.4, tilt: 0.457, lift: 0.031, dials: 'digits', radio: true, rear: [] },
