@@ -38,7 +38,8 @@ import { astanaClock, daylight, now as astanaNow } from './astana.js';
 import { account, keepUp, onLeave, stopped } from './account.js';
 import { openReader, closeReader, reading } from './reader.js';
 import { TOWN, TOWNS, arrived, moveTo } from './drive/towns.js';
-import { makeAvatar, animate, loadModels, addOwned, OPTIONS } from './avatar.js';
+import { makeAvatar, animate, loadModels, addOwned, perform, OPTIONS } from './avatar.js';
+import { createDances, danceOf } from './dances.js';
 import { cleanLook } from './wardrobe.js';
 
 const $ = (id) => document.getElementById(id);
@@ -406,7 +407,11 @@ const handlers = {
   note(m) { note(m.text); },
   phone(m) { phone.answer(m); },
   market(m) { phone.market(m); },
-  dance(m) { const a = avatarOf(m.id); if (a) a.danceUntil = now() + 6; },
+  dance(m) {
+    const a = avatarOf(m.id);
+    if (a) perform(a, danceOf(m.k));
+    drive.dance(m.id, danceOf(m.k));
+  },
   shashu(m) { const a = avatarOf(m.id); if (a) shashu(a.root.position.x, a.root.position.z); },
   toi(m) {
     toiOn = m.on;
@@ -558,9 +563,14 @@ const play = () => {
 $('play').onclick = play;
 const voice = createVoice({ send, note, onChange: (on) => ($('mic').textContent = on ? '🎙 Выключить' : '🎙 Микрофон') });
 $('mic').onclick = () => (phone.talking ? note('Сначала закончите разговор по телефону') : voice.on() ? voice.stop() : voice.start(me.id, [...others.values()].filter((o) => inHall(o.p)).map((o) => o.p.id)));
-for (const id of ['toi', 'gift', 'dance', 'shashu']) $(id).onclick = () => {
+const dances = createDances((k) => {
+  send({ t: 'dance', k });
+  daily.did('dance');
+});
+$('dance').onclick = $('d-dance').onclick = () => dances.toggle();
+for (const id of ['toi', 'gift', 'shashu']) $(id).onclick = () => {
   send({ t: id });
-  if (id === 'dance' || id === 'shashu') daily.did(id);
+  if (id === 'shashu') daily.did(id);
 };
 
 // --- задания дня и лента моментов ---

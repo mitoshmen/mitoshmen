@@ -498,13 +498,13 @@ export class Room {
     delete p.at;
     delete p.g;
     const limit = (v) => Math.max(-9000, Math.min(9000, v));
-    p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 511 : 0 };
+    p.drive = { x: limit(x), z: limit(z), h, car, color: Number.isInteger(color) ? color & 0xffffff : 0x1d4fa8, l: Number.isInteger(l) ? l & 1023 : 0 };
     if (was) p.shift.moved([was.x, was.z], [p.drive.x, p.drive.z], now - p.moved);
     const gone = now - p.moved;
     if (was) p.way += Math.min(Math.hypot(p.drive.x - was.x, p.drive.z - was.z), (gone / 1000) * 60);
     p.moved = now;
     // вышел из машины: где он сам и куда смотрит
-    if (Array.isArray(f) && [0, 1, 2].every((i) => Number.isFinite(f[i]))) p.drive.f = [limit(f[0]), limit(f[1]), f[2]];
+    if (Array.isArray(f) && [0, 1, 2].every((i) => Number.isFinite(f[i]))) p.drive.f = [limit(f[0]), limit(f[1]), f[2], ...(Number.isInteger(f[3]) && f[3] > 0 && f[3] <= 100 ? [f[3]] : [])]; // f[3] — садится: сколько процентов
     const build = u && fitted(u, p.owned);
     if (build) p.drive.u = build; // тюнинг: только купленное
     if (j === 1 || j === 2) p.drive.j = j; // на работе: фонарь такси или сумка курьера

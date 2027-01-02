@@ -5,6 +5,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { label } from './world.js';
 import { dress } from './textures.js';
 import { ITEMS, has } from './wardrobe.js';
+import { DANCE_FOR, ownDance } from './dances.js';
 
 // Порядок значений совпадает с LOOK в wardrobe.js
 const HAIR = [0x1a120e, 0x4a2c1a, 0x8a5a2b, 0xc9a35b, 0x8d8d92];
@@ -37,6 +38,17 @@ export async function loadModels() {
   const files = await Promise.all(['male', 'female'].map((g) => loader.loadAsync(`models/${g}.glb`)));
   models.push(...files);
 }
+
+// записанные танцы (tools/build_dances.py): качаются, когда кто-то впервые танцует рядом
+let clips = null, coming = null;
+export const loadDances = () => (coming ??= fetch('models/dances.json').then((r) => r.json()).then(({ fps, bones, clips: all }) => {
+  const numbers = (text, scale) => Float32Array.from(new Int16Array(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer), (v) => v / scale);
+  clips = [0, 1].map((g) => Object.fromEntries(Object.entries(all).map(([name, { n, by }]) => {
+    const once = name === 'getin' || name === 'handle';
+    const times = Float32Array.from({ length: n + 1 }, (_, i) => i / fps), q = numbers(by[g].q, 32767), hips = numbers(by[g].hips, 8000), round = (part, size) => { const out = new Float32Array((n + 1) * size); out.set(part); out.set(once ? part.subarray(-size) : part.subarray(0, size), n * size); return out; };
+    return [name, new THREE.AnimationClip(name, n / fps, [...bones.map((b, i) => new THREE.QuaternionKeyframeTrack(`${b}.quaternion`, times, round(q.subarray(i * n * 4, (i + 1) * n * 4), 4))), new THREE.VectorKeyframeTrack('pelvis.position', times, round(hips, 3))])];
+  })));
+}).catch((e) => { coming = null; throw e; }));
 
 const COMMON = ['skin_head', 'skin_hands', 'shoes_l', 'shoes_r',
   ...['l', 'r'].flatMap((s) => [`eyes_${s}`, `eyes_iris_${s}`, `eyes_pupil_${s}`, `eyes_glint_${s}`])];
@@ -172,7 +184,7 @@ export function makeAvatar(name, look, { street = false, warm = false } = {}) {
   const pick = (names) => names.flatMap((n) => ['l', 'r'].map((side) => rig.getObjectByName(`${n}_${side}`))).filter(Boolean);
   const skates = pick(['skate_boot', 'skate_trim', 'skate_sole', 'skate_blade']);
   const shoes = pick(['shoes']);
-  return { root, rig, mixer, actions, woman: look.g === 1, skates, shoes, skating: false, current: 'idle', danceUntil: 0 };
+  return { root, rig, mixer, actions, woman: look.g === 1, skates, shoes, skating: false, current: 'idle', danceUntil: 0, dance: ownDance(name || String(look.color)) };
 }
 
 export function animate(a, t, dt, moving, sitting, skating = false) {
@@ -181,17 +193,28 @@ export function animate(a, t, dt, moving, sitting, skating = false) {
     for (const s of a.skates) s.visible = skating;
     for (const s of a.shoes) s.visible = !skating;
   }
-  act(a, sitting ? 'sit' : moving && skating ? 'skate' : moving ? 'walk' : t < a.danceUntil ? 'dance' : 'idle', dt, 1.5);
+  act(a, sitting ? 'sit' : moving && skating ? 'skate' : moving ? 'walk' : t < a.danceUntil ? a.dance : 'idle', dt, t < a.danceUntil && !moving && !sitting ? 1 : 1.5);
 }
 
 // играть движение name; rate — во сколько раз быстрее записанного
 export function act(a, name, dt, rate = 1) {
+  if (!a.actions[name]) { // записанный танец ещё не готов — пока обычный
+    const clip = clips?.[+a.woman][name];
+    if (clip) a.actions[name] = a.mixer.clipAction(clip);
+    else loadDances().catch(() => {}), (name = 'dance');
+  }
   if (name !== a.current) {
     a.actions[a.current].fadeOut(0.2);
     a.actions[name].reset().fadeIn(0.2).play();
     a.current = name;
   }
   a.actions[name].timeScale = rate;
+  a.mixer.update(dt);
+}
+// показать движение name в точке k от 0 до 1 — посадка в машину вперёд, выход — назад
+export function pose(a, name, k, dt) {
+  act(a, name, 0, 0);
+  if (a.current === name) a.actions[name].time = k * (a.actions[name].getClip().duration - 1 / 15);
   a.mixer.update(dt);
 }
 // надеть или снять вещи: сумку курьера, коробку в руках
@@ -201,10 +224,16 @@ export function wear(a, parts, on) {
     if (part) part.visible = on;
   }
 }
+const clock = () => performance.now() / 1000;
+// станцевать: имя танца из dances.js
+export function perform(a, name, long = DANCE_FOR) {
+  a.dance = name;
+  a.danceUntil = clock() + long;
+}
 // идёт, бежит или стоит — по скорости; load — в руках коробка
 export function stride(a, speed, dt, load = false) {
   const v = Math.abs(speed);
-  if (v < 0.25) act(a, load ? 'hold' : 'idle', dt);
+  if (v < 0.25) act(a, load ? 'hold' : clock() < a.danceUntil ? a.dance : 'idle', dt);
   else if (load) act(a, 'carry', dt, v / 1.75);
   else if (v < 3.6) act(a, 'walk', dt, v / 1.75);
   else act(a, 'run', dt, v / 5);

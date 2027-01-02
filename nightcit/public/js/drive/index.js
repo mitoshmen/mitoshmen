@@ -22,7 +22,7 @@ import { createTraffic } from './traffic.js';
 import { getBytes, getJson, watch } from '../patient.js';
 import { ON, PERIOD } from './clicks.js';
 import { airlight, beat } from './lamps.js';
-import { createWheels, RISE, makeCar, loadCars, loadCar, loadFlow, loadRest, standIn, hasCar, makeCockpit, drawPlate, roofOf, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN, HIGH } from './carmodel.js';
+import { DOORUP, createWheels, RISE, makeCar, loadCars, loadCar, loadFlow, loadRest, standIn, hasCar, makeCockpit, drawPlate, roofOf, FIT, LEFT, RIGHT, HEAD, BRAKE, BACK, HORN, HIGH } from './carmodel.js';
 import { createSignals, CYCLE } from './signals.js';
 import { createDrift } from './drift.js';
 import { createSound } from './sound.js';
@@ -70,8 +70,9 @@ import { COLLEGE } from '../college/plan.js';
 import { HILL } from '../koktobe/plan.js';
 import { GATE } from '../tau/plan.js';
 import { createSign } from '../tau/sign.js';
-import { BAG, armTints, avatarsReady, makeAvatar, stride, wear } from '../avatar.js';
-import { REACH, createWalk, doors, nearCar } from './walk.js';
+import { BAG, armTints, avatarsReady, loadDances, makeAvatar, perform, pose, stride, wear } from '../avatar.js';
+import { hasLids } from './lids.js';
+import { REACH, atDoor, createWalk, doors, nearCar } from './walk.js';
 import { createJobs } from './jobs.js';
 import { createTuner } from './tuner.js';
 import { createMarket } from './market.js';
@@ -463,6 +464,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     if (police.stars) return note('Сначала разберитесь с патрулём');
     if (racer.running) return note('Сначала закончите гонку или нажмите «Сойти»');
     if (!self()) return note('Ещё секунду: персонаж загружается');
+    loadDances().catch(() => {}); // там же посадка и выход
     leaving = !leaving; // машина сама тормозит, потом открывается дверь
   }
   function stepOut() {
@@ -471,24 +473,35 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     const spot = doors(me, fitted).find((p) => !city.blocked(p.x, p.z) && !(barrier(p.x, p.z, me.y)?.depth > 0) && !posts(p.x, p.z, me.y).some((o) => Math.hypot(o.x - p.x, o.z - p.z) < o.r + 0.3));
     if (!spot) return note('Здесь дверь не открыть, отъедьте немного');
     Object.assign(me, { speed: 0, gear: 1, box: 'D', rpm: CARS[me.kind].idle, slip: 0, spin: 0, steer: 0 });
-    walk.leave(me, spot, me.y);
+    walk.leave(me, spot, me.y, fitted);
+    swing();
     signal = 0;
     hazard = city.roadAt(me.x, me.z, null, me.y).gap < 0 && !city.paved(me.x, me.z); // бросили на дороге — мигает аварийка
     sound.blinker(false);
     honk(false);
     radio.stop();
-    sound.door();
+    if (!walk.door) sound.door();
     drift.drop();
     lights();
     afoot();
+  }
+  // дверь водителя открывается и закрывается вместе с человеком
+  let ajar = false;
+  function swing() {
+    if (walk.door === ajar) return;
+    ajar = walk.door;
+    rig.lid('door', ajar).catch(() => {});
+    if (ajar) sound.lever();
+    else setTimeout(() => sound.door(), 330); // хлопнула
   }
   function seated() { // снова за рулём
     hazard = false;
     fx.break();
     chase = null;
     orbit = pitch = 0;
+    swing();
     afoot();
-    sound.door();
+    if (!hasLids(me.kind)) sound.door();
     sound.ignite();
     radio.resume();
     lights();
@@ -1638,7 +1651,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       if (t.build !== d.u) t.car.dress((t.build = d.u));
       if (t.dents !== scars.get(p.id)) t.car.dent((t.dents = scars.get(p.id)) ?? []);
       t.car.lights(d.l ?? 0, night, blink);
-      if (Math.hypot(d.x - eye.x, d.z - eye.z) < 90) for (const [which, bit] of [['hood', 128], ['boot', 256]]) if (t.car.lidOpen(which) !== !!(d.l & bit)) t.car.lid(which, !!(d.l & bit)).catch(() => {});
+      if (Math.hypot(d.x - eye.x, d.z - eye.z) < 90) for (const [which, bit] of [['hood', 128], ['boot', 256], ['door', DOORUP]]) if (t.car.lidOpen(which) !== !!(d.l & bit)) t.car.lid(which, !!(d.l & bit)).catch(() => {});
       t.car.lidsMove(dt);
       const away = Math.hypot(d.x - eye.x, d.z - eye.z);
       root.visible = away < 700;
@@ -1658,7 +1671,12 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
           legs.position.set(px + (d.f[0] - px) * jump, floor(px, pz, city.decks.at(px, pz, eye.y)), pz + (d.f[1] - pz) * jump);
           legs.rotation.y += wrap(d.f[2] - legs.rotation.y) * k;
           t.pace = (t.pace ?? 0) + ((jump === 1 ? 0 : Math.hypot(legs.position.x - px, legs.position.z - pz) / Math.max(dt, 0.001)) - (t.pace ?? 0)) * Math.min(1, dt * 6);
-          stride(t.man, t.pace, dt);
+          const k = d.f[3] / 100;
+          if (k > 0) {
+            legs.position.y += atDoor(FIT[t.car.kind]).lift * Math.max(0, Math.min(1, (k - 0.2) * 2));
+            t.sit = (t.sit ?? k) + (k - (t.sit ?? k)) * Math.min(1, dt * 12);
+            pose(t.man, 'getin', t.sit, dt);
+          } else t.sit = undefined, stride(t.man, t.pace, dt);
           if (t.job !== d.j) wear(t.man, BAG, (t.job = d.j) === 2);
         }
       }
@@ -2033,6 +2051,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     for (const u of police.units) if (closeTo(u)) solid.push({ x: u.x, z: u.z, y: u.y, h: u.heading, box: box(u.kind) });
     if (rails && !ride) for (const { bodies } of rails.trams) for (const b of bodies) if (closeTo(b)) solid.push({ ...b, y: 0, box: TRAMBOX });
     const done = ride ? roll(dt) : walk.update(Math.min(dt, 0.1), t, input, me, FIT[me.kind], { push: barrier, posts: posts(p.x, p.z, p.y), cars: solid, floor });
+    swing();
     if (done === 'in') {
       seated();
       return;
@@ -2043,10 +2062,11 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     leant += ((heave || rescue.mending ? 0.34 : 0) - leant) * Math.min(1, dt * 7);
     if (self()) {
       man.root.visible = !first;
-      man.root.position.set(p.x, p.y, p.z);
+      man.root.position.set(p.x, p.y + (p.lift || 0), p.z);
       man.root.rotation.y = p.heading;
       man.root.rotation.x = leant;
-      stride(man, heave ? Math.max(0.5, p.speed) : p.speed, dt, jobs.loaded || !!heave);
+      if (p.act) pose(man, p.act.name, p.act.k, dt);
+      else stride(man, heave ? Math.max(0.5, p.speed) : p.speed, dt, jobs.loaded || !!heave);
     }
     const step = ride ? 0 : walk.footfall(dt);
     if (step) {
@@ -2098,7 +2118,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     if (t - sent <= 0.1) return;
     sent = t;
     const cm = (v) => Math.round(v * 100) / 100, p = walk.body;
-    send({ t: 'drive', x: me.x, z: me.z, h: me.heading, car: me.kind, color: choice.color, l: mask | rescue.mask, ...(tuner.shown && { u: tuner.shown }), ...(jobs.on && { j: jobs.code || undefined }), d: settings.drift === 'on' && !walk.on && !racer.on ? 1 : 0, ...(walk.on && { f: [cm(p.x), cm(p.z), cm(p.heading)] }), ...(police.units.length && { cops: police.units.slice(0, 3).map((u) => [cm(u.x), cm(u.z), Math.round(u.heading * 1000) / 1000]) }) });
+    send({ t: 'drive', x: me.x, z: me.z, h: me.heading, car: me.kind, color: choice.color, l: mask | rescue.mask | (ajar ? DOORUP : 0), ...(tuner.shown && { u: tuner.shown }), ...(jobs.on && { j: jobs.code || undefined }), d: settings.drift === 'on' && !walk.on && !racer.on ? 1 : 0, ...(walk.on && { f: [cm(p.x), cm(p.z), cm(p.heading), ...(p.act?.name === 'getin' ? [Math.max(1, Math.round(p.act.k * 100))] : [])] }), ...(police.units.length && { cops: police.units.slice(0, 3).map((u) => [cm(u.x), cm(u.z), Math.round(u.heading * 1000) / 1000]) }) });
   }
 
   const target = new THREE.Vector3();
@@ -2469,6 +2489,11 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     teleport,
     visit,
     frame,
+    // игрок танцует на улице
+    dance(whose, name) {
+      const a = whose === id() ? walk.on && man : drivers.get(whose)?.man;
+      if (a) perform(a, name);
+    },
     money, paid, plated, fined, job: (m) => jobs?.answer(m), traded: (m) => market.answer(m), tuned: (m) => tuner.answer(m), race: (m) => racer?.answer(m),
     serviced: (m) => service?.answer(m),
     rope: (m) => rescue?.rope(m),

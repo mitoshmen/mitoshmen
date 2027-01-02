@@ -129,6 +129,34 @@ for x in (-0.13, 0.13):
     box('bay_black', (0.035, 0.266, 0.246), (x, 0, 0.122), 0.07, seg=4)
 pipe('bay_black', 0.012, [(-0.13, 0, 0.24), (-0.1, 0, 0.31), (0.1, 0, 0.31), (0.13, 0, 0.24)], 8)
 
+# что видно за открытой дверью: сиденье (ноль — точка таза), руль (ноль — ступица), панель (ноль — над рулевой колонкой)
+node = 'door_seat'
+box('bay_cover', (0.5, 0.52, 0.17), (0, -0.14, -0.14), 0.06, Matrix.Rotation(math.radians(-8), 4, 'X'), 4)
+for s in (-1, 1):
+    box('bay_black', (0.09, 0.5, 0.13), (s * 0.235, -0.13, -0.09), 0.045, Matrix.Rotation(math.radians(-8), 4, 'X'), 4)
+lean = Matrix.Rotation(math.radians(-17), 4, 'X')
+box('bay_cover', (0.44, 0.13, 0.62), (0, 0.24, 0.24), 0.06, lean, 4)
+for s in (-1, 1):
+    box('bay_black', (0.09, 0.19, 0.5), (s * 0.225, 0.19, 0.22), 0.045, lean, 4)
+box('bay_cover', (0.27, 0.1, 0.18), (0, 0.36, 0.68), 0.045, lean, 4)
+for s in (-1, 1):
+    rod('bay_alu', 0.007, (s * 0.06, 0.32, 0.5), (s * 0.06, 0.355, 0.62), seg=8)
+box('bay_black', (0.42, 0.46, 0.12), (0, -0.08, -0.28), 0.02)
+node = 'door_wheel'
+tilt = Matrix.Rotation(math.radians(24), 4, 'X')
+ring = [tilt @ Vector((math.cos(a) * 0.185, 0, math.sin(a) * 0.185)) for a in [i * math.pi / 8 for i in range(16)]]
+pipe('bay_black', 0.016, ring, 12, close=True)
+box('bay_cover', (0.13, 0.05, 0.11), (0, 0, 0), 0.03, tilt, 4)
+for a in (0, math.pi, -math.pi / 2):
+    rod('bay_black', 0.014, tilt @ Vector((math.cos(a) * 0.05, 0, math.sin(a) * 0.05)), tilt @ Vector((math.cos(a) * 0.18, 0, math.sin(a) * 0.18)), seg=8)
+rod('bay_black', 0.035, (0, 0, 0), (0, -0.3, -0.13), seg=12)
+node = 'door_dash'
+box('bay_cover', (1.3, 0.34, 0.2), (0, -0.2, 0.02), 0.07, seg=4)
+box('bay_black', (1.24, 0.2, 0.3), (0, -0.24, -0.18), 0.05, seg=3)
+box('bay_black', (0.34, 0.12, 0.09), (0, -0.05, 0.12), 0.04, seg=4)
+for x in (-0.62, 0.42):
+    box('bay_alu', (0.12, 0.012, 0.05), (x + 0.1, -0.026, 0.03), 0.012)
+
 roots = {}
 for (where, mat), list_ in PARTS.items():
     out = bmesh.new()

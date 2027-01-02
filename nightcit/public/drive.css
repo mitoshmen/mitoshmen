@@ -261,3 +261,8 @@ body.tall #drive #d-help { flex-wrap: wrap; justify-content: center; max-width: 
 @media (prefers-reduced-motion: reduce) { #drive #d-help { animation: none; } }
 body.towed #drive :is(#d-door, #d-mend) { display: none; }
 body.afoot #drive #d-help { bottom: calc(var(--d) + 14px); } #drive:has(#d-help:not([hidden])):not(:has(#d-act:not([hidden]))) #d-enter { display: none; }
+
+/* танцы: кнопка пешком и окошко выбора — общее для улицы и помещений */
+#drive #d-dance { display: none; } body.afoot #drive #d-dance { display: grid; place-items: center; position: absolute; right: var(--r); bottom: calc(var(--d) + 98px * var(--k) + 62px); width: 46px; height: 46px; padding: 0; border-radius: 50%; } #d-dance svg { width: 26px; height: 26px; } body.onrail #drive #d-dance { display: none; }
+#dances { position: fixed; z-index: 60; right: calc(16px + env(safe-area-inset-right)); bottom: calc(84px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px; border-radius: 20px; background: #10141ce8; border: 1px solid #ffffff24; max-width: calc(100vw - 32px); }
+#dances[hidden] { display: none; } #dances button { height: 42px; padding: 0 12px; border: 0; border-radius: 12px; background: #ffffff14; color: #fff; font-size: 14px; font-weight: 600; font-family: inherit; white-space: nowrap; } #dances button:active { background: #ffffff33; }

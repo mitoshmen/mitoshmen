@@ -86,3 +86,17 @@ test('друзья видят, где он гуляет, а ерунду сер�
   r.drive(p.id, { x: 10, z: 20, h: 1, car: 'sorokovka' });
   assert.ok(!p.drive.f);
 });
+
+test('через дверь водителя выходят и садятся: дверь открыта, пока человек в проёме', () => {
+  const walk = createWalk(), car = { x: 5, z: -3, heading: 0.7 }, seat = { ...fit, eye: [0.37, 1.16, 0.1] }, tick = (t) => walk.update(1 / 30, t, { x: 0, y: 0 }, car, seat, open);
+  let t = 0, done = null, opened = 0;
+  walk.leave(car, doors(car, seat)[0], 0, seat);
+  assert.ok(walk.door && walk.body.act.k === 1);
+  while (!done && t < 5) done = tick((t += 1 / 30));
+  assert.equal(done, 'out');
+  assert.ok(!walk.door && !walk.body.act);
+  walk.enter(car, seat);
+  for (done = null, t = 0; !done && t < 12;) { done = tick((t += 1 / 30)); opened += walk.door; }
+  assert.equal(done, 'in');
+  assert.ok(opened > 30 && !walk.door && !walk.on);
+});

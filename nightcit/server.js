@@ -448,7 +448,7 @@ wss.on('connection', (ws, req) => {
       const text = room.chat(m.text);
       if (text) broadcast({ t: 'chat', id: me.id, name: me.name, text });
     } else if ((m.t === 'dance' || m.t === 'shashu') && every(m.t, 1500)) {
-      broadcast({ t: m.t, id: me.id });
+      broadcast({ t: m.t, id: me.id, ...(Number.isInteger(m.k) && m.k >= 0 && m.k < 20 && { k: m.k }) });
     } else if (m.t === 'toi') {
       const steps = room.startToi(me.id);
       if (!steps) return send(ws, { t: 'note', text: room.toi ? 'Той уже идёт' : 'Той начинается внутри той-холла' });
