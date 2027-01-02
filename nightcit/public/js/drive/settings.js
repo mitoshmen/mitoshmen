@@ -36,7 +36,7 @@ export function ease(q, down, touch = false) {
   if (down > 1) Object.assign(out, { see: Math.min(q.see, 2), bots: Math.min(q.bots, 16), people: Math.min(q.people, 26), flakes: Math.min(q.flakes, 9000) });
   return out;
 }
-const START = { quality: 'auto', rate: '60', steer: 'wheel', police: 'on', ice: 'on', screen: 'land', bots: 'on', fps: 'off', weather: 'auto', drift: 'off', blur: 'on', size: 100, vAll: 100, vCar: 100, vCity: 100, vVoice: 100, radio: 60, station: '', voice: 'ru' };
+const START = { quality: 'auto', rate: '60', steer: 'wheel', police: 'on', ice: 'on', screen: 'land', bots: 'on', fps: 'off', weather: 'auto', drift: 'off', blur: 'on', size: 100, vAll: 100, vCar: 100, vCity: 100, vVoice: 100, radio: 60, station: '', voice: 'ru', clip: 'tall' };
 
 export function loadSettings() {
   try {

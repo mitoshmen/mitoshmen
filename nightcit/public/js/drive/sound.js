@@ -4,7 +4,7 @@ import { BANDS, RATE, engineLoop, mix } from './engine.js';
 import { master } from '../volume.js';
 
 export function createSound() {
-  let ctx = null, out, own, town, speech, mouth, main, ears, soft, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, plant = null, humming = null, idle = 0, load = 0, flying = 0, shower = null, chirpAt = 0, blades = null;
+  let tape = null, ctx = null, out, own, town, speech, mouth, main, ears, soft, engine, skid, wind, crunch, turbo, honk, air, spec = null, muted = false, before = { gas: 0, gear: 1, k: 0 }, boost = 0, popAt = 0, relay = null, street, road, sirens, passing, trim = 0, hum = null, plant = null, humming = null, idle = 0, load = 0, flying = 0, shower = null, chirpAt = 0, blades = null;
   const levels = { car: 1, city: 1, voice: 1 }; // громкость: своя машина, город вокруг, голоса
   const records = new Map(); // готовые записи гудков
 
@@ -285,6 +285,12 @@ export function createSound() {
     level(kind, v) {
       levels[kind] = v;
       if (ctx) for (const g of { car: [own], city: [town], voice: [speech, mouth] }[kind]) g.gain.setTargetAtTime(v, ctx.currentTime, 0.04);
+    },
+    // звук улицы и машины для записи видео; радио и голоса игроков в него не попадают
+    tap() {
+      if (!ctx || !ctx.createMediaStreamDestination) return null;
+      if (!tape) soft.connect(tape = ctx.createMediaStreamDestination());
+      return tape.stream;
     },
     get muted() { return muted; },
     set muted(v) {

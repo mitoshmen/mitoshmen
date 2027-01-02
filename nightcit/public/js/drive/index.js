@@ -81,6 +81,7 @@ import { createJourney } from './journey.js';
 import { createTrip } from './trip.js';
 import { chaseView, createMount } from './saddle.js';
 import { about as donerTerms, createDoner } from './doner.js';
+import { createClip } from './clip.js';
 import { createStable } from './stable.js';
 import { createAfar } from './afar.js';
 import { MOUNTS, RIDES, rideStep, saddleUp } from '../mounts.js';
@@ -287,6 +288,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     }
     lacquer.on(!under && !quality().lite);
     lens.draw(scene, camera, { dt, time: t, air: under ? { ...sky.view, beams: 0, wet: 0 } : sky.view, cars: list, floor: walk.on ? walk.body.y : me.y, blur: settings.blur === 'on' && (cam === 0 || cam === 3), speed: walk.on ? 0 : Math.abs(me.speed), mine: !walk.on });
+    clip.frame();
   }
   function scenery() {
     hill = tower ? createHill(scene, city, streets.snow, tower) : createFlat();
@@ -1061,6 +1063,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
 
   function exit(venue) {
     active = false;
+    clip.stop();
     crew?.stop();
     rescue?.stop();
     held.clear();
@@ -1371,6 +1374,11 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
 
   const journey = createJourney({ who, send, note, sound, close: () => toggle('work', false) });
   const trip = createTrip({ who, send, note, sound, ready: () => !police.units.length && !jobs?.busy && !racer?.on && !hauler?.on && !ride, close: () => toggle('trip', false) });
+  const clip = createClip({
+    canvas: renderer.domElement, sound, note, tall: () => settings.clip !== 'wide', close: () => { $('d-menu').hidden = true; toggle('setup', false); },
+    info: () => ({ town: SITE.title, place: street || SITE.title, speed: walk.on ? undefined : Math.round(Math.abs(me.speed) * 3.6) }),
+  });
+  $('d-clip').onclick = clip.start;
   const stable = createStable({
     who, send, note, sound,
     ready: () => (police.stars || police.units.length || jobs?.busy || racer?.on || hauler?.on || ride ? 'Сначала закончите дела на дороге: погоню, заказ или гонку' : !walk.on && Math.abs(me.speed) > 7 ? 'Сначала остановите машину' : ''),
