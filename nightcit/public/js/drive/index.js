@@ -50,6 +50,7 @@ import { dressTrees, slimTrees } from './trees.js';
 import { createGlass } from './glass.js';
 import { ratioOf, loadSettings, saveSettings, chipName, guess, lower, LEVELS, QUALITY, ease, recall, thrifty, remember } from './settings.js';
 import { createMapView } from './mapview.js';
+import { createCity3d } from './city3d.js';
 import { busy } from './jams.js';
 import { createNavigator } from './navigator.js';
 import { createFireworks } from '../fireworks.js';
@@ -254,11 +255,12 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   }
   climate.turned = seasonTurned;
 
-  let hill = null, tower = null, tyres = null;
+  let hill = null, tower = null, tyres = null, model = null; // model — объёмная карта города
   const mirrors = createMirrors(renderer, scene);
   const lens = createLens(renderer, touch ? 2 : 4);
   // кадр: своя машина для объектива неподвижна, соседние — со своей скоростью
   function shoot(dt, t) {
+    if (model?.on) return model.draw(dt, t);
     const list = [], add = (kind, x, z, h, v) => {
       const { half, nose, tail } = kind.half ? kind : box(kind), mid = (nose + tail) / 2, sin = Math.sin(h), cos = Math.cos(h);
       list.push([x + sin * mid, z + cos * mid, sin, cos, half + 0.35, (nose - tail) / 2 + 0.3, v, Math.hypot(x - camera.position.x, z - camera.position.z)]);
@@ -1119,6 +1121,18 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   ];
   $('d-map').onclick = $('minimap').onclick = () => toggle('citymap') && guide.open();
   $('map-close').onclick = () => toggle('citymap', false);
+  $('map-3d').onclick = () => {
+    toggle('citymap', false);
+    model ??= createCity3d({
+      renderer, city, places: places(), quality, position: () => ({ ...here(), heading: walk.on ? walk.body.heading : me.heading }),
+      onPick: (place) => {
+        toggle('citymap', true);
+        guide.open();
+        guide.choose(place);
+      },
+    });
+    model.open();
+  };
   $('d-work').onclick = () => toggle('work') && jobs.sheet();
   $('work-tune').onclick = () => {
     toggle('work', false);
@@ -1853,7 +1867,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     gust = Math.max(0.1, Math.min(1, (0.55 + 0.3 * Math.sin(wave / 3.1) + 0.25 * Math.sin(wave / 1.3 + 2)) * (0.55 + 0.75 * climate.now.wind)));
     fx.light(day, renderer.domElement.height);
     headlights.intensity = 0;
-    streets.marks(here().x, here().z, quality().see * 200);
+    streets.marks(here().x, here().z, quality().see * 200, quality().rich);
     gateSign?.look(here());
     lights();
   }
@@ -2016,7 +2030,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     if (t - lampAt <= 0.25) return false;
     lampAt = t;
     streets.signals(seconds());
-    streets.marks(here().x, here().z, q.see * 200);
+    streets.marks(here().x, here().z, q.see * 200, q.rich);
     placePoles();
     return true;
   }

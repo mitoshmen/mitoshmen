@@ -91,8 +91,17 @@ export function createMapView(city) {
       g.stroke();
       g.setLineDash([]);
     };
-    if (!o.low) draw(transit.metro.map((m) => [m[1], m[2]]), '#ff5a4a', [wide * 3, wide * 2]);
+    const axis = city.data.transit.line;
     draw(track ??= Array.from({ length: Math.ceil(transit.len / 25) + 1 }, (_, i) => transit.on(Math.min(transit.len, i * 25))).map((p) => [p.x, p.z]), '#19a0a8', []);
+    if (o.low) return;
+    // метро сплошной красной линией по настоящей оси, станции — белые кружки с красной каймой
+    draw(axis ? Array.from({ length: axis.length / 2 }, (_, i) => [axis[i * 2], axis[i * 2 + 1]]) : transit.metro.map((m) => [m[1], m[2]]), '#ff3b30', []);
+    for (const [, x, z] of transit.metro) for (const [r, tint] of [[1.55, '#ff3b30'], [0.9, '#fff']]) {
+      g.fillStyle = tint;
+      g.beginPath();
+      g.arc(x, z, wide * r, 0, 7);
+      g.fill();
+    }
   }
   let track = null;
   const ready = new WeakMap(); // холст → заранее нарисованная карта

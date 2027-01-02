@@ -144,7 +144,7 @@ export function createSquares(city) {
     const group = new THREE.Group();
     let ring = null;
     for (const [, t] of city.around(x, z, 1)) for (const h of t.houses) {
-      if (h.h || h.venue || Math.hypot(h.x - x, h.z - z) > 70) continue;
+      if (h.h || h.kind === 9 || h.venue || Math.hypot(h.x - x, h.z - z) > 70) continue;
       ring = [...(ring ?? []), ...Array.from({ length: h.pts.length / 2 }, (_, i) => [h.pts[i * 2] - x, h.pts[i * 2 + 1] - z])];
     }
     ring = hull(ring ?? [[-7, -7], [7, -7], [7, 7], [-7, 7]]);

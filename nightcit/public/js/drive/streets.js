@@ -19,6 +19,7 @@ import { addShape, bake, fuse, dimmed, loadStock, pairOf, plainOf, deepOf, pulse
 import { facadeMaterial, facadeTexture, footMaterial, light, raise } from './houses.js';
 import { HOMES, WIDE } from './places.js';
 import { asphaltMaterial, boreMaterial, paintMaterial } from './asphalt.js';
+import { createBlocks } from './blocks.js';
 import { LINE, STOP, createLines } from './lines.js';
 import { dice } from './style.js';
 import { loadTrees, plant } from './trees.js';
@@ -157,13 +158,16 @@ float cloud(vec2 p) {
     };
   });
   const all = city.data.marks.map(([name, x, z]) => ({ name, x, z, holder: null, state: 'far', tries: 0, again: 0 }));
+  const better = new Set(city.data.blocks?.instead), blocks = city.data.blocks && createBlocks(scene, city.data.blocks.at, ready); // better — здание берём из almaty-3d, от нас только площадь вокруг
   const bring = async (m) => {
     m.state = 'loading';
     try {
-      const { scene: file } = await loader.loadAsync(`models/landmarks/${m.name}.glb`);
-      dress(file);
+      const file = better.has(m.name) ? null : (await loader.loadAsync(`models/landmarks/${m.name}.glb`)).scene;
       m.holder = new THREE.Group();
-      m.holder.add(file);
+      if (file) {
+        dress(file);
+        m.holder.add(file);
+      }
       if (!(m.name in HOMES) && !ANNEX.test(m.name)) m.holder.add(square(m.name, m.x, m.z)); // у жилых комплексов вокруг дворы с карты, а не площадь
       m.holder.position.set(m.x, 0, m.z);
       m.holder.updateMatrixWorld();
@@ -176,7 +180,8 @@ float cloud(vec2 p) {
       m.again = performance.now() + 3000 * 2 ** Math.min(4, m.tries++);
     }
   };
-  return (x, z, far) => {
+  return (x, z, far, rich = 1) => {
+    blocks?.(x, z, far, rich);
     for (const m of all) {
       const away = Math.hypot(m.x - x, m.z - z) - (WIDE[m.name] ?? 0);
       if (m.holder) m.holder.visible = away < far + 160;

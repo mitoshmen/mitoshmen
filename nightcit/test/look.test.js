@@ -52,7 +52,7 @@ test('у каждого известного здания есть отметк�
   const marks = city.data.marks.map((m) => m[0]);
   assert.equal(new Set(marks).size, marks.length);
   for (const id of marks) {
-    assert.ok(file(`models/landmarks/${id}.glb`), `нет модели ${id}`);
+    assert.ok(file(`models/landmarks/${id}.glb`) || city.data.blocks.instead.includes(id), `нет модели ${id}`); // часть зданий — из almaty-3d
     if (!/^(nurly_b|esentai_[bc]|mega_(zebra|box))$/.test(id)) assert.ok(PLACES[id], `нет названия ${id}`); // эти корпуса стоят рядом с главным зданием
   }
   for (const id of Object.keys(PLACES)) assert.ok(marks.includes(id) && file(`img/places/${id}.webp`) && groupOf(id), id);
