@@ -1249,6 +1249,8 @@ export async function createStreets(scene, city, signals, plain = false, ready =
     groups: () => shown.values(),
     // за кадр — не больше одного шага стройки, чтобы езда не дёргалась; all — построить сразу всё
     // look — куда смотрит камера; null — нужно и то, что за спиной (зеркала)
+    soil: ground,
+    tiles: () => [...shown.values()].filter((g) => !g.children.some((o) => hidden.has(o))).map((g) => [Math.round(g.position.x / TILE), Math.round(g.position.z / TILE)]), // готовые куски города
     update(x, z, see, rich, all = false, look = null) {
       sieve.look(x, z, look);
       ground.position.set(Math.round(x / 8) * 8, 0, Math.round(z / 8) * 8);

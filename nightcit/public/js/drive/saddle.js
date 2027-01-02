@@ -149,7 +149,7 @@ export function chaseView(camera, target, b, mount, { look, pitch, first, tall, 
     camera.lookAt(target.set(camera.position.x + sin * flat * 10, camera.position.y - Math.sin(pitch) * 10, camera.position.z + cos * flat * 10));
     return 74;
   }
-  const want = m.far * (tall ? 1.3 : 1) * (1 + Math.min(0.22, v * 0.006));
+  const want = m.far * (mount.kind === 'heli' && !b.air ? 0.72 : 1) * (tall ? 1.3 : 1) * (1 + Math.min(0.22, v * 0.006));
   let far = want;
   if (!b.air) while (far > 1.6 && blocked(b.x - sin * far, b.z - cos * far)) far -= 0.3;
   reach += (far - reach) * Math.min(1, dt * (far < reach ? 14 : 3));

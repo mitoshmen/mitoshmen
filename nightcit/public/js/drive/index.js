@@ -81,6 +81,7 @@ import { createJourney } from './journey.js';
 import { createTrip } from './trip.js';
 import { chaseView, createMount } from './saddle.js';
 import { createStable } from './stable.js';
+import { createAfar } from './afar.js';
 import { MOUNTS, RIDES, rideStep, saddleUp } from '../mounts.js';
 import { createTuner } from './tuner.js';
 import { createMarket } from './market.js';
@@ -500,6 +501,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     if (!steed) return;
     const { b, kind, on, m } = steed;
     if (on) {
+      overlook(null);
       if (kind === 'moto') sound.motor(tuner.voiced(CARS[me.kind]));
       sound.chopper(0);
       steed.on = false;
@@ -518,7 +520,17 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     b.onpointerdown = (e) => { lift[way] = true; b.setPointerCapture(e.pointerId); };
     b.onpointerup = b.onpointercancel = () => (lift[way] = false);
   }
-  let hoofs = 0, whirl = 0;
+  let hoofs = 0, whirl = 0, afar = null;
+  // с высоты видно дальше: простой вид города за пределами подробного
+  function overlook(b) {
+    const flying = !!b?.air && steed.kind === 'heli', k = flying ? Math.max(0, Math.min(1, (b.y - 18) / 60)) : 0, q = quality(), reach = q.rich > 0.9 ? 3400 : q.rich > 0.6 ? 2400 : q.rich > 0.3 ? 1500 : 900;
+    if (!k && !sky.high) return;
+    afar ??= createAfar({ scene, city, streets });
+    const high = Math.round(k * 20) / 20 * reach;
+    if (high !== sky.high) sky.high = high, paint(now());
+    camera.near = k ? 0.12 + k * 0.7 : 0.12;
+    afar.update(b ?? walk.body, high ? reach : 0, q.rich);
+  }
   const roof = (x, z) => city.houseAt(x, z)?.h ?? 0;
   const rough = (x, z) => city.roadAt(x, z).gap > 0.6 && !city.paved(x, z);
   function gallop(dt, t, input, solid) {
@@ -2252,6 +2264,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       if (p.act) pose(man, p.act.name, p.act.k, dt);
       else stride(man, heave ? Math.max(0.5, p.speed) : p.speed, dt, jobs.loaded || !!heave);
     }
+    overlook(up2 ? p : null);
     const step = ride || up2 ? 0 : walk.footfall(dt);
     if (step) {
       const road = city.roadAt(p.x, p.z, null, p.y);

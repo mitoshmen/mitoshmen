@@ -27,7 +27,7 @@ export function ribbon(pts, wide, high, pos, index) {
   }
 }
 
-const mesh = (pos, index, material) => {
+export const mesh = (pos, index, material) => {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
   g.setIndex(new THREE.BufferAttribute(pos.length / 3 > 65535 ? new Uint32Array(index) : new Uint16Array(index), 1));
@@ -35,7 +35,7 @@ const mesh = (pos, index, material) => {
 };
 
 // дом по контуру: стены с окнами и крыша
-class Houses {
+export class Houses {
   constructor() {
     Object.assign(this, { pos: [], color: [], index: [] });
   }

@@ -199,6 +199,7 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
     },
     // day: 0 ночь … 1 день; hour — чтобы солнце шло с востока на запад
     // sky — состояние погоды (weather.js)
+    high: 0, // на сколько метров дальше видно с высоты
     set(day, hour, see, { cloud, fog, rain, snow, soak, cover }, flash = 0) {
       const { dusk: glowing } = tones(day, top, low), dull = Math.max(0, (cloud - 0.45) / 0.55), dusk = glowing * (1 - dull * 0.8);
       // пасмурно: небо серое и темнее; без снега ночью внизу не так светло
@@ -236,7 +237,7 @@ float bump(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
       hemi.intensity = (1.4 - day * 0.28) * (1 + dull * day * 0.35);
       scene.fog.color.copy(low).lerp(top, 0.1 + 0.16 * dusk);
       haze.value.copy(scene.fog.color);
-      scene.fog.far = (see * 200 + 40) * (1 - 0.78 * Math.min(1, fog * 1.05));
+      scene.fog.far = (see * 200 + 40 + this.high) * (1 - 0.78 * Math.min(1, fog * 1.05));
       scene.fog.near = scene.fog.far * 0.42 * (1 - 0.92 * Math.min(1, fog * 1.2));
       const key = [day * 25, dull * 5, cover * 4, fog * 3].map(Math.round).join();
       if (key !== reflected) {
