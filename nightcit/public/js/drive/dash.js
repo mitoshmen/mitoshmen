@@ -61,7 +61,7 @@ function parking(g, x, y, r) {
 
 const TAU = Math.PI * 2;
 // щиток 0,416×0,156 м: 3000 точек на метр, кольца из Blender стоят на тех же местах
-const WIDE = 1248, HIGH = 468, BIG = 198, SMALL = 93, MID = HIGH / 2;
+const WIDE = 1248, HIGH = 468;
 
 export function createDash(canvas) {
   const g = canvas.getContext('2d');
@@ -145,118 +145,16 @@ export function createDash(canvas) {
   }
 
   // ---------- щиток в салоне ----------
-  const numeral = (q, text, x, y, size, color = '#f2f0e8') => {
-    q.fillStyle = color;
-    q.font = `500 ${size}px "Helvetica Neue", Arial, sans-serif`;
-    q.fillText(text, x, y);
-  };
-  function dial(cx, r, from, to, max, major, minor, name, red) {
-    const at = (v) => from + (v / max) * (to - from), big = r > 120;
-    const well = f.createRadialGradient(cx, MID - r * 0.25, r * 0.1, cx, MID, r);
-    well.addColorStop(0, '#1b1d22');
-    well.addColorStop(0.7, '#0b0c0f');
-    well.addColorStop(1, '#030304');
-    f.fillStyle = well;
-    f.beginPath();
-    f.arc(cx, MID, r, 0, TAU);
-    f.fill();
-    // точёные круги на циферблате
-    f.strokeStyle = '#ffffff0b';
-    f.lineWidth = 1;
-    for (let k = r * 0.2; k < r * 0.62; k += 3) {
-      f.beginPath();
-      f.arc(cx, MID, k, 0, TAU);
-      f.stroke();
-    }
-    f.strokeStyle = '#e9e6da';
-    f.lineWidth = big ? 2.5 : 2;
-    f.beginPath();
-    f.arc(cx, MID, r * 0.95, from, to);
-    f.stroke();
-    if (red !== undefined) {
-      f.strokeStyle = '#e01f2c';
-      f.lineWidth = big ? 9 : 5;
-      f.beginPath();
-      f.arc(cx, MID, r * 0.925, at(Math.min(red, max)), at(red > max / 2 ? max : 0), red <= max / 2);
-      f.stroke();
-    }
-    const count = Math.round(max / minor);
-    for (let i = 0; i <= count; i++) {
-      const v = i * minor, a = at(v), main = Math.abs(v / major - Math.round(v / major)) < 1e-6, cos = Math.cos(a), sin = Math.sin(a);
-      f.strokeStyle = red !== undefined && red > max / 2 && v >= red - 1e-6 ? '#ff4a55' : '#f2f0e8';
-      f.lineWidth = main ? (big ? 5 : 3.5) : big ? 2 : 1.6;
-      f.beginPath();
-      f.moveTo(cx + cos * r * 0.95, MID + sin * r * 0.95);
-      f.lineTo(cx + cos * r * (main ? 0.83 : 0.89), MID + sin * r * (main ? 0.83 : 0.89));
-      f.stroke();
-      if (main && big) numeral(f, v, cx + cos * r * 0.68, MID + sin * r * 0.68, max > 100 ? (max / major > 14 ? 21 : 25) : 32);
-    }
-    if (big) numeral(f, name, cx, MID + r * 0.36, 17, '#a9a79c');
-  }
-  const FROM = Math.PI * 0.78, TO = Math.PI * 2.22, SF = Math.PI * 0.9, ST = Math.PI * 2.1;
-  function faces(spec) {
-    Object.assign(face, { width: WIDE, height: HIGH });
-    f.textAlign = 'center';
-    f.textBaseline = 'middle';
-    f.fillStyle = '#050506';
-    f.fillRect(0, 0, WIDE, HIGH);
-    const [max, mark] = steps(spec.top), right = effort(spec);
-    dial(378, BIG, FROM, TO, max, max > 240 ? 40 : 20, 10, 'km/h', undefined);
-    dial(870, BIG, FROM, TO, right.top, right.mark, right.fine, right.unit, spec.engine.electric ? undefined : right.red + 0.2);
-    dial(96, SMALL, SF, ST, 1, 0.5, 0.25, '', 0.13);
-    dial(1152, SMALL, SF, ST, 1, 0.5, 0.25, '', 0.86);
-    // бак и градусник
-    f.strokeStyle = f.fillStyle = '#c9c7bb';
-    f.lineWidth = 3;
-    f.strokeRect(84, 270, 16, 22);
-    f.fillRect(88, 274, 8, 7);
-    f.beginPath();
-    f.moveTo(100, 276);
-    f.lineTo(107, 281);
-    f.lineTo(107, 291);
-    f.stroke();
-    f.fillRect(1149.5, 266, 5, 18);
-    f.beginPath();
-    f.arc(1152, 287, 6, 0, TAU);
-    f.fill();
-    numeral(f, 'E', 42, 262, 17);
-    numeral(f, 'F', 150, 262, 17);
-    numeral(f, 'C', 1098, 262, 17);
-    numeral(f, 'H', 1206, 262, 17);
-  }
-  function needle(cx, r, a, wide) {
-    const cos = Math.cos(a), sin = Math.sin(a);
-    const line = (off, color, w0, w1) => {
-      p.fillStyle = color;
-      p.beginPath();
-      p.moveTo(cx - cos * r * 0.16 - sin * w0, MID - sin * r * 0.16 + cos * w0 + off);
-      p.lineTo(cx + cos * r * 0.9 - sin * w1, MID + sin * r * 0.9 + cos * w1 + off);
-      p.lineTo(cx + cos * r * 0.9 + sin * w1, MID + sin * r * 0.9 - cos * w1 + off);
-      p.lineTo(cx - cos * r * 0.16 + sin * w0, MID - sin * r * 0.16 - cos * w0 + off);
-      p.fill();
-    };
-    line(6, '#00000080', wide, wide * 0.5); // тень
-    line(0, '#ff2a1e', wide, wide * 0.45);
-    line(0, '#ff9a86', wide * 0.3, wide * 0.12);
-    const cap = p.createRadialGradient(cx - r * 0.04, MID - r * 0.05, 1, cx, MID, r * 0.15);
-    cap.addColorStop(0, '#5a5d64');
-    cap.addColorStop(1, '#101114');
-    p.fillStyle = cap;
-    p.beginPath();
-    p.arc(cx, MID, r * 0.145, 0, TAU);
-    p.fill();
-  }
   function panel(car, spec, { mask = 0, blink = false, hand = 0, limit = 0, clock = '', scale = 1, tank = 0.8, lit = false } = {}, who = spec.model) {
     const W = Math.round(WIDE * scale), kmh = Math.abs(car.speed) * 3.6, [max] = steps(spec.top), { top, of } = effort(spec);
     if (inside.width !== W) Object.assign(inside, { width: W, height: Math.round(HIGH * scale) });
-    const { dials, tall = WIDE / HIGH } = CABINS[spec.cabin], classic = dials === 'amber', look = `${spec.model} ${dials !== 'modern' && lit}`;
+    const { dials } = CABINS[spec.cabin], classic = dials === 'amber', look = `${spec.model} ${lit}`;
     if (drawn !== look) {
       drawn = look;
       if (classic) {
         Object.assign(face, { width: WIDE, height: HIGH });
         amberFaces(f, max, effort(spec), lit);
-      } else if (dials === 'modern') faces(spec);
-      else {
+      } else {
         Object.assign(face, { width: WIDE, height: HIGH });
         drawFace(f, dials, { top: max, right: effort(spec), lit });
       }
@@ -268,56 +166,16 @@ export function createDash(canvas) {
     fuel += (tank - fuel) * soft(0.8);
     seat = who;
     heat = Math.min(0.5, heat + 0.0004);
-    const squeeze = WIDE / HIGH / tall; // щиток шире обычного: рисуем уже, и круги остаются круглыми
-    if (squeeze < 1) {
-      p.setTransform(1, 0, 0, 1, 0, 0);
-      p.fillStyle = '#040405';
-      p.fillRect(0, 0, inside.width, inside.height);
-    }
-    p.setTransform(scale * squeeze, 0, 0, scale, (W * (1 - squeeze)) / 2, 0);
+    p.setTransform(scale, 0, 0, scale, 0, 0);
     p.textAlign = 'center';
     p.textBaseline = 'middle';
-    const at = (v, from, to) => from + Math.max(0, Math.min(1, v)) * (to - from);
     trip += Math.min(0.2, (beat - last) / 1000) * Math.abs(car.speed);
     last = beat;
-    if (dials !== 'modern') {
-      const v = { speed: shown / max, rpm: revs / top, fuel, heat };
-      const say = { lit, left: mask & LEFT && blink, right: mask & RIGHT && blink, gear: gearName(car), limit, over: limit && kmh > limit + 2, trip: (trip / 1000).toFixed(1).padStart(5, '0'), beam: mask & HEAD, brake: hand };
-      if (classic) amberPanel(p, face, v, { ...say, draw: { arrow, lamp, parking } });
-      else drawLive(p, dials, face, v, { ...say, kmh, clock, rpm: car.rpm }, { arrow, lamp, parking });
-      if (fuel < 0.12) pump(p, 624, 440);
-      return;
-    }
-    p.drawImage(face, 0, 0);
-    // экран между приборами
-    const cx = 624;
-    numeral(p, gearName(car), cx, 176, 54);
-    numeral(p, Math.round(kmh), cx, 232, 40, limit && kmh > limit + 2 ? '#ff5a62' : '#f2f0e8');
-    numeral(p, 'km/h', cx, 262, 15, '#a9a79c');
-    if (limit) {
-      p.fillStyle = '#fff';
-      p.strokeStyle = '#d5202c';
-      p.lineWidth = 6;
-      p.beginPath();
-      p.arc(cx, 312, 23, 0, TAU);
-      p.fill();
-      p.stroke();
-      numeral(p, limit, cx, 314, 24, '#111');
-    }
-    numeral(p, clock, cx, 366, 22, '#c9c7bb');
-    const tell = (on, color, draw, x, y, r = 15) => {
-      p.fillStyle = p.strokeStyle = on ? color : '#ffffff12';
-      draw(p, x, y, r);
-    };
-    tell(mask & LEFT && blink, '#3df07f', (q, x, y, r) => arrow(q, x, y, r, -1), 598, 112, 18);
-    tell(mask & RIGHT && blink, '#3df07f', (q, x, y, r) => arrow(q, x, y, r, 1), 650, 112, 18);
-    tell(mask & HEAD, '#58c4ff', lamp, 378, MID + 116);
-    tell(hand, '#ff465a', parking, 870, MID + 116);
-    needle(378, BIG, at(shown / max, FROM, TO), 6);
-    needle(870, BIG, at(revs / top, FROM, TO), 6);
-    needle(96, SMALL, at(fuel, SF, ST), 4);
-    needle(1152, SMALL, at(heat, SF, ST), 4);
-    if (fuel < 0.12) pump(p, 624, 416);
+    const v = { speed: shown / max, rpm: revs / top, fuel, heat };
+    const say = { lit, left: mask & LEFT && blink, right: mask & RIGHT && blink, gear: gearName(car), limit, over: limit && kmh > limit + 2, trip: (trip / 1000).toFixed(1).padStart(5, '0'), beam: mask & HEAD, brake: hand };
+    if (classic) amberPanel(p, face, v, { ...say, draw: { arrow, lamp, parking } });
+    else drawLive(p, dials, face, v, { ...say, kmh, clock, rpm: car.rpm }, { arrow, lamp, parking });
+    if (fuel < 0.12) pump(p, 624, 440);
   }
   const radio = createRadioFace();
   return { hud, panel, inside, radio };

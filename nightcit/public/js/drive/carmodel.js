@@ -207,7 +207,7 @@ function load(file, melted = false) {
         const m = o.isMesh && o.material;
         if (!m) return;
         m.name = m.name.replace(/\.\d+$/, '');
-        m.envMapIntensity = { car_glass: 1.5, chrome: 1.3, gloss: 1.2, lens: 1.6, lining: 0.4, seat: 0.5, leather: 0.6, dash_soft: 0.5, dash_low: 0.4, piano: 0.8 }[m.name] ?? 1;
+        m.envMapIntensity = { car_glass: 1.5, chrome: 1.3, gloss: 1.2, lens: 1.6, lining: 0.4, seat: 0.5, leather: 0.6, dash_soft: 0.5, dash_low: 0.4, piano: 0.8, rest_seat: 0.5, rest_door: 0.5, rest_lining: 0.4 }[m.name] ?? 1;
         if (m.transparent) Object.assign(m, { depthWrite: false, forceSinglePass: true }); // без второго прохода по изнанке
       });
     });
@@ -239,7 +239,7 @@ const HIDES = { qulan: 0x2b2b30, qaisar: 0x2a2522, altai: 0x17171a, tulpar: 0x6b
 const AMBER = { glow_amber: [0xff7426, 2.2], glow_red: [0xff2410, 2.4] };
 // Деталь салона готовится один раз: сжатые координаты → метры, по ним ложится рисунок обивки.
 // empty — убрать обрезки кресла там, где сидит сам водитель: они торчали бы перед глазами
-function settled(name, empty = false) {
+function settled(name, empty = false, cut = null) {
   const kit = kits.get(name);
   if (kit.userData.settled) return kit.clone();
   const p = new THREE.Vector3(), turn = new THREE.Matrix3(), meshes = [];
@@ -255,6 +255,14 @@ function settled(name, empty = false) {
     }
     o.geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
     o.geometry.setAttribute('normal', new THREE.BufferAttribute(way, 3));
+    if (cut?.[0]) { // обрывки задних дверей, стоек и дивана: на их место встаёт целый зад из tools/build_rest.py
+      const [side, left, right] = cut, idx = o.geometry.index.array, keep = [];
+      for (let i = 0; i < idx.length; i += 3) {
+        const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3], x = (at[a] + at[b] + at[c]) / 3, z = -Math.max(at[a + 2], at[b + 2], at[c + 2]), glass = Math.min(at[a + 1], at[b + 1], at[c + 1]) > -0.3 && Math.max(at[a + 1], at[b + 1], at[c + 1]) < 0.16;
+        if (z < (glass ? Math.min(side, 0.02) : side) || (z < 0.56 && x < left - 0.16 && x > right + 0.16)) keep.push(idx[i], idx[i + 1], idx[i + 2]);
+      }
+      if (keep.length < idx.length) o.geometry.setIndex(keep);
+    }
     if (empty && !/^(screen_|seat$)/.test(o.material.name)) {
       const idx = o.geometry.index.array, keep = [];
       for (let i = 0; i < idx.length; i += 3) if (!inside[idx[i]] && !inside[idx[i + 1]] && !inside[idx[i + 2]]) keep.push(idx[i], idx[i + 1], idx[i + 2]);
@@ -272,21 +280,44 @@ function settled(name, empty = false) {
   return kit.clone();
 }
 export async function makeCockpit(kind, { dials, media, radio, phone }, mirrors, tints) {
-  const { cabin } = CARS[kind], { drop, tilt: lean, tree: hung, phone: hold, lift } = CABINS[cabin], classic = cabin === 'classic', name = { modern: 'cockpit' }[cabin] ?? `cockpit_${cabin}`, lights = [];
-  await Promise.all([load(`cabins/${cabin}`), load('cabins/mirrors'), load('cabins/driver')]);
+  const { cabin } = CARS[kind], { drop, tilt: lean, tree: hung, phone: hold, lift, wheel: helm, pod, dials: look, rear } = CABINS[cabin], classic = cabin === 'classic', name = { modern: 'cockpit' }[cabin] ?? `cockpit_${cabin}`, lights = [], back = rear ? `rest_${cabin}` : 'rest_own';
+  await Promise.all([load(`cabins/${cabin}`), load('cabins/mirrors'), load('cabins/gauges'), load(`cabins/${back}`), load('cabins/driver')]);
   const root = new THREE.Group(), wheel = new THREE.Group(), tilt = new THREE.Group();
-  root.add(settled(name, true));
-  wheel.add(settled(name.replace('cockpit', 'steering')));
+  const panelry = settled(name, true, rear), rings = kits.has(`gauge_${look}`) && settled(`gauge_${look}`);
+  root.add(panelry);
+  const seats = settled(back); // пол, стойки и задний диван
+  let cloth = null;
+  panelry.traverse((o) => { if (o.isMesh && o.material.name.startsWith('lining')) cloth = o.material; });
+  seats.traverse((o) => { if (cloth && o.isMesh && o.material.name === 'lining') o.material = cloth; });
+  root.add(seats);
+  wheel.add(settled(helm ? `wheel_${helm}` : name.replace('cockpit', 'steering')));
+  let old = null;
+  panelry.traverse((o) => { if (o.isMesh && o.material.name === 'screen_dash') old = o; });
+  if (pod) { // свой щиток: родной проём модели закрывал бы половину шкал
+    const [y, z, back, size] = pod, panel = new THREE.Group().add(settled('gauge_pod'), settled('gauge_screen'));
+    if (rings) panel.add(rings);
+    panel.position.set(0, y, z);
+    panel.rotation.x = back;
+    panel.scale.setScalar(size);
+    old?.removeFromParent();
+    root.add(panel);
+  } else if (rings && old) { // кольца встают на нарисованные шкалы
+    old.geometry.boundingBox.getCenter(rings.position);
+    rings.rotation.x = Math.asin(old.geometry.attributes.normal.getY(0));
+    root.add(rings);
+  }
   tilt.position.set(0, lift - drop, 0.52);
   tilt.rotation.x = lean; // верх обода дальше от водителя, чем низ
   root.add(tilt.add(wheel));
   const driver = createDriver({ kit: (n) => settled(n), root, tilt, steering: wheel, ...tints });
-  // телефон в держателе справа от руля, экраном к водителю
-  const mount = new THREE.Group().add(settled('phone'));
-  mount.position.set(...(hold ?? [-0.285, -0.235, 0.6]));
-  mount.lookAt(0, 0, 0);
-  mount.rotateY(Math.PI);
-  root.add(mount);
+  // телефон в держателе справа от руля, экраном к водителю; где есть свой экран с картой, он не нужен
+  if (!CABINS[cabin].screen) {
+    const mount = new THREE.Group().add(settled('phone'));
+    mount.position.set(...(hold ?? [-0.285, -0.235, 0.6]));
+    mount.lookAt(0, 0, 0);
+    mount.rotateY(Math.PI);
+    root.add(mount);
+  }
   const looks = new Map(); // одна отделка на всё, что ею обтянуто
   root.traverse((o) => {
     if (!o.isMesh) return;

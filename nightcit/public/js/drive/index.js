@@ -144,7 +144,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   const hours = (time) => realHours(time) + shift;
   const hour = () => hours(seconds()) % 24;
   const dashCanvas = $('dash'), dash = createDash(dashCanvas);
-  const phone = createPhone(() => view2d), media = createMedia(); // телефон в держателе и штатный экран
+  const phone = createPhone(() => view2d), media = createMedia(() => view2d); // телефон в держателе и штатный экран
   const live = (canvas) => Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace, flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, anisotropy: 4 });
   const dialsTexture = live(dash.inside), phoneTexture = live(phone.canvas), mediaTexture = live(media.canvas), radioTexture = live(dash.radio.canvas);
   let dialsWide = 0;
@@ -2457,9 +2457,9 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       if (eye) $('d-eye').lastElementChild.textContent = `${Math.round(eye.left / 10) * 10} м`;
       const near = aroundMe(me, me.heading);
       if (cam === 1) {
-        phone.draw(near, guide.hint, { clock: astanaClock(now()), fast: Math.round(Math.abs(me.speed) * 3.6), limit, day: night < 0.5 });
-        phoneTexture.needsUpdate = true;
-        if (media.draw(radio.on ? radio.title : 'Радио выключено', astanaClock(now()), degrees(climate.temp), night > 0.4)) mediaTexture.needsUpdate = true;
+        const say = { clock: astanaClock(now()), fast: Math.round(Math.abs(me.speed) * 3.6), limit, day: night < 0.5, title: radio.title, playing: radio.on, cold: degrees(climate.temp) };
+        if (CABINS[CARS[me.kind].cabin].screen) media.draw(near, guide.hint, say), (mediaTexture.needsUpdate = true);
+        else phone.draw(near, guide.hint, say), (phoneTexture.needsUpdate = true);
       }
       if (!$('minimap').hidden) view2d.draw($('minimap'), { ...near, span: 380, low: 0.62, size: 15 });
     }

@@ -4,7 +4,9 @@ const TAU = Math.PI * 2, W = 1248, H = 468, FONT = '"Helvetica Neue", Arial, san
 const dial = (what, x, y, r, from = 0.39, to = 1.11, more) => ({ what, x, y, r, from, to, ...more });
 const small = (what, x, y, r) => dial(what, x, y, r, 0.56, 0.94);
 
-const LOOKS = {
+export const LOOKS = {
+  // спортивные и большие: чёрный с серебром, красные стрелки, между приборами экран. Кольца — в самой модели салона
+  modern: { base: '#050506', well: ['#1b1d22', '#08090b'], ink: '#f4f2ea', glow: '#8fa6c8', needle: '#ff2f22', rings: false, dials: [dial('speed', 378, 234, 198), dial('rpm', 870, 234, 198), small('fuel', 96, 234, 93), small('heat', 1152, 234, 93)], screen: [572, 104, 104, 268, '#eef2f8', '#0a0c11'], tells: [598, 650, 82] },
   // девяностые: чёрные плоские шкалы, оранжевые стрелки, механический счётчик; ночью жёлто-зелёный свет сзади
   nineties: { base: '#0c0d0e', well: ['#17181a', '#101113'], ink: '#eceadf', night: '#c9f08a', needle: '#ff6a1a', font: SLIM, dials: [dial('rpm', 400, 244, 180), dial('speed', 832, 244, 196), small('fuel', 132, 180, 84), small('heat', 132, 350, 84)], trip: [832, 318], gear: [1130, 330, 60], tells: [1090, 1172, 130] },
   // светящиеся шкалы: чёрный щиток, белые цифры горят сами, стрелки белые с красным
@@ -53,6 +55,29 @@ export function drawFace(g, name, { top, right, lit }) {
       g.arc(d.x, d.y, d.r, 0, TAU);
       g.fill();
     }
+    if (big) { // точёный диск под цифрами и тень от кольца: шкала лежит в глубине
+      g.lineWidth = 1;
+      for (let r = d.r * 0.16; r < d.r * 0.5; r += 3) {
+        g.strokeStyle = (r * 7) % 2 < 1 ? '#ffffff12' : '#00000040';
+        g.beginPath();
+        g.arc(d.x, d.y, r, 0, TAU);
+        g.stroke();
+      }
+      const deep = g.createRadialGradient(d.x, d.y + d.r * 0.07, d.r * 0.78, d.x, d.y, d.r);
+      deep.addColorStop(0, '#00000000');
+      deep.addColorStop(1, '#000000b8');
+      g.fillStyle = deep;
+      g.beginPath();
+      g.arc(d.x, d.y, d.r, 0, TAU);
+      g.fill();
+      if (L.glow) { // свет из-под края
+        const halo = g.createRadialGradient(d.x, d.y, d.r * 0.72, d.x, d.y, d.r * 0.99);
+        halo.addColorStop(0, `${L.glow}00`);
+        halo.addColorStop(1, `${L.glow}5c`);
+        g.fillStyle = halo;
+        g.fill();
+      }
+    }
     if (L.ring && big) {
       g.strokeStyle = L.ring;
       g.lineWidth = L.wide ?? 2;
@@ -72,16 +97,16 @@ export function drawFace(g, name, { top, right, lit }) {
       g.stroke();
     };
     if (big) {
-      const speed = d.what === 'speed', max = speed ? top : right.top, major = speed ? (max > 240 ? 40 : 20) : right.mark, minor = speed ? 10 : right.half / 2, red = speed ? Infinity : right.red;
+      const speed = d.what === 'speed', max = speed ? top : right.top, major = speed ? (max > 240 ? 40 : 20) : right.mark, minor = speed ? 10 : right.half / 2, red = speed ? Infinity : right.red, far = d.open ? 0.66 : 0.6;
       for (let i = 0; i <= Math.round(max / minor); i++) {
         const v = i * minor, main = Math.abs(v / major - Math.round(v / major)) < 1e-6;
-        line(v / max, main ? 0.79 : 0.85, 0.93, main ? 6 : 2.5, v >= red ? '#ff3b34' : ink);
-        if (main) put(g, v, d.x + Math.cos(angle(d, v / max)) * d.r * 0.64, d.y + Math.sin(angle(d, v / max)) * d.r * 0.64, (speed ? 25 : 36) * (d.r / 190), v >= red ? '#ff5a50' : ink, font, 600);
+        line(v / max, main ? 0.77 : 0.85, 0.94, main ? 8 : 3, v >= red ? '#ff3b34' : ink);
+        if (main) put(g, v, d.x + Math.cos(angle(d, v / max)) * d.r * far, d.y + Math.sin(angle(d, v / max)) * d.r * far, (speed ? (major > 20 ? 34 : max > 200 ? 23 : 29) : 44) * (d.r / 190), v >= red ? '#ff5a50' : ink, font, 700);
       }
       if (red < max) {
-        Object.assign(g, { strokeStyle: '#ff2a22', lineWidth: 8 });
+        Object.assign(g, { strokeStyle: '#ff2a22', lineWidth: 11 });
         g.beginPath();
-        g.arc(d.x, d.y, d.r * 0.895, angle(d, red / max), angle(d, 1));
+        g.arc(d.x, d.y, d.r * 0.9, angle(d, red / max), angle(d, 1));
         g.stroke();
       }
       if (!d.open) put(g, speed ? 'km/h' : right.unit.replace('1/min × 1000', '×1000 r/min'), d.x, d.y - d.r * 0.3, 15, ink, font, 500);
@@ -112,27 +137,38 @@ function icon(g, what, x, y, k, color) {
   }
 }
 function needle(g, L, d, k) {
-  const a = angle(d, k), c = Math.cos(a), s = Math.sin(a), w = d.r > 120 ? 5.5 : 3.2, from = d.open ?? -0.16;
-  const blade = (r0, r1, color) => {
+  const a = angle(d, k), c = Math.cos(a), s = Math.sin(a), big = d.r > 120, w = big ? 7.5 : 4, from = d.open ?? -0.18;
+  const blade = (r0, r1, color, k = 1, off = 0) => {
     g.fillStyle = color;
     g.beginPath();
-    g.moveTo(d.x + c * d.r * r0 - s * w, d.y + s * d.r * r0 + c * w);
-    g.lineTo(d.x + c * d.r * r1 - s * w * 0.4, d.y + s * d.r * r1 + c * w * 0.4);
-    g.lineTo(d.x + c * d.r * r1 + s * w * 0.4, d.y + s * d.r * r1 - c * w * 0.4);
-    g.lineTo(d.x + c * d.r * r0 + s * w, d.y + s * d.r * r0 - c * w);
+    g.moveTo(d.x + c * d.r * r0 - s * w * k, d.y + s * d.r * r0 + c * w * k + off);
+    g.lineTo(d.x + c * d.r * r1 - s * w * 0.34 * k, d.y + s * d.r * r1 + c * w * 0.34 * k + off);
+    g.lineTo(d.x + c * d.r * r1 + s * w * 0.34 * k, d.y + s * d.r * r1 - c * w * 0.34 * k + off);
+    g.lineTo(d.x + c * d.r * r0 + s * w * k, d.y + s * d.r * r0 - c * w * k + off);
     g.fill();
   };
-  Object.assign(g, { shadowColor: L.tip ?? L.needle, shadowBlur: L.glow ? 12 : 4 });
-  blade(from, 0.88, L.needle);
-  if (L.tip) blade(0.6, 0.88, L.tip);
+  blade(from, 0.88, '#00000070', 1.1, big ? 9 : 4); // тень на циферблате
+  Object.assign(g, { shadowColor: L.tip ?? L.needle, shadowBlur: L.glow ? 14 : 5 });
+  blade(from, 0.9, L.needle);
+  if (L.tip) blade(0.58, 0.9, L.tip);
   g.shadowBlur = 0;
+  blade(0.16, 0.86, '#ffffff66', 0.24); // блик по ребру
   if (d.open) return;
-  g.fillStyle = '#0b0b0d';
+  const R = d.r * (big ? 0.15 : 0.17), cap = g.createLinearGradient(d.x, d.y - R, d.x, d.y + R);
+  cap.addColorStop(0, '#8b9098');
+  cap.addColorStop(0.45, '#2c2f35');
+  cap.addColorStop(1, '#0a0b0d');
+  g.fillStyle = cap;
   g.beginPath();
-  g.arc(d.x, d.y, d.r * 0.14, 0, TAU);
+  g.arc(d.x, d.y, R, 0, TAU);
   g.fill();
-  Object.assign(g, { strokeStyle: '#2b2d31', lineWidth: 2 });
-  g.stroke();
+  const top = g.createRadialGradient(d.x - R * 0.2, d.y - R * 0.3, R * 0.1, d.x, d.y, R * 0.8);
+  top.addColorStop(0, '#4a4d54');
+  top.addColorStop(1, '#131417');
+  g.fillStyle = top;
+  g.beginPath();
+  g.arc(d.x, d.y, R * 0.76, 0, TAU);
+  g.fill();
 }
 const plate = (g, x, y, w, h, r, color) => {
   g.fillStyle = color;
@@ -162,8 +198,8 @@ export function drawLive(g, name, face, v, s, draw) {
     if (s.limit) limitSign(g, s.limit, L.gear[0], L.gear[1] + 74, 24);
   }
   if (L.screen) {
-    const [x, y, w, h, tone] = L.screen, c = x + w / 2, hue = tone ?? ink;
-    plate(g, x, y, w, h, 14, tone ? '#120303' : '#0a1626');
+    const [x, y, w, h, tone, back] = L.screen, c = x + w / 2, hue = tone ?? ink;
+    plate(g, x, y, w, h, 14, back ?? (tone ? '#120303' : '#0a1626'));
     put(g, s.gear, c, y + h * 0.2, h * 0.2, hue, FONT, 700);
     put(g, Math.round(s.kmh), c, y + h * 0.48, h * 0.21, s.over ? '#ff5148' : hue, FONT, 600);
     put(g, 'km/h', c, y + h * 0.61, 15, hue);
@@ -213,7 +249,7 @@ export function drawLive(g, name, face, v, s, draw) {
   for (const d of L.dials) needle(g, L, d, d.what === 'volt' ? 0.62 : v[d.what]);
   if (L.middle) {
     const { x, y, r } = L.dials[0];
-    plate(g, x - r * 0.42, y - r * 0.4, r * 0.84, r * 0.94, 16, '#08090b');
+    plate(g, x - r * 0.36, y - r * 0.38, r * 0.72, r * 0.92, 16, '#08090b');
     put(g, Math.round(s.kmh), x, y - 36, 58, loud, FONT, 600);
     put(g, 'km/h', x, y + 2, 17, '#a9adb3');
     put(g, s.gear, x, y + 40, 44, ink, FONT, 700);

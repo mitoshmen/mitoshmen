@@ -48,7 +48,7 @@ const KINDS = {
   skin: { draw: grain(20, 31), size: 0.1, deep: 0.5, rough: 0.5 },
   cloth: { draw: weave, size: 0.09, deep: 0.4, rough: 0.95 },
 };
-const OF = { cab_soft: 'soft', dash_soft: 'soft', dash_low: 'soft', own_top: 'soft', own_low: 'soft', own_face: 'soft', cab_skin: 'skin', leather: 'skin', seat: 'skin', lining: 'cloth', lining_beige: 'cloth', lining_black: 'cloth', sleeve: 'cloth', cuff: 'cloth', denim: 'cloth' };
+const OF = { rest_seat: 'skin', rest_door: 'soft', rest_lining: 'cloth', cab_soft: 'soft', dash_soft: 'soft', dash_low: 'soft', own_top: 'soft', own_low: 'soft', own_face: 'soft', cab_skin: 'skin', leather: 'skin', seat: 'skin', lining: 'cloth', lining_beige: 'cloth', lining_black: 'cloth', sleeve: 'cloth', cuff: 'cloth', denim: 'cloth' };
 const sheets = {};
 export const dayInside = { value: 1 }; // ночью салон темнее, чтобы светились приборы
 
