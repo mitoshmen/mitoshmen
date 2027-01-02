@@ -33,12 +33,14 @@ Object.defineProperty(CARS, 'kuzet', { value: { title: 'Күзет', cabin: 'mod
 // вторая патрульная — на кузове К5; какая досталась, видно по номеру машины
 Object.defineProperty(CARS, 'kuzetk', { value: { ...CARS.kuzet, model: 'car_kuzetk' } });
 export const patrolOf = (id) => (String(id).charCodeAt(String(id).length - 1) % 2 ? 'kuzet' : 'kuzetk'), isPatrol = (kind) => kind === 'kuzet' || kind === 'kuzetk';
+// скорая помощь: её дают на смену, купить нельзя
+Object.defineProperty(CARS, 'medik', { value: { title: 'Жедел', cabin: 'nemec', model: 'car_medik', power: 5.2, sprint: 13.5, top: 160, idle: 700, redline: 4600, ratios: [5.0, 2.7, 1.7, 1.25, 1, 0.85], final: 3.9, wheelbase: 3.67, color: 0xf2f4f6, engine: CARS.rafik.engine } });
 // каких машин больше нет: кто сидел в старой, пересаживается в похожую
 export const HEIRS = { zhetpis: 'sorokovka', eska: 'malibu', sonat: 'bestik', sultan: 'semerka', arlan: 'sorokovka', tolqyn: 'rafik', nar: 'kruzak', qarlygash: 'onix', jorga: 'rafik', naizagai: 'malibu', tarlan: 'zhiga', dauyl: 'malibu', barys: 'eshka', sunqar: 'dvadtsatka', samal: 'matiz', qyran: 'semerka', poltinnik: 'sorokovka', pyatpyat: 'sorokovka', semidesyat: 'sorokovka', sempyat: 'malibu', vosmidesyat: 'malibu' };
 export const isCar = (kind) => Object.prototype.propertyIsEnumerable.call(CARS, kind);
 const WHEEL = 0.36;
 // проходимость, 0…1: рамные внедорожники едут по снегу, полям и горам, кроссоверы — потихоньку, седаны ползут и буксуют
-const OFF = { kruzak: 1, tulpar: 1, qaisar: 1, altai: 0.85, ikspyat: 0.75, rafik: 0.6, zhiga: 0.28, matiz: 0.1, semerka: 0.08, eshka: 0.1, tseshka: 0.1, kuzet: 0.3, kuzetk: 0.3 };
+const OFF = { kruzak: 1, tulpar: 1, qaisar: 1, altai: 0.85, ikspyat: 0.75, rafik: 0.6, zhiga: 0.28, matiz: 0.1, semerka: 0.08, eshka: 0.1, tseshka: 0.1, kuzet: 0.3, kuzetk: 0.3, medik: 0.35 };
 export const offOf = (kind) => OFF[kind] ?? 0.15;
 // с шинами из тюнинга: вездеходные вытаскивают и седан
 export const reach = (car) => { const own = offOf(car.kind); return own + (1 - own) * TYRES[car.tyres ?? 0].off; };

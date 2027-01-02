@@ -470,7 +470,7 @@ def loose(spec, folder):
     lo, hi = every.min(0), every.max(0)
     k = spec['length'] / (hi[1] - lo[1])
     for g in got:
-        g[2] = (g[2] - [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]) * k
+        g[2] = (g[2] - [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]]) * k + [0, 0, spec.get('lift', 0)]
     return got
 
 
@@ -548,9 +548,9 @@ def sort_out(spec, folder):
     # стекло над фарами и фонарями — прозрачное, а не тонированное, как окна
     roof = max(p[:, :, 2].max() for m, p, _ in pile if m == 'car_glass')
     pile = [piece for m, p, n in pile for piece in (lambda low: [('lens', p[low], n[low]), (m, p[~low], n[~low])] if low.any() else [(m, p, n)])((p[:, :, 2].mean(1) < roof * 0.62) & (abs(p[:, :, 1].mean(1)) > 1.3) if m == 'car_glass' else np.zeros(len(p), bool))]
-    rubber = np.concatenate([p for m, p, _ in pile if m == 'tyre'])
-    hubs = []
-    for sx in (1, -1):
+    rubber = None if 'hubs' in spec else np.concatenate([p for m, p, _ in pile if m == 'tyre'])
+    hubs = [(sx * x, y, r, r, 0.11) for x, front, rear, r in [spec['hubs']] for sx in (1, -1) for y in (front, rear)] if rubber is None else []  # кузов без колёс: места ступиц заданы
+    for sx in (1, -1) if rubber is not None else ():
         for sy in (-1, 1):
             q = rubber[(rubber[:, :, 0].mean(1) * sx > 0) & (rubber[:, :, 1].mean(1) * sy > 0)].reshape(-1, 3)
             lo, hi = q.min(0), q.max(0)
@@ -670,7 +670,7 @@ def finish_car(name, spec, whole, wheel, hubs):
     x = mean([abs(h[0]) for h in hubs])
     # колесо: середина в нуле, диск наружу (+x), радиус 0.352 — под общий размер игры
     if 'alloy' in spec:
-        cars.wheel(f'wheel_{name}', *spec['alloy'])
+        cars.wheel(f'wheel_{name}', *spec['alloy'], **spec.get('alloy_more', {}))
     else:
         make_wheel(name, spec, wheel)
     # кузов: середина между осями в нуле

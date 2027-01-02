@@ -22,6 +22,7 @@ export const HIP = ({ eye: [x, y, z] }) => [x, y - 0.7, z - 0.1];
 export const FIT = {
   kuzet: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_oktasha', eye: [0.37, 1.14, 0.12], nose: 2.42, tail: -2.5, lampY: 0.77, pipe: 0.55 },
   kuzetk: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_oktasha', eye: [0.37, 1.14, 0.12], nose: 2.42, tail: -2.5, lampY: 0.75, pipe: 0.6 },
+  medik: { cowl: 1.5, x: 0.83, front: 1.835, rear: -1.835, wheel: 1.017, tyre: 'wheel_medik', eye: [0.5, 1.78, 0.42], nose: 2.84, tail: -3.07, lampY: 0.88, pipe: 0.6 },
   bestik: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_bestik', eye: [0.37, 1.14, 0.12], nose: 2.42, tail: -2.5, lampY: 0.75, pipe: 0.6 },
   // свои кузова: tools/build_gelik.py, build_trehsotka.py, build_cars.py
   tulpar: { cowl: 1.09, x: 0.779, front: 1.418, rear: -1.418, wheel: 1.115, tyre: 'wheel_tulpar', eye: [0.44, 1.54, 0.05], nose: 2.37, tail: -2.54, lampY: 1.0, pipe: 0.6 },

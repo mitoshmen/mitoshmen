@@ -7,6 +7,7 @@ import math
 from mathutils import Matrix
 
 import kruzak_face
+import medik_face
 import sonat_face
 import trista_face
 
@@ -58,6 +59,10 @@ def tint(hub, rim, axles, low=0.42, lamps=None):
 
 
 CARS = {
+    # скорая: фургон без колёс и марок (автор и ссылка — в README), полосы и маяк — medik_face.py
+    'medik': dict(file='sprinter.glb', length=5.91, lift=0.243, turn=R180, hubs=(0.83, -1.95, 1.72, 0.358), plates=(0.52, 0.62), restyle=medik_face.restyle, alloy=(0, 0, 0), alloy_more=dict(extra=medik_face.steel), flow=9000,
+                  names={'paint': 'paint', 'rubber': lambda o, c, t: 'under' if c.z < 0.3 else 'plastic', 'alloy': 'gloss', 'smoke': 'lens', 'red': 'taillight', 'shade': 'car_glass', 'glass': 'car_glass', 'mirror': 'mirror', 'ice': 'headlight',
+                         'warm': lambda o, c, t: SIDE(c) if c.z > 0.93 else 'chrome', 'amber': turn, 'silver': lambda o, c, t: 'chrome' if c.y < 0 else 'reverse_light', 'chrome': 'chrome', 'black': 'gloss'}),
     'dvadtsatka': dict(weld=0.003, flow=11000, badges=[F(0, 0.6, 0.07, 0.7), B(0.3, 0.85, 0.7, 0.93)], zones=[('taillight', B(0.64, 0.7, 0.9, 0.9), 'turn'), ('*', B(0.29, 0.765, 0.395, 0.85), 'reverse_light'), ('chrome', F(0.44, 0.63, 0.58, 0.74), 'headlight')], lathe=True, file='c20.glb', length=4.76, turn=RX, plates=(0.5, 0.77), names={
         'carpaint': 'paint', 'black': low(0.36, 'under', 'cabin'), 'tire': 'tyre', 'windowglass': 'car_glass', 'material': 'rim', 'chrome': 'chrome', 'clearglass': 'lens', 'brakedisk': 'disc',
         'redglass': 'taillight', 'mattemetal': 'satin', 'Material__': None, 'orangeglass': turn, 'mirror': 'mirror'}),

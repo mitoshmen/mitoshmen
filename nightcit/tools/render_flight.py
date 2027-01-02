@@ -344,6 +344,28 @@ def road():
     return (0.2, -7.5, 2.2), (1.2, 22, 2.3), 30, 'gold'
 
 
+
+def medic():
+    """Скорая на заснеженной улице: CAR — models/cars/medik.glb без сжатия, с колёсами."""
+    box('road', -7, 7, -40, 400, -0.3, 0.0, 0.001)
+    for s in (-1, 1):
+        box('mark', s * 7.1 - 0.15, s * 7.1 + 0.15, -40, 400, -0.1, 0.14, 0.01)
+    for i in range(40):
+        box('mark', -2.6, -2.45, -30 + i * 9, -26 + i * 9, -0.1, 0.012, 0.001)
+    bring(os.environ['CAR'], 1.0, 9.5, math.radians(-28))
+    for m in bpy.data.materials:  # кузов белый, маяк горит
+        if 'paint' in m.name:
+            for l in [l for l in m.node_tree.links if l.to_socket.name == 'Base Color']:
+                m.node_tree.links.remove(l)
+            m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.88, 0.9, 0.92, 1)
+        if m.name.startswith('beacon_b'):
+            m.node_tree.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (0.05, 0.2, 1, 1)
+            m.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value = 14
+    steppe(900, 11, 9)
+    range_(1500, 260, 4)
+    return (-1.3, 0.6, 1.5), (0.9, 9.5, 1.35), 40, 'gold'
+
+
 SKY = {'gold': ((0.95, 0.62, 0.38), (0.05, 0.17, 0.5), 0.55, (1, 0.72, 0.45), 3.6, (1.15, 0, -0.9)), 'day': ((0.5, 0.68, 0.95), (0.08, 0.25, 0.68), 1.0, (1, 0.93, 0.82), 4.2, (1.0, 0.1, 0.85)), 'dusk': ((1.0, 0.56, 0.3), (0.12, 0.2, 0.48), 0.8, (1, 0.62, 0.38), 2.4, (1.25, 0, 0.75))}
 sc = bpy.context.scene
 sc.render.engine, sc.cycles.samples, sc.cycles.use_denoising = 'CYCLES', 48, True

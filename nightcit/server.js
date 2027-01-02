@@ -425,6 +425,10 @@ wss.on('connection', (ws, req) => {
       const done = room.job(me.id, m);
       if (m.cmd === 'done' && done) coins(me.id, 'Заказ');
       if (m.cmd !== 'drop') send(ws, { t: 'job', cmd: m.cmd, ok: !!done, ...(done?.sum && done) });
+    } else if (m.t === 'doner') {
+      const done = room.doner(me.id, m);
+      if (done?.sum) coins(me.id, 'Дөнерная');
+      if (done) send(ws, { t: 'doner', ...done });
     } else if (m.t === 'plate' && every('plate', 400)) {
       const done = room.plate(me.id, m);
       if (done.error) return send(ws, { t: 'plate', error: done.error });

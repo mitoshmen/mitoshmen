@@ -5,6 +5,7 @@ export const KINDS = {
   tour: { title: 'Тур в горы', base: 3_000, km: 1_300 },
   cargo: { title: 'Переезд', base: 3_200, km: 950 },
   vip: { title: 'Трансфер', base: 2_600, km: 1_500 },
+  medic: { title: 'Скорая помощь', base: 2_800, km: 1_200 },
 };
 export const NEAR = 60, CLOSEST = 250, FARTHEST = 9000; // метров: точка выполнена; самый короткий и самый длинный заказ
 const FASTEST = 45; // м/с по прямой: быстрее довезти нельзя
@@ -16,11 +17,11 @@ export const rides = (kind) => !afoot(kind); // везём людей, а не �
 export const BOXES = 3; // коробок в переезде: каждую несут до багажника
 export const TOUGH = 0.6; // в горы — только на внедорожнике (physics.js, offOf)
 // сколько секунд еда остаётся горячей: 9 м/с по прямой и запас на парковку
-export const hot = (metres, kind) => Math.round((kind === 'cargo' ? 240 : 75) + metres / 9);
-// чаевые: за спокойную езду, а у доставки за скорость
-export const tips = (kind, sum, { stars = 0, left = 0 } = {}) => (rides(kind) ? ten(sum * [0, 0, 0, 0.05, 0.2, 0.4][stars]) : left > 0 ? ten(sum * Math.min(0.45, 0.15 + left / 300)) : 0);
+export const hot = (metres, kind) => Math.round({ cargo: 240, medic: 95 }[kind] ?? 75) + Math.round(metres / 9);
+// чаевые: за спокойную езду, у доставки — за скорость, у скорой — премия, если успели
+export const tips = (kind, sum, { stars = 0, left = 0 } = {}) => (kind === 'medic' ? (left > 0 && stars > 1 ? ten(sum * Math.min(0.5, 0.2 + left / 250)) : 0) : rides(kind) ? ten(sum * [0, 0, 0, 0.05, 0.2, 0.4][stars]) : left > 0 ? ten(sum * Math.min(0.45, 0.15 + left / 300)) : 0);
 export const pay = (kind, metres, how, extra = 1) => {
-  const sum = fare(kind, metres, extra), less = rides(kind) ? (how.stars <= 1 ? 0.6 : 1) : how.left > -60 ? 1 : 0.6; // довезли с криками или совсем холодным — платят меньше
+  const sum = fare(kind, metres, extra), less = kind === 'medic' ? (how.left > -60 && how.stars > 1 ? 1 : 0.6) : rides(kind) ? (how.stars <= 1 ? 0.6 : 1) : how.left > -60 ? 1 : 0.6; // довезли с криками или совсем холодным — платят меньше
   return { sum: ten(sum * less), tips: tips(kind, sum, how) };
 };
 

@@ -3,6 +3,7 @@ import { FED, LIMIT, START, buyBiz, buyCar, classOf, CLASSES, cleanBiz, cleanDay
 import { RIDES, getMount, mayRide } from '../public/js/mounts.js';
 import { travel } from '../public/js/trips.js';
 import { claim, cleanPath, packPath, progress, rank, salute } from '../public/js/path.js';
+import { GOOD, createKitchen } from '../public/js/kitchen.js';
 import { CARS, isCar, offOf } from '../public/js/drive/physics.js';
 import { CAN, KINDS, price, tankOf, KIT, TOW, cleanKits, towPrice } from '../public/js/drive/care.js';
 import { plotsOf, venueNear } from '../public/js/drive/venues.js';
@@ -484,7 +485,7 @@ export class Room {
     const { drive: d, shift } = p, foot = d.f && [d.f[0], d.f[1]];
     if (m.cmd === 'drop') return shift.drop(), true;
     // на чужой машине с тест-драйва не работают, в горы берут только внедорожник
-    if (m.cmd === 'take') return (ownsCar(p.cars, d.car) && (m.kind !== 'tour' || offOf(d.car) >= TOUGH) && (m.kind !== 'vip' || classOf(d.car) === 2) && shift.take(m, now)) || null;
+    if (m.cmd === 'take') return ((m.kind === 'medic' ? d.car === 'medik' : ownsCar(p.cars, d.car)) && (m.kind !== 'tour' || offOf(d.car) >= TOUGH) && (m.kind !== 'vip' || classOf(d.car) === 2) && shift.take(m, now)) || null;
     // таксист в машине, курьер подходит пешком
     const where = afoot(shift.job?.kind) ? foot : foot ? null : [d.x, d.z];
     if (m.cmd === 'pick') return shift.pick(where, now) || null;
@@ -493,6 +494,19 @@ export class Room {
     const pay = shift.done(where, m, now, (kind === 'taxi' ? CLASSES[classOf(d.car)].pay : 1) * fed * (1 + tipOf(p.phone)));
     if (pay) p.work++;
     return pay && { ...pay, fed: fed > 1, bank: earn(p, pay.sum + pay.tips).bank };
+  }
+
+  // дөнерная: встать к прилавку, отдать дөнер, уйти
+  doner(id, m = {}, now = Date.now()) {
+    const p = this.players.get(id);
+    if (!p?.drive) return { error: 'Дөнерная открыта в городе: сначала выйдите на улицу' };
+    p.kitchen ??= createKitchen();
+    if (m.do === 'close') return p.kitchen.close(), null;
+    if (m.do === 'open') return p.kitchen.open(now);
+    const done = m.do === 'serve' && p.kitchen.serve(m.list, now);
+    if (!done) return null;
+    if (done.right && done.served === GOOD) p.work++;
+    return { ...done, bank: done.sum ? earn(p, done.sum + done.tips).bank : 0 };
   }
 
   leave(id) {
@@ -519,7 +533,7 @@ export class Room {
     if (!p) return 0;
     if (off) return this.races?.leave(p), (p.drive = null), 0;
     const was = p.drive;
-    if (![x, z, h].every(Number.isFinite) || !isCar(car)) return 0;
+    if (![x, z, h].every(Number.isFinite) || !(isCar(car) || car === 'medik')) return 0;
     delete p.at;
     delete p.g;
     const limit = (v) => Math.max(-9000, Math.min(9000, v));
@@ -533,7 +547,7 @@ export class Room {
     if (p.drive.f && Array.isArray(m) && Number.isFinite(m[1]) && mayRide(p, RIDES[m[0] - 1])) p.drive.m = [m[0], Math.max(-30, Math.min(500, m[1]))]; // верхом: на чём и на какой высоте
     const build = u && fitted(u, p.owned);
     if (build) p.drive.u = build; // тюнинг: только купленное
-    if (j === 1 || j === 2) p.drive.j = j; // на работе: фонарь такси или сумка курьера
+    if (j === 1 || j === 2 || (j === 3 && car === 'medik')) p.drive.j = j; // на работе: фонарь такси, сумка курьера, сирена скорой
     // кто за ним гонится: другие игроки тоже видят погоню
     if (Array.isArray(cops) && cops.length) p.drive.cops = cops.slice(0, 3).filter((c) => Array.isArray(c) && [0, 1, 2].every((i) => Number.isFinite(c[i])) && Math.hypot(c[0] - x, c[1] - z) < 400).map((c) => [limit(c[0]), limit(c[1]), c[2]]);
     if (p.race) this.races.moved(p, was, p.drive, gone, now);

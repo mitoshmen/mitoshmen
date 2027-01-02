@@ -63,7 +63,7 @@ export function hornLoop(notes) {
 }
 
 // два тона на каждую машину: у внедорожника и автобуса ниже, у старого седана один рожок
-export const HORNS = { dvadtsatka: [405], sorokovka: [400, 505], korolla: [440, 550], rafik: [415, 520], kruzak: [345, 435], tulpar: [350, 440], kobalt: [435], onix: [450, 560], malibu: [400, 505], bestik: [420, 530], nexia: [425], matiz: [500], akcent: [455], qulan: [405, 510], zhiga: [392, 466], semerka: [400, 500], ikspyat: [390, 490], eshka: [405, 505], tseshka: [420, 525], qaisar: [340, 430], oktasha: [415, 525], chetverka: [410, 520], altai: [350, 440], kuzet: [400, 505], kuzetk: [400, 505], bus: [294, 370] };
+export const HORNS = { medik: [330, 415], dvadtsatka: [405], sorokovka: [400, 505], korolla: [440, 550], rafik: [415, 520], kruzak: [345, 435], tulpar: [350, 440], kobalt: [435], onix: [450, 560], malibu: [400, 505], bestik: [420, 530], nexia: [425], matiz: [500], akcent: [455], qulan: [405, 510], zhiga: [392, 466], semerka: [400, 500], ikspyat: [390, 490], eshka: [405, 505], tseshka: [420, 525], qaisar: [340, 430], oktasha: [415, 525], chetverka: [410, 520], altai: [350, 440], kuzet: [400, 505], kuzetk: [400, 505], bus: [294, 370] };
 
 // салют: 0 и 1 — удар с раскатом по дворам, 2 — разрыв с треском
 export function boomLoop(k, rate = 22050) {

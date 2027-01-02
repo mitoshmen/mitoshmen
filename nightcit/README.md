@@ -230,6 +230,14 @@ https://nightcit.onrender.com (бесплатный тариф Render: посл�
 - Модели: `tools/build_mounts.py папка horse=bay-horse.glb moto=motorbike.glb heli`, затем `tools/pack_mounts.mjs`. Картинки: `MOUNTS=папка tools/render_flight.py папка horse moto heli`.
 - Лошадь — «Bay Horse», vinish.dev; мотоцикл — «Motorcycle», eriklys; обе CC BY 4.0, изменены: казахское седло и уздечка наши, надписи и знаки убраны. Вертолёт свой.
 
+### Скорая помощь и дөнерная
+
+«Дела → Скорая помощь»: на смену дают фургон с сиреной (`medik` в `physics.js`, купить его нельзя), своя машина ждёт. Вызов → фельдшер выходит, осматривает и приводит больного → ближайшая больница из `services` карты (`public/js/drive/medic.js`). С сиреной поток прижимается вправо, камеры и патруль не штрафуют; сирену видно и слышно другим игрокам. Успели — премия, тряско или поздно — платят меньше.
+
+- Кузов — [Mercedes-Benz Sprinter](https://sketchfab.com/3d-models/mercedes-benz-sprinter-152f62800be34652af0545487129ca2e), автор Savelliy 07, CC BY 4.0, изменён: знаков нет, колёса, полосы, маяк и кабина свои (`tools/medik_face.py`). Собрать: `tools/build_open.py папка medik --out папка`, картинка — `CAR=medik.glb tools/render_flight.py папка medic`.
+
+«Дела → Дөнерная»: десять гостей, у каждого своя начинка и терпение. Заказы придумывает и проверяет сервер (`public/js/kitchen.js`), прилавок — `public/js/drive/doner.js` и `public/doner.css`, картинки — `tools/build_doner.py папка`. Проверки — `test/kitchen.test.js`.
+
 ## Поездки между городами
 
 «Дела → Поездка» или список городов на карте: карта Казахстана, поезд, самолёт или своя машина (бензин делят попутчики, до трёх). Расстояние, время и цену считает `public/js/trips.js`, он один для экрана и сервера; экран — `public/js/drive/trip.js`. Поездом приезжают к вокзалу (`rail` в `towns.js`), в Астане и Шымкенте модели вокзала нет, там обычное место старта. Контур страны собирает `tools/build_kz.mjs` из Natural Earth (общественное достояние), картинки дороги — `tools/render_flight.py`.

@@ -421,6 +421,7 @@ const handlers = {
     heist.answer(m);
   },
   job(m) { drive.job(m); },
+  doner(m) { drive.doner(m); },
   tune(m) { drive.tuned(m); },
   trade(m) { drive.traded(m); },
   salute(m) {

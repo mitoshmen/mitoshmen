@@ -29,6 +29,8 @@ export function createService({ rinse = () => {}, me, here, coins, send, note, s
     }
     return care;
   }
+  // на смену дают заправленную и целую машину
+  const loan = (kind) => { if (kind && mine()) garage[kind] = cleanCare({ fuel: 1, dirt: 0.05, harm: 0 }); };
   const station = () => venueNear(STATIONS, here().x, here().z);
   const nearest = () => STATIONS.map((v) => [Math.hypot(v.x - here().x, v.z - here().z), v]).sort((a, b) => a[0] - b[0])[0];
 
@@ -102,7 +104,7 @@ export function createService({ rinse = () => {}, me, here, coins, send, note, s
   };
 
   return {
-    sheet, station, price,
+    sheet, station, price, loan,
     get care() { return mine(); },
     get pull() { return racing() ? {} : pull(mine()); }, // в гонке все машины равны
     get busy() { return !!job && !job.wait; },
