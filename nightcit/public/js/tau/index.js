@@ -1,5 +1,6 @@
 // Медеу и Шымбулак: своя сцена с настоящим рельефом. Каток, лестница на плотину, канатки, лыжи и доска.
 // Рельеф и карта — tools/build_tau.py, модели — tools/build_tau_models.py, правила и физика — plan.js.
+import { put as write } from '../lang.js';
 import { tg } from '../money.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -466,7 +467,7 @@ export function createTau({ renderer, send, note, keys, stick, view, me, others,
   }
 
   // ---------- надписи ----------
-  const text = (id, v) => $(id).textContent !== v && ($(id).textContent = v);
+  const text = (id, v) => write($(id), v);
   function hud() {
     const snow = mode === SKI || mode === BOARD, riding = mode === LIFT;
     near = riding || race || veiled ? null : mode === SKATE ? skateSpot() : spots.filter((s) => s.r && Math.hypot(s.x - r.x, s.z - r.z) < s.r).sort((a, b) => Math.hypot(a.x - r.x, a.z - r.z) - Math.hypot(b.x - r.x, b.z - r.z))[0] ?? null;

@@ -1,4 +1,5 @@
 // Режим езды по Алматы: своя сцена, машина, камеры, приборы, карта, боты и другие водители
+import { lang, put } from '../lang.js';
 import { hallOf } from '../halls/plan.js';
 import { tg } from '../money.js';
 import * as THREE from 'three';
@@ -663,7 +664,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       text = far < REACH ? 'Сесть' : far > 40 ? 'Подать машину' : '';
     }
     if (b.hidden !== !text) b.hidden = !text;
-    if (text && b.lastElementChild.textContent !== text) b.lastElementChild.textContent = text;
+    if (text) put(b.lastElementChild, text);
   }
 
   // вышли из метро: стоим у входа этой станции, машина осталась там, где её оставили
@@ -1457,6 +1458,12 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   };
   $('d-sky').onclick = () => toggle('weather') && climate.show();
   $('weather-close').onclick = () => toggle('weather', false);
+  addEventListener('lang', () => {
+    if (settings.voice === 'off') return;
+    settings.voice = lang();
+    saveSettings(settings);
+    showSettings();
+  });
   for (const box of rows) for (const b of box.children) b.onclick = () => {
     const key = box.dataset.set;
     settings[key] = b.dataset.value;
@@ -2151,7 +2158,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     if (hot) {
       let text = mode === 'search' ? `Ищут ещё ${police.left(t)} с` : near < 12 ? 'Рядом!' : near < 900 ? `Погоня · ${Math.round(near / 10) * 10} м` : 'Погоня';
       if (loot && t % 4 < 1.6) text = `💰 ${loot.text}`;
-      if ($('chase-text').textContent !== text) $('chase-text').textContent = text;
+      put($('chase-text'), text);
       const row = '★'.repeat(stars) + '☆'.repeat(STARS - stars);
       if ($('chase-stars').textContent !== row) $('chase-stars').textContent = row;
       $('d-chase').dataset.mode = mode;

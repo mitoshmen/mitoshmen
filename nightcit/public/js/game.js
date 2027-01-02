@@ -1,3 +1,4 @@
+import { startLang } from './lang.js';
 import { MENU, tg } from './money.js';
 import * as THREE from 'three';
 import './grade.js';
@@ -47,6 +48,7 @@ const keys = new Set();
 const stick = { id: null, x: 0, y: 0 };
 let drag = null, calm = 1; // calm — насколько медленнее крутится взгляд (в бинокль)
 const canvas = $('c');
+startLang();
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
 // слабый телефон узнаём по чипу и памяти сразу, не дожидаясь первых рывков
 const frail = matchMedia('(pointer: coarse)').matches ? { tiny: 1, low: 1.25 }[guess(true, navigator, chipName(renderer.getContext()))] : 0;

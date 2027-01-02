@@ -1,4 +1,5 @@
 // Работа в городе: такси и доставка. Выходим на линию → приходит заказ → едем за ним → везём → получаем тенге.
+import { put } from '../lang.js';
 import { TOWN } from './towns.js';
 import { CLASSES, FED, classOf, tg } from '../money.js';
 import { offOf } from './physics.js';
@@ -286,7 +287,7 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
   }
   const button = (text) => {
     if ($('d-act').hidden === !!text) $('d-act').hidden = !text;
-    if (text && $('d-act').textContent !== text) $('d-act').textContent = text;
+    if (text) put($('d-act'), text);
   };
 
   // ---------- каждый кадр ----------

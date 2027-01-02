@@ -1,4 +1,5 @@
 // Көк-Төбе: вершина над городом, куда поднимаются на канатке. Модели — tools/build_koktobe.py, план — tools/koktobe_plan.py.
+import { put } from '../lang.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { benches, canvasTexture, merge } from '../kit.js';
@@ -136,7 +137,7 @@ export function createHill({ scene, camera, renderer, note, self, keys, stick, v
       held = false;
     },
     info(text, bar = null) {
-      if ($('ride-info').textContent !== text) $('ride-info').textContent = text;
+      put($('ride-info'), text);
       $('ride-bar').hidden = bar === null;
       if (bar !== null) $('ride-bar').firstElementChild.style.width = `${Math.max(0, Math.min(1, bar)) * 100}%`;
     },
@@ -450,11 +451,11 @@ export function createHill({ scene, camera, renderer, note, self, keys, stick, v
         near = SPOTS.filter((s) => s.text && !!s.high === high && Math.hypot(x - s.x, self.z - s.z) < s.r).sort((a, b) => Math.hypot(x - a.x, self.z - a.z) - Math.hypot(x - b.x, self.z - b.z))[0] ?? null;
       } else near = null;
       $('act').hidden = !near;
-      if (near && $('act').textContent !== near.text) $('act').textContent = near.text;
+      if (near) put($('act'), near.text);
       $('hill-open').hidden = busy;
       if (!$('hill-list').hidden) for (const [id, el] of buttons) {
         const text = RECORD[id] && records[id] !== undefined ? RECORD[id](records[id]) : '';
-        if (el.textContent !== text) el.textContent = text;
+        put(el, text);
       }
       return busy;
     },

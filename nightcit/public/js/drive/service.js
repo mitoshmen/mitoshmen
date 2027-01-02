@@ -1,4 +1,5 @@
 // Заправка, мойка и СТО: состояние своей машины, значок на экране и лист с услугами
+import { put } from '../lang.js';
 import { tg } from '../money.js';
 import { CAN, GIFT, KIT, KINDS, cleanCare, cleanGarage, hurt, knock, need, price, pull, tankOf, wear } from './care.js';
 import { STATIONS, venueNear } from './venues.js';
@@ -94,7 +95,7 @@ export function createService({ rinse = () => {}, me, here, coins, send, note, s
   // строка внизу, пока мастера работают: сколько налили и на сколько тенге
   function told(kind, k) {
     const { n, price: sum } = job, text = kind === 'fuel' ? `${(n * tank().litres * k).toFixed(1).replace('.', ',')}\u00a0л · ${tg(sum * k)}` : `${Math.round(k * 100)}\u00a0%`;
-    if ($('serve-info').textContent !== text) $('serve-info').textContent = text;
+    put($('serve-info'), text);
     $('serve-bar').style.scale = `${k} 1`;
   }
   $('serve-skip').onclick = () => crew?.skip();

@@ -169,11 +169,11 @@ export function createCollege({ scene, world, self, note, weak }) {
     }
     const [q, yes, ...no] = asked[i], options = [yes, ...no].sort(() => Math.random() - 0.5);
     const row = options.map((o) => button(o, () => {
-      for (const b of row) {
+      row.forEach((b, k) => {
         b.disabled = true;
-        if (b.textContent === yes) b.className = 'yes';
-        else if (b.textContent === o) b.className = 'no';
-      }
+        if (options[k] === yes) b.className = 'yes';
+        else if (options[k] === o) b.className = 'no';
+      });
       right += o === yes;
       beep(o === yes ? 880 : 220, 0.15, 0.2);
       setTimeout(() => task === 'quiz' && ask(i + 1), 1100);

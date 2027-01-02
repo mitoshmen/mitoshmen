@@ -25,6 +25,7 @@
 <canvas id="c"></canvas>
 
 <form id="start">
+  <div class="langs" role="radiogroup" aria-label="Тіл / Язык"><button type="button" role="radio" data-lang="ru">РУС</button><button type="button" role="radio" data-lang="kk">ҚАЗ</button></div>
   <h1>QA<b>LA</b></h1>
   <div class="account-line" hidden><span></span><button type="button">Войти</button></div>
   <input id="name" maxlength="16" placeholder="Ваше имя" autocomplete="nickname">
@@ -264,6 +265,8 @@
 <section id="setup" class="sheet" aria-label="Настройки езды" hidden>
   <header><h2>Настройки</h2><button id="setup-close" type="button" aria-label="Закрыть">✕</button></header>
   <div class="account-line" hidden><span></span><button type="button">Войти</button></div>
+  <h3>Тіл / Язык</h3>
+  <div class="row" role="radiogroup" aria-label="Тіл / Язык"><button type="button" role="radio" data-lang="ru">Русский</button><button type="button" role="radio" data-lang="kk">Қазақша</button></div>
   <h3>Руль</h3>
   <div class="row" data-set="steer" role="radiogroup" aria-label="Руль"><button type="button" role="radio" data-value="stick">Плавно под палец</button><button type="button" role="radio" data-value="tilt">Наклон телефона</button><button type="button" role="radio" data-value="buttons">Стрелки</button><button type="button" role="radio" data-value="wheel">Руль</button></div>
   <h3>Громкость</h3>

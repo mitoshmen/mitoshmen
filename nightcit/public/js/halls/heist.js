@@ -1,4 +1,5 @@
 // Ограбление банка: три замка на хранилище, пока воет сигнализация. Деньги считает сервер, здесь — только игра.
+import { put } from '../lang.js';
 const $ = (id) => document.getElementById(id);
 export const LOCKS = 3, TIME = 45;
 // замок: стрелка ходит по кругу, нажать надо в светлой части. at — где стрелка (0…1), zone — [начало, ширина]
@@ -79,7 +80,7 @@ export function createHeist({ send, note, leave, sound }) {
       left -= dt;
       $('heist-dial').style.setProperty('--at', `${spin}turn`);
       const text = `${Math.max(0, Math.ceil(left))} с`;
-      if ($('heist-time').textContent !== text) $('heist-time').textContent = text;
+      put($('heist-time'), text);
       if (left <= 0) {
         note(loot ? 'Полиция у входа! Уходим с тем, что есть' : 'Не успели: замок не поддался. Бегите!', 4500);
         stop(true);
