@@ -1140,7 +1140,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     else if (why === 'police') {
       stop.bill({ sum, short, list, full, early, spare, loot: taken2 });
       if (taken2) loot = null;
-    } else if (sum) note(`📸 Проезд на красный: штраф ${tg(sum)}`);
+    } else if (sum) $('ticket-sum').textContent = `Штраф ${tg(sum)}${short}`;
   };
   const wanted = () => parsePlate(`${$('plate-digits').value} ${$('plate-letters').value} ${$('plate-region').value}`);
   function price() {
@@ -1335,7 +1335,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   // ---------- «Сергек»: столбы с камерами рядом с машиной и карточка нарушения ----------
   const masts = [];
   function poles() {
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 12; i++) {
       const mast = new THREE.Mesh(shape('camera_pole'), stockMaterial);
       scene.add(mast);
       mast.visible = false;
@@ -1343,7 +1343,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     }
   }
   function placePoles() {
-    const p = here(), list = sergek.near(p.x, p.z, 420).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+    const p = here(), list = sergek.near(p.x, p.z, 260).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
     masts.forEach((mast, i) => {
       const c = list[i];
       mast.visible = !!c;
@@ -1354,7 +1354,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     });
   }
   let ticket = null, ticketTill = 0; // кого снимать в конце кадра
-  function showTicket({ cam: at, kmh }) {
+  function showTicket({ cam: at, kmh, red }) {
     const g = $('ticket-photo').getContext('2d'), w = canvas.width, h = canvas.height, k = Math.min(w / 320, h / 180);
     g.drawImage(canvas, (w - 320 * k) / 2, (h - 180 * k) / 2, 320 * k, 180 * k, 0, 0, 320, 180);
     g.fillStyle = '#000a';
@@ -1362,7 +1362,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     g.fillStyle = '#fff';
     g.font = '600 12px ui-monospace, monospace';
     g.fillText(`${plate}  ${kmh} км/ч  ${astanaClock(now())}`, 8, 173);
-    $('ticket-text').textContent = `${kmh} км/ч, можно ${at.limit}`;
+    $('ticket-text').textContent = red ? 'Проезд на красный' : `${kmh} км/ч, можно ${at.limit}`;
     $('ticket-sum').textContent = '';
     $('d-ticket').hidden = false;
     ticketTill = performance.now() + 5200;
@@ -1634,7 +1634,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
   $('d-lights').addEventListener('click', (e) => winked && e.detail && e.stopImmediatePropagation(), true);
 
   // ---------- рычаг коробки ----------
-  const knobs = [...$('d-box').children];
+  const gate = $('d-box'), ball = gate.firstElementChild, knobs = [...gate.querySelectorAll('button')];
   let boxShown = '';
   const gearTo = (to) => {
     if (walk.on || police.mode === 'stopped') return;
@@ -1642,12 +1642,42 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     sound.shift(!!no);
     if (no) note(no, 2200);
   };
-  for (const b of knobs) b.onclick = () => gearTo(b.dataset.gear);
+  // рычаг тянут пальцем или просто тыкают в букву; с клавиатуры — обычная кнопка
+  const slot = (y) => knobs.reduce((a, b) => (Math.abs(b.offsetTop + b.offsetHeight / 2 - y) < Math.abs(a.offsetTop + a.offsetHeight / 2 - y) ? b : a));
+  const seatBall = (b) => (ball.style.translate = `0 ${knobs.indexOf(b) * 100}%`);
+  let pulling = null;
+  const grab = (e) => e.clientY - gate.getBoundingClientRect().top - gate.clientTop;
+  gate.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    gate.setPointerCapture(e.pointerId);
+    pulling = slot(grab(e));
+    gate.classList.add('down');
+    seatBall(pulling);
+  });
+  gate.addEventListener('pointermove', (e) => {
+    const to = pulling && slot(grab(e));
+    if (!to || to === pulling) return;
+    pulling = to;
+    seatBall(to);
+    navigator.vibrate?.(6);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) gate.addEventListener(type, () => {
+    if (!pulling) return;
+    const to = pulling.dataset.gear;
+    pulling = null;
+    gate.classList.remove('down');
+    if (type === 'pointerup') gearTo(to);
+    boxShown = '';
+  });
+  for (const b of knobs) b.onclick = (e) => e.detail || gearTo(b.dataset.gear);
   function showBox() {
     const now = lever(me);
-    if (now === boxShown) return;
+    if (now === boxShown || pulling) return;
     boxShown = now;
-    for (const b of knobs) b.ariaChecked = String(b.dataset.gear === now);
+    for (const b of knobs) {
+      b.ariaChecked = String(b.dataset.gear === now);
+      if (b.dataset.gear === now) seatBall(b);
+    }
   }
 
   const fingers = new Map(); // палец → что он держит
@@ -2492,6 +2522,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     const time = seconds();
     if (!racer.on && !jobs.wail && me.speed > 1.5 && Math.abs(me.y) < 2.5 && signals.ran(before, me, me.course, time)) {
       flash();
+      ticket = { kmh: Math.round(me.speed * 3.6), red: true };
       send({ t: 'redlight' });
       pdd.miss('red', t);
       police.deed('red', t, me, { patrols: squad });

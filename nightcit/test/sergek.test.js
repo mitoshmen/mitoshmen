@@ -54,6 +54,20 @@ test('камера ловит только попутных, кто едет б�
   assert.equal(ahead(at(-90).x, at(-90).z, cam.h).cam, cam);
 });
 
+test('камера есть на каждом подъезде к светофору и ловит в обе стороны', () => {
+  const city = createCity(JSON.parse(readFileSync(new URL('../public/almaty/map.json', import.meta.url)))), signals = createSignals(city), { near, pass } = createSergek(city, signals);
+  let all = 0, seen = 0;
+  for (const j of signals.junctions) for (const a of j.approaches) {
+    all++;
+    if (near(a.x, a.z, 70).some((c) => Math.cos(c.h - a.h) > 0.7)) seen++;
+  }
+  assert.ok(seen / all > 0.93, `${seen} из ${all}`);
+  const j = signals.junctions.find((v) => v.approaches.length > 3), a = j.approaches[0], f = (d) => ({ x: a.x + Math.sin(a.h) * d, z: a.z + Math.cos(a.h) * d });
+  let caught = null;
+  for (let d = -60; d < 0; d++) caught ??= pass(f(d), f(d + 1), a.h, 30);
+  assert.ok(caught?.over > 0);
+});
+
 test('пробка за время — это сумма по часам', () => {
   let sum = 0;
   for (let h = 5; h < 31; h += 0.01) sum += busy(h + 0.005) * 0.01;

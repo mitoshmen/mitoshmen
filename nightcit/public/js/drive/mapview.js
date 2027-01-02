@@ -169,9 +169,9 @@ export function createMapView(city) {
       g.arc(x, z, r / k, 0, 7);
       g.fill();
     };
-    for (const c of o.cams ?? []) {
-      dot(c.x, c.z, '#fff', far ? 3 : 7);
-      dot(c.x, c.z, '#d5202c', far ? 2 : 5);
+    if (!far) for (const c of o.cams ?? []) {
+      dot(c.x, c.z, '#fff', 5);
+      dot(c.x, c.z, '#d5202c', 3.6);
     }
     for (const c of o.bots ?? []) dot(c.x, c.z, '#8ea0c8', 2.6);
     // патруль: обычный — синяя точка, в погоне мигает красным и синим

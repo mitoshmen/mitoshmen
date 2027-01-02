@@ -1,14 +1,13 @@
 /* Жидкое стекло: всё, что лежит поверх игры, — тонкая прозрачная линза со светлой кромкой */
 :root { --lens: linear-gradient(145deg, #ffffff3d, #ffffff12 42%, #ffffff1f); --rim: #ffffff66; --deep: #1112158c; --lit: inset 0 1px 0 #ffffff8c, inset 1px 0 0 #ffffff33, inset 0 -1px 0 #00000040, 0 6px 20px #00000047; --soft: blur(14px) saturate(1.7); }
 #drive, #garage, #setup, #citymap, #radio, #friends, #work, #races, #flats, #biz, #service, #weather, #trip, #mounts, #apple, #arrest { --glass: var(--deep); }
-#drive button:not([data-key], .plain), #d-money, #d-stick, #d-box, #d-nav, #d-say, #d-job, #d-offer, #d-call, #d-guest, #d-race, #d-start, #d-talk, #d-menu, #f-stick, #d-light, #top > *, #actions button, #chat { background: var(--lens), var(--deep); border: 1px solid #ffffff38; box-shadow: var(--lit); }
+#drive button:not([data-key], .plain), #d-money, #d-stick, #d-nav, #d-say, #d-job, #d-offer, #d-call, #d-guest, #d-race, #d-start, #d-talk, #d-menu, #f-stick, #d-light, #top > *, #actions button, #chat { background: var(--lens), var(--deep); border: 1px solid #ffffff38; box-shadow: var(--lit); }
 #drive button:not([data-key], .plain) { transition: scale .12s, background .15s; } #drive button:not([data-key]):active { scale: .93; }
 /* размытие за стеклом дорогое: только там, где телефон тянет */
-body.lush :is(#d-top button, #d-money, #d-work, #d-care, #d-sky, #d-stick, #d-box, #d-nav, #d-talk, #d-menu, #d-offer, .vital, #bag) { -webkit-backdrop-filter: var(--soft); backdrop-filter: var(--soft); }
+body.lush :is(#d-top button, #d-money, #d-work, #d-care, #d-sky, #d-stick, #d-nav, #d-talk, #d-menu, #d-offer, .vital, #bag) { -webkit-backdrop-filter: var(--soft); backdrop-filter: var(--soft); }
 .sheet { background: linear-gradient(160deg, #ffffff1f, #ffffff08 40%), #131417eb !important; border: 1px solid #ffffff2e; box-shadow: inset 0 1px 0 #ffffff59, 0 18px 60px #000a; } body.lush .sheet { background: linear-gradient(160deg, #ffffff26, #ffffff0a 40%), #131417bd !important; -webkit-backdrop-filter: blur(26px) saturate(1.6); backdrop-filter: blur(26px) saturate(1.6); }
 #d-plate { background: linear-gradient(145deg, #ffffff40, #ffffff0a 45%), #1b1d21c7; box-shadow: var(--lit); border-radius: 13px; }
-#minimap { border: 1px solid var(--rim); box-shadow: 0 0 0 3px #ffffff24, 0 8px 22px #0008; } #dash { box-shadow: 0 0 0 1px var(--rim), 0 0 0 4px #ffffff1c, 0 8px 22px #0009; }
-#drive #d-box button { background: none; box-shadow: none; border: 0; } #drive #d-box button[aria-checked="true"] { background: linear-gradient(#f4f5f7, #f4f5f7); box-shadow: inset 0 1px 0 #fff9, 0 2px 8px #f4f5f780; }
+#minimap { border: 1px solid var(--rim); box-shadow: 0 0 0 3px #ffffff24, 0 8px 22px #0008; }
 #d-top button { border-radius: 15px; } #drive :is(#d-work, #d-care, #d-sky), #d-money { height: 30px; border-radius: 15px; display: flex; align-items: center; }
 #drive #d-enter { background: var(--lens), #111215b8; } body:not(.touch) #drive #d-enter { bottom: calc(var(--d) + 62px); }
 #drive #d-act { background: linear-gradient(145deg, #ffffff59, #ffffff0f 45%), #17a08ae0; }
@@ -30,7 +29,7 @@ body.lush :is(#d-top button, #d-money, #d-work, #d-care, #d-sky, #d-stick, #d-bo
 #talk-form { display: flex; gap: 6px; } #talk-form input { flex: 1; min-width: 0; height: 40px; border-radius: 20px; border: 1px solid #ffffff40; background: #ffffff1a; color: #fff; font-size: 16px; padding: 0 14px; } #talk-form input::placeholder { color: #ffffff99; } #drive #talk-form button { flex: none; width: 40px; height: 40px; border-radius: 20px; }
 #d-speak { position: absolute; left: 50%; top: calc(var(--t) + 2px); translate: -50% 0; display: flex; gap: 6px; } #d-speak span { padding: 4px 11px; border-radius: 12px; background: #1fa463d9; font-size: 12.5px; }
 /* руль как настоящий: сам возвращается в середину */
-#dash { background: none; -webkit-backdrop-filter: none; } #d-wheel img { transition: rotate .22s cubic-bezier(.2, .9, .3, 1.15); } #d-wheel.down img { transition: none; }
+#d-wheel img { transition: rotate .22s cubic-bezier(.2, .9, .3, 1.15); } #d-wheel.down img { transition: none; }
 /* играем горизонтально */
 #rotate { display: none; } @media (orientation: portrait) and (pointer: coarse) { body:not(.upright) #rotate { position: fixed; inset: 0; z-index: 40; display: grid; place-content: center; justify-items: center; gap: 18px; padding: 30px; text-align: center; background: radial-gradient(circle at 50% 30%, #2a4a78, #0b1120 70%); color: #fff; } }
 #rotate i { width: 74px; height: 132px; border-radius: 18px; border: 5px solid #fff; box-shadow: inset 0 0 0 3px #ffffff26, 0 20px 50px #0008; background: linear-gradient(145deg, #ffffff59, #ffffff0a); animation: turn-me 2.6s ease-in-out infinite; } @keyframes turn-me { 0%, 25% { rotate: 0deg; } 55%, 85% { rotate: -90deg; } 100% { rotate: 0deg; } } @media (prefers-reduced-motion: reduce) { #rotate i { animation: none; rotate: -90deg; } }

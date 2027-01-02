@@ -227,7 +227,6 @@
   <div id="d-steer">
     <div id="d-stick" role="slider" aria-label="Руль: ведите пальцем влево и вправо" aria-valuenow="0"><svg><use href="#i-steer"/></svg><svg class="flip"><use href="#i-steer"/></svg><i></i></div>
     <div id="d-wheel" role="slider" aria-label="Руль" aria-valuenow="0" hidden><img src="img/controls/wheel.webp" alt="" draggable="false"></div>
-    <div id="d-box" role="radiogroup" aria-label="Коробка передач"><button type="button" role="radio" data-gear="R" aria-label="R, задний ход">R</button><button type="button" role="radio" data-gear="N" aria-label="N, нейтраль">N</button><button type="button" role="radio" data-gear="D" aria-label="D, вперёд">D</button></div>
     <div id="d-arrows"><button type="button" data-key="left" aria-label="Влево"><svg><use href="#i-steer"/></svg></button><button type="button" data-key="right" aria-label="Вправо"><svg class="flip"><use href="#i-steer"/></svg></button></div>
   </div>
   <div id="d-strip">
@@ -238,7 +237,8 @@
   </div>
   <div id="d-fast" aria-hidden="true"><span></span><b></b><small>км/ч</small></div>
   <div id="d-gauge"><canvas id="dash" role="img" aria-label="Спидометр"></canvas><div id="d-limit" role="img" aria-label="Ограничение скорости" hidden><b></b></div><div id="d-eye" hidden><svg><use href="#i-cam"/></svg><span>Сергек</span><b></b></div></div>
-  <div id="d-hand"><button type="button" data-key="hand" aria-label="Ручник"><img src="img/controls/hand.webp" alt="" draggable="false"></button></div>
+  <div id="d-box" role="radiogroup" aria-label="Коробка передач"><i aria-hidden="true"></i><button type="button" role="radio" data-gear="R" aria-label="R, задний ход">R</button><button type="button" role="radio" data-gear="N" aria-label="N, нейтраль">N</button><button type="button" role="radio" data-gear="D" aria-label="D, вперёд">D</button></div>
+  <div id="d-hand"><button type="button" data-key="hand" aria-label="Ручник"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="11.5"/><path d="M21.5 30V18h3.7a3.6 3.6 0 0 1 0 7.2h-3.7M9.5 14.5a17 17 0 0 0 0 19M38.5 14.5a17 17 0 0 1 0 19"/></svg></button></div>
   <div id="d-pedals"><button type="button" data-key="brake" aria-label="Тормоз и задний ход"><img src="img/controls/brake.webp" alt="" draggable="false"></button><button type="button" data-key="gas" aria-label="Газ"><img src="img/controls/gas.webp" alt="" draggable="false"></button></div>
   <div id="f-stick" role="slider" aria-label="Ходьба: ведите пальцем" aria-valuenow="0"><i></i></div>
   <button id="f-run" type="button" aria-label="Бежать"><svg><use href="#i-run"/></svg></button>

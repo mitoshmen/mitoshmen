@@ -39,7 +39,7 @@ body.driving #hud, body.driving #actions { display: none; }
 #map-towns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } #map-towns button { display: grid; gap: 2px; min-height: 56px; padding: 8px 10px; align-content: center; text-align: left; background: #ffffff12; } #map-towns small { font-size: 12px; line-height: 1.2; opacity: .75; } #map-towns [aria-pressed="true"] { box-shadow: 0 0 0 2px var(--amber) inset; }
 #map-streets { display: flex; flex-wrap: wrap; gap: 6px; } #map-streets button { font-size: 13px; }
 
-#drive { --k: 1; --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(10px, env(safe-area-inset-top)); --d: max(14px, env(safe-area-inset-bottom)); --map: 96px; --dial: calc(116px * var(--k)); --tops: 380px;
+#drive { --k: 1; --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --t: max(10px, env(safe-area-inset-top)); --d: max(14px, env(safe-area-inset-bottom)); --map: 96px; --dial: calc(164px * var(--k)); --tops: 380px;
   position: fixed; inset: 0; z-index: 3; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #drive button { pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; min-height: 0; padding: 0; background: var(--glass); border: 1px solid #ffffff30; -webkit-tap-highlight-color: transparent; }
 #drive [hidden] { display: none; }
@@ -75,14 +75,15 @@ body.driving #hud, body.driving #actions { display: none; }
 #d-wheel { width: calc(156px * var(--k)); height: calc(156px * var(--k)); pointer-events: auto; touch-action: none; border-radius: 50%; filter: drop-shadow(0 6px 10px #0009); }
 #d-wheel img { width: 100%; height: 100%; display: block; pointer-events: none; }
 #d-arrows { display: flex; gap: 8px; pointer-events: auto; touch-action: none; } #d-arrows button { width: calc(82px * var(--k)); height: calc(98px * var(--k)); border-radius: 26px; } #drive #d-arrows svg { width: calc(38px * var(--k)); height: calc(38px * var(--k)); }
-#d-hand { position: absolute; right: calc(var(--r) + var(--dial) + 8px); bottom: calc(var(--d) + 108px * var(--k)); pointer-events: auto; touch-action: none; } #d-hand button { width: calc(58px * var(--k)); height: calc(58px * var(--k)); border-radius: 50%; overflow: hidden; } #d-hand img { width: 78%; height: 78%; object-fit: contain; }
+#d-hand { position: absolute; right: calc(var(--r) + 18px + 166px * var(--k)); bottom: calc(var(--d) + 10px + 132px * var(--k)); pointer-events: auto; touch-action: none; } #drive #d-hand button { width: calc(44px * var(--k)); height: calc(44px * var(--k)); border-radius: 50%; background: #0d0e11b8; border: 1px solid #ffffff2e; } #d-hand svg { width: 70%; height: 70%; } #drive #d-hand button.down { background: #fff; color: #c4231a; }
 #d-pedals { pointer-events: auto; touch-action: none; position: absolute; right: var(--r); bottom: var(--d); display: flex; gap: 10px; align-items: flex-end; }
 #drive #d-pedals button { background: none; border: 0; border-radius: 18px; transform-origin: 50% 100%; transition: transform .08s; } #d-pedals img { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; pointer-events: none; filter: drop-shadow(0 5px 8px #0009); }
 #drive #d-pedals button.down { transform: perspective(300px) rotateX(24deg) scale(.96); } #d-pedals .down img { filter: brightness(1.35) drop-shadow(0 0 8px #f4f5f7); }
-#drive [data-key="gas"] { width: calc(74px * var(--k)); height: calc(126px * var(--k)); } #drive [data-key="brake"] { width: calc(84px * var(--k)); height: calc(96px * var(--k)); }
+#drive [data-key="gas"] { width: calc(58px * var(--k)); height: calc(128px * var(--k)); } #drive [data-key="brake"] { width: calc(106px * var(--k)); height: calc(80px * var(--k)); }
 /* рычаг коробки: над рулём, под большим пальцем */
-#d-box { position: absolute; left: 0; bottom: calc(100% + 9px); display: flex; gap: 3px; padding: 3px; border-radius: 14px; background: var(--glass); border: 1px solid #ffffff30; pointer-events: auto; }
-#drive #d-box button { width: calc(44px * var(--k)); height: calc(38px * var(--k)); border: 0; border-radius: 11px; background: none; font-size: 17px; font-weight: 700; color: #ffffffb0; } #drive #d-box button[aria-checked="true"] { background: var(--amber); color: #111317; } #drive #d-box [data-gear="R"][aria-checked="true"] { background: #ff5a4a; color: #fff; }
+#d-box { position: absolute; right: calc(var(--r) + 18px + 166px * var(--k)); bottom: var(--d); width: calc(44px * var(--k)); padding: 0; border-radius: calc(20px * var(--k)); background: #0d0e11b8; border: 1px solid #ffffff2e; box-shadow: inset 0 2px 8px #000c; pointer-events: auto; touch-action: none; }
+#d-box i { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 1; background: url(img/controls/knob.webp) center / 100% no-repeat; filter: drop-shadow(0 3px 5px #000b); transition: translate .18s cubic-bezier(.3, 1.4, .5, 1); } #d-box.down i { transition-duration: .07s; }
+#drive #d-box button { position: relative; display: block; width: 100%; height: auto; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: none !important; box-shadow: none !important; font-size: calc(16px * var(--k)); font-weight: 700; color: #ffffffa8 !important; } #drive #d-box button[aria-checked="true"] { color: #14161a !important; }
 .levels { display: grid; grid-template-columns: auto minmax(90px, 1fr) 3em; gap: 8px 12px; align-items: center; font-size: 14px; } .levels output { text-align: right; font-variant-numeric: tabular-nums; }
 #d-strip { position: absolute; left: 50%; bottom: var(--d); translate: -50% 0; display: flex; gap: 7px; }
 #d-strip button { width: calc(42px * var(--k)); height: calc(42px * var(--k)); border-radius: 50%; }
@@ -101,10 +102,10 @@ body.driving #hud, body.driving #actions { display: none; }
 @media (prefers-reduced-motion: reduce) { #d-siren { animation: none; box-shadow: inset 0 0 60px #2350ff50; } }
 #arrest { width: min(94vw, 420px); } #arrest p { margin: 0; } #arrest-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } #arrest-list li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 11px; background: #ffffff12; } #arrest-sum { font-size: 18px; font-weight: 700; color: #f4f5f7; } #arrest .main { background: var(--amber); color: #111317; }
 /* прибор снаружи, знак ограничения и камера впереди */
-#d-gauge { position: absolute; right: var(--r); bottom: calc(var(--d) + 132px * var(--k)); width: var(--dial); height: var(--dial); }
-#dash { width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 4px 10px #0008; } #d-gauge.inside #dash { visibility: hidden; } #d-gauge.inside :is(#d-limit, #d-eye) { right: 0; }
-#d-limit { position: absolute; right: calc(100% + 6px); bottom: calc(40px * var(--k)); width: 42px; height: 42px; border-radius: 50%; background: #fff; border: 5px solid #d8232a; color: #111; display: grid; place-items: center; font-size: 16px; }
-#d-eye { position: absolute; right: calc(100% + 6px); bottom: calc(50px + 40px * var(--k)); display: flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 9px; background: #1b1d21f0; font-size: 12px; white-space: nowrap; } #drive #d-eye svg { width: 18px; height: 18px; } 
+#d-gauge { position: absolute; right: var(--r); bottom: calc(var(--d) + 132px * var(--k)); width: var(--dial); aspect-ratio: 200 / 112; }
+#dash { width: 100%; height: 100%; } #d-gauge.inside #dash { visibility: hidden; }
+#d-limit { position: absolute; right: 2px; bottom: calc(100% + 2px); width: 42px; height: 42px; border-radius: 50%; background: #fff; border: 5px solid #d8232a; color: #111; display: grid; place-items: center; font-size: 16px; }
+#d-eye { position: absolute; right: 52px; bottom: calc(100% + 8px); display: flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 9px; background: #1b1d21f0; font-size: 12px; white-space: nowrap; } #drive #d-eye svg { width: 18px; height: 18px; } 
 #d-ticket { position: absolute; left: 50%; top: 22%; translate: -50% 0; display: flex; gap: 12px; align-items: center; padding: 8px 16px 8px 8px; border-radius: 14px; background: #131417f5; border: 1px solid #ffffff30; animation: d-ticket .25s ease-out; }
 #ticket-photo { width: 150px; height: auto; border-radius: 8px; } #d-ticket div { display: grid; gap: 2px; font-size: 14px; } #d-ticket strong { color: #ff8a7a; font-size: 17px; min-height: 1.2em; }
 @keyframes d-ticket { from { opacity: 0; transform: translateY(-12px); } }
@@ -122,9 +123,9 @@ body.driving #hud, body.driving #actions { display: none; }
 #garage-plate input { width: 76px; text-align: center; } #garage-plate select { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px solid #ffffff30; background: #1d1f24; color: inherit; font: inherit; padding: 0 8px; } #garage-plate p { font-size: 13px; margin: 4px 0 0; }
 #d-credit { position: absolute; left: var(--l); bottom: 1px; font-size: 9px; opacity: .6; text-shadow: 0 1px 2px #000; }
 /* компьютер: руль и педали на клавиатуре, прибор крупный */
-body:not(.touch) :is(#d-wheel, #d-stick, #d-arrows, #d-hand, #d-pedals) { display: none; } body:not(.touch) #d-box { position: static; }
+body:not(.touch) :is(#d-wheel, #d-stick, #d-arrows, #d-hand, #d-pedals) { display: none; } body:not(.touch) #d-box { right: calc(var(--r) + var(--dial) + 14px); }
 body:not(.touch) #drive { --map: clamp(120px, 26vh, 190px); --dial: clamp(150px, 34vh, 240px); } body:not(.touch) #d-gauge { bottom: var(--d); }
-body:not(.touch) #d-limit { width: 58px; height: 58px; border-width: 7px; font-size: 22px; right: calc(100% - 14px); bottom: calc(100% - 50px); } body:not(.touch) #d-eye { right: 0; bottom: calc(100% + 14px); font-size: 14px; } body:not(.touch) #d-gauge.inside #d-limit { bottom: 60px; } body:not(.touch) #d-gauge.inside #d-eye { bottom: 124px; }
+body:not(.touch) #d-limit { width: 58px; height: 58px; border-width: 7px; font-size: 22px; } body:not(.touch) #d-eye { right: 68px; font-size: 14px; }
 /* телефон стоя */
 body.tall #drive { --map: 104px; --tops: 54px; --dial: calc(136px * var(--k)); } body.tall:not(.touch) #drive { --dial: 180px; }
 body.tall #d-head { flex-wrap: wrap; } body.tall #d-where { max-width: calc(100% - var(--map) - 8px); } body.tall #d-nav { flex: 1 1 100%; }
@@ -133,7 +134,7 @@ body.tall #d-stick { width: min(calc(214px * var(--k)), calc(100vw - var(--l) - 
 body.tall.touch #d-strip { left: var(--l); translate: none; bottom: calc(var(--d) + 196px * var(--k)); display: grid; grid-template-columns: repeat(3, auto); } body.tall.touch #d-hazard { order: -1; } body.tall.touch #d-left { order: -2; } body.tall.touch #d-right { order: -1; }
 body.tall #d-ticket { top: 34%; } body.tall #d-score { top: 46%; }
 
-@media (max-width: 389px) { body.tall #drive #d-box button { width: calc(38px * var(--k)); } body.tall #d-stick { width: min(calc(214px * var(--k)), calc(100vw - var(--l) - var(--r) - 134px * var(--k))); } body.tall #d-wheel { width: calc(132px * var(--k)); height: calc(132px * var(--k)); } body.tall #drive [data-key="brake"] { width: calc(68px * var(--k)); } body.tall #drive [data-key="gas"] { width: calc(56px * var(--k)); } }
+@media (max-width: 389px) { body.tall #d-stick { width: min(calc(214px * var(--k)), calc(100vw - var(--l) - var(--r) - 134px * var(--k))); } body.tall #d-wheel { width: calc(132px * var(--k)); height: calc(132px * var(--k)); } body.tall #drive [data-key="brake"] { width: calc(68px * var(--k)); } body.tall #drive [data-key="gas"] { width: calc(56px * var(--k)); } }
 body.touch:not(.tall) #nav-foot { gap: 5px; } body.touch:not(.tall) #drive #nav-foot button { min-width: 32px; padding: 0 4px; } body.touch:not(.tall) #nav-eta { font-size: 11px; }
 @media (max-width: 720px) { body.touch:not(.tall) #d-strip { gap: 5px; } body.touch:not(.tall) #drive #d-strip button { width: calc(36px * var(--k)); height: calc(36px * var(--k)); } }
 @media (max-width: 620px) { body.touch:not(.tall):not(.turned) #d-strip { bottom: calc(var(--d) + 108px * var(--k)); } }
@@ -200,7 +201,7 @@ body.picking { background: #101114 url(../img/start.webp) center / cover; }
 body.turned #citymap.picked:not(.finding) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 46%); align-items: start; width: min(96dvmax, 820px); } body.turned #citymap.picked:not(.finding) > * { grid-column: 1 / -1; } body.turned #citymap.picked:not(.finding) > #map-frame { grid-column: 1; } body.turned #citymap.picked:not(.finding) > #map-choice { grid-column: 2; padding: 8px; gap: 7px; } body.turned #citymap.picked #map-head img { width: 64px; }
 
 /* салон лёжа: справа видно зеркало, знак скорости уходит к кнопкам */
-body.cabin:not(.tall) #d-gauge.inside :is(#d-limit, #d-eye) { right: calc(150px * var(--k)); }
+#d-gauge.inside :is(#d-limit, #d-eye) { bottom: 20%; }
 
 /* друзья, чат за рулём, полный экран */
 #d-plate { pointer-events: auto; cursor: pointer; }

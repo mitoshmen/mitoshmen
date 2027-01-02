@@ -69,7 +69,8 @@ export function createDash(canvas) {
   const face = document.createElement('canvas'), f = face.getContext('2d'); // то, что на циферблатах не меняется
   let shown = 0, seen = '', drawn = '', fuel = 0.78, heat = 0.1, trip = 0, last = 0, revs = 0, seat = null, quick = 0;
 
-  // экранный прибор: тёмный круг, одна белая дуга оборотов, крупная скорость, бак снизу. Красный — только предупреждение
+  // экранный прибор: лента оборотов, которая растёт к красной зоне, под ней скорость и передача, внизу бак. Круга и стрелок нет
+  const BARS = 34, OW = 200, OH = 112;
   function hud(car, spec, { mask = 0, blink = false, hand = 0, drift = false, limit = 0, tank = 1, high = false } = {}) {
     const box = canvas.clientWidth, dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(box * dpr);
     if (!W) return;
@@ -77,71 +78,63 @@ export function createDash(canvas) {
     const tick = performance.now();
     shown += (kmh - shown) * (tick - quick > 400 ? 1 : 1 - Math.exp((quick - tick) / 70));
     quick = tick;
-    const { top, red, of } = effort(spec), rpm = Math.min(top, of(car)), lit = Math.round((rpm / top) * 90), litres = Math.round(tank * 40);
+    const { top, red, of } = effort(spec), rpm = Math.min(top, of(car)), lit = Math.round((rpm / top) * BARS), litres = Math.round(tank * 60);
     const state = `${W} ${Math.round(shown)} ${lit} ${litres} ${gearName(car)} ${mask} ${blink} ${hand} ${drift} ${limit} ${high} ${spec.redline}`;
     if (state === seen) return; // ничего не изменилось: рисовать нечего
     seen = state;
-    if (canvas.width !== W || canvas.height !== W) Object.assign(canvas, { width: W, height: W });
-    g.setTransform(W / 200, 0, 0, W / 200, 0, 0); // рисуем в условных 200×200
-    g.clearRect(0, 0, 200, 200);
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    const c = 100, A = Math.PI * 0.8, B = Math.PI * 2.2;
-    g.fillStyle = '#121317a8';
-    g.beginPath();
-    g.arc(c, c, 98, 0, TAU);
-    g.fill();
-    const arc = (from, to, color, width, r, back = false) => {
-      g.strokeStyle = color;
-      g.lineWidth = width;
+    const H = Math.round((W * OH) / OW);
+    if (canvas.width !== W || canvas.height !== H) Object.assign(canvas, { width: W, height: H });
+    g.setTransform(W / OW, 0, 0, W / OW, 0, 0); // рисуем в условных 200×112
+    g.clearRect(0, 0, OW, OH);
+    // мягкая тень вместо плашки: цифры читаются и на снегу
+    g.save();
+    g.scale(1, OH / OW);
+    const dusk = g.createRadialGradient(OW / 2, OW / 2, 20, OW / 2, OW / 2, 100);
+    for (const [k, c] of [[0, '#0b0c0fb8'], [0.6, '#0b0c0f8c'], [1, '#0b0c0f00']]) dusk.addColorStop(k, c);
+    g.fillStyle = dusk;
+    g.fillRect(0, 0, OW, OW);
+    g.restore();
+    const from = red < top ? Math.round((red / top) * BARS) : BARS, step = 176 / BARS;
+    for (let i = 0; i < BARS; i++) {
+      const x = 14 + i * step, tall = 7 + 21 * (i / BARS) ** 1.4, hot = i >= from;
+      g.fillStyle = i < lit ? (hot ? '#ff4a3d' : '#fff') : hot ? '#ff4a3d80' : '#ffffff4d';
       g.beginPath();
-      g.arc(c, c, r, from, to, back);
-      g.stroke();
-    };
-    const turn = (v) => A + Math.min(1, v / top) * (B - A), hot = red < top ? red : top;
-    g.lineCap = 'butt';
-    arc(A, turn(hot), '#ffffff2e', 5, 88);
-    if (hot < top) arc(turn(hot) + 0.03, B, '#ff51478c', 5, 88);
-    if (rpm > 0) arc(A, turn(Math.min(rpm, hot)), '#fff', 5, 88);
-    if (rpm > hot) arc(turn(hot) + 0.03, turn(rpm), '#ff5147', 5, 88);
-    for (let v = 0; v <= top + 1e-6; v += top > 20 ? top / 8 : 1) { // деления внутрь от дуги
-      const a = turn(v), cos = Math.cos(a), sin = Math.sin(a);
-      g.strokeStyle = v >= red && red < top ? '#ff5147b0' : '#ffffff70';
-      g.lineWidth = 1.6;
-      g.beginPath();
-      g.moveTo(c + cos * 81, c + sin * 81);
-      g.lineTo(c + cos * 76, c + sin * 76);
-      g.stroke();
+      g.moveTo(x, 34);
+      g.lineTo(x + tall * 0.22, 34 - tall);
+      g.lineTo(x + tall * 0.22 + step * 0.58, 34 - tall);
+      g.lineTo(x + step * 0.58, 34);
+      g.fill();
     }
-    // бак — тонкая дуга внизу
-    const low = tank < 0.12, F = Math.PI * 0.69, E = Math.PI * 0.31;
-    arc(F, E, '#ffffff2e', 3, 88, true);
-    if (tank > 0.01) arc(F, F + (E - F) * Math.min(1, tank), low ? '#ff5147' : '#ffffffb8', 3, 88, true);
     // скорость; выше разрешённой — красным
     const over = limit && kmh > limit + 2;
+    g.textBaseline = 'alphabetic';
+    g.textAlign = 'right';
     g.fillStyle = over ? '#ff6a60' : '#fff';
-    g.font = `600 ${shown >= 99.5 ? 60 : 68}px ${FONT}`;
-    g.fillText(Math.round(shown), c, 92);
-    g.fillStyle = drift ? '#fff' : '#ffffff9c';
+    g.font = `italic 700 58px ${FONT}`;
+    g.fillText(Math.round(shown), 126, 86);
+    g.textAlign = 'left';
+    g.fillStyle = drift ? '#fff' : '#ffffffb0';
     g.font = `500 12px ${FONT}`;
-    g.fillText(drift ? 'дрифт' : spec.engine.electric ? 'км/ч · ток' : 'км/ч', c, 128);
-    // передача
-    g.fillStyle = rpm > red ? '#ff5147' : '#ffffff1f';
-    g.beginPath();
-    g.roundRect(c - 19, 141, 38, 25, 12.5);
-    g.fill();
-    g.fillStyle = '#fff';
-    g.font = `600 17px ${FONT}`;
-    g.fillText(gearName(car), c, 154.5);
-    const tell = (on, color, draw, x, y, r = 8.5) => {
+    g.fillText(drift ? 'дрифт' : 'км/ч', 138, 56);
+    g.fillStyle = rpm > red ? '#ff6a60' : '#fff';
+    g.font = `italic 700 26px ${FONT}`;
+    g.fillText(gearName(car), 137, 85);
+    // бак
+    g.fillStyle = '#ffffff38';
+    g.fillRect(40, 96, 120, 2.6);
+    g.fillStyle = tank < 0.12 ? '#ff4a3d' : '#fff';
+    g.fillRect(40, 96, 120 * Math.min(1, tank), 2.6);
+    g.textBaseline = 'middle';
+    g.textAlign = 'center';
+    const tell = (on, color, draw, x, y, r = 7) => {
       if (!on) return;
       g.fillStyle = g.strokeStyle = color;
       draw(g, x, y, r);
     };
-    tell(mask & LEFT && blink, '#4ce07f', (q, x, y, r) => arrow(q, x, y, r, -1), 66, 47);
-    tell(mask & RIGHT && blink, '#4ce07f', (q, x, y, r) => arrow(q, x, y, r, 1), 134, 47);
-    tell(mask & HEAD, high ? '#6db0ff' : '#ffffffc0', lamp, 62, 143);
-    tell(hand, '#ff5147', parking, 138, 143);
+    tell(mask & LEFT && blink, '#4ce07f', (q, x, y, r) => arrow(q, x, y, r, -1), 24, 97);
+    tell(mask & RIGHT && blink, '#4ce07f', (q, x, y, r) => arrow(q, x, y, r, 1), 176, 97);
+    tell(mask & HEAD, high ? '#6db0ff' : '#ffffffd0', lamp, 24, 72);
+    tell(hand, '#ff6a60', parking, 24, 52);
   }
 
   // ---------- щиток в салоне ----------

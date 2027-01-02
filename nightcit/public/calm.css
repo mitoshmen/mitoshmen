@@ -1,6 +1,6 @@
 /* Спокойный экран: одно тёмное стекло, белый цвет, тонкие линии. Цвет только там, где он что-то значит: красный — плохо, зелёный — светофор */
 :root { --lens: linear-gradient(#ffffff14, #ffffff0a); --deep: #14161a99; --rim: #ffffff3d; --lit: 0 2px 12px #0000002e; --soft: blur(16px) saturate(1.2); --quiet: #ffffff8f; }
-#drive button:not([data-key], .plain), #d-stick, #d-box, #f-stick, #actions button { border-color: #ffffff24; }
+#drive button:not([data-key], .plain), #d-stick, #f-stick, #actions button { border-color: #ffffff24; }
 
 /* ---------- вход: человек слева, выбор справа ---------- */
 #start { position: fixed; inset: 0 0 0 auto; z-index: 2; width: min(450px, 56vw); max-height: none; overflow: auto; scrollbar-width: none; display: grid; align-content: center; gap: 14px; padding: 18px max(26px, env(safe-area-inset-right)) 18px 46px; border: 0; border-radius: 0; background: linear-gradient(90deg, #0e0f1200, #0e0f1299 30%, #0e0f12e0); }
@@ -52,7 +52,7 @@ body.picking { background: #0e0f12; }
 #drive #d-menu #d-count { position: absolute; display: none; }
 @media (max-width: 700px), (orientation: portrait) { #drive #d-menu { grid-template-columns: repeat(4, 66px); } } body.turned #drive #d-menu { grid-template-columns: repeat(8, 62px); }
 @media (max-width: 700px) and (max-height: 340px) { #drive #d-menu button { height: 54px; } }
-#drive #d-box { padding: 2px; } #drive #d-box button[aria-checked="true"], #drive #d-box [data-gear="R"][aria-checked="true"] { background: #fff; color: #111317; box-shadow: none; } #drive #d-box button { font-weight: 600; }
+
 #drive #d-door { background: var(--deep); } #drive :is(#d-door, #d-enter, #d-act) { border: 0; } #drive #d-enter { background: #15171bd9; } #d-enter span { background: #fff; } #drive #d-act { background: #fff; color: #111317; } body.afoot #drive #d-door, body.afoot.touch:not(.tall) #drive #d-door { background: #fff; color: #111317; }
 #drive #d-lights[data-beam] { color: inherit; border-color: #ffffff24; box-shadow: var(--lit); } #drive #d-lights[data-beam][aria-pressed="true"] { color: #111317; }
 :is(#offer-yes, #call-yes, #guest-yes) { background: #fff !important; color: #111317 !important; }

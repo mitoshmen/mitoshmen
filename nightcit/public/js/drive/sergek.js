@@ -6,20 +6,21 @@ export const MERCY = 10; // до +10 км/ч камера прощает
 
 export function createSergek(city, signals) {
   const list = [], grid = new Map(), cell = (v) => Math.floor(v / 200);
-  const add = (x, z, h, road) => {
+  const gap = (c, x, z) => Math.hypot(c.x - x, c.z - z);
+  // light — подъезд к светофору, за которым камера следит: [перекрёсток, подъезд]
+  const add = (x, z, h, road, light = null) => {
     if (city.decks.along(road, x, z) < -1) return; // под землёй камер нет
-    if (list.some((c) => Math.abs(c.x - x) < 260 && Math.abs(c.z - z) < 260 && Math.hypot(c.x - x, c.z - z) < 260)) return;
-    const cam = { id: list.length, x, z, h, road, limit: limitOf(road) };
+    if (list.some((c) => gap(c, x, z) < (light ? 40 : 260) && (!light || Math.abs(wrap(c.h - h)) < 0.7))) return;
+    const cam = { id: list.length, x, z, h, road, limit: limitOf(road), light };
     list.push(cam);
     const k = `${cell(x)},${cell(z)}`;
     if (!grid.has(k)) grid.set(k, []);
     grid.get(k).push(cam);
   };
-  // сначала больших улиц перекрёстки, потом перегоны магистралей
-  for (const j of signals.junctions) {
-    if (j.id % 2) continue;
-    const a = j.approaches.filter((v) => v.level < 2)[0];
-    if (a) add(a.x - Math.sin(a.h) * 34, a.z - Math.cos(a.h) * 34, a.h, a.road);
+  // сначала каждый подъезд к светофору: камера видит и скорость, и проезд на красный; потом перегоны магистралей
+  for (const j of signals.junctions) for (const a of j.approaches) {
+    const back = Math.min(16, a.s * 0.6);
+    add(a.x - Math.sin(a.h) * back, a.z - Math.cos(a.h) * back, a.h, a.road, [j, a]);
   }
   for (const s of city.segments) if (s.level === 0 && !s.road.link && s.len > 60) add((s.ax + s.bx) / 2, (s.az + s.bz) / 2, Math.atan2(s.ux, s.uz), s.road);
 
@@ -31,6 +32,7 @@ export function createSergek(city, signals) {
   }
   // камера, мимо которой проехали между кадрами: { cam, kmh, over }
   function pass(before, now, course, speed) {
+    let hit = null;
     for (const cam of near(now.x, now.z, 40)) {
       const fx = Math.sin(cam.h), fz = Math.cos(cam.h);
       const was = (before.x - cam.x) * fx + (before.z - cam.z) * fz, is = (now.x - cam.x) * fx + (now.z - cam.z) * fz;
@@ -38,9 +40,10 @@ export function createSergek(city, signals) {
       const aside = Math.abs((now.x - cam.x) * fz - (now.z - cam.z) * fx);
       if (aside > cam.road.width / 2 + 2) continue;
       const kmh = Math.round(Math.abs(speed) * 3.6);
-      return { cam, kmh, over: kmh > cam.limit + MERCY ? kmh - cam.limit : 0 };
+      const over = kmh > cam.limit + MERCY ? kmh - cam.limit : 0;
+      if (!hit || over > hit.over) hit = { cam, kmh, over };
     }
-    return null;
+    return hit;
   }
   // ближайшая камера впереди по ходу: { cam, left }
   function ahead(x, z, course, radius = 260) {
