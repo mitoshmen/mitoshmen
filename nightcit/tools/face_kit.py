@@ -7,7 +7,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-from kit3d import PARTS, mat
+from kit3d import PARTS, lathe, mat
 
 mat('old', (90, 90, 90))
 MID, TURN = 0.55, 0.62  # середина бампера плоская, дальше развёртка огибает угол
@@ -78,10 +78,14 @@ def tree_of(names):
     return BVHTree.FromPolygons(np.concatenate([a for a, _ in v]).tolist(), np.concatenate([t + k for (_, t), k in zip(v, n)]).tolist())
 
 
-def smooth_hull(s, stiff=2.0, shape=lambda u, z: 0.0):
+def smooth_hull(s, stiff=2.0, shape=lambda u, z: 0.0, top=1.0, want=None):
     """Гладкая оболочка: точно сходится с оставшейся краской, а старые фары и бамперы обтягивает снаружи. shape — своя лепка поверх."""
-    us, zs = np.linspace(0, 1.42, 50), np.linspace(0.1, 1.0, 46)
+    us, zs = np.linspace(0, 1.42, 50), np.linspace(0.1, top, round(46 * (top - 0.1) / 0.9))
     kept, old = rays(tree_of(('paint',)), s, us, zs), rays(tree_of(('old',)), s, us, zs)
+    if want:  # форма задана своими размерами: краска внутри арок не в счёт, край сходится с кузовом
+        aim = np.array([[want(u, z) or 0 for z in zs] for u in us])
+        kept[kept < aim * 0.95] = 0
+        old = np.where(kept > 0, 0, aim)
     m, n = kept.shape
     at = lambda i, j: abs(i) * n + j  # слева от середины — зеркало
     rows = []
@@ -99,9 +103,9 @@ def smooth_hull(s, stiff=2.0, shape=lambda u, z: 0.0):
                 bend[p, q] += x * y
     k, o = kept.ravel(), old.ravel()
     hard, soft = (k > 0) & (k >= o - 0.004), (o > 0) & (o > k + 0.004)
-    w = np.where(hard, 40.0, np.where(soft, 0.3, 0.0))
+    w = np.where(hard, 40.0, np.where(soft, 3.0 if want else 0.3, 0.0))
     goal = np.where(hard, k, o)
-    for _ in range(9):
+    for _ in range(1 if want else 9):
         got = np.linalg.solve(bend * stiff + np.diag(w + 1e-7), w * goal)
         w = np.where(hard, 40.0, np.where(soft, np.where(goal > got, 0.6, 0.012), 0.0))
     far = got.reshape(m, n)
@@ -131,6 +135,19 @@ def flip(poly, k):
     return [(k * a, b) for a, b in poly]
 
 
+def side(k):
+    return 'indicator_l' if k > 0 else 'indicator_r'
+
+
+def eyes(face, spots, k, size=0.017):
+    """Линзы ближнего и дальнего."""
+    for u, z in spots:
+        p = face.at(k * u, z)
+        turn = (math.pi / 2, 0, k * (0.35 + max(0, u - 0.6)))
+        lathe('satin', [(size, 0.012), (size, 0.0), (size - 0.003, -0.002)], p, 16, rot=turn)
+        lathe('headlight', [(size - 0.003, 0.01), (size * 0.55, 0.015), (0, 0.017)], p, 16, rot=turn)
+
+
 def bare():
     """Старые фары, решётки и бамперы больше не нужны."""
     for o in [o for o in PARTS if o.name.split('.')[0] == 'old']:
@@ -141,10 +158,19 @@ def bare():
 class Skin:
     """Нос (s = −1) или корма (s = 1), на которой рисуем."""
 
-    def __init__(self, tree, s, arch=(1.418, 0.375, 0.325), shape=None):
+    def __init__(self, tree, s, arch=(1.418, 0.375, 0.325), shape=None, top=1.0, want=None):
         global band, dense, grow, sheet
         from build_gelik import band, dense, grow, sheet  # build_gelik сам зовёт build_open: раньше нельзя
-        self.at, self.s, self.arch = hull(tree, s) if tree else smooth_hull(s, shape=shape or (lambda u, z: 0.0)), s, arch
+        self.at, self.s, self.arch = hull(tree, s) if tree else smooth_hull(s, shape=shape or (lambda u, z: 0.0), top=top, want=want), s, arch
+
+    def metres(self, z):
+        """Рисуем в настоящих метрах вдоль бампера: расстояние от середины → u."""
+        us = [i / 200 * 1.41 for i in range(201)]
+        pts = [self.at(u, z) for u in us]
+        far = [0]
+        for a, b in zip(pts, pts[1:]):
+            far.append(far[-1] + (b - a).length)
+        return lambda w: math.copysign(float(np.interp(abs(w), far, us)), w)
 
     def out(self, c):
         return Vector((c.x * 0.8, self.s, 0))
@@ -185,14 +211,14 @@ class Skin:
             b.append(self.at(p[0] + t.y * w, p[1] - t.x * w, up))
         band(material, a, b, self.out, False)
 
-    def shell(self, top, low, holes=()):
+    def shell(self, top, low, holes=(), stop=1.45):
         """Сам бампер: от кромки капота или багажника до низа, по бокам — до колёсной арки."""
         edge = []
         for i in range(15):
             z = low + (top[-1][1] - low) * i / 14
-            arch = self.arch[0] + math.sqrt(max(0, self.arch[1] ** 2 - (z - self.arch[2]) ** 2)) if z < 0.7 else 1.45
+            arch = self.arch[0] + math.sqrt(max(0, self.arch[1] ** 2 - (z - self.arch[2]) ** 2)) if z < self.arch[1] + self.arch[2] else stop
             u = 1.41
-            while u > 0.8 and self.s * self.at(u, z).y < arch:
+            while u > 0.8 and self.s * self.at(u, z).y < max(arch, stop if stop != 1.45 else 0):
                 u -= 0.01
             edge.append((min(u, top[-1][0]), z))
         ring = both([*top, *edge[::-1], (0, low)])

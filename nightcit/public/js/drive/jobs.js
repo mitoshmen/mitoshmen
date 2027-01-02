@@ -191,7 +191,7 @@ export function createJobs({ scene, city, hill, own, car, fit, here, walking, ma
   const well = () => (who()?.fed ?? 0) > Date.now(); // сыт
   function shift(kind) { // выйти на линию или закончить
     if (!on && !own()) return note('На тест-драйве не работают. Возьмите в гараже свою машину', 4500);
-    if (!on && kind === 'tour' && offOf(car().kind) < TOUGH) return note('В горы туристов возят на внедорожнике: Рафик, Икс-пятый, Крузак, Трёхсотка, Гелик или Эскала', 5500);
+    if (!on && kind === 'tour' && offOf(car().kind) < TOUGH) return note('В горы туристов возят на внедорожнике: Рафик, Икс-пятый, Крузак, Крузак 300, Гелик или Эскала', 5500);
     if (on) {
       drop(job ? 'Смена закончена, заказ отменён' : 'Смена закончена');
       decline();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BACK, BONUS, BUSINESS, FREE, GARAGE, LOAN, MENU, START, buyCar, cleanCars, earn, firstPay, income, loanFor, packCars, perHour, priceOfCar } from '../public/js/money.js';
+import { BACK, BONUS, BUSINESS, FREE, GARAGE, GONE, LOAN, MENU, START, buyCar, cleanCars, earn, firstPay, income, loanFor, packCars, perHour, priceOfCar } from '../public/js/money.js';
 import { CARS } from '../public/js/drive/physics.js';
 import { HOMES } from '../public/js/flat/rules.js';
 import { Room } from '../lib/room.js';
@@ -88,11 +88,19 @@ test('бонус за вход: раз в день, растёт неделю', 
 
 test('имущество переживает выход, старые кошельки пересчитываются', () => {
   const w = new Wallet('ключ'), r = new Room(), p = r.join('А');
-  Object.assign(p, { cars: cleanCars(2 ** Object.keys(GARAGE).length - 1), debt: 77, biz: [3, 5000], day: [20000, 4], coins: 1234 });
+  Object.assign(p, { cars: cleanCars(2 ** (Object.keys(GARAGE).length + Object.keys(GONE).length) - 1), debt: 77, biz: [3, 5000], day: [20000, 4], coins: 1234 });
   assert.equal(cleanCars(packCars(p.cars)).length, Object.keys(GARAGE).length - FREE.length);
   const q = new Room().join('А', {}, w.open(w.save(p)));
   assert.deepEqual([q.cars, q.debt, q.biz, q.day, q.coins], [p.cars, 77, [3, 5000], [20000, 4], 1234]);
   assert.ok(!/debt|cars|biz/.test(JSON.stringify(q)), 'чужим не рассылается');
   assert.deepEqual([unpack({ coins: 5000, save: [100, 1] }).coins, unpack({ coins: 5000, save: [100, 1] }).save, unpack({ coins: 3 }).coins], [50_000, [1000, 1], START]);
   assert.ok(MENU.besh.price > MENU.tea.price);
+});
+
+test('за снятые с продажи машины хозяину возвращается вся цена, остальные остаются', () => {
+  const bits = packCars(['sonat', 'kruzak', 'eska']);
+  const p = unpack({ coins: 1000, v: 2, cars: bits });
+  assert.deepEqual(p.cars, ['kruzak']);
+  assert.ok([1000 + 680_000, 15_000 + 680_000].includes(p.coins));
+  assert.deepEqual(cleanCars(packCars(p.cars)), ['kruzak']);
 });

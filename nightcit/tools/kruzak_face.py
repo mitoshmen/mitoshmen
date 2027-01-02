@@ -54,7 +54,12 @@ def restyle(tree):
     sheet('satin', soft(both([(0, 0.47), (0.44, 0.47), (0.54, 0.385), (0, 0.38)]), 0.015, 3), back(-0.006), away, step=0.07)
     row = [front(i / 14 * END, 0.367) for i in range(-14, 15)]
     band('plastic', row, [Vector((p.x * 0.93, max(-1.9, p.y + 0.3), 0.385)) for p in row], (0, 0, -1), False)
-    # хром под окнами: ложится на настоящий борт
+    belt_line(tree)
+
+
+def belt_line(tree):
+    """Хром под окнами: ложится на настоящий борт."""
+    from build_gelik import band
     belt = [(-0.76, 1.224), (-0.4, 1.232), (0.2, 1.243), (0.6, 1.262), (1.0, 1.284), (1.45, 1.306), (1.86, 1.328)]
     for s in (1, -1):
         rows = [[], []]

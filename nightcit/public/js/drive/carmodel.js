@@ -22,10 +22,9 @@ export const HIP = ({ eye: [x, y, z] }) => [x, y - 0.7, z - 0.1];
 export const FIT = {
   kuzet: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_oktasha', eye: [0.37, 1.14, 0.12], nose: 2.42, tail: -2.5, lampY: 0.77, pipe: 0.55 },
   kuzetk: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_oktasha', eye: [0.37, 1.14, 0.12], nose: 2.42, tail: -2.5, lampY: 0.75, pipe: 0.6 },
-  sonat: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_sonat', eye: [0.37, 1.14, 0.12], nose: 2.4, tail: -2.49, lampY: 0.77, pipe: 0.55 },
   bestik: { cowl: 1.06, x: 0.811, front: 1.418, rear: -1.418, wheel: 0.924, tyre: 'wheel_bestik', eye: [0.37, 1.14, 0.12], nose: 2.42, tail: -2.5, lampY: 0.75, pipe: 0.6 },
   // свои кузова: tools/build_gelik.py, build_trehsotka.py, build_cars.py
-  tulpar: { cowl: 1.06, x: 0.815, front: 1.425, rear: -1.425, wheel: 1.14, tyre: 'wheel_tulpar', eye: [0.4, 1.53, 0.02], nose: 2.42, tail: -2.6, lampY: 0.99, pipe: 0.62 },
+  tulpar: { cowl: 1.09, x: 0.779, front: 1.418, rear: -1.418, wheel: 1.115, tyre: 'wheel_tulpar', eye: [0.44, 1.54, 0.05], nose: 2.37, tail: -2.54, lampY: 1.0, pipe: 0.6 },
   qaisar: { cowl: 0.85, x: 0.815, front: 1.443, rear: -1.443, wheel: 1.108, tyre: 'wheel_qaisar', eye: [0.38, 1.6, 0], nose: 2.29, tail: -2.55, lampY: 0.91, pipe: 0.95 },
   altai: { cowl: 1.38, x: 0.89, front: 1.72, rear: -1.35, wheel: 1.225, tyre: 'wheel_mono', eye: [0.41, 1.62, 0], nose: 2.69, tail: -2.69, lampY: 1.04, pipe: 0.66 },
   // из открытых моделей: tools/build_open.py печатает эти числа
@@ -37,8 +36,6 @@ export const FIT = {
   kruzak: { cowl: 1.09, x: 0.773, front: 1.408, rear: -1.408, wheel: 1.107, tyre: 'wheel_kruzak', eye: [0.44, 1.54, 0.05], nose: 2.36, tail: -2.59, lampY: 0.95, pipe: 0.6 },
   kobalt: { cowl: 1.26, x: 0.728, front: 1.358, rear: -1.358, wheel: 0.913, tyre: 'wheel_kobalt', eye: [0.29, 1.17, 0.15], nose: 2.22, tail: -2.27, lampY: 0.66, pipe: 0.5 },
   onix: { cowl: 1.19, x: 0.761, front: 1.291, rear: -1.291, wheel: 0.895, tyre: 'wheel_onix', eye: [0.37, 1.29, 0.02], nose: 2.15, tail: -2.31, lampY: 0.72, pipe: 0.5 },
-  zhetpis: { cowl: 1.16, x: 0.796, front: 1.413, rear: -1.413, wheel: 0.931, tyre: 'wheel_zhetpis', eye: [0.39, 1.14, 0.2], nose: 2.44, tail: -2.43, lampY: 0.72, pipe: 0.61 },
-  eska: { cowl: 1.15, x: 0.808, front: 1.432, rear: -1.432, wheel: 0.948, tyre: 'wheel_eska', eye: [0.39, 1.14, 0.2], nose: 2.47, tail: -2.48, lampY: 0.72, pipe: 0.61 },
   malibu: { cowl: 1.16, x: 0.804, front: 1.427, rear: -1.427, wheel: 0.94, tyre: 'wheel_malibu', eye: [0.39, 1.15, 0.2], nose: 2.45, tail: -2.49, lampY: 0.65, pipe: 0.6 },
   nexia: { cowl: 0.88, x: 0.716, front: 1.25, rear: -1.25, wheel: 0.863, tyre: 'wheel_nexia', eye: [0.35, 1.13, 0], nose: 2.2, tail: -2.34, lampY: 0.63, pipe: 0.45 },
   matiz: { cowl: 1.08, x: 0.639, front: 1.173, rear: -1.173, wheel: 0.776, tyre: 'wheel_matiz', eye: [0.35, 1.21, -0.1], nose: 1.84, tail: -1.67, lampY: 0.7, pipe: 0.4 },
@@ -238,7 +235,7 @@ export const loadCar = (kind, simple = false) => Promise.all([loadFlow(kind), si
 export const hasCar = (kind) => kits.has(CARS[kind].model) && kits.has(FIT[kind].tyre);
 
 // салон: приборы и карта — живые холсты, цвет кожи — как у машины
-const HIDES = { zhetpis: 0x6a4e38, eska: 0xb39a7c, qulan: 0x2b2b30, qaisar: 0x2a2522, altai: 0x17171a, tulpar: 0x6b4a34, malibu: 0x8a5a34, bestik: 0x2a1416, ikspyat: 0x8a6a48, dvadtsatka: 0x6a675f, nexia: 0x55585c, akcent: 0x4a4d52, sorokovka: 0x80786c, oktasha: 0x2c2f35, chetverka: 0x3a3a3f };
+const HIDES = { qulan: 0x2b2b30, qaisar: 0x2a2522, altai: 0x17171a, tulpar: 0x6b4a34, malibu: 0x8a5a34, bestik: 0x2a1416, ikspyat: 0x8a6a48, dvadtsatka: 0x6a675f, nexia: 0x55585c, akcent: 0x4a4d52, sorokovka: 0x80786c, oktasha: 0x2c2f35, chetverka: 0x3a3a3f };
 const AMBER = { glow_amber: [0xff7426, 2.2], glow_red: [0xff2410, 2.4] };
 // Деталь салона готовится один раз: сжатые координаты → метры, по ним ложится рисунок обивки.
 // empty — убрать обрезки кресла там, где сидит сам водитель: они торчали бы перед глазами

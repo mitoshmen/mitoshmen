@@ -9,7 +9,7 @@ export const FUELS = { 92: { title: 'АИ-92', price: 260 }, 95: { title: 'АИ-
 // бак в литрах, расход на 100 км по городу, что льём
 const TANKS = {
   matiz: [35, 7, 92], zhiga: [39, 10, 92], nexia: [50, 9.5, 92], akcent: [45, 9, 92], kobalt: [46, 8.5, 92], onix: [44, 7.5, 92], dvadtsatka: [70, 12, 92], chetverka: [62, 11.5, 95],
-  oktasha: [55, 10.5, 95], qulan: [55, 9.5, 95], korolla: [55, 9, 95], tseshka: [62, 12, 95], sorokovka: [70, 11.5, 95], zhetpis: [60, 10, 92], eska: [50, 6, 95], sonat: [60, 10.5, 95], bestik: [60, 10.5, 95], malibu: [61, 10.5, 95],
+  oktasha: [55, 10.5, 95], qulan: [55, 9.5, 95], korolla: [55, 9, 95], tseshka: [62, 12, 95], sorokovka: [70, 11.5, 95], bestik: [60, 10.5, 95], malibu: [61, 10.5, 95],
   rafik: [55, 9.5, 95], eshka: [80, 12.5, 95], semerka: [80, 15, 95], ikspyat: [93, 17, 95], kruzak: [138, 18, 95], altai: [98, 19, 95], tulpar: [110, 16, 95], qaisar: [100, 20, 95],
 };
 const FASTER = 6; // бензин уходит в шесть раз быстрее настоящего: город сжат, а заправляться надо

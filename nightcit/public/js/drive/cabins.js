@@ -8,7 +8,6 @@ export const CABINS = {
   retro: { drop: 0.425, tilt: 0.36, lift: 0.081, dials: 'nineties', radio: true, tree: true },
   sorok: { drop: 0.425, tilt: 0.36, lift: 0.083, dials: 'optitron', radio: true, phone: [-0.25, -0.225, 0.58] },
   semdesyat: { drop: 0.425, tilt: 0.36, lift: 0.086, dials: 'touring', phone: [-0.24, -0.225, 0.57] },
-  eska: { drop: 0.425, tilt: 0.36, lift: 0.086, dials: 'touring', phone: [-0.58, -0.225, 0.62] },
   nemec: { drop: 0.425, tilt: 0.36, lift: 0.086, dials: 'german', radio: true },
   // настоящие салоны открытых моделей
   kobalt: { drop: 0.4, tilt: 0.457, lift: 0.031, dials: 'digits', radio: true },

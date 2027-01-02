@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { LIMIT, START, cleanBiz, cleanCars, cleanDay, packCars } from '../public/js/money.js';
+import { LIMIT, START, cleanBiz, cleanCars, cleanDay, goneWorth, packCars } from '../public/js/money.js';
 import { cleanOwned } from '../public/js/drive/tuning.js';
 import { cleanFlat } from '../public/js/flat/rules.js';
 import { cleanSave, cleanSim } from '../public/js/phone/rules.js';
@@ -20,7 +20,7 @@ export function unpack(raw) {
   if (!Number.isInteger(raw?.coins)) return null;
   const { plate, own, best, flat } = raw, old = raw.v !== V, k = old ? 10 : 1, coins = old ? Math.max(START, raw.coins * k) : raw.coins, debt = Math.floor(raw.debt);
   return {
-    coins: Math.max(0, Math.min(LIMIT, coins)), cars: cleanCars(raw.cars), debt: debt > 0 ? Math.min(LIMIT, debt) : 0, biz: cleanBiz(raw.biz), day: cleanDay(raw.day),
+    coins: Math.max(0, Math.min(LIMIT, coins + goneWorth(raw.cars))), cars: cleanCars(raw.cars), debt: debt > 0 ? Math.min(LIMIT, debt) : 0, biz: cleanBiz(raw.biz), day: cleanDay(raw.day),
     plate: parsePlate(plate)?.text ?? null, owned: cleanOwned(own), best: cleanBest(best), flat: cleanFlat(flat && { jk: flat[0], n: flat[1], own: flat[2], set: flat[3] }), sim: cleanSim(raw.sim), save: cleanSave(raw.save && [raw.save[0] * k, raw.save[1]]),
     cards: cleanCards(raw.cards), plans: cleanPlans(raw.plans), phone: cleanPhone(raw.phone), wear: cleanWear(raw.wear), kits: cleanKits(raw.kits),
   };

@@ -12,18 +12,22 @@ export const CLASSES = [{ title: 'Эконом', pay: 1 }, { title: 'Комфо�
 export const GARAGE = { // цена, класс. Новые машины дописывать только в конец: в кошельке хранится место в списке
   nexia: [0, 0], matiz: [0, 0], zhiga: [0, 0],
   chetverka: [55_000, 0], dvadtsatka: [75_000, 0], qulan: [90_000, 0], kobalt: [140_000, 0], akcent: [60_000, 0], oktasha: [80_000, 0],
-  korolla: [170_000, 1], tseshka: [95_000, 1], onix: [180_000, 1], sorokovka: [150_000, 1], sonat: [260_000, 1], bestik: [290_000, 1], malibu: [230_000, 1], rafik: [360_000, 1],
+  korolla: [170_000, 1], tseshka: [95_000, 1], onix: [180_000, 1], sorokovka: [150_000, 1], bestik: [290_000, 1], malibu: [230_000, 1], rafik: [360_000, 1],
   eshka: [250_000, 2], semerka: [300_000, 2], ikspyat: [160_000, 1], kruzak: [560_000, 2], altai: [700_000, 2], tulpar: [1_100_000, 2], qaisar: [2_600_000, 2],
-  zhetpis: [270_000, 1], eska: [420_000, 2],
 };
+// этих машин больше нет: место в кошельке остаётся, а хозяину возвращается вся цена
+export const GONE = { sonat: 260_000, zhetpis: 270_000, eska: 420_000 };
 export const FREE = Object.keys(GARAGE).filter((k) => !GARAGE[k][0]);
 export const BACK = 0.7; // за свою машину автосалон вернёт семьдесят процентов
 export const priceOfCar = (kind) => GARAGE[kind]?.[0] ?? 0;
 export const classOf = (kind) => GARAGE[kind]?.[1] ?? 0;
 const KINDS = Object.keys(GARAGE);
+KINDS.splice(KINDS.indexOf('bestik'), 0, 'sonat');
+KINDS.splice(KINDS.indexOf('qaisar') + 1, 0, 'zhetpis', 'eska');
 // купленные машины одним числом — для кошелька
 export const packCars = (cars) => cars.reduce((sum, k) => sum + 2 ** KINDS.indexOf(k), 0);
-export const cleanCars = (bits) => (Number.isSafeInteger(bits) && bits > 0 ? KINDS.filter((k, i) => GARAGE[k][0] && Math.floor(bits / 2 ** i) % 2) : []);
+export const cleanCars = (bits) => (Number.isSafeInteger(bits) && bits > 0 ? KINDS.filter((k, i) => GARAGE[k]?.[0] && Math.floor(bits / 2 ** i) % 2) : []);
+export const goneWorth = (bits) => (Number.isSafeInteger(bits) && bits > 0 ? KINDS.reduce((sum, k, i) => sum + (Math.floor(bits / 2 ** i) % 2 ? GONE[k] ?? 0 : 0), 0) : 0);
 export const ownsCar = (cars, kind) => Object.hasOwn(GARAGE, kind) && (!GARAGE[kind][0] || cars.includes(kind));
 
 // ---------- кредит: один на всех, его гасит часть любого заработка ----------
