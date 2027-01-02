@@ -277,7 +277,7 @@ void main() {
     document.body.classList.toggle('at-home', open);
     for (const id of ['flat-fit', 'flat-lamp', 'flat-door', 'flat-call']) $(id).hidden = !mine;
     if (!mine) return;
-    $('flat-lamp').textContent = lit ? '💡 Погасить свет' : '💡 Зажечь свет';
+    $('flat-lamp').textContent = lit ? 'Погасить свет' : 'Зажечь свет';
     $('flat-door').textContent = host.open ? '🔓 Дверь открыта' : '🔒 Дверь закрыта';
   }
   $('flat-lamp').onclick = () => send({ t: 'flat', do: 'lamp', on: !lit });

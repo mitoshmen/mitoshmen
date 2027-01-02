@@ -2,8 +2,7 @@
 import { createBazaar } from './bazaar.js';
 import { NEW_SIM, OPERATORS, niceNumber, showNumber, simPrice } from './rules.js';
 import { createBanks } from './banks.js';
-import { SONGS, createShelf } from './songs.js';
-import { embedUrl, parseYouTube } from '../youtube.js';
+import { MOODS, SONGS, createShelf } from './songs.js';
 import { GROUPS, groupsOf } from '../drive/places.js';
 import { TOWN, TOWNS } from '../drive/towns.js';
 import { CARS } from '../drive/physics.js';
@@ -164,11 +163,10 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
 
   // ---------- «Әндер»: музыка ----------
   const shelf = createShelf();
-  let tab = 'tube', songs = [], tube = null, tubes = [];
-  const queue = () => (tab === 'mine' ? shelf.songs : SONGS);
+  let tab = 'ours', mood = 'all', songs = [];
+  const queue = () => (tab === 'mine' ? shelf.songs : SONGS.filter((s) => mood === 'all' || s.mood === mood));
   const radio = () => drive.radio;
   function playSong(song, list = queue()) {
-    tube = null;
     songs = list;
     drive.play({ ...song, track: true });
     music();
@@ -177,14 +175,9 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
     const at = songs.findIndex((s) => s.id === radio().playing);
     if (songs.length) playSong(songs[(at + way + songs.length) % songs.length], songs);
   }
-  const after = (id) => { // за клипом идут следующие из списка
-    const at = tubes.findIndex((v) => v.id === id), ids = tubes.map((v) => v.id);
-    return at < 0 ? [] : [...ids.slice(at + 1), ...ids.slice(0, at)];
-  };
   function music() {
     const on = radio().track ? radio() : null, now = on && [...SONGS, ...shelf.songs].find((s) => s.id === on.playing), quiet = !on || on.paused;
-    const left = tube ? [el('div', { className: 'ph-tube' }, el('iframe', { src: embedUrl(tube, after(tube.id)), allow: 'autoplay; encrypted-media; picture-in-picture', allowFullscreen: true, title: tube.title })), el('p', { className: 'ph-hint', textContent: 'Клип с YouTube играет, пока открыт этот экран. За рулём слушайте радио или «Мои» песни.' })]
-      : [el('div', { className: 'ph-cover', style: { '--h': now?.hue ?? 255 } }, icon('note')), el('b', { className: 'ph-song', textContent: now?.title ?? 'Выберите песню' }), el('small', { textContent: now?.artist ?? 'играет и в машине, когда телефон убран' }), el('div', { className: 'ph-time' }, el('i', { style: { width: `${(on?.at ?? 0) * 100}%` } })),
+    const left = [el('div', { className: 'ph-cover', style: { '--h': now?.hue ?? 255 } }, icon('note')), el('b', { className: 'ph-song', textContent: now?.title ?? 'Выберите песню' }), el('small', { textContent: now?.artist ?? 'играет и в машине, когда телефон убран' }), el('div', { className: 'ph-time' }, el('i', { style: { width: `${(on?.at ?? 0) * 100}%` } })),
         el('div', { className: 'ph-keys' }, el('button', { type: 'button', ariaLabel: 'Предыдущая', on: () => step(-1) }, icon('prev', true)), el('button', { type: 'button', className: 'big', ariaLabel: quiet ? 'Играть' : 'Пауза', on: () => {
           if (!now) return playSong(queue()[0] ?? SONGS[0]);
           if (quiet) radio().unpause();
@@ -192,39 +185,22 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
           drive.showRadio();
           music();
         } }, icon(quiet ? 'play' : 'pause', quiet)), el('button', { type: 'button', ariaLabel: 'Следующая', on: () => step(1) }, icon('next', true)))];
-    const tabs = el('div', { className: 'ph-tabs', role: 'tablist' }, [['tube', 'Хиттер'], ['ours', 'Биттер'], ['mine', 'Мои']].map(([id, title]) => el('button', { type: 'button', role: 'tab', textContent: title, ariaSelected: String(tab === id), on: () => {
+    const tabs = el('div', { className: 'ph-tabs', role: 'tablist' }, [['ours', 'Музыка'], ['mine', 'Мои песни']].map(([id, title]) => el('button', { type: 'button', role: 'tab', textContent: title, ariaSelected: String(tab === id), on: () => {
       tab = id;
       music();
     } })), button('Радио ›', () => open('radio')));
     const row = (song, on, active, drop) => el('li', {}, el('button', { type: 'button', ariaPressed: String(active), on }, active && icon('note'), el('div', {}, el('b', { textContent: song.title }), el('small', { textContent: song.artist }))), drop && el('button', { type: 'button', className: 'ph-drop', ariaLabel: `Убрать «${song.title}»`, textContent: '✕', on: drop }));
-    let list;
-    if (tab === 'tube') {
-      const link = el('input', { placeholder: 'Своя ссылка на YouTube', autocomplete: 'off', ariaLabel: 'Ссылка на YouTube' });
-      list = [el('form', { className: 'ph-write', onsubmit: (e) => {
-        e.preventDefault();
-        const found = parseYouTube(link.value.trim());
-        if (!found) return note('Это не ссылка на YouTube', 2500);
-        tube = { ...found, title: 'Видео по ссылке', artist: 'YouTube' };
-        radio().pause();
-        music();
-      } }, link, el('button', { type: 'submit', ariaLabel: 'Включить' }, icon('play', true))), el('ul', { className: 'ph-list' }, tubes.map((v) => row({ title: v.title, artist: v.artist }, () => {
-        tube = v;
-        radio().pause();
-        music();
-      }, tube?.id === v.id)))];
-    } else {
+    const chips = tab === 'ours' && el('div', { className: 'ph-tabs moods', role: 'radiogroup', ariaLabel: 'Подборка' }, Object.entries(MOODS).map(([id, title]) => el('button', { type: 'button', role: 'radio', textContent: title, ariaChecked: String(mood === id), on: () => {
+      mood = id;
+      music();
+    } })));
       const own = tab === 'mine' && el('label', { className: 'ph-add' }, el('input', { type: 'file', accept: 'audio/*', multiple: true, hidden: true, onchange: async (e) => {
         const bad = await shelf.add([...e.target.files]);
         if (bad) note(bad, 3500);
         music();
       } }), '＋ Добавить песни с телефона');
-      list = [own, el('ul', { className: 'ph-list' }, queue().map((s) => row(s, () => playSong(s), s.id === now?.id, tab === 'mine' && (() => shelf.drop(s.id).then(music))))), tab === 'mine' && el('p', { className: 'ph-hint', textContent: 'Файлы остаются только на вашем телефоне, в интернет не уходят.' })];
-    }
+      const list = [chips, own, el('ul', { className: 'ph-list' }, queue().map((s) => row(s, () => playSong(s), s.id === now?.id, tab === 'mine' && (() => shelf.drop(s.id).then(music))))), tab === 'mine' && el('p', { className: 'ph-hint', textContent: 'Скриптонит, Қайрат Нұртас — любые песни: добавьте файл, и он играет прямо в игре. Файлы остаются только на вашем телефоне. Новинки казахстанских артистов крутит «Радио».' })];
     halves('music', left, [tabs, ...list]);
-    if (!tubes.length) fetch('library/media.json').then((r) => r.json()).then((d) => {
-      tubes = d.music;
-      if (tab === 'tube') music();
-    }).catch(() => {});
   }
 
   // ---------- «Акции»: рекламодатели города ----------
@@ -286,7 +262,6 @@ export function createApps({ state, send, note, el, icon, money, clock, drive, s
     },
     leave(id) {
       at = null;
-      if (id === 'music') tube = null;
       banks.leave();
       if (bazaar.ids.includes(id)) bazaar.leave();
     },

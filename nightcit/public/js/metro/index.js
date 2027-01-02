@@ -568,7 +568,7 @@ export function createMetro({ scene, world, self, send, note, time, muted, few, 
     // шаг через дверь одной кнопкой: на телефоне так удобнее, чем целиться
     const dir = trip ? trip.dir : self.x < HERE.x ? 0 : 1, can = doors[dir] && (trip || at !== (dir ? 0 : LAST)) && !onStairs(self.x, self.z);
     $('metro-step').hidden = !can;
-    if (can) $('metro-step').textContent = trip ? '🚪 Выйти на станцию' : `🚇 Сесть до «${STATIONS[dir ? 0 : LAST].name}»`;
+    if (can) $('metro-step').textContent = trip ? 'Выйти на станцию' : `Сесть до «${STATIONS[dir ? 0 : LAST].name}»`;
     $('metro-out').hidden = !!trip;
   }
   $('metro-dots').replaceChildren(...STATIONS.map((s) => Object.assign(document.createElement('i'), { title: s.name })));

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { astanaClock, daylight, eve, festive, now, toNewYear } from '../astana.js';
 import { prop } from '../props.js';
 import { label } from '../kit.js';
-import { CARS, ability, createCar, isPatrol, post, rails as rails_, slide, step, lever, shift as moveLever, snowdrift } from './physics.js';
+import { CARS, ability, createCar, isPatrol, offOf, post, rails as rails_, slide, step, lever, shift as moveLever, snowdrift } from './physics.js';
 import { createFriends } from './friends.js';
 import { autoFull, canFull, goFull, hintOnce, isApp, isFull, switchFull } from '../screen.js';
 import { blindSpot, createMirrors } from './mirrors.js';
@@ -40,6 +40,7 @@ import { sheen } from './shine.js';
 import { light as town0 } from './houses.js';
 import { createDash } from './dash.js';
 import { CABINS } from './cabins.js';
+import { createStage } from './stage.js';
 import { createMedia, createPhone } from './phone.js';
 import { lacquer } from './lacquer.js';
 import { air } from './season.js';
@@ -154,6 +155,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
 
   slimTrees(quality().rich < 0.5);
 
+  const stage = createStage($('garage-big'));
   const press = (id, on) => ($(id).ariaPressed = String(!!on));
 
   // ---------- экран: стоя, лёжа или повёрнутый ----------
@@ -861,6 +863,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     go.textContent = text;
     go.ariaBusy = null;
     document.body.classList.remove('picking');
+    stage.drop();
     $('garage').hidden = true;
     $('drive').hidden = false;
     fit();
@@ -1160,6 +1163,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     $('d-menu-open').ariaExpanded = $('d-menu-open').ariaPressed = String(on);
   };
   $('d-menu-open').onclick = () => menu();
+  for (const b of $('d-menu').querySelectorAll('[data-tap]')) b.addEventListener('click', () => $(b.dataset.tap).click());
   $('d-menu').addEventListener('click', (e) => e.target.closest('button') && !e.target.closest('#d-cops, #d-ears, #d-sound') && menu(false));
   const copsNow = () => {
     $('d-cops').dataset.on = settings.police === 'on';
@@ -1234,7 +1238,15 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     b.append(Object.assign(document.createElement('img'), { src: `img/cars/${kind}.png`, alt: '', width: 320, height: 165 }), Object.assign(document.createElement('b'), { textContent: car.title }), document.createElement('small'));
     b.onclick = () => {
       Object.assign(choice, { kind, color: tuner.hue(kind, car.color) });
-      $('garage-about').textContent = `${car.title}: ${car.about}, до ${car.top} км/ч. ${ability(choice.kind)}`;
+      $('garage-name').textContent = car.title;
+      $('garage-about').textContent = `${car.about[0].toUpperCase()}${car.about.slice(1)}`;
+      $('garage-stats').replaceChildren(...[['Скорость', `${car.top} км/ч`, car.top / 300], ['До сотни', `${String(car.sprint).replace('.', ',')} с`, Math.min(1, 4 / car.sprint)], ['Дорога', ability(kind).split(':')[0], offOf(kind)]].map(([name, value, k]) => {
+        const row = document.createElement('div');
+        row.append(...[['dt', name], ['dd', value], ['i', '']].map(([tag, textContent]) => Object.assign(document.createElement(tag), { textContent })));
+        row.style.setProperty('--n', k);
+        return row;
+      }));
+      stage.show(kind, choice.color);
       pick($('garage-cars'), b);
       market.garage();
       pick($('garage-colors'), [...$('garage-colors').children].find((c) => c.dataset.color === `#${choice.color.toString(16).padStart(6, '0')}`));
@@ -1247,6 +1259,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
     b.style.background = color;
     b.onclick = () => {
       choice.color = Number.parseInt(color.slice(1), 16);
+      stage.show(choice.kind, choice.color);
       pick($('garage-colors'), b);
     };
     return b;
@@ -1366,7 +1379,7 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       sound.lever();
       lampsOn = ((lampsOn ?? +(night > 0.3)) + 1) % 3; // ходовые → ближний → дальний
       lights();
-      note(['Ходовые огни', 'Ближний свет', 'Дальний свет'][lampsOn], 1200);
+      note(`${['Ходовые огни', 'Ближний свет', 'Дальний свет'][lampsOn]}${lampsOn === 1 ? '. Подержите кнопку — моргнёте дальним' : ''}`, 1800);
     },
     'd-drift': () => {
       settings.drift = settings.drift === 'on' ? 'off' : 'on';
@@ -1418,18 +1431,24 @@ export function createDrive({ renderer, gait, idle = () => {}, send, note, onEnt
       if (asks.length > 4) asks.shift();
     }
     winkHeld = on;
-    $('d-wink').classList.toggle('down', on);
+    $('d-lights').classList.toggle('down', on);
   };
   const beaming = () => {
     const d = performance.now() / 1000 - winkAt;
     return winkHeld ? d < 0.16 || d > 0.3 : d < 0.16 || (d > 0.3 && d < 0.46);
   };
-  $('d-wink').addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    $('d-wink').setPointerCapture(e.pointerId);
-    wink(true);
+  // фары: коротко нажали — другой режим, подержали — моргнули дальним
+  let winkSoon = 0, winked = false;
+  $('d-lights').addEventListener('pointerdown', (e) => {
+    winked = false;
+    $('d-lights').setPointerCapture(e.pointerId);
+    winkSoon = setTimeout(() => wink((winked = true)), 220);
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('d-wink').addEventListener(type, () => wink(false));
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) $('d-lights').addEventListener(type, () => {
+    clearTimeout(winkSoon);
+    if (winkHeld && winked) wink(false);
+  });
+  $('d-lights').addEventListener('click', (e) => winked && e.detail && e.stopImmediatePropagation(), true);
 
   // ---------- рычаг коробки ----------
   const knobs = [...$('d-box').children];

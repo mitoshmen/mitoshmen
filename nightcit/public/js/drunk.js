@@ -8,7 +8,7 @@ export function createDrunk(canvas, note, now = () => performance.now() / 1000) 
   const toggle = document.getElementById('calm');
   toggle.onclick = () => {
     calm = !calm;
-    toggle.textContent = calm ? '😵 Включить эффект' : '🙂 Без головокружения';
+    toggle.textContent = calm ? 'Включить эффект' : 'Без головокружения';
   };
   return {
     get level() { return level; },

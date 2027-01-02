@@ -86,9 +86,18 @@ try {
 } catch { /* память закрыта: обычный образ */ }
 const keepLook = () => { try { localStorage.setItem('nightcit-look', JSON.stringify(look)); } catch { /* память закрыта */ } };
 
-const PREVIEW = new THREE.Vector3(0, 0, 16);
+const PREVIEW = new THREE.Vector3(0, 400, 16); // выше города: студия, где нет ничего, кроме человека
 const lamp = new THREE.PointLight(0xfff0dd, 14, 9);
-lamp.position.set(1, 2.8, 18);
+lamp.position.set(1.6, 402.6, 18.4);
+const podium = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48).rotateX(-Math.PI / 2).translate(0, 400, 16), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, map: spot() }));
+function spot() { // мягкое пятно света под ногами
+  const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), g = c.getContext('2d'), fade = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  for (const [at, a] of [[0, 0.5], [0.16, 0.3], [0.6, 0.1], [1, 0]]) fade.addColorStop(at, at < 0.1 ? `rgba(0,0,0,${a})` : `rgba(190,196,206,${a})`);
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+scene.add(podium);
 scene.add(lamp);
 
 function showPreview() {
@@ -136,7 +145,16 @@ function buildOptions() {
       row.append(b);
     });
     $('options').append(row);
+    const tab = Object.assign(document.createElement('button'), { type: 'button', role: 'tab', textContent: TABS[key] ?? title, onclick: () => openTab(tab, row) });
+    $('option-tabs').append(tab);
   }
+  $('option-tabs').firstElementChild.click();
+}
+const TABS = { g: 'Кто', hat: 'Убор', color: 'Цвет одежды' };
+function openTab(tab, row) { // на экране одна строка выбора, а не все сразу
+  for (const b of $('option-tabs').children) b.ariaSelected = String(b === tab);
+  for (const r of $('options').children) r.hidden = r !== row;
+  tab.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
 // город выбирают до входа; имя, которое уже ввели, не теряется
@@ -294,7 +312,9 @@ const handlers = {
       if (tau.active) tau.hello();
       else if (!drive.active) send({ t: 'move', ...self });
     } else Object.assign(self, { x: me.x, z: me.z, ry: me.ry });
-    scene.remove(preview.root, lamp);
+    scene.remove(preview.root, lamp, podium);
+    camera.far = 1600;
+    camera.updateProjectionMatrix();
     camera.clearViewOffset();
     avatar = makeAvatar(me.name, me.look);
     scene.add(avatar.root);
@@ -331,7 +351,7 @@ const handlers = {
       others.get(p.id).p = p;
       others.get(p.id).a.root.visible = seen(p);
     }
-    $('online').textContent = `👥 ${m.players.length}`;
+    $('online').textContent = `${m.players.length} онлайн`;
   },
   left(m) {
     const o = others.get(m.id);
@@ -561,7 +581,7 @@ const play = () => {
   games.open(key);
 };
 $('play').onclick = play;
-const voice = createVoice({ send, note, onChange: (on) => ($('mic').textContent = on ? '🎙 Выключить' : '🎙 Микрофон') });
+const voice = createVoice({ send, note, onChange: (on) => ($('mic').textContent = on ? 'Выключить микрофон' : 'Микрофон') });
 $('mic').onclick = () => (phone.talking ? note('Сначала закончите разговор по телефону') : voice.on() ? voice.stop() : voice.start(me.id, [...others.values()].filter((o) => inHall(o.p)).map((o) => o.p.id)));
 const dances = createDances((k) => {
   send({ t: 'dance', k });
@@ -1050,8 +1070,9 @@ function frame(at) {
   } else {
     // предпросмотр: персонаж в свободной от формы части экрана
     const tall = innerHeight > innerWidth;
-    camera.position.set(0, 1.7, PREVIEW.z + (tall ? 5.0 : 4.0));
-    camera.lookAt(0, 1.15, PREVIEW.z);
+    camera.position.set(0, PREVIEW.y + 1.3, PREVIEW.z + (tall ? 4.4 : 2.75));
+    camera.lookAt(0, PREVIEW.y + 0.93, PREVIEW.z);
+    camera.far = 9;
     camera.setViewOffset(innerWidth, innerHeight, tall ? 0 : 190, tall ? innerHeight * 0.27 : 0, innerWidth, innerHeight);
     if (preview) {
       preview.root.rotation.y = Math.sin(t * 0.6) * 0.7;
@@ -1113,6 +1134,7 @@ function frame(at) {
   metro.frame(dt);
   drunk.apply(camera, t);
   townNight.update(camera, Boolean(avatar));
+  if (!me) scene.background.set(0x202227);
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(frame);
